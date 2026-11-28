@@ -77,6 +77,7 @@ public partial class EquipmentPanel : Control
     private float _previewTargetYaw;
     private float _previewTargetHeadYaw;
     private float _previewTargetPitch;
+    private bool _previewLookInitialized;
 
     // Called by Player before this node enters the tree (same pattern as
     // CraftingPanel.Init) — stores the reference; _Ready() reads it once
@@ -255,20 +256,32 @@ public partial class EquipmentPanel : Control
         _previewTargetHeadYaw = Mathf.Clamp(normalizedX, -1f, 1f) * 0.24f;
         _previewTargetPitch = -Mathf.Clamp(normalizedY, -1f, 1f) * 0.36f;
 
-        // Faster response and a wider range make the preview feel attached
-        // to the cursor instead of slowly drifting after it.
-        float weight = 1f - Mathf.Exp(-(float)delta * 28f);
+        // On the first visible frame, snap the model to the cursor's current
+        // position. Starting at a neutral forward pose makes the preview feel
+        // offset until the mouse moves, especially when opening the inventory.
+        float weight = _previewLookInitialized
+            ? 1f - Mathf.Exp(-(float)delta * 28f)
+            : 1f;
+
         Vector3 bodyRotation = _previewPivot.Rotation;
-        bodyRotation.Y = Mathf.LerpAngle(bodyRotation.Y, _previewTargetYaw, weight);
+        bodyRotation.Y = _previewLookInitialized
+            ? Mathf.LerpAngle(bodyRotation.Y, _previewTargetYaw, weight)
+            : _previewTargetYaw;
         _previewPivot.Rotation = bodyRotation;
 
         if (_previewHeadPivot != null && IsInstanceValid(_previewHeadPivot))
         {
             Vector3 headRotation = _previewHeadPivot.Rotation;
-            headRotation.X = Mathf.LerpAngle(headRotation.X, _previewTargetPitch, weight);
-            headRotation.Y = Mathf.LerpAngle(headRotation.Y, _previewTargetHeadYaw, weight);
+            headRotation.X = _previewLookInitialized
+                ? Mathf.LerpAngle(headRotation.X, _previewTargetPitch, weight)
+                : _previewTargetPitch;
+            headRotation.Y = _previewLookInitialized
+                ? Mathf.LerpAngle(headRotation.Y, _previewTargetHeadYaw, weight)
+                : _previewTargetHeadYaw;
             _previewHeadPivot.Rotation = headRotation;
         }
+
+        _previewLookInitialized = true;
     }
 
     private void BuildBackground()
