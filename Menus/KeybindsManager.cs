@@ -20,6 +20,7 @@ public partial class KeybindsManager : Node
         ("jump",                 "Jump"),
         ("sprint",               "Sprint"),
         ("crouch",               "Crouch"),
+        ("slide",                "Slide"),
 
         ("toggle_inventory",     "Inventory"),
         ("drop_item",            "Drop Item"),
@@ -49,6 +50,7 @@ public partial class KeybindsManager : Node
         ["jump"]                 = Key.Space,
         ["sprint"]               = Key.Z,
         ["crouch"]               = Key.Shift,
+        ["slide"]                = Key.C,
 
         ["toggle_inventory"]     = Key.Tab,
         ["drop_item"]            = Key.Q,
@@ -302,14 +304,11 @@ public partial class KeybindsManager : Node
                 continue;
             }
 
-            // Sneak is deliberately Shift-only. Ignore any older saved
-            // Ctrl crouch binding so existing keybinds.json files migrate.
-            Key key = action == "crouch"
-                ? Key.Shift
-                : defaultKey;
+            // Respect the player's saved key for every action, including
+            // crouch/sneak. Shift is only the default, not a forced preset.
+            Key key = defaultKey;
 
-            if (action != "crouch" &&
-                parsed != null &&
+            if (parsed != null &&
                 parsed.ContainsKey(action))
             {
                 key = (Key)(int)parsed[action];
