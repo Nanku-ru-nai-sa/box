@@ -74,6 +74,8 @@ public partial class BlockRegistry : Node
         var roseTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/rose.png");
         var cloverTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/clover.png");
         var dandelionTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/dandelion.png");
+        var alfalfaTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/alfalfa.png");
+        var beefaloGrassTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/beefalo_grass.png");
 
         // Geology Layer rocks
         var basaltTex      = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/basalt.png");
@@ -410,6 +412,22 @@ Register(root);
         clover.IsSolid = false; clover.CanChisel = false; clover.IsTransparent = true; clover.IsFlatGround = true; clover.Hardness = 0f;
         clover.TextureTop = cloverTex; clover.TextureSide = cloverTex; clover.TextureBottom = cloverTex;
         Register(clover);
+
+        // New forage plants. These are cross-shaped, non-solid plants and
+        // automatically become placeable inventory items through ItemRegistry.
+        var alfalfa = new BlockResource();
+        alfalfa.BlockId = "alfalfa"; alfalfa.DisplayName = "Alfalfa";
+        alfalfa.IsSolid = false; alfalfa.CanChisel = false; alfalfa.IsTransparent = true;
+        alfalfa.IsCross = true; alfalfa.Hardness = 0f;
+        alfalfa.TextureTop = alfalfaTex; alfalfa.TextureSide = alfalfaTex; alfalfa.TextureBottom = alfalfaTex;
+        Register(alfalfa);
+
+        var beefaloGrass = new BlockResource();
+        beefaloGrass.BlockId = "beefalo_grass"; beefaloGrass.DisplayName = "Beefalo Grass";
+        beefaloGrass.IsSolid = false; beefaloGrass.CanChisel = false; beefaloGrass.IsTransparent = true;
+        beefaloGrass.IsCross = true; beefaloGrass.CrossHeight = 2f; beefaloGrass.Hardness = 0f;
+        beefaloGrass.TextureTop = beefaloGrassTex; beefaloGrass.TextureSide = beefaloGrassTex; beefaloGrass.TextureBottom = beefaloGrassTex;
+        Register(beefaloGrass);
 
         // Ore Hint Rocks
         var rockFlint = new BlockResource();
