@@ -79,7 +79,7 @@
   "breeding": {
 	"enabled": true,
 	"foodItems": [
-      "wheat"
+      "beefalo_grass"
 	],
 	"litterMin": 1,
 	"litterMax": 1,
