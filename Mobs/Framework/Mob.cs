@@ -2629,16 +2629,52 @@ private void RollAppearance()
         int minY = Mathf.FloorToInt(feetY + 0.02f);
         int maxY = Mathf.FloorToInt(Mathf.Max(feetY + 0.02f, topY - 0.02f));
 
-        // Sweep the mob's complete footprint along the look-ahead corridor.
-        // This is navigation-only: the bamboo model and physical collision
-        // remain narrow, but every bamboo voxel is treated as a full wall cell.
-        const float sampleStep = 0.25f;
-        int forwardSamples = Mathf.Max(1, Mathf.CeilToInt(distance / sampleStep));
-
         Vector3 bodyBase = GlobalPosition +
             new Vector3(collisionPosition.X, 0f, collisionPosition.Z);
 
-        for (int forwardSample = 0; forwardSample <= forwardSamples; forwardSample++)
+        static bool IsBambooId(string id)
+        {
+            return id == "bamboo_shoot" ||
+                   id == "bamboo" ||
+                   id == "big_bamboo" ||
+                   id == "bamboo_stick";
+        }
+
+        // Mobs can already be overlapping a bamboo voxel when this check
+        // begins (for example, when bamboo grows beside or through them).
+        // Remember those occupied cells so they can step OUT of them. Without
+        // this escape allowance every possible direction can look blocked.
+        HashSet<Vector3I> alreadyOverlapping = new();
+
+        for (int y = minY; y <= maxY; y++)
+        {
+            for (int xSample = -1; xSample <= 1; xSample++)
+            {
+                for (int zSample = -1; zSample <= 1; zSample++)
+                {
+                    Vector3 currentSample = new Vector3(
+                        bodyBase.X + xSample * halfX,
+                        y + 0.5f,
+                        bodyBase.Z + zSample * halfZ);
+
+                    Vector3I cell = new Vector3I(
+                        Mathf.FloorToInt(currentSample.X),
+                        Mathf.FloorToInt(currentSample.Y),
+                        Mathf.FloorToInt(currentSample.Z));
+
+                    if (IsBambooId(world.GetBlockAtWorld(cell).BlockId))
+                        alreadyOverlapping.Add(cell);
+                }
+            }
+        }
+
+        // Treat bamboo as a full occupied voxel along the mob's forward
+        // corridor, not as a thin plant mesh. Only cells the mob was already
+        // overlapping at the start are ignored, allowing it to escape cleanly.
+        const float sampleStep = 0.25f;
+        int forwardSamples = Mathf.Max(1, Mathf.CeilToInt(distance / sampleStep));
+
+        for (int forwardSample = 1; forwardSample <= forwardSamples; forwardSample++)
         {
             float forwardDistance = distance * forwardSample / forwardSamples;
             Vector3 bodyCenter = bodyBase + direction * forwardDistance;
@@ -2652,20 +2688,17 @@ private void RollAppearance()
                         Vector3 sample = new Vector3(
                             bodyCenter.X + xSample * halfX,
                             y + 0.5f,
-                            bodyCenter.Z + zSample * halfZ
-                        );
+                            bodyCenter.Z + zSample * halfZ);
 
-                        BlockState block = world.GetBlockAtWorld(new Vector3I(
+                        Vector3I cell = new Vector3I(
                             Mathf.FloorToInt(sample.X),
                             Mathf.FloorToInt(sample.Y),
-                            Mathf.FloorToInt(sample.Z)
-                        ));
+                            Mathf.FloorToInt(sample.Z));
 
-                        // Bamboo shoots are also treated as occupied voxel cells.
-                        if (block.BlockId == "bamboo_shoot" ||
-                            block.BlockId == "bamboo" ||
-                            block.BlockId == "big_bamboo" ||
-                            block.BlockId == "bamboo_stick")
+                        if (alreadyOverlapping.Contains(cell))
+                            continue;
+
+                        if (IsBambooId(world.GetBlockAtWorld(cell).BlockId))
                             return true;
                     }
                 }
@@ -2674,7 +2707,6 @@ private void RollAppearance()
 
         return false;
     }
-
 
     // =========================================================
     // AUTOMATIC STEP UP
