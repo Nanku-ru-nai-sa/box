@@ -4,6 +4,17 @@ using System.Collections.Generic;
 public partial class Chunk : Node3D
 {
     private static Texture2D _bambooLeavesTexture;
+    private static Texture2D _torchTexture;
+
+    // Chunk meshes share a small set of block textures. Reuse materials
+    // across chunks instead of allocating several new materials every time
+    // a chunk is generated or rebuilt.
+    private static readonly Dictionary<Texture2D, StandardMaterial3D> _solidMaterialCache = new();
+    private static readonly Dictionary<Texture2D, StandardMaterial3D> _transparentMaterialCache = new();
+    private static readonly Dictionary<Texture2D, StandardMaterial3D> _cutoutMaterialCache = new();
+    private static StandardMaterial3D _solidFallbackMaterial;
+    private static StandardMaterial3D _transparentFallbackMaterial;
+    private static StandardMaterial3D _cutoutFallbackMaterial;
 
     public const int SIZE = 16;
     public const int HEIGHT = 16;
@@ -28,11 +39,16 @@ public partial class Chunk : Node3D
 
     private ChunkManager _chunkManager;
     private bool _isDirty = false;
+    private bool _lightsDirty = true;
+    private bool _collisionDirty = true;
     private Dictionary<Vector3I, BlockState> _modifiedBlocks = new();
 
     private float _randomTickTimer = 0f;
-    private const float RandomTickInterval = 0.03f;
-    private const int RandomTicksPerInterval = 10;
+    // Grass spread is a background world simulation, not a per-frame
+    // mechanic. A small number of samples at a slower interval prevents
+    // every loaded chunk from doing hundreds of random block lookups/sec.
+    private const float RandomTickInterval = 0.1f;
+    private const int RandomTicksPerInterval = 1;
 
     private float _meshRebuildCooldown = 0f;
     private const float MeshRebuildMinInterval = 0.1f;
@@ -70,6 +86,15 @@ public partial class Chunk : Node3D
     {
         ChunkPosition = chunkPosition;
 
+        // Spread background grass ticks across time instead of letting all
+        // chunks fire their timer on the same frame.
+        uint tickHash = unchecked(
+            (uint)(chunkPosition.X * 73856093 ^
+                   chunkPosition.Y * 19349663 ^
+                   chunkPosition.Z * 83492791)
+        );
+        _randomTickTimer = (tickHash % 100u) / 1000f;
+
         GlobalPosition = new Vector3(
             chunkPosition.X * SIZE,
             chunkPosition.Y * HEIGHT,
@@ -96,6 +121,12 @@ public partial class Chunk : Node3D
 
     public void SetBlock(int x, int y, int z, BlockState block)
     {
+        BlockState previous = _blocks[x, y, z];
+        if (GetBlockLightLevel(previous) != GetBlockLightLevel(block))
+            _lightsDirty = true;
+        if (CollisionGeometryChanged(previous, block))
+            _collisionDirty = true;
+
         _blocks[x, y, z] = block;
         _isDirty = true;
         _modifiedBlocks[new Vector3I(x, y, z)] = block;
@@ -264,6 +295,10 @@ public partial class Chunk : Node3D
     {
         if (IsInBounds(x, y, z))
         {
+            BlockState previous = _blocks[x, y, z];
+            if (CollisionGeometryChanged(previous, block))
+                _collisionDirty = true;
+
             _blocks[x, y, z] = block;
             _isDirty = true;
             _modifiedBlocks[new Vector3I(x, y, z)] = block;
@@ -288,10 +323,29 @@ public partial class Chunk : Node3D
         int z,
         BlockState block)
     {
+        if (IsGenerated)
+        {
+            BlockState previous = _blocks[x, y, z];
+
+            if (GetBlockLightLevel(previous) != GetBlockLightLevel(block))
+                _lightsDirty = true;
+
+            if (CollisionGeometryChanged(previous, block))
+                _collisionDirty = true;
+        }
+
         _blocks[x, y, z] = block;
 
-        if (block.BlockId == "water" || block.BlockId == "water_spring")
+        // Generated ocean water is already a stable full-strength source
+        // field. Enqueueing every water voxel made world startup spend a
+        // long time simulating thousands of blocks that do not need to flow.
+        // Springs and finite/flowing cells still enter the liquid queue.
+        if (block.BlockId == "water_spring" ||
+            (block.BlockId == "water" &&
+             (!block.LiquidSource || block.LiquidLevel < 16)))
+        {
             NotifyLiquidAt(x, y, z, block);
+        }
     }
 
     public Dictionary<Vector3I, BlockState> GetModifications()
@@ -309,6 +363,12 @@ public partial class Chunk : Node3D
                 kvp.Key.Y,
                 kvp.Key.Z
             ] = kvp.Value;
+        }
+
+        if (mods.Count > 0)
+        {
+            _lightsDirty = true;
+            _collisionDirty = true;
         }
 
         _modifiedBlocks = mods;
@@ -330,6 +390,12 @@ public partial class Chunk : Node3D
     {
         if (!IsInBounds(x, y, z))
             return;
+
+        BlockState previous = _blocks[x, y, z];
+        if (GetBlockLightLevel(previous) != GetBlockLightLevel(block))
+            _lightsDirty = true;
+        if (CollisionGeometryChanged(previous, block))
+            _collisionDirty = true;
 
         _blocks[x, y, z] = block;
 
@@ -432,8 +498,15 @@ public partial class Chunk : Node3D
 
         if (_randomTickTimer >= RandomTickInterval)
         {
-            _randomTickTimer = 0f;
-            RandomTick();
+            // Preserve each chunk's phase offset without trying to catch up
+            // on every missed tick after a long frame.
+            _randomTickTimer %= RandomTickInterval;
+
+            if (_chunkManager == null ||
+                _chunkManager.IsChunkWithinSimulationDistance(ChunkPosition))
+            {
+                RandomTick();
+            }
         }
     }
 
@@ -664,6 +737,182 @@ public partial class Chunk : Node3D
         return false;
     }
 
+    private static BlockResource GetCollisionResource(BlockState state)
+    {
+        if (state.IsAir() || string.IsNullOrEmpty(state.BlockId))
+            return null;
+
+        return BlockRegistry.Instance?.GetBlock(state.BlockId);
+    }
+
+    private static bool HasSolidCollision(BlockState state, BlockResource resource)
+    {
+        if (state.IsAir() || resource == null)
+            return false;
+
+        if (resource.IsLiquid || resource.IsCross || resource.IsFlatGround)
+            return false;
+
+        if (resource.IsCustomShape)
+            return resource.IsSolid;
+
+        return true;
+    }
+
+    private static bool HasPlantTarget(BlockState state, BlockResource resource)
+    {
+        if (state.IsAir() || resource == null)
+            return false;
+
+        return (resource.IsLiquid && resource.IsLiquidSource) ||
+               resource.IsCross ||
+               resource.IsFlatGround ||
+               (resource.IsCustomShape && !resource.IsSolid);
+    }
+
+    // Liquid level/falling changes and visual-only features do not alter
+    // collision geometry. Avoid rebuilding expensive trimesh collision for
+    // those updates (especially flowing water).
+    private static bool CollisionGeometryChanged(BlockState previous, BlockState next)
+    {
+        if (previous.BlockId == next.BlockId &&
+            previous.BitMask == next.BitMask &&
+            previous.Rotation == next.Rotation)
+            return false;
+
+        BlockResource previousResource = GetCollisionResource(previous);
+        BlockResource nextResource = GetCollisionResource(next);
+
+        bool previousSolid = HasSolidCollision(previous, previousResource);
+        bool nextSolid = HasSolidCollision(next, nextResource);
+
+        if (previousSolid != nextSolid)
+            return true;
+
+        bool previousTarget = HasPlantTarget(previous, previousResource);
+        bool nextTarget = HasPlantTarget(next, nextResource);
+
+        if (previousTarget != nextTarget)
+            return true;
+
+        if (!previousSolid && !nextSolid)
+            return false;
+
+        return previous.BlockId != next.BlockId ||
+               previous.BitMask != next.BitMask ||
+               previous.Rotation != next.Rotation;
+    }
+
+    private static int GetBlockLightLevel(BlockState state)
+    {
+        if (string.IsNullOrEmpty(state.BlockId) || state.IsAir())
+            return 0;
+
+        return BlockRegistry.Instance?.GetBlock(state.BlockId)?.LightLevel ?? 0;
+    }
+
+    private static StandardMaterial3D GetCachedMaterial(
+        Dictionary<Texture2D, StandardMaterial3D> cache,
+        Texture2D texture,
+        ref StandardMaterial3D fallback,
+        BaseMaterial3D.TransparencyEnum transparency,
+        bool useTransparency,
+        bool cutout)
+    {
+        if (texture == null)
+        {
+            if (fallback == null)
+                fallback = CreateMaterial(null, transparency, useTransparency, cutout);
+            return fallback;
+        }
+
+        if (cache.TryGetValue(texture, out StandardMaterial3D existing))
+            return existing;
+
+        StandardMaterial3D material =
+            CreateMaterial(texture, transparency, useTransparency, cutout);
+
+        cache[texture] = material;
+        return material;
+    }
+
+    private static StandardMaterial3D CreateMaterial(
+        Texture2D texture,
+        BaseMaterial3D.TransparencyEnum transparency,
+        bool useTransparency,
+        bool cutout)
+    {
+        var material = new StandardMaterial3D
+        {
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest
+        };
+
+        if (texture != null)
+            material.AlbedoTexture = texture;
+
+        if (useTransparency)
+            material.Transparency = transparency;
+
+        if (cutout)
+        {
+            material.AlphaScissorThreshold = 0.1f;
+            material.RenderPriority = 0;
+        }
+
+        if (useTransparency &&
+            !cutout &&
+            texture != null)
+        {
+            _torchTexture ??= BlockRegistry.Instance?.GetBlock("torch")?.TextureSide;
+
+            if (_torchTexture != null && texture == _torchTexture)
+            {
+                material.EmissionEnabled = true;
+                material.Emission = new Color(1.0f, 0.72f, 0.42f);
+                material.EmissionEnergyMultiplier = 0.9f;
+                material.EmissionTexture = texture;
+            }
+        }
+
+        return material;
+    }
+
+    private static StandardMaterial3D GetSolidMaterial(Texture2D texture)
+    {
+        return GetCachedMaterial(
+            _solidMaterialCache,
+            texture,
+            ref _solidFallbackMaterial,
+            BaseMaterial3D.TransparencyEnum.Disabled,
+            false,
+            false
+        );
+    }
+
+    private static StandardMaterial3D GetTransparentMaterial(Texture2D texture)
+    {
+        return GetCachedMaterial(
+            _transparentMaterialCache,
+            texture,
+            ref _transparentFallbackMaterial,
+            BaseMaterial3D.TransparencyEnum.Alpha,
+            true,
+            false
+        );
+    }
+
+    private static StandardMaterial3D GetCutoutMaterial(Texture2D texture)
+    {
+        return GetCachedMaterial(
+            _cutoutMaterialCache,
+            texture,
+            ref _cutoutFallbackMaterial,
+            BaseMaterial3D.TransparencyEnum.AlphaScissor,
+            true,
+            true
+        );
+    }
+
     public void BuildMesh()
     {
         var solidSurfaces =
@@ -675,16 +924,22 @@ public partial class Chunk : Node3D
         var cutoutSurfaces =
             new Dictionary<Texture2D, SurfaceTool>();
 
-        // Separate invisible collision geometry used ONLY for raycasting
-        // at cross/plant blocks.
-        var plantTargetSurface =
-            new SurfaceTool();
+        // Collision meshes only need rebuilding when a block's collision
+        // shape/target changed. Liquid level updates and visual overlays can
+        // rebuild the render mesh without touching physics geometry.
+        bool rebuildCollision = _collisionDirty;
 
-        plantTargetSurface.Begin(
-            Mesh.PrimitiveType.Triangles
-        );
+        SurfaceTool plantTargetSurface = null;
+        if (rebuildCollision)
+        {
+            plantTargetSurface = new SurfaceTool();
+            plantTargetSurface.Begin(Mesh.PrimitiveType.Triangles);
+        }
 
         bool hasPlantTargets = false;
+        var blockResourceCache = new Dictionary<string, BlockResource>();
+        List<(Vector3 Position, int LightLevel)> lightSources =
+            _lightsDirty ? new List<(Vector3 Position, int LightLevel)>() : null;
 
         for (int x = 0; x < SIZE; x++)
         {
@@ -695,16 +950,27 @@ public partial class Chunk : Node3D
                     BlockState block =
                         _blocks[x, y, z];
 
-                    if (block.IsAir())
+                    if (block.IsAir() || string.IsNullOrEmpty(block.BlockId))
                         continue;
 
-                    BlockResource resource =
-                        BlockRegistry.Instance.GetBlock(
-                            block.BlockId
-                        );
+                    if (!blockResourceCache.TryGetValue(
+                            block.BlockId,
+                            out BlockResource resource))
+                    {
+                        resource = BlockRegistry.Instance.GetBlock(block.BlockId);
+                        blockResourceCache[block.BlockId] = resource;
+                    }
 
                     if (resource == null)
                         continue;
+
+                    if (lightSources != null && resource.LightLevel > 0)
+                    {
+                        lightSources.Add((
+                            new Vector3(x + 0.5f, y + 0.55f, z + 0.5f),
+                            resource.LightLevel
+                        ));
+                    }
 
                     var surfaces =
                         resource.IsTransparent
@@ -724,7 +990,7 @@ public partial class Chunk : Node3D
 
                         // Springs are selectable/breakable even though liquids
                         // themselves do not create normal solid collision.
-                        if (resource.IsLiquidSource)
+                        if (rebuildCollision && resource.IsLiquidSource)
                         {
                             AddPlantTargetCube(
                                 plantTargetSurface,
@@ -747,14 +1013,17 @@ public partial class Chunk : Node3D
                         );
 
                         // Invisible full-block target.
-                        AddPlantTargetCube(
-                            plantTargetSurface,
-                            x,
-                            y,
-                            z
-                        );
+                        if (rebuildCollision)
+                        {
+                            AddPlantTargetCube(
+                                plantTargetSurface,
+                                x,
+                                y,
+                                z
+                            );
 
-                        hasPlantTargets = true;
+                            hasPlantTargets = true;
+                        }
                     }
                     else if (resource.IsFlatGround)
                     {
@@ -780,14 +1049,17 @@ public partial class Chunk : Node3D
                         }
 
                         // Invisible target so flat-ground plants/items can be clicked.
-                        AddPlantTargetCube(
-                            plantTargetSurface,
-                            x,
-                            y,
-                            z
-                        );
+                        if (rebuildCollision)
+                        {
+                            AddPlantTargetCube(
+                                plantTargetSurface,
+                                x,
+                                y,
+                                z
+                            );
 
-                        hasPlantTargets = true;
+                            hasPlantTargets = true;
+                        }
                     }
                     else if (resource.IsCustomShape)
                     {
@@ -807,7 +1079,7 @@ public partial class Chunk : Node3D
 
                         // Non-solid custom shapes (such as torches) still
                         // need a selectable target, without blocking movement.
-                        if (!resource.IsSolid)
+                        if (!resource.IsSolid && rebuildCollision)
                         {
                             AddPlantTargetCube(
                                 plantTargetSurface,
@@ -850,21 +1122,23 @@ public partial class Chunk : Node3D
                             z
                         );
 
-                        var overlay =
-    OverlayRegistry.Instance?
-        .GetOverlayFromBlockState(block);
+                        if (block.Features != null && block.Features.Length > 0)
+                        {
+                            var overlay =
+                                OverlayRegistry.Instance?.GetOverlayFromBlockState(block);
 
-if (overlay != null)
-{
-    AddOverlayFaces(
-        cutoutSurfaces,
-        overlay.OverlayTexture,
-        resource,
-        x,
-        y,
-        z
-    );
-}
+                            if (overlay != null)
+                            {
+                                AddOverlayFaces(
+                                    cutoutSurfaces,
+                                    overlay.OverlayTexture,
+                                    resource,
+                                    x,
+                                    y,
+                                    z
+                                );
+                            }
+                        }
                     }
                     else
                     {
@@ -882,10 +1156,10 @@ if (overlay != null)
         }
 
         var arrayMesh = new ArrayMesh();
-        var solidOnlyMesh = new ArrayMesh();
-        var plantTargetMesh = new ArrayMesh();
+        var solidOnlyMesh = rebuildCollision ? new ArrayMesh() : null;
+        var plantTargetMesh = rebuildCollision ? new ArrayMesh() : null;
 
-        if (hasPlantTargets)
+        if (rebuildCollision && hasPlantTargets)
         {
             plantTargetSurface.GenerateNormals();
 
@@ -899,69 +1173,21 @@ if (overlay != null)
             kvp.Value.GenerateNormals();
             kvp.Value.Commit(arrayMesh);
 
-            int surfIdx =
-                arrayMesh.GetSurfaceCount() - 1;
-
+            int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
-            {
-                var mat =
-                    new StandardMaterial3D();
-
-                mat.TextureFilter =
-                    BaseMaterial3D
-                        .TextureFilterEnum
-                        .Nearest;
-
-                mat.Transparency =
-                    BaseMaterial3D
-                        .TransparencyEnum
-                        .AlphaScissor;
-
-                mat.AlphaScissorThreshold =
-                    0.1f;
-
-                mat.RenderPriority = 0;
-
-                if (kvp.Key != null)
-                    mat.AlbedoTexture =
-                        kvp.Key;
-
-                arrayMesh.SurfaceSetMaterial(
-                    surfIdx,
-                    mat
-                );
-            }
+                arrayMesh.SurfaceSetMaterial(surfIdx, GetCutoutMaterial(kvp.Key));
         }
 
         foreach (var kvp in solidSurfaces)
         {
             kvp.Value.GenerateNormals();
-
             kvp.Value.Commit(arrayMesh);
-            kvp.Value.Commit(solidOnlyMesh);
+            if (rebuildCollision)
+                kvp.Value.Commit(solidOnlyMesh);
 
-            int surfIdx =
-                arrayMesh.GetSurfaceCount() - 1;
-
+            int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
-            {
-                var mat =
-                    new StandardMaterial3D();
-
-                mat.TextureFilter =
-                    BaseMaterial3D
-                        .TextureFilterEnum
-                        .Nearest;
-
-                if (kvp.Key != null)
-                    mat.AlbedoTexture =
-                        kvp.Key;
-
-                arrayMesh.SurfaceSetMaterial(
-                    surfIdx,
-                    mat
-                );
-            }
+                arrayMesh.SurfaceSetMaterial(surfIdx, GetSolidMaterial(kvp.Key));
         }
 
         foreach (var kvp in transparentSurfaces)
@@ -969,75 +1195,41 @@ if (overlay != null)
             kvp.Value.GenerateNormals();
             kvp.Value.Commit(arrayMesh);
 
-            int surfIdx =
-                arrayMesh.GetSurfaceCount() - 1;
-
+            int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
-            {
-                var mat =
-                    new StandardMaterial3D();
-
-                mat.TextureFilter =
-                    BaseMaterial3D
-                        .TextureFilterEnum
-                        .Nearest;
-
-                mat.Transparency =
-                    BaseMaterial3D
-                        .TransparencyEnum
-                        .Alpha;
-
-                if (kvp.Key != null)
-                    mat.AlbedoTexture =
-                        kvp.Key;
-
-                // The torch should visibly glow as well as illuminate nearby
-                // blocks. Its texture is unique, so emissive shading only
-                // affects torch pixels, not other transparent block textures.
-                Texture2D torchTexture =
-                    BlockRegistry.Instance?.GetBlock("torch")?.TextureSide;
-                if (kvp.Key != null && kvp.Key == torchTexture)
-                {
-                    mat.EmissionEnabled = true;
-                    mat.Emission = new Color(1.0f, 0.72f, 0.42f);
-                    mat.EmissionEnergyMultiplier = 0.9f;
-                    mat.EmissionTexture = kvp.Key;
-                }
-
-                arrayMesh.SurfaceSetMaterial(
-                    surfIdx,
-                    mat
-                );
-            }
+                arrayMesh.SurfaceSetMaterial(surfIdx, GetTransparentMaterial(kvp.Key));
         }
 
-        if (arrayMesh.GetSurfaceCount() > 0)
+        _meshInstance.Mesh = arrayMesh.GetSurfaceCount() > 0
+            ? arrayMesh
+            : null;
+
+        if (rebuildCollision)
         {
-            _meshInstance.Mesh = arrayMesh;
+            // Rebuild both collision systems together. Calling the plant
+            // target builder with an empty mesh also removes a stale target
+            // after the last plant in a chunk is broken.
+            CallDeferred("BuildCollision", solidOnlyMesh);
+            CallDeferred("BuildPlantTargetCollision", plantTargetMesh);
+            _collisionDirty = false;
         }
 
-        // Always rebuild both collision systems.
-        // This also removes an old plant target body after
-        // the last plant in a chunk is broken.
-        CallDeferred(
-            "BuildCollision",
-            solidOnlyMesh
-        );
-
-        CallDeferred(
-            "BuildPlantTargetCollision",
-            plantTargetMesh
-        );
-
-        RebuildBlockLights();
+        if (_lightsDirty)
+        {
+            RebuildBlockLights(lightSources);
+            _lightsDirty = false;
+        }
 
         IsGenerated = true;
+        _isDirty = false;
+        _meshRebuildCooldown = MeshRebuildMinInterval;
     }
 
     // Recreate dynamic point lights from blocks in this chunk.
     // LightLevel is also stored on BlockResource so future voxel-light
     // propagation can use the same source strength.
-    private void RebuildBlockLights()
+    private void RebuildBlockLights(
+        List<(Vector3 Position, int LightLevel)> lightSources)
     {
         foreach (OmniLight3D oldLight in _blockLights)
         {
@@ -1050,36 +1242,23 @@ if (overlay != null)
 
         _blockLights.Clear();
 
-        for (int x = 0; x < SIZE; x++)
+        if (lightSources == null || lightSources.Count == 0)
+            return;
+
+        foreach (var source in lightSources)
         {
-            for (int y = 0; y < HEIGHT; y++)
+            var light = new OmniLight3D
             {
-                for (int z = 0; z < SIZE; z++)
-                {
-                    BlockState block = _blocks[x, y, z];
-                    if (block.IsAir())
-                        continue;
+                Name = $"BlockLight_{_blockLights.Count}",
+                LightColor = new Color(1.0f, 0.72f, 0.42f),
+                LightEnergy = 1.35f,
+                OmniRange = Mathf.Clamp(source.LightLevel * 0.65f, 2.0f, 12.0f),
+                ShadowEnabled = false
+            };
 
-                    BlockResource resource =
-                        BlockRegistry.Instance?.GetBlock(block.BlockId);
-
-                    if (resource == null || resource.LightLevel <= 0)
-                        continue;
-
-                    var light = new OmniLight3D
-                    {
-                        Name = $"BlockLight_{x}_{y}_{z}",
-                        LightColor = new Color(1.0f, 0.72f, 0.42f),
-                        LightEnergy = 1.35f,
-                        OmniRange = Mathf.Clamp(resource.LightLevel * 0.65f, 2.0f, 12.0f),
-                        ShadowEnabled = false
-                    };
-
-                    AddChild(light);
-                    light.Position = new Vector3(x + 0.5f, y + 0.55f, z + 0.5f);
-                    _blockLights.Add(light);
-                }
-            }
+            AddChild(light);
+            light.Position = source.Position;
+            _blockLights.Add(light);
         }
     }
 

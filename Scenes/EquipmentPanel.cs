@@ -75,6 +75,7 @@ public partial class EquipmentPanel : Control
     private Node3D _previewPivot;
     private Node3D _previewHeadPivot;
     private float _previewTargetYaw;
+    private float _previewTargetHeadYaw;
     private float _previewTargetPitch;
 
     // Called by Player before this node enters the tree (same pattern as
@@ -250,10 +251,13 @@ public partial class EquipmentPanel : Control
         // Positive X/Y now follow the cursor direction rather than opposing it.
         // Keep the body movement subtle; Minecraft-style menu movement is
         // mostly the head tracking the cursor vertically.
-        _previewTargetYaw = Mathf.Clamp(normalizedX, -1f, 1f) * 0.28f;
-        _previewTargetPitch = -Mathf.Clamp(normalizedY, -1f, 1f) * 0.24f;
+        _previewTargetYaw = Mathf.Clamp(normalizedX, -1f, 1f) * 0.42f;
+        _previewTargetHeadYaw = Mathf.Clamp(normalizedX, -1f, 1f) * 0.24f;
+        _previewTargetPitch = -Mathf.Clamp(normalizedY, -1f, 1f) * 0.36f;
 
-        float weight = 1f - Mathf.Exp(-(float)delta * 12f);
+        // Faster response and a wider range make the preview feel attached
+        // to the cursor instead of slowly drifting after it.
+        float weight = 1f - Mathf.Exp(-(float)delta * 28f);
         Vector3 bodyRotation = _previewPivot.Rotation;
         bodyRotation.Y = Mathf.LerpAngle(bodyRotation.Y, _previewTargetYaw, weight);
         _previewPivot.Rotation = bodyRotation;
@@ -262,6 +266,7 @@ public partial class EquipmentPanel : Control
         {
             Vector3 headRotation = _previewHeadPivot.Rotation;
             headRotation.X = Mathf.LerpAngle(headRotation.X, _previewTargetPitch, weight);
+            headRotation.Y = Mathf.LerpAngle(headRotation.Y, _previewTargetHeadYaw, weight);
             _previewHeadPivot.Rotation = headRotation;
         }
     }

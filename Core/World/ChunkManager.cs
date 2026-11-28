@@ -106,19 +106,32 @@ public partial class ChunkManager : Node3D
     [Export] public int RockProbeDepth = 24;        // how far below the surface to check for a vein before giving up on that column
 
     public bool IsInitialLoadComplete { get; private set; } = false;
+    public int InitialLoadTargetCount { get; private set; }
+    public int InitialLoadedChunkCount => Mathf.Max(0, InitialLoadTargetCount - _initialChunksPending.Count);
+    public int LoadedChunkCount => _chunks.Count;
+    public int PendingChunkCount => Mathf.Max(0, _chunksToLoad.Count - _chunkLoadQueueIndex);
+    public float LastChunkLoadMilliseconds { get; private set; }
+    public float AverageChunkLoadMilliseconds =>
+        _chunkLoadSampleCount > 0
+            ? (float)(_chunkLoadTimeTotalMilliseconds / _chunkLoadSampleCount)
+            : 0f;
+
+    private double _chunkLoadTimeTotalMilliseconds;
+    private int _chunkLoadSampleCount;
 [Signal] public delegate void WorldReadyEventHandler();
 
     private Dictionary<Vector3I, Chunk> _chunks = new();
     private List<Vector3I> _chunksToLoad = new();
-    // Mirrors _chunksToLoad's contents for O(1) "is this queued already"
-    // checks. UpdateChunks() re-scans up to ~15x15x17 candidate positions
-    // every time the player crosses a chunk boundary - with streaming
-    // re-enabled that happens constantly, so the old List.Contains() (an
-    // O(n) scan repeated thousands of times) would have reintroduced the
-    // exact stutter this whole pass is meant to remove.
     private HashSet<Vector3I> _chunksToLoadSet = new();
+    private readonly HashSet<Vector3I> _initialChunksPending = new();
+    private int _chunkLoadQueueIndex = 0;
     private Vector3I _lastPlayerChunk = new Vector3I(999, 999, 999);
     private Node3D _player;
+
+    private const int InitialLoadHorizontalRadius = 2;
+    private const int InitialLoadVerticalRadius = 1;
+    private const int SimulationHorizontalRadius = 4;
+    private const int SimulationVerticalRadius = 2;
 
     // How much time (in milliseconds) LoadChunk work is allowed to eat per
     // frame, instead of a flat "load N chunks" count. A flat count either
@@ -216,6 +229,19 @@ public partial class ChunkManager : Node3D
     private Dictionary<Vector2I, int> _surfaceHeightCache = new();
     private Dictionary<Vector2I, int> _topsoilDepthCache = new();
     private Dictionary<Vector2I, int> _columnRefCount = new();
+
+    // Normal terrain uses several 2D noise values that are constant for
+    // every Y position in a world column. Cache them once instead of
+    // resampling them for every voxel in every vertical chunk.
+    private struct NormalColumnNoise
+    {
+        public float DepthSample;
+        public float MountainAreaSample;
+        public float BiomeTemp;
+        public float BiomeHumidity;
+    }
+
+    private Dictionary<Vector2I, NormalColumnNoise> _normalColumnNoiseCache = new();
 
     public override void _Ready()
     {
@@ -371,24 +397,9 @@ public partial class ChunkManager : Node3D
         var canvasLayer = new CanvasLayer();
         GetTree().Root.CallDeferred("add_child", canvasLayer);
 
-        // BUG FIXED HERE: _player used to only ever get assigned inside
-        // _Process (as a fallback lookup), which meant it was still NULL
-        // the first time UpdateChunks() ran below, since _Ready() always
-        // finishes before the first _Process() call. UpdateChunks() falls
-        // back to Vector3I.Zero when _player is null, which loads chunks
-        // Y=0 through Y=VerticalRenderDistance (8) - i.e. blocks 0-143.
-        // That's a hard ceiling at Y=144, exactly 44 blocks above
-        // WaterLevel (100) - matches the "world only goes 44 blocks above
-        // water" symptom exactly. And since chunk streaming-on-move is
-        // disabled below (commented out for perf), that wrong window was
-        // never recalculated for the rest of the session, no matter how
-        // tall the terrain generation math said peaks should reach -
-        // those chunks just never got queued to load in the first place.
-        //
-        // Fixed by resolving _player (and setting its real spawn
-        // position) BEFORE calling UpdateChunks(), instead of after, so
-        // the one-time initial load window correctly centers near water
-        // level from the start.
+        // Resolve the player and restore the saved position before the
+        // first chunk request. This ensures the initial playable bubble is
+        // generated around the actual saved location, not a temporary origin.
         if (_player == null)
         {
             var found = GetTree().Root.FindChild("player", true, false);
@@ -396,7 +407,14 @@ public partial class ChunkManager : Node3D
         }
 
         if (_player != null)
-            _player.GlobalPosition = new Vector3(8, 120, 8); // sits just above sea level (WaterLevel=100) within the new 0-288 world height range
+        {
+            // Restore the saved position BEFORE queuing the initial chunks.
+            // Otherwise the loader builds a full spawn bubble at the default
+            // origin, then has to throw that queue away and start again at
+            // the saved location after the loading screen restores the player.
+            Vector3? savedPosition = LoadPlayerPosition();
+            _player.GlobalPosition = savedPosition ?? new Vector3(8, 120, 8);
+        }
 
         if (_player == null)
             GD.Print("ChunkManager: No player found");
@@ -449,55 +467,63 @@ public partial class ChunkManager : Node3D
             if (_player == null) return;
         }
 
-        // TEMP (per request): streaming-on-move disabled again while
-        // testing the new time-budgeted loader in isolation - only the
-        // initial set of chunks loaded at spawn will exist, same as
-        // before. The budgeted loop below still runs (it's what performs
-        // the initial load), just nothing re-triggers UpdateChunks() as
-        // you walk around yet. Uncomment this block once you're ready to
-        // test streaming again:
-        // Vector3I currentPlayerChunk = WorldToChunk(_player.GlobalPosition);
-        // if (currentPlayerChunk != _lastPlayerChunk)
-        // {
-        //     _lastPlayerChunk = currentPlayerChunk;
-        //     UpdateChunks();
-        // }
+        // Keep the chunk window centered on the player. New chunks are
+        // prioritized by distance, so the player can keep moving while the
+        // outer world streams in behind them.
+        Vector3I currentPlayerChunk = WorldToChunk(_player.GlobalPosition);
+        if (currentPlayerChunk != _lastPlayerChunk)
+            UpdateChunks();
 
-        // Time-budgeted chunk loading: keep pulling from the queue (closest
-        // first, see UpdateChunks' sort) until either the queue is empty or
-        // we've spent our millisecond budget for this frame. This replaces
-        // the old flat "load N chunks" cap - expensive chunks (lots of
-        // cave/ore/tree generation) no longer stutter, and cheap chunks
-        // (mostly air) no longer waste frame time sitting under an
-        // artificially low count cap.
         double msBudget = IsInitialLoadComplete ? ChunkMsBudgetStreaming : ChunkMsBudgetInitial;
         var sw = Stopwatch.StartNew();
 
-        while (_chunksToLoad.Count > 0 && sw.Elapsed.TotalMilliseconds < msBudget)
+        while (_chunkLoadQueueIndex < _chunksToLoad.Count &&
+               sw.Elapsed.TotalMilliseconds < msBudget)
         {
-            Vector3I chunkPos = _chunksToLoad[0];
-            _chunksToLoad.RemoveAt(0);
+            Vector3I chunkPos = _chunksToLoad[_chunkLoadQueueIndex++];
+
             _chunksToLoadSet.Remove(chunkPos);
 
-            // Skip chunks entirely above the world height cap (pure air, nothing generates there)
             int chunkBottomY = chunkPos.Y * Chunk.HEIGHT;
             if (chunkBottomY >= 288) continue;
 
-            // Skip chunks entirely below Y=0 (nothing generates below bedrock)
             int chunkTopY = (chunkPos.Y + 1) * Chunk.HEIGHT;
             if (chunkTopY <= 0) continue;
 
             if (!_chunks.ContainsKey(chunkPos))
+            {
+                var chunkLoadTimer = Stopwatch.StartNew();
                 LoadChunk(chunkPos);
+                chunkLoadTimer.Stop();
+
+                LastChunkLoadMilliseconds = (float)chunkLoadTimer.Elapsed.TotalMilliseconds;
+                _chunkLoadTimeTotalMilliseconds += LastChunkLoadMilliseconds;
+                _chunkLoadSampleCount++;
+            }
+
+            _initialChunksPending.Remove(chunkPos);
+
+            if (!IsInitialLoadComplete &&
+                _initialChunksPending.Count == 0 &&
+                _chunks.Count > 0)
+            {
+                IsInitialLoadComplete = true;
+                EmitSignal(SignalName.WorldReady);
+                GD.Print($"World spawn area ready! Loaded {_chunks.Count} chunks; background streaming continues.");
+                break;
+            }
         }
 
-        if (!IsInitialLoadComplete && _chunksToLoad.Count == 0 && _chunks.Count > 0)
+        // Advance an index instead of removing item zero (which shifts the
+        // entire remaining list every time a chunk is loaded).
+        if (_chunkLoadQueueIndex >= _chunksToLoad.Count)
         {
-            IsInitialLoadComplete = true;
-            EmitSignal(SignalName.WorldReady);
-            GD.Print("World ready!");
+            _chunksToLoad.Clear();
+            _chunkLoadQueueIndex = 0;
+            _chunksToLoadSet.Clear();
         }
     }
+
     // Chunk/terrain data is keyed to the active world ONLY - the world's
     // blocks are shared ground truth for anyone in that world, not
     // character-specific. Falls back to "world1" if somehow no world is
@@ -544,42 +570,66 @@ public partial class ChunkManager : Node3D
         int savedCount = 0;
         foreach (var kvp in _chunks)
         {
-            var mods = kvp.Value.GetModifications();
-            if (mods.Count == 0) continue;
-
-            string fileName = $"{SaveDirectory}chunk_{kvp.Key.X}_{kvp.Key.Y}_{kvp.Key.Z}.json";
-            var saveData = new Godot.Collections.Dictionary();
-
-            foreach (var mod in mods)
-            {
-                string key = $"{mod.Key.X},{mod.Key.Y},{mod.Key.Z}";
-                var savedFeatures = new Godot.Collections.Array();
-                if (mod.Value.Features != null)
-                {
-                    foreach (string feature in mod.Value.Features)
-                        savedFeatures.Add(feature);
-                }
-
-                var blockData = new Godot.Collections.Dictionary
-                {
-                    ["id"] = mod.Value.BlockId,
-                    ["mask"] = (int)mod.Value.BitMask,
-                    ["rotation"] = (int)mod.Value.Rotation,
-                    ["liquid_level"] = (int)mod.Value.LiquidLevel,
-                    ["liquid_falling"] = mod.Value.LiquidFalling,
-                    ["liquid_source"] = mod.Value.LiquidSource,
-                    ["features"] = savedFeatures
-                };
-                saveData[key] = blockData;
-            }
-
-            var json = Json.Stringify(saveData);
-            using var file = FileAccess.Open(fileName, FileAccess.ModeFlags.Write);
-            file.StoreString(json);
-            savedCount++;
+            if (SaveChunkModifications(kvp.Key, kvp.Value))
+                savedCount++;
         }
 
         GD.Print($"Saved {savedCount} modified chunks");
+    }
+
+    // Streaming can unload chunks before the player manually saves or exits.
+    // Persist each modified chunk before freeing it so re-enabled streaming
+    // never discards player-built changes, crops, containers, or other edits.
+    private bool SaveChunkModifications(Vector3I chunkPosition, Chunk chunk)
+    {
+        if (chunk == null)
+            return false;
+
+        var mods = chunk.GetModifications();
+        if (mods == null || mods.Count == 0)
+            return false;
+
+        DirAccess.MakeDirRecursiveAbsolute(SaveDirectory);
+
+        string fileName =
+            $"{SaveDirectory}chunk_{chunkPosition.X}_{chunkPosition.Y}_{chunkPosition.Z}.json";
+
+        var saveData = new Godot.Collections.Dictionary();
+
+        foreach (var mod in mods)
+        {
+            string key = $"{mod.Key.X},{mod.Key.Y},{mod.Key.Z}";
+            var savedFeatures = new Godot.Collections.Array();
+
+            if (mod.Value.Features != null)
+            {
+                foreach (string feature in mod.Value.Features)
+                    savedFeatures.Add(feature);
+            }
+
+            var blockData = new Godot.Collections.Dictionary
+            {
+                ["id"] = mod.Value.BlockId,
+                ["mask"] = (int)mod.Value.BitMask,
+                ["rotation"] = (int)mod.Value.Rotation,
+                ["liquid_level"] = (int)mod.Value.LiquidLevel,
+                ["liquid_falling"] = mod.Value.LiquidFalling,
+                ["liquid_source"] = mod.Value.LiquidSource,
+                ["features"] = savedFeatures
+            };
+
+            saveData[key] = blockData;
+        }
+
+        using var file = FileAccess.Open(fileName, FileAccess.ModeFlags.Write);
+        if (file == null)
+        {
+            GD.PrintErr($"Could not save modified chunk {chunkPosition}: {fileName}");
+            return false;
+        }
+
+        file.StoreString(Json.Stringify(saveData));
+        return true;
     }
 
     public void SaveInventory(Inventory inventory)
@@ -867,60 +917,119 @@ public Vector2? LoadPlayerLook()
             ? WorldToChunk(_player.GlobalPosition)
             : Vector3I.Zero;
 
-        GD.Print($"UpdateChunks - player chunk: {playerChunk}");
+        _lastPlayerChunk = playerChunk;
+
+        // Keep the requested vertical window inside the finite world even
+        // if a saved player position is temporarily below bedrock or above
+        // the build-height cap.
+        int centerChunkY = Mathf.Clamp(playerChunk.Y, 0, 17);
+        Vector3I loadCenterChunk = new Vector3I(
+            playerChunk.X,
+            centerChunkY,
+            playerChunk.Z
+        );
+
+        _chunksToLoad.Clear();
+        _chunksToLoadSet.Clear();
+        _chunkLoadQueueIndex = 0;
+
+        if (!IsInitialLoadComplete)
+            _initialChunksPending.Clear();
+
+        InitialLoadTargetCount = 0;
+
+        int minY = Mathf.Max(0, centerChunkY - VerticalRenderDistance);
+        int maxY = Mathf.Min(17, centerChunkY + VerticalRenderDistance);
 
         for (int x = -RenderDistance; x <= RenderDistance; x++)
         {
             for (int z = -RenderDistance; z <= RenderDistance; z++)
             {
-                // Vertical loading centered on the PLAYER's current chunk Y
-                // (clamped so it never goes below world chunk Y=0), instead
-                // of always loading a fixed 0-to-VerticalRenderDistance
-                // range. This is what makes vertical chunks follow the
-                // player as they go up/down, rather than always loading
-                // near the bottom of the world regardless of where the
-                // player actually is - which was cutting the world off
-                // right around water level before.
-                int minY = Mathf.Max(0, playerChunk.Y - VerticalRenderDistance);
-                int maxY = playerChunk.Y + VerticalRenderDistance;
+                int horizontalDistanceSquared = x * x + z * z;
+                float horizontalRadius = Mathf.Max(1, RenderDistance);
+                float verticalRadius = Mathf.Max(1, VerticalRenderDistance);
 
                 for (int y = minY; y <= maxY; y++)
                 {
+                    int dy = y - centerChunkY;
+
+                    float normalizedDistance =
+                        horizontalDistanceSquared / (horizontalRadius * horizontalRadius) +
+                        (dy * dy) / (verticalRadius * verticalRadius);
+
+                    if (normalizedDistance > 1f)
+                        continue;
+
                     Vector3I chunkPos = new Vector3I(
                         playerChunk.X + x,
                         y,
                         playerChunk.Z + z
                     );
 
-                    if (!_chunks.ContainsKey(chunkPos) && _chunksToLoadSet.Add(chunkPos))
+                    bool isInitialCore =
+                        Mathf.Abs(x) <= InitialLoadHorizontalRadius &&
+                        Mathf.Abs(z) <= InitialLoadHorizontalRadius &&
+                        Mathf.Abs(dy) <= InitialLoadVerticalRadius;
+
+                    if (isInitialCore)
+                        InitialLoadTargetCount++;
+
+                    if (_chunks.ContainsKey(chunkPos))
+                        continue;
+
+                    if (_chunksToLoadSet.Add(chunkPos))
+                    {
                         _chunksToLoad.Add(chunkPos);
+
+                        if (!IsInitialLoadComplete && isInitialCore)
+                            _initialChunksPending.Add(chunkPos);
+                    }
                 }
             }
         }
 
-        // Load chunks closest to the player first so you don't fall into
-        // the void waiting for distant chunks to finish.
         _chunksToLoad.Sort((a, b) =>
         {
-            float distA = (a - playerChunk).LengthSquared();
-            float distB = (b - playerChunk).LengthSquared();
+            Vector3I da = a - loadCenterChunk;
+            Vector3I db = b - loadCenterChunk;
+
+            bool aIsCore =
+                Mathf.Abs(da.X) <= InitialLoadHorizontalRadius &&
+                Mathf.Abs(da.Z) <= InitialLoadHorizontalRadius &&
+                Mathf.Abs(da.Y) <= InitialLoadVerticalRadius;
+            bool bIsCore =
+                Mathf.Abs(db.X) <= InitialLoadHorizontalRadius &&
+                Mathf.Abs(db.Z) <= InitialLoadHorizontalRadius &&
+                Mathf.Abs(db.Y) <= InitialLoadVerticalRadius;
+
+            if (aIsCore != bIsCore)
+                return aIsCore ? -1 : 1;
+
+            float distA = da.X * da.X + da.Z * da.Z + da.Y * da.Y * 1.5f;
+            float distB = db.X * db.X + db.Z * db.Z + db.Y * db.Y * 1.5f;
             return distA.CompareTo(distB);
         });
 
         var toUnload = new List<Vector3I>();
+        float unloadHorizontalRadius = RenderDistance + 1f;
+        float unloadVerticalRadius = VerticalRenderDistance + 1f;
+
         foreach (var pos in _chunks.Keys)
         {
-            int dx = Mathf.Abs(pos.X - playerChunk.X);
-            int dz = Mathf.Abs(pos.Z - playerChunk.Z);
-            int dy = Mathf.Abs(pos.Y - playerChunk.Y);
-            if (dx > RenderDistance + 1 || dz > RenderDistance + 1 || dy > VerticalRenderDistance + 1)
+            int dx = pos.X - playerChunk.X;
+            int dz = pos.Z - playerChunk.Z;
+            int dy = pos.Y - centerChunkY;
+
+            float normalizedDistance =
+                (dx * dx + dz * dz) / (unloadHorizontalRadius * unloadHorizontalRadius) +
+                (dy * dy) / (unloadVerticalRadius * unloadVerticalRadius);
+
+            if (normalizedDistance > 1f)
                 toUnload.Add(pos);
         }
 
         foreach (var pos in toUnload)
             UnloadChunk(pos);
-
-        GD.Print($"Total chunks: {_chunks.Count}");
     }
 
     private void LoadChunk(Vector3I chunkPos)
@@ -960,6 +1069,14 @@ public Vector2? LoadPlayerLook()
     private void UnloadChunk(Vector3I chunkPos)
     {
         if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)) return;
+
+        // Never discard modified world data during distance-based unloading.
+        if (chunk.GetModifications().Count > 0 &&
+            !SaveChunkModifications(chunkPos, chunk))
+        {
+            return;
+        }
+
         chunk.QueueFree();
         _chunks.Remove(chunkPos);
 
@@ -987,6 +1104,7 @@ public Vector2? LoadPlayerLook()
                         var worldColKey = new Vector2I(baseX + dx, baseZ + dz);
                         _surfaceHeightCache.Remove(worldColKey);
                         _topsoilDepthCache.Remove(worldColKey);
+                        _normalColumnNoiseCache.Remove(worldColKey);
                     }
                 }
             }
@@ -1042,14 +1160,11 @@ public Vector2? LoadPlayerLook()
 
     private bool IsNaturalSpringSpot(int worldX, int worldY, int worldZ)
     {
-        // Require solid rock immediately above and below so springs form
-        // inside enclosed cave spaces rather than on the open landscape.
-        if (GetDensity(worldX, worldY + 1, worldZ) <= 0f ||
-            GetDensity(worldX, worldY - 1, worldZ) <= 0f)
-            return false;
-
-        // Stable coordinate hash: the same world seed always places springs
-        // in the same locations, without relying on runtime random numbers.
+        // Roll the extremely rare coordinate hash FIRST. This method is
+        // queried for every air voxel in the underground water band, but
+        // only one in 65,536 positions can ever become a spring. Checking
+        // neighboring terrain noise before this roll wasted two expensive
+        // density evaluations on virtually every candidate.
         unchecked
         {
             uint hash = (uint)(worldX * 73856093) ^
@@ -1057,8 +1172,13 @@ public Vector2? LoadPlayerLook()
                         (uint)(worldZ * 83492791) ^
                         (uint)Seed;
 
-            return hash % 65536u == 0u;
+            if (hash % 65536u != 0u)
+                return false;
         }
+
+        // Springs form only inside enclosed rock pockets.
+        return GetDensity(worldX, worldY + 1, worldZ) > 0f &&
+               GetDensity(worldX, worldY - 1, worldZ) > 0f;
     }
 
     private float GetDensity(int worldX, int worldY, int worldZ)
@@ -1126,6 +1246,25 @@ public Vector2? LoadPlayerLook()
         return density;
     }
 
+    private NormalColumnNoise GetNormalColumnNoise(int worldX, int worldZ)
+    {
+        Vector2I key = new Vector2I(worldX, worldZ);
+
+        if (_normalColumnNoiseCache.TryGetValue(key, out NormalColumnNoise cached))
+            return cached;
+
+        NormalColumnNoise values = new NormalColumnNoise
+        {
+            DepthSample = _depthNoise.GetNoise2D(worldX, worldZ),
+            MountainAreaSample = _mountainAreaNoise.GetNoise2D(worldX, worldZ),
+            BiomeTemp = _biomeTemp.GetNoise2D(worldX, worldZ),
+            BiomeHumidity = _biomeHumid.GetNoise2D(worldX, worldZ)
+        };
+
+        _normalColumnNoiseCache[key] = values;
+        return values;
+    }
+
     // ===== Adapted from real Minecraft Beta 1.7.3 terrain generation =====
     // Reverse-engineered structure (see the i73 project's notes on beta gen):
     //   1. A per-column "height center" (heightmap) - a slow noise that
@@ -1152,8 +1291,10 @@ public Vector2? LoadPlayerLook()
     // straight 1:1 shrink of beta's numbers would give you.
     private float GetNormalDensity(int worldX, int worldY, int worldZ)
     {
+        NormalColumnNoise columnNoise = GetNormalColumnNoise(worldX, worldZ);
+
         // ---- 1. Height center (per-column heightmap) ----
-        float depthSample = _depthNoise.GetNoise2D(worldX, worldZ); // -1..1
+        float depthSample = columnNoise.DepthSample; // -1..1
 
         // Power-curve the noise before using it: values near the middle of
         // the -1..1 range get pulled closer to 0 (flat, at water level),
@@ -1247,7 +1388,7 @@ public Vector2? LoadPlayerLook()
         // buffer next to the coast stays exactly as flat in a Beta
         // Mountains area as it does in an Alpha one; only the mountains
         // themselves get taller.
-        float mountainAreaSample = _mountainAreaNoise.GetNoise2D(worldX, worldZ);
+        float mountainAreaSample = columnNoise.MountainAreaSample;
         bool isBetaMountainsArea = mountainAreaSample > 0.2f;
         const float betaMountainsBonus = 32f; // ~2 chunks, per request
         float areaBonus = isBetaMountainsArea ? betaMountainsBonus * mountainT : 0f;
@@ -1256,8 +1397,8 @@ public Vector2? LoadPlayerLook()
         // ---- 2. Biome chaos ----
         // Reuses the same temp/humid noise GetBiome() samples, so hot+wet
         // areas get chaotic, broken terrain and cold/dry areas stay calmer.
-        float temp = _biomeTemp.GetNoise2D(worldX, worldZ) * 0.5f + 0.5f;
-        float humid = _biomeHumid.GetNoise2D(worldX, worldZ) * 0.5f + 0.5f;
+        float temp = columnNoise.BiomeTemp * 0.5f + 0.5f;
+        float humid = columnNoise.BiomeHumidity * 0.5f + 0.5f;
         // STILL CAPPING, HERE'S WHY: raising the floor last time (0.5 ->
         // 1.1) helped but didn't fully fix it, because chaos was still
         // DIVIDING the height falloff rate below (calmness / chaos). Even
@@ -1441,18 +1582,45 @@ public Vector2? LoadPlayerLook()
 
     private int GetSurfaceHeight(int worldX, int worldZ, int searchTop = 288, int searchBottom = 0)
     {
-        // Only the common default-range call (the one GenerateChunk and
-        // the decoration passes actually use) is cache-eligible - a
-        // custom search range means a different answer, so that path
-        // always does the real scan uncached.
         bool cacheable = searchTop == 288 && searchBottom == 0;
         var key = new Vector2I(worldX, worldZ);
 
         if (cacheable && _surfaceHeightCache.TryGetValue(key, out int cached))
             return cached;
 
+        // These world types have a known exact surface and do not need a
+        // vertical noise scan at all.
+        if (cacheable && WorldType == WorldGenType.Flat)
+        {
+            int flatSurface = FlatGroundHeight >= 0 && FlatGroundHeight < 288
+                ? FlatGroundHeight
+                : searchBottom;
+            _surfaceHeightCache[key] = flatSurface;
+            return flatSurface;
+        }
+
+        if (cacheable && WorldType == WorldGenType.OneBlock)
+        {
+            int oneBlockSurface =
+                worldX == 8 && worldZ == 8 &&
+                OneBlockHeight >= 0 && OneBlockHeight < 288
+                    ? OneBlockHeight
+                    : searchBottom;
+
+            _surfaceHeightCache[key] = oneBlockSurface;
+            return oneBlockSurface;
+        }
+
+        // Normal terrain is hard-clamped by GetNormalDensity at or below
+        // 208 (176 + the maximum 32-block Beta Mountains bonus). Scanning
+        // the empty 208-287 band for every world column was wasted noise
+        // work. Sky-island worlds retain the full search range.
+        int effectiveSearchTop = searchTop;
+        if (cacheable && WorldType == WorldGenType.Normal)
+            effectiveSearchTop = 208;
+
         int result = searchBottom;
-        for (int y = searchTop; y >= searchBottom; y--)
+        for (int y = effectiveSearchTop; y >= searchBottom; y--)
         {
             if (GetDensity(worldX, y, worldZ) > 0f)
             {
@@ -1562,8 +1730,16 @@ public Vector3 GetWorldSpawnPosition()
                 int worldX = chunkPos.X * Chunk.SIZE + x;
                 int worldZ = chunkPos.Z * Chunk.SIZE + z;
 
-                float temp = _biomeTemp.GetNoise2D(worldX, worldZ);
-                float humid = _biomeHumid.GetNoise2D(worldX, worldZ);
+                NormalColumnNoise columnNoise = WorldType == WorldGenType.Normal
+                    ? GetNormalColumnNoise(worldX, worldZ)
+                    : default;
+
+                float temp = WorldType == WorldGenType.Normal
+                    ? columnNoise.BiomeTemp
+                    : _biomeTemp.GetNoise2D(worldX, worldZ);
+                float humid = WorldType == WorldGenType.Normal
+                    ? columnNoise.BiomeHumidity
+                    : _biomeHumid.GetNoise2D(worldX, worldZ);
 
                 // Real top-of-terrain height for this column. Used below so
                 // cave ceilings/walls don't get mistaken for the actual
@@ -1571,8 +1747,6 @@ public Vector3 GetWorldSpawnPosition()
                 // why caves were coming out full of dirt.
                 int trueSurfaceY = GetSurfaceHeight(worldX, worldZ);
                 int topsoilDepth = GetTopsoilDepth(worldX, worldZ);
-
-                int approxSurface = -1;
 
                 for (int y = 0; y < Chunk.HEIGHT; y++)
                 {
@@ -1649,35 +1823,33 @@ public Vector3 GetWorldSpawnPosition()
                     }
                     else
                     {
-                        bool aboveIsAir = GetDensity(worldX, worldY + 1, worldZ) <= 0f;
+                        // Only the top six blocks of the true terrain
+                        // surface can become topsoil. Older code performed
+                        // several extra 3D-noise samples for EVERY solid
+                        // underground voxel, then rejected cave walls with
+                        // this same test afterward. Skip those samples up
+                        // front for the overwhelming majority of blocks.
+                        bool isRealSurface = worldY >= trueSurfaceY - 6;
                         bool nearSurface = false;
-
                         int depthToAir = 0;
-                        // Scan far enough up to catch the deepest possible
-                        // topsoil depth this world could roll (was a fixed
-                        // +5 - now tracks MaxTopsoilDepth so raising that
-                        // in the Inspector doesn't silently truncate).
-                        int depthScanRange = Mathf.Max(5, MaxTopsoilDepth);
-                        for (int checkY = worldY; checkY <= worldY + depthScanRange; checkY++)
+
+                        if (isRealSurface)
                         {
-                            if (GetDensity(worldX, checkY, worldZ) <= 0f)
+                            int depthScanRange = Mathf.Max(5, MaxTopsoilDepth);
+
+                            // We already know this voxel is solid, so begin
+                            // at the block above it instead of sampling the
+                            // current voxel's density a second time.
+                            for (int checkY = worldY + 1; checkY <= worldY + depthScanRange; checkY++)
                             {
-                                depthToAir = checkY - worldY;
-                                nearSurface = true;
-                                break;
+                                if (GetDensity(worldX, checkY, worldZ) <= 0f)
+                                {
+                                    depthToAir = checkY - worldY;
+                                    nearSurface = true;
+                                    break;
+                                }
                             }
                         }
-
-                        if (approxSurface < 0 && aboveIsAir)
-                            approxSurface = worldY;
-
-                        // Only treat this as "the ground surface" if it's
-                        // actually near the real top of the column. Without
-                        // this check, a stone block sitting right next to a
-                        // cave air pocket 40 blocks underground would also
-                        // count as "near surface" and get coated in dirt -
-                        // which is exactly what was happening before.
-                        bool isRealSurface = worldY >= trueSurfaceY - 6;
 
                         if (nearSurface && depthToAir <= topsoilDepth && isRealSurface)
                         {
@@ -2328,6 +2500,21 @@ public Vector3 GetWorldSpawnPosition()
         _liquidManager.Enqueue(worldPos + new Vector3I(0, -1, 0));
         _liquidManager.Enqueue(worldPos + new Vector3I(0, 0, 1));
         _liquidManager.Enqueue(worldPos + new Vector3I(0, 0, -1));
+    }
+
+    public bool IsChunkWithinSimulationDistance(Vector3I chunkPosition)
+    {
+        if (_player == null || !GodotObject.IsInstanceValid(_player))
+            return false;
+
+        Vector3I playerChunk = WorldToChunk(_player.GlobalPosition);
+        int dx = chunkPosition.X - playerChunk.X;
+        int dz = chunkPosition.Z - playerChunk.Z;
+        int dy = Mathf.Abs(chunkPosition.Y - playerChunk.Y);
+
+        return dx * dx + dz * dz <=
+                   SimulationHorizontalRadius * SimulationHorizontalRadius &&
+               dy <= SimulationVerticalRadius;
     }
 
     public BlockState GetBlockAtWorld(Vector3I worldPos)

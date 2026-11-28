@@ -48,7 +48,8 @@ public partial class KilnPanel : Control
         for (int i = 0; i < 3; i++)
         {
             InventorySlot slot = _slots.Count > i ? _slots[i] : null;
-            _slotIcons[i].Texture = slot == null || slot.IsEmpty ? null : GetIcon(slot.ItemId);
+            Texture2D itemTexture = slot == null || slot.IsEmpty ? null : GetIcon(slot.ItemId);
+            FitSlotIcon(_slotIcons[i], itemTexture);
             _slotCounts[i].Text = slot != null && slot.Count > 1 ? slot.Count.ToString() : "";
         }
 
@@ -107,12 +108,9 @@ public partial class KilnPanel : Control
         panel.AddThemeStyleboxOverride("panel", MakeSlotStyle(false));
 
         var icon = new TextureRect();
-        icon.AnchorRight = 1f;
-        icon.AnchorBottom = 1f;
-        icon.OffsetLeft = 5;
-        icon.OffsetTop = 5;
-        icon.OffsetRight = -5;
-        icon.OffsetBottom = -5;
+        // The icon is sized by FitSlotIcon so pixel art can use whole-number
+        // scaling where possible instead of being stretched to an arbitrary
+        // 46x46 rectangle.
         icon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
         icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
         icon.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
@@ -174,16 +172,108 @@ public partial class KilnPanel : Control
         };
     }
 
+    private static void FitSlotIcon(TextureRect icon, Texture2D texture)
+    {
+        icon.Texture = texture;
+
+        if (texture == null)
+        {
+            icon.Size = Vector2.Zero;
+            return;
+        }
+
+        Vector2 sourceSize = texture.GetSize();
+        const float maxIconSize = SlotSize - 8f;
+
+        float maxScale = Mathf.Min(
+            maxIconSize / Mathf.Max(1f, sourceSize.X),
+            maxIconSize / Mathf.Max(1f, sourceSize.Y)
+        );
+
+        // Pixel art should be enlarged by whole pixels whenever it fits.
+        // Only use fractional scaling when the source image is larger than
+        // the available slot area and must be reduced to fit.
+        float scale = maxScale >= 1f ? Mathf.Floor(maxScale) : maxScale;
+        Vector2 displaySize = sourceSize * scale;
+
+        icon.AnchorLeft = 0f;
+        icon.AnchorTop = 0f;
+        icon.AnchorRight = 0f;
+        icon.AnchorBottom = 0f;
+        icon.Position = new Vector2(
+            (SlotSize - displaySize.X) * 0.5f,
+            (SlotSize - displaySize.Y) * 0.5f
+        );
+        icon.Size = displaySize;
+    }
+
     private static Texture2D GetIcon(string itemId)
     {
-        // Prefer the dedicated item art for bamboo/stick variants.
+        if (string.IsNullOrWhiteSpace(itemId))
+            return null;
+
         string stickPath = $"res://Assets/Textures/Items/stick/{itemId}.png";
-        if (ResourceLoader.Exists(stickPath)) return ResourceLoader.Load<Texture2D>(stickPath);
+        if (ResourceLoader.Exists(stickPath))
+            return ResourceLoader.Load<Texture2D>(stickPath);
 
-        string itemPath = $"res://Assets/Textures/Items/{itemId}.png";
-        if (ResourceLoader.Exists(itemPath)) return ResourceLoader.Load<Texture2D>(itemPath);
+        string textureId = itemId switch
+        {
+            "wheat_seed" => "wheat_seeds",
+            "corn_seed" => "corn_seeds",
+            "tomato_seed" => "tomato_seeds",
+            _ => itemId
+        };
 
-        string blockPath = $"res://Assets/Textures/Blocks/{itemId}.png";
-        return ResourceLoader.Exists(blockPath) ? ResourceLoader.Load<Texture2D>(blockPath) : null;
+        string itemPath = FindItemTexturePath("res://Assets/Textures/Items", textureId);
+        if (!string.IsNullOrEmpty(itemPath) && ResourceLoader.Exists(itemPath))
+            return ResourceLoader.Load<Texture2D>(itemPath);
+
+        if (itemId == "sapling")
+        {
+            const string plantPath = "res://Assets/Textures/Plants/sapling.png";
+            if (ResourceLoader.Exists(plantPath))
+                return ResourceLoader.Load<Texture2D>(plantPath);
+        }
+
+        Texture2D itemIcon = ItemRegistry.Instance?.GetItem(itemId)?.Icon;
+        if (itemIcon != null)
+            return itemIcon;
+
+        return ResourceLoader.Load<Texture2D>(
+            "res://Assets/Textures/Items/tool/chalk/unknown.png"
+        );
+    }
+
+    private static string FindItemTexturePath(string folderPath, string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+            return "";
+
+        DirAccess dir = DirAccess.Open(folderPath);
+        if (dir == null)
+            return "";
+
+        foreach (string fileName in dir.GetFiles())
+        {
+            if (!fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string baseName = System.IO.Path.GetFileNameWithoutExtension(fileName);
+            if (string.Equals(baseName, itemId, StringComparison.OrdinalIgnoreCase))
+            {
+                string fullPath = $"{folderPath}/{fileName}";
+                if (ResourceLoader.Exists(fullPath))
+                    return fullPath;
+            }
+        }
+
+        foreach (string directoryName in dir.GetDirectories())
+        {
+            string nestedPath = FindItemTexturePath($"{folderPath}/{directoryName}", itemId);
+            if (!string.IsNullOrEmpty(nestedPath))
+                return nestedPath;
+        }
+
+        return "";
     }
 }

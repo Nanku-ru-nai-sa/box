@@ -1100,9 +1100,6 @@ public bool IsMounted =>
         var item = ItemRegistry.Instance?.GetItem(itemId);
 
         if (tex == null)
-            tex = item?.Icon;
-
-        if (tex == null)
         {
             string itemTexturePath =
                 FindItemTexturePath(
@@ -1155,20 +1152,11 @@ public bool IsMounted =>
                 tex = ResourceLoader.Load<Texture2D>(plantPath);
         }
 
+        // Use a custom ItemResource icon only after dedicated item-art lookup.
         if (tex == null)
-        {
-            string blockPath =
-                $"res://Assets/Textures/Blocks/{itemId}.png";
+            tex = item?.Icon;
 
-            if (ResourceLoader.Exists(blockPath))
-            {
-                tex =
-                    ResourceLoader.Load<Texture2D>(
-                        blockPath
-                    );
-            }
-        }
-
+        // Inventory slots must never use a block's world texture.
         if (tex == null)
         {
             if (_unknownItemIconTex == null)
@@ -2519,9 +2507,10 @@ if (_isBreaking)
     // Press C while sprinting to start a slide.
     // It keeps the sprint's momentum instead of immediately switching to
     // the normal slow crouch speed.
-    if (Input.IsActionJustPressed("slide") &&
-        Input.IsActionPressed("sprint") &&
-        IsOnFloor())
+    // A slide can be initiated during a jump or fall as long as the
+    // player is carrying sprint-level momentum. This allows air-slides and
+    // lets the slide carry through the landing for bunny-hop movement.
+    if (Input.IsActionJustPressed("slide"))
     {
         TryStartPilotSlide(ref velocity, direction);
     }
@@ -2542,7 +2531,9 @@ if (_isBreaking)
         Vector3 targetHorizontal = direction * moveSpeed;
         horizontalVelocity = direction != Vector3.Zero
             ? horizontalVelocity.MoveToward(targetHorizontal, acceleration * dt)
-            : horizontalVelocity.MoveToward(Vector3.Zero, friction * dt);
+            : (IsOnFloor()
+                ? Vector3.Zero
+                : horizontalVelocity.MoveToward(Vector3.Zero, friction * dt));
         velocity.X = horizontalVelocity.X;
         velocity.Z = horizontalVelocity.Z;
     }
@@ -3530,6 +3521,9 @@ if (key.Keycode == Key.Escape)
         _inventoryOpen =
             !_inventoryOpen;
 
+        // Apply visibility after deferred panel parenting / proximity updates.
+        CallDeferred(nameof(RefreshInventorySidePanelVisibility));
+
         if (_stationTabBar != null)
             _stationTabBar.Visible = _inventoryOpen;
 
@@ -4455,9 +4449,12 @@ if (key.Keycode == Key.Escape)
 
         if (!fly)
         {
-            var v = Velocity;
-            v.Y = 0f;
-            Velocity = v;
+            // Do not carry high-speed flight momentum into normal gravity.
+            // Releasing flight should leave the player stationary unless
+            // they deliberately provide movement input again.
+            Velocity = Vector3.Zero;
+            _isSliding = false;
+            _pilotSlideTime = 0f;
         }
     }
 

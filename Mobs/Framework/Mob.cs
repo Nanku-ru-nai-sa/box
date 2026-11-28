@@ -233,6 +233,16 @@ private float _stepTargetY = 0f;
 
     private Node3D _player;
 
+    // Distant landed mobs are parked until the player approaches again.
+    // _Process keeps a very cheap, low-frequency wake check running while
+    // their expensive physics/AI/animation work is disabled.
+    private float _distanceLodTimer = 0f;
+    private bool _pausedForDistance = false;
+    private uint _distanceLodOriginalCollisionLayer;
+    private uint _distanceLodOriginalCollisionMask;
+    private const float MobSimulationSleepDistanceSquared = 64f * 64f;
+    private const float MobSimulationWakeDistanceSquared = 56f * 56f;
+
     private Node3D _threat;
 
     private Node3D _hostileTarget;
@@ -1890,6 +1900,62 @@ private void RollAppearance()
     // PHYSICS PROCESS
     // =========================================================
 
+    public override void _Process(double delta)
+    {
+        if (!_pausedForDistance &&
+            (IsMounted || _health <= 0f || !_hasLanded || _isDayDespawning || _isBreeding))
+            return;
+
+        _distanceLodTimer -= (float)delta;
+        if (_distanceLodTimer > 0f)
+            return;
+
+        _distanceLodTimer = 0.5f;
+
+        if (_player == null || !GodotObject.IsInstanceValid(_player))
+        {
+            _player = GetTree().GetFirstNodeInGroup("player") as Node3D;
+
+            if (_player == null)
+            {
+                var found = GetTree().Root.FindChild("player", true, false);
+                _player = found as Node3D;
+            }
+        }
+
+        if (_player == null || !GodotObject.IsInstanceValid(_player))
+            return;
+
+        float distanceSquared = GlobalPosition.DistanceSquaredTo(_player.GlobalPosition);
+
+        if (!_pausedForDistance &&
+            !IsMounted &&
+            _health > 0f &&
+            _hasLanded &&
+            !_isDayDespawning &&
+            !_isBreeding &&
+            distanceSquared > MobSimulationSleepDistanceSquared)
+        {
+            _pausedForDistance = true;
+            Velocity = Vector3.Zero;
+
+            _distanceLodOriginalCollisionLayer = CollisionLayer;
+            _distanceLodOriginalCollisionMask = CollisionMask;
+            CollisionLayer = 0;
+            CollisionMask = 0;
+
+            SetPhysicsProcess(false);
+        }
+        else if (_pausedForDistance &&
+                 distanceSquared < MobSimulationWakeDistanceSquared)
+        {
+            _pausedForDistance = false;
+            CollisionLayer = _distanceLodOriginalCollisionLayer;
+            CollisionMask = _distanceLodOriginalCollisionMask;
+            SetPhysicsProcess(true);
+        }
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         float dt =
@@ -2354,10 +2420,16 @@ private void RollAppearance()
 
         if (IsMovementBlocked(direction))
         {
+            bool bambooAhead = IsBambooVoxelBlocking(
+                direction,
+                Mathf.Max(StepCheckDistance + 0.5f, 1.25f)
+            );
+
             // A player is a physical body. When the undead reaches
             // contact distance, stop pushing sideways around them and
             // hold position facing them so the attack state can connect.
-            if (_state == State.Chase &&
+            if (!bambooAhead &&
+                _state == State.Chase &&
                 _hostileTarget != null &&
                 IsInstanceValid(_hostileTarget) &&
                 GetFlatDistance(GlobalPosition, _hostileTarget.GlobalPosition)
@@ -2369,8 +2441,10 @@ private void RollAppearance()
                 return;
             }
 
-            // Try walking up one normal block.
-            if (TryStepUp(direction))
+            // Bamboo is visually narrow, but mobs should route around its
+            // entire occupied voxel instead of trying to squeeze through it.
+            // Do not step over it using the physical thin-shape collision.
+            if (!bambooAhead && TryStepUp(direction))
             {
                 // We stepped successfully.
                 velocity.X =
@@ -2493,6 +2567,13 @@ private void RollAppearance()
                 0.15f
             );
 
+        // Bamboo's visible mesh is much narrower than its navigation
+        // footprint. Look a little farther ahead than the physical step test
+        // so mobs turn before they reach the stalk instead of pushing into it.
+        float bambooLookAhead = Mathf.Max(checkDistance + 0.5f, 1.25f);
+        if (IsBambooVoxelBlocking(direction, bambooLookAhead))
+            return true;
+
         Transform3D testTransform =
             GlobalTransform;
 
@@ -2508,8 +2589,128 @@ private void RollAppearance()
 
 
     // =========================================================
-    // AUTOMATIC STEP UP
+    // BAMBOO VOXEL NAVIGATION
     // =========================================================
+    // Bamboo models are intentionally narrow. For mob steering only,
+    // treat the whole grid cell as occupied so mobs choose a route around
+    // the stalk rather than walking into its thin physical collision.
+    // No block model, dimensions, collision shape, or registry data changes.
+    // =========================================================
+
+    private bool IsBambooVoxelBlocking(Vector3 direction, float distance)
+    {
+        ChunkManager world = ChunkManager.Instance;
+        if (world == null)
+            return false;
+
+        direction.Y = 0f;
+        if (direction.LengthSquared() < 0.0001f)
+            return false;
+
+        direction = direction.Normalized();
+
+        Vector3 collisionSize = _adultCollisionSize;
+        Vector3 collisionPosition = _adultCollisionPosition;
+
+        // Use the live dimensions so baby mobs are checked at their scaled size.
+        if (_modelCollision?.Shape is BoxShape3D collisionBox)
+        {
+            collisionSize = collisionBox.Size;
+            collisionPosition = _modelCollision.Position;
+        }
+
+        float halfX = _collisionBuilt ? collisionSize.X * 0.5f + 0.04f : 0.24f;
+        float halfZ = _collisionBuilt ? collisionSize.Z * 0.5f + 0.04f : 0.24f;
+        float feetY = GlobalPosition.Y +
+            (_collisionBuilt ? collisionPosition.Y - collisionSize.Y * 0.5f : 0.05f);
+        float topY = GlobalPosition.Y +
+            (_collisionBuilt ? collisionPosition.Y + collisionSize.Y * 0.5f : 1.5f);
+
+        int minY = Mathf.FloorToInt(feetY + 0.02f);
+        int maxY = Mathf.FloorToInt(Mathf.Max(feetY + 0.02f, topY - 0.02f));
+
+        Vector3 bodyBase = GlobalPosition +
+            new Vector3(collisionPosition.X, 0f, collisionPosition.Z);
+
+        static bool IsBambooId(string id)
+        {
+            return id == "bamboo_shoot" ||
+                   id == "bamboo" ||
+                   id == "big_bamboo" ||
+                   id == "bamboo_stick";
+        }
+
+        // Mobs can already be overlapping a bamboo voxel when this check
+        // begins (for example, when bamboo grows beside or through them).
+        // Remember those occupied cells so they can step OUT of them. Without
+        // this escape allowance every possible direction can look blocked.
+        HashSet<Vector3I> alreadyOverlapping = new();
+
+        for (int y = minY; y <= maxY; y++)
+        {
+            for (int xSample = -1; xSample <= 1; xSample++)
+            {
+                for (int zSample = -1; zSample <= 1; zSample++)
+                {
+                    Vector3 currentSample = new Vector3(
+                        bodyBase.X + xSample * halfX,
+                        y + 0.5f,
+                        bodyBase.Z + zSample * halfZ);
+
+                    Vector3I cell = new Vector3I(
+                        Mathf.FloorToInt(currentSample.X),
+                        Mathf.FloorToInt(currentSample.Y),
+                        Mathf.FloorToInt(currentSample.Z));
+
+                    if (IsBambooId(world.GetBlockAtWorld(cell).BlockId))
+                        alreadyOverlapping.Add(cell);
+                }
+            }
+        }
+
+        // Treat bamboo as a full occupied voxel along the mob's forward
+        // corridor, not as a thin plant mesh. Only cells the mob was already
+        // overlapping at the start are ignored, allowing it to escape cleanly.
+        const float sampleStep = 0.25f;
+        int forwardSamples = Mathf.Max(1, Mathf.CeilToInt(distance / sampleStep));
+
+        for (int forwardSample = 1; forwardSample <= forwardSamples; forwardSample++)
+        {
+            float forwardDistance = distance * forwardSample / forwardSamples;
+            Vector3 bodyCenter = bodyBase + direction * forwardDistance;
+
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int xSample = -1; xSample <= 1; xSample++)
+                {
+                    for (int zSample = -1; zSample <= 1; zSample++)
+                    {
+                        Vector3 sample = new Vector3(
+                            bodyCenter.X + xSample * halfX,
+                            y + 0.5f,
+                            bodyCenter.Z + zSample * halfZ);
+
+                        Vector3I cell = new Vector3I(
+                            Mathf.FloorToInt(sample.X),
+                            Mathf.FloorToInt(sample.Y),
+                            Mathf.FloorToInt(sample.Z));
+
+                        if (alreadyOverlapping.Contains(cell))
+                            continue;
+
+                        if (IsBambooId(world.GetBlockAtWorld(cell).BlockId))
+                            return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // =========================================================
+    // AUTOMATIC STEP UP
+    // ============================================================
     //
     // We do NOT raycast for a floor and teleport onto it.
     //
@@ -2797,6 +2998,12 @@ return true;
 
         if (!IsMovementBlocked(direction))
             return true;
+
+        // A narrow bamboo mesh must still count as a full navigation obstacle.
+        if (IsBambooVoxelBlocking(
+                direction,
+                Mathf.Max(StepCheckDistance + 0.5f, 1.25f)))
+            return false;
 
         return TryStepTestOnly(direction);
     }
