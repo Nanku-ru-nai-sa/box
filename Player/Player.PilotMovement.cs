@@ -45,7 +45,7 @@ public partial class Player : CharacterBody3D
         if (!_isSliding)
             return;
 
-        if (_isInWater || !IsOnFloor())
+        if (_isInWater)
         {
             _isSliding = false;
             _pilotSlideTime = 0f;
@@ -53,10 +53,13 @@ public partial class Player : CharacterBody3D
         }
 
         _pilotSlideTime += delta;
+        // Preserve most momentum in the air; apply stronger friction after
+        // landing so the slide naturally settles without killing air control.
+        float slideFriction = IsOnFloor() ? PilotSlideFriction : 0.45f;
         _pilotSlideSpeed = Mathf.MoveToward(
             _pilotSlideSpeed,
             PilotSlideMinimumSpeed,
-            PilotSlideFriction * delta);
+            slideFriction * delta);
 
         Vector3 horizontal = new Vector3(velocity.X, 0f, velocity.Z);
         if (horizontal.LengthSquared() < 0.001f)
