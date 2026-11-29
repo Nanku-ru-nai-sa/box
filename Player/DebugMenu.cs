@@ -188,7 +188,10 @@ public partial class DebugMenu : CanvasLayer
         }
 
         for (int i = 0; i < lines.Length; i++)
-            _lineLabels[i].Text = lines[i];
+        {
+            if (_lineLabels[i].Text != lines[i])
+                _lineLabels[i].Text = lines[i];
+        }
     }
 
     private void SetMenuVisible(bool visible)
