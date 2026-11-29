@@ -26,7 +26,7 @@ public partial class SettingsManager : Node
     public bool UseBitmapFont { get; private set; } = true;
 
     // Accessibility: allow players to use the standard readable UI font.
-    public bool UseBitmapFont { get; private set; } = true;
+
 
     // Admin — unlocked by typing /admin <password> in chat
     public bool IsAdmin { get; private set; } = false;
@@ -90,13 +90,6 @@ public partial class SettingsManager : Node
     {
         ShowPlayerStats = value;
 
-        Save();
-        OnSettingsChanged?.Invoke();
-    }
-
-    public void SetUseBitmapFont(bool value)
-    {
-        UseBitmapFont = value;
         Save();
         OnSettingsChanged?.Invoke();
     }
@@ -173,7 +166,6 @@ public partial class SettingsManager : Node
             ["master_volume"]     = MasterVolume,
             ["fullscreen"]        = Fullscreen,
             ["show_player_stats"] = ShowPlayerStats,
-            ["use_bitmap_font"] = UseBitmapFont,
             ["use_bitmap_font"] = UseBitmapFont
         };
 
@@ -225,9 +217,6 @@ public partial class SettingsManager : Node
         // In that case the default remains true.
         if (parsed.ContainsKey("show_player_stats"))
             ShowPlayerStats = (bool)parsed["show_player_stats"];
-
-        if (parsed.ContainsKey("use_bitmap_font"))
-            UseBitmapFont = (bool)parsed["use_bitmap_font"];
 
         if (parsed.ContainsKey("use_bitmap_font"))
             UseBitmapFont = (bool)parsed["use_bitmap_font"];
