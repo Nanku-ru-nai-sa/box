@@ -92,7 +92,7 @@ public partial class CreativeMenu : Panel
 
         foreach (var cat in categories)
         {
-            var btn = new Button();
+            var btn = new BitmapFontButton();
             btn.Text           = cat;
             btn.ToggleMode     = true;
             btn.ButtonPressed  = cat == _activeCategory;

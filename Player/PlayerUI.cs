@@ -38,7 +38,7 @@ public partial class Player : CharacterBody3D
             slot.AddChild(MakeCountLabel(9));
             slot.AddChild(MakeKeyHintLabel(i));
 
-            _hotbarLabels[i] = slot.GetChild<Label>(1);
+            _hotbarLabels[i] = slot.GetChild<BitmapFontLabel>(1);
 
             container.AddChild(slot);
             _hotbarSlots[i] = slot;
@@ -156,7 +156,7 @@ public partial class Player : CharacterBody3D
             slot.AddChild(MakeCountLabel(10));
 
             _invSlotPanels[i] = slot;
-            _invSlotLabels[i] = slot.GetChild<Label>(1);
+            _invSlotLabels[i] = slot.GetChild<BitmapFontLabel>(1);
 
             int idx = i;
 
@@ -264,7 +264,7 @@ public partial class Player : CharacterBody3D
             slot.AddChild(MakeKeyHintLabel(i));
 
             _invHotbarSlots[i]  = slot;
-            _invHotbarLabels[i] = slot.GetChild<Label>(1);
+            _invHotbarLabels[i] = slot.GetChild<BitmapFontLabel>(1);
 
             int idx = i;
 
@@ -368,7 +368,6 @@ else
         (rows - 1) * SlotGap;
 
     float panelWidth = gridWidth + pad * 2f;
-
     float panelHeight =
         pad +
         gridHeight +
@@ -398,7 +397,7 @@ else
     );
 
     // Crate heading OUTSIDE the panel.
-    _containerTitle = new Label();
+    _containerTitle = new BitmapFontLabel();
     _containerTitle.Text =
     _openedContainerBlockId == ContainerManager.BarrelBlockId
         ? "Barrel"
@@ -425,7 +424,7 @@ else
     _containerTitle.VerticalAlignment =
         VerticalAlignment.Center;
 
-    _containerTitle.AddThemeFontSizeOverride("font_size", 13);
+    _containerTitle.AddThemeFontSizeOverride("font_size", 10);
 
     _containerTitle.AddThemeColorOverride(
         "font_color",
@@ -494,7 +493,7 @@ else
             );
 
         _containerSlotPanels.Add(slotPanel);
-        _containerSlotLabels.Add(slotPanel.GetChild<Label>(1));
+        _containerSlotLabels.Add(slotPanel.GetChild<BitmapFontLabel>(1));
 
         _containerGrid.AddChild(slotPanel);
     }
@@ -865,9 +864,16 @@ private void OnSlotMouseEntered(int slotIndex)
             slot.MouseEntered += () =>
             {
                 if (_stationSlotIds[index] != null)
+                {
                     SetStationTabStyle(slot, true);
+                    ShowStationTooltip(index);
+                }
             };
-            slot.MouseExited += () => RefreshStationSlotStyles();
+            slot.MouseExited += () =>
+            {
+                HideStationTooltip();
+                RefreshStationSlotStyles();
+            };
 
             _stationSlots[i] = slot;
             _stationSlotIcons[i] = icon;
@@ -875,6 +881,7 @@ private void OnSlotMouseEntered(int slotIndex)
         }
 
         _craftingLayer.CallDeferred("add_child", _stationTabBar);
+        BuildStationTooltip();
         UpdateStationSelector(new List<(string Id, Vector3I Position, float Distance)>());
     }
 
@@ -885,8 +892,8 @@ private void OnSlotMouseEntered(int slotIndex)
 
         _stationSlotIds[0] = "default";
         SetStationSlot(0, "crafter", _craftingPanel?.IsShowingLearnedRecipes == true
-            ? "Hand Crafting — click to return to crafting grid"
-            : "Hand Crafting — click to view learned recipes");
+            ? "Hand Crafting - click to return to crafting grid"
+            : "Hand Crafting - click to view learned recipes");
 
         for (int i = 1; i < 4; i++)
         {
@@ -920,7 +927,8 @@ private void OnSlotMouseEntered(int slotIndex)
     private void SetStationSlot(int index, string itemId, string tooltip)
     {
         _stationSlots[index].Visible = true;
-        _stationSlots[index].TooltipText = tooltip;
+        _stationSlotTooltips[index] = tooltip;
+        _stationSlots[index].TooltipText = "";
 
         if (index == 0 && _craftingPanel != null)
         {
@@ -936,6 +944,69 @@ private void OnSlotMouseEntered(int slotIndex)
         {
             SetPixelIcon(_stationSlotIcons[index], GetItemIcon(itemId));
         }
+    }
+
+    private void BuildStationTooltip()
+    {
+        _stationTooltip = new Panel();
+        _stationTooltip.Visible = false;
+        _stationTooltip.MouseFilter = Control.MouseFilterEnum.Ignore;
+        _stationTooltip.ZIndex = 200;
+
+        var style = new StyleBoxFlat
+        {
+            BgColor = new Color(0.05f, 0.08f, 0.10f, 0.97f),
+            BorderColor = new Color(0.35f, 0.35f, 0.40f),
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1
+        };
+        _stationTooltip.AddThemeStyleboxOverride("panel", style);
+
+        _stationTooltipLabel = new BitmapFontLabel();
+        _stationTooltipLabel.PixelScale = 2;
+        _stationTooltipLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _stationTooltipLabel.VerticalAlignment = VerticalAlignment.Center;
+        _stationTooltipLabel.FontColor = new Color(0.82f, 0.82f, 0.82f);
+        _stationTooltipLabel.Position = new Vector2(6f, 3f);
+        _stationTooltip.AddChild(_stationTooltipLabel);
+
+        _craftingLayer.AddChild(_stationTooltip);
+    }
+
+    private void ShowStationTooltip(int index)
+    {
+        if (_stationTooltip == null || index < 0 || index >= _stationSlots.Length)
+            return;
+
+        string label = _stationSlotTooltips[index];
+        if (string.IsNullOrEmpty(label) || _stationSlots[index] == null)
+            return;
+
+        _stationTooltipLabel.Text = label;
+        float width = Mathf.Max(48f, label.Length * 12f - 2f);
+        _stationTooltip.Size = new Vector2(width + 12f, 22f);
+        _stationTooltipLabel.Size = new Vector2(width, 16f);
+
+        Vector2 slotPos = _stationSlots[index].GlobalPosition;
+        Vector2 slotSize = _stationSlots[index].Size;
+        Vector2 viewport = GetViewport().GetVisibleRect().Size;
+        float x = slotPos.X + (slotSize.X - _stationTooltip.Size.X) * 0.5f;
+        float y = slotPos.Y + slotSize.Y + 4f;
+        if (y + _stationTooltip.Size.Y > viewport.Y - 4f)
+            y = slotPos.Y - _stationTooltip.Size.Y - 4f;
+
+        x = Mathf.Clamp(x, 4f, Mathf.Max(4f, viewport.X - _stationTooltip.Size.X - 4f));
+        y = Mathf.Clamp(y, 4f, Mathf.Max(4f, viewport.Y - _stationTooltip.Size.Y - 4f));
+        _stationTooltip.GlobalPosition = new Vector2(x, y);
+        _stationTooltip.Visible = true;
+    }
+
+    private void HideStationTooltip()
+    {
+        if (_stationTooltip != null)
+            _stationTooltip.Visible = false;
     }
 
     private void HandleStationSlotClick(int index)
@@ -1347,9 +1418,9 @@ private void OnSlotMouseEntered(int slotIndex)
         return tex;
     }
 
-    private Label MakeCountLabel(int fontSize)
+    private BitmapFontLabel MakeCountLabel(int fontSize)
     {
-        var lbl = new Label();
+        var lbl = new BitmapFontLabel();
 
         lbl.HorizontalAlignment =
             HorizontalAlignment.Right;
@@ -1368,18 +1439,15 @@ private void OnSlotMouseEntered(int slotIndex)
             fontSize
         );
 
-        lbl.AutowrapMode =
-            TextServer.AutowrapMode.Off;
-
         lbl.MouseFilter =
             Control.MouseFilterEnum.Ignore;
 
         return lbl;
     }
 
-    private Label MakeKeyHintLabel(int i)
+    private BitmapFontLabel MakeKeyHintLabel(int i)
     {
-        var lbl = new Label();
+        var lbl = new BitmapFontLabel();
 
         lbl.Text =
             i < 9

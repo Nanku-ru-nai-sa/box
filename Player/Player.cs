@@ -93,8 +93,8 @@ public partial class Player : CharacterBody3D
     private const int HotbarSize = 12;
     private Panel[] _hotbarSlots = new Panel[HotbarSize];
     private Panel[] _invHotbarSlots = new Panel[HotbarSize];
-    private Label[] _hotbarLabels = new Label[HotbarSize];
-    private Label[] _invHotbarLabels = new Label[HotbarSize];
+    private BitmapFontLabel[] _hotbarLabels = new BitmapFontLabel[HotbarSize];
+    private BitmapFontLabel[] _invHotbarLabels = new BitmapFontLabel[HotbarSize];
     private int _selectedSlot = 0;
 
     private const int MainInvSize = 48;
@@ -103,12 +103,12 @@ public partial class Player : CharacterBody3D
     private Panel[] _invSlotPanels = new Panel[MainInvSize];
     private ItemTooltip _invTooltip;
     private ItemTooltip _hotbarTooltip;
-    private Label[] _invSlotLabels = new Label[MainInvSize];
+    private BitmapFontLabel[] _invSlotLabels = new BitmapFontLabel[MainInvSize];
 
     private InventorySlot _heldSlot = new InventorySlot();
     private int _heldFromSlot = -1;
     private Panel _cursorPanel;
-    private Label _cursorLabel;
+    private BitmapFontLabel _cursorLabel;
     private TextureRect _cursorTex;
 
     private enum DragMode { None, LmbWithItem, LmbNoItem, RmbDrag, ShiftLmbNoItem }
@@ -145,7 +145,10 @@ public partial class Player : CharacterBody3D
     private readonly Panel[] _stationSlots = new Panel[4];
     private readonly TextureRect[] _stationSlotIcons = new TextureRect[4];
     private readonly string[] _stationSlotIds = new string[4];
+    private readonly string[] _stationSlotTooltips = new string[4];
     private readonly Vector3I[] _stationSlotPositions = new Vector3I[4];
+    private Panel _stationTooltip;
+    private BitmapFontLabel _stationTooltipLabel;
     private string _activeStation = "default";
     private Vector3I _activeStationPosition = Vector3I.Zero;
     private bool _kilnPanelHasPosition = false;
@@ -167,7 +170,7 @@ public partial class Player : CharacterBody3D
     private const int MaxChatHistory = 50;
     private CanvasLayer _chatLayer;
     private LineEdit _chatInput;
-    private Label _chatFeedback;
+    private BitmapFontLabel _chatFeedback;
     private float _feedbackTimer = 0f;
     private const float FeedbackDuration = 3f;
     private double _lastJumpTime = 0.0;
@@ -609,9 +612,9 @@ public bool IsMounted =>
             {
                 Vector3 faceFront = _playerHeadPivot.GlobalPosition +
                     _playerHeadPivot.GlobalBasis *
-                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.32f));
+                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
 
-                _playerCamera.Position = ToLocal(faceFront);
+                SetFirstPersonCameraPosition(faceFront);
             }
             else
             {
@@ -666,6 +669,33 @@ public bool IsMounted =>
     private Vector3 _locomotionBaseModelRotation;
     private bool _locomotionBasePoseCaptured = false;
 
+    // Keep the first-person camera on the face, but stop it at nearby
+    // world geometry so crouching or leaning against a wall cannot put the
+    // camera through a block.
+    private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
+    {
+        Vector3 rayStart = GlobalPosition + Vector3.Up * 0.6f;
+        Vector3 rayEnd = desiredWorldPosition;
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+
+        if (space != null && rayStart.DistanceSquaredTo(rayEnd) > 0.0001f)
+        {
+            var query = PhysicsRayQueryParameters3D.Create(
+                rayStart, rayEnd, CollisionMask);
+            query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+
+            Godot.Collections.Dictionary hit = space.IntersectRay(query);
+            if (hit.Count > 0)
+            {
+                Vector3 hitPosition = hit["position"].AsVector3();
+                Vector3 hitNormal = hit["normal"].AsVector3();
+                desiredWorldPosition = hitPosition + hitNormal * 0.08f;
+            }
+        }
+
+        _playerCamera.Position = ToLocal(desiredWorldPosition);
+    }
+
     private void UpdateFirstPersonArms(float delta)
     {
         if (_playerModelParts == null || !IsInstanceValid(_playerModelParts))
@@ -698,8 +728,8 @@ public bool IsMounted =>
                 // this keeps the view anchored just in front of the face.
                 Vector3 faceFront = _playerHeadPivot.GlobalPosition +
                     _playerHeadPivot.GlobalBasis *
-                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.32f));
-                _playerCamera.Position = ToLocal(faceFront);
+                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
+                SetFirstPersonCameraPosition(faceFront);
             }
             else
             {
@@ -3274,10 +3304,17 @@ public override void _UnhandledInput(InputEvent @event)
 // =====================================================
 if (key.Keycode == Key.Escape)
 {
-    // If pause menu is already open, close it.
+    // If pause menu is already open, let it handle settings/keybind navigation first.
     if (_pauseMenu != null && _pauseMenu.IsOpen)
     {
+        if (_pauseMenu.HandleEscape())
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         _pauseMenu.Close();
+        GetViewport().SetInputAsHandled();
         return;
     }
 
@@ -3285,6 +3322,7 @@ if (key.Keycode == Key.Escape)
     if (_containerOpen)
     {
         CloseContainerWindow();
+        GetViewport().SetInputAsHandled();
         return;
     }
 
@@ -3294,6 +3332,7 @@ if (key.Keycode == Key.Escape)
     if (_creativeMenuOpen)
     {
         ToggleCreativeMenu();
+        GetViewport().SetInputAsHandled();
         return;
     }
 
@@ -3301,6 +3340,7 @@ if (key.Keycode == Key.Escape)
     if (_inventoryOpen)
     {
         ToggleInventory();
+        GetViewport().SetInputAsHandled();
         return;
     }
 
@@ -3308,6 +3348,7 @@ if (key.Keycode == Key.Escape)
     if (_pauseMenu != null)
         _pauseMenu.Open();
 
+    GetViewport().SetInputAsHandled();
     return;
 }
 
@@ -3925,16 +3966,17 @@ if (key.Keycode == Key.Escape)
         );
 
         _chatFeedback =
-            new Label();
+            new BitmapFontLabel();
 
         _chatFeedback.AnchorLeft = 0f;
         _chatFeedback.AnchorRight = 0.6f;
         _chatFeedback.AnchorTop = 1f;
         _chatFeedback.AnchorBottom = 1f;
 
-        _chatFeedback.OffsetTop = -70f;
-        _chatFeedback.OffsetBottom = -46f;
+        _chatFeedback.OffsetTop = -38f;
+        _chatFeedback.OffsetBottom = -18f;
         _chatFeedback.OffsetLeft = 8f;
+        _chatFeedback.AnchorRight = 0.45f;
 
         _chatFeedback.AddThemeColorOverride(
             "font_color",
@@ -3943,7 +3985,7 @@ if (key.Keycode == Key.Escape)
 
         _chatFeedback.AddThemeFontSizeOverride(
             "font_size",
-            13
+            10
         );
 
         _chatFeedback.Visible = false;

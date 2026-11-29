@@ -15,21 +15,21 @@ using System.Collections.Generic;
 public partial class SettingsPanel : Panel
 {
     private readonly Action _onClose;
-    private readonly string _closeLabel;
+    private readonly string _closeBitmapFontLabel;
 
     private Control _settingsTab;
     private Control _keybindsTab;
-    private Button _settingsTabBtn;
-    private Button _keybindsTabBtn;
+    private BitmapFontButton _settingsTabBtn;
+    private BitmapFontButton _keybindsTabBtn;
 
     private string _listeningAction = null;
-    private readonly Dictionary<string, Button> _keybindButtons = new();
-    private Label _listenHint;
+    private readonly Dictionary<string, BitmapFontButton> _keybindButtons = new();
+    private BitmapFontLabel _listenHint;
 
-    public SettingsPanel(Action onClose, string closeLabel = "Close")
+    public SettingsPanel(Action onClose, string closeBitmapFontLabel = "Close")
     {
         _onClose = onClose;
-        _closeLabel = closeLabel;
+        _closeBitmapFontLabel = closeBitmapFontLabel;
     }
 
     public override void _Ready()
@@ -71,10 +71,10 @@ public partial class SettingsPanel : Panel
         outer.AddThemeConstantOverride("separation", 14);
         AddChild(outer);
 
-        var title = new Label();
+        var title = new BitmapFontLabel();
         title.Text = "Settings";
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        title.AddThemeFontSizeOverride("font_size", 22);
+        title.AddThemeFontSizeOverride("font_size", 14);
         outer.AddChild(title);
 
         // ================================================================
@@ -85,13 +85,17 @@ public partial class SettingsPanel : Panel
         tabRow.Alignment = BoxContainer.AlignmentMode.Center;
         tabRow.AddThemeConstantOverride("separation", 8);
 
-        _settingsTabBtn = new Button();
+        _settingsTabBtn = new BitmapFontButton();
         _settingsTabBtn.Text = "Settings";
+        _settingsTabBtn.CustomMinimumSize = new Vector2(130f, 34f);
+        _settingsTabBtn.PixelScale = 2;
         _settingsTabBtn.ToggleMode = true;
         _settingsTabBtn.ButtonPressed = true;
 
-        _keybindsTabBtn = new Button();
+        _keybindsTabBtn = new BitmapFontButton();
         _keybindsTabBtn.Text = "Keybinds";
+        _keybindsTabBtn.CustomMinimumSize = new Vector2(130f, 34f);
+        _keybindsTabBtn.PixelScale = 2;
         _keybindsTabBtn.ToggleMode = true;
 
         tabRow.AddChild(_settingsTabBtn);
@@ -114,7 +118,7 @@ public partial class SettingsPanel : Panel
         // CLOSE
         // ================================================================
 
-        var closeBtn = MakeButton(_closeLabel);
+        var closeBtn = MakeButton(_closeBitmapFontLabel);
 
         closeBtn.Pressed += () =>
         {
@@ -199,33 +203,82 @@ public partial class SettingsPanel : Panel
         var fsRow = new HBoxContainer();
         fsRow.AddThemeConstantOverride("separation", 12);
 
-        var fsLabel = new Label();
-        fsLabel.Text = "Fullscreen";
-        fsLabel.CustomMinimumSize = new Vector2(180f, 0f);
+        var fsBitmapFontLabel = new BitmapFontLabel();
+        fsBitmapFontLabel.PixelScale = 2;
+        fsBitmapFontLabel.Text = "Fullscreen";
+        fsBitmapFontLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
         var fsToggle = new CheckButton();
         fsToggle.ButtonPressed = sm.Fullscreen;
 
-        fsRow.AddChild(fsLabel);
+        fsBitmapFontLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        fsRow.AddChild(fsBitmapFontLabel);
+        fsRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         fsRow.AddChild(fsToggle);
 
         vbox.AddChild(fsRow);
 
         // ------------------------------------------------------------
+        // Bitmap Font Accessibility
+        // ------------------------------------------------------------
+
+        var fontRow = new HBoxContainer();
+        fontRow.AddThemeConstantOverride("separation", 12);
+
+        var fontLabel = new BitmapFontLabel();
+        fontLabel.PixelScale = 2;
+        fontLabel.Text = "Box Pixel Font";
+        fontLabel.CustomMinimumSize = new Vector2(180f, 0f);
+
+        var fontToggle = new CheckButton();
+        fontToggle.ButtonPressed = sm.UseBitmapFont;
+        fontToggle.TooltipText = "Turn off to use the standard, more readable font.";
+
+        fontLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        fontRow.AddChild(fontLabel);
+        fontRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        fontRow.AddChild(fontToggle);
+        vbox.AddChild(fontRow);
+
+        // ------------------------------------------------------------
+        // Capital Letters
+        // ------------------------------------------------------------
+
+        var capitalsRow = new HBoxContainer();
+        capitalsRow.AddThemeConstantOverride("separation", 12);
+
+        var capitalsLabel = new BitmapFontLabel();
+        capitalsLabel.PixelScale = 2;
+        capitalsLabel.Text = "Use Capital Letters";
+        capitalsLabel.CustomMinimumSize = new Vector2(180f, 0f);
+
+        var capitalsToggle = new CheckButton();
+        capitalsToggle.ButtonPressed = sm.UseCapitalLetters;
+        capitalsToggle.TooltipText = "Display UI text in capital letters.";
+
+        capitalsLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        capitalsRow.AddChild(capitalsLabel);
+        capitalsRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        capitalsRow.AddChild(capitalsToggle);
+        vbox.AddChild(capitalsRow);
+
         // Show Player Stats
         // ------------------------------------------------------------
 
         var statsRow = new HBoxContainer();
         statsRow.AddThemeConstantOverride("separation", 12);
 
-        var statsLabel = new Label();
-        statsLabel.Text = "Show Player Stats";
-        statsLabel.CustomMinimumSize = new Vector2(180f, 0f);
+        var statsBitmapFontLabel = new BitmapFontLabel();
+        statsBitmapFontLabel.PixelScale = 2;
+        statsBitmapFontLabel.Text = "Show Player Stats";
+        statsBitmapFontLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
         var statsToggle = new CheckButton();
         statsToggle.ButtonPressed = sm.ShowPlayerStats;
 
-        statsRow.AddChild(statsLabel);
+        statsBitmapFontLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        statsRow.AddChild(statsBitmapFontLabel);
+        statsRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         statsRow.AddChild(statsToggle);
 
         vbox.AddChild(statsRow);
@@ -233,6 +286,16 @@ public partial class SettingsPanel : Panel
         // ============================================================
         // SIGNALS
         // ============================================================
+
+        fontToggle.Toggled += v =>
+        {
+            SettingsManager.Instance?.SetUseBitmapFont(v);
+        };
+
+        capitalsToggle.Toggled += v =>
+        {
+            SettingsManager.Instance?.SetUseCapitalLetters(v);
+        };
 
         sensSlider.ValueChanged += v =>
         {
@@ -269,7 +332,7 @@ public partial class SettingsPanel : Panel
     // SLIDER
     // ================================================================
 
-    private (HSlider, Label) AddSlider(
+    private (HSlider, BitmapFontLabel) AddSlider(
         VBoxContainer parent,
         string labelText,
         float current,
@@ -280,7 +343,8 @@ public partial class SettingsPanel : Panel
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 10);
 
-        var lbl = new Label();
+        var lbl = new BitmapFontLabel();
+        lbl.PixelScale = 2;
         lbl.Text = labelText;
         lbl.CustomMinimumSize = new Vector2(180f, 0f);
 
@@ -300,7 +364,8 @@ public partial class SettingsPanel : Panel
                     ? ((int)(v * 100)).ToString() + "%"
                     : ((int)v).ToString();
 
-        var valLbl = new Label();
+        var valLbl = new BitmapFontLabel();
+        valLbl.PixelScale = 2;
         valLbl.Text = FormatVal(current);
         valLbl.CustomMinimumSize = new Vector2(48f, 0f);
         valLbl.HorizontalAlignment = HorizontalAlignment.Right;
@@ -362,7 +427,8 @@ public partial class SettingsPanel : Panel
         var vbox = new VBoxContainer();
         vbox.AddThemeConstantOverride("separation", 8);
 
-        _listenHint = new Label();
+        _listenHint = new BitmapFontLabel();
+        _listenHint.PixelScale = 2;
         _listenHint.Text = "";
         _listenHint.HorizontalAlignment = HorizontalAlignment.Center;
 
@@ -388,13 +454,15 @@ public partial class SettingsPanel : Panel
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 10);
 
-            var lbl = new Label();
+            var lbl = new BitmapFontLabel();
+            lbl.PixelScale = 2;
             lbl.Text = label;
             lbl.CustomMinimumSize = new Vector2(150f, 0f);
 
             row.AddChild(lbl);
 
-            var keyBtn = new Button();
+            var keyBtn = new BitmapFontButton();
+            keyBtn.PixelScale = 2;
             keyBtn.CustomMinimumSize = new Vector2(120f, 0f);
 
             keyBtn.Text =
@@ -407,7 +475,8 @@ public partial class SettingsPanel : Panel
 
             _keybindButtons[action] = keyBtn;
 
-            var resetBtn = new Button();
+            var resetBtn = new BitmapFontButton();
+            resetBtn.PixelScale = 2;
             resetBtn.Text = "Reset";
             resetBtn.CustomMinimumSize = new Vector2(64f, 0f);
 
@@ -439,7 +508,7 @@ public partial class SettingsPanel : Panel
     // KEY LISTENING
     // ================================================================
 
-    private void BeginListening(string action, Button button)
+    private void BeginListening(string action, BitmapFontButton button)
     {
         CancelListening();
 
@@ -458,6 +527,17 @@ public partial class SettingsPanel : Panel
         _listenHint.Text = "";
 
         RefreshKeyButtons();
+    }
+
+    // Returns true only when Escape cancelled an active key rebind.
+    // Otherwise PauseMenu uses Escape to return to its main pause screen.
+    public bool HandleEscape()
+    {
+        if (_listeningAction == null)
+            return false;
+
+        CancelListening();
+        return true;
     }
 
     private void RefreshKeyButtons()
@@ -510,7 +590,8 @@ public partial class SettingsPanel : Panel
 
     private Button MakeButton(string text)
     {
-        var btn = new Button();
+        var btn = new BitmapFontButton();
+        btn.PixelScale = 2;
 
         btn.Text = text;
         btn.CustomMinimumSize = new Vector2(240f, 44f);

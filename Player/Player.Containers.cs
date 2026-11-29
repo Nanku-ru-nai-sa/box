@@ -18,10 +18,10 @@ private string _openedContainerBlockId = "";
     // Container UI.
     private Panel _containerPanel;
     private GridContainer _containerGrid;
-    private Label _containerTitle;
+    private BitmapFontLabel _containerTitle;
 
     private readonly List<Panel> _containerSlotPanels = new();
-    private readonly List<Label> _containerSlotLabels = new();
+    private readonly List<BitmapFontLabel> _containerSlotLabels = new();
     private const float CrateCloseRange = 7f;
 
     // =========================================================

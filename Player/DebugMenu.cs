@@ -4,7 +4,7 @@ using System;
 public partial class DebugMenu : CanvasLayer
 {
     private Panel _panel;
-    private Label _label;
+    private BitmapFontLabel _label;
     private Button _pauseTimeButton;
     private Button _advanceDayButton;
     private Button _advanceHourButton;
@@ -216,7 +216,7 @@ public partial class DebugMenu : CanvasLayer
             style
         );
 
-        _label = new Label();
+        _label = new BitmapFontLabel();
 
         _label.Position =
             new Vector2(20, 15);
@@ -242,7 +242,7 @@ public partial class DebugMenu : CanvasLayer
 
     private Button CreateTestButton(string text, float y, Action pressed)
     {
-        var button = new Button();
+        var button = new BitmapFontButton();
         button.Position = new Vector2(20, y);
         button.Size = new Vector2(335, 45);
         button.Text = text;

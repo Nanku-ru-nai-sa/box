@@ -15,11 +15,11 @@ public partial class ItemTooltip : Control
 {
     private Panel           _bg;
     private VBoxContainer   _vbox;
-    private Label _titleLabel;
-    private Label _miningRow;
-    private Label _cooldownRow;
-    private Label _damageRow;
-    private Label _durabilityRow;
+    private BitmapFontLabel _titleLabel;
+    private BitmapFontLabel _miningRow;
+    private BitmapFontLabel _cooldownRow;
+    private BitmapFontLabel _damageRow;
+    private BitmapFontLabel _durabilityRow;
 
     public override void _Ready()
     {
@@ -47,8 +47,8 @@ public partial class ItemTooltip : Control
         _vbox.AddThemeConstantOverride("separation", 3);
         _bg.AddChild(_vbox);
 
-        _titleLabel = new Label();
-        _titleLabel.AddThemeFontSizeOverride("font_size", 13);
+        _titleLabel = new BitmapFontLabel();
+        _titleLabel.AddThemeFontSizeOverride("font_size", 10);
         _titleLabel.AddThemeColorOverride("font_color", new Color(0.4f, 0.85f, 0.95f));
         _vbox.AddChild(_titleLabel);
 
@@ -58,10 +58,10 @@ public partial class ItemTooltip : Control
         _durabilityRow = MakeRow(_vbox);
     }
 
-    private Label MakeRow(VBoxContainer parent)
+    private BitmapFontLabel MakeRow(VBoxContainer parent)
     {
-        var lbl = new Label();
-        lbl.AddThemeFontSizeOverride("font_size", 11);
+        var lbl = new BitmapFontLabel();
+        lbl.AddThemeFontSizeOverride("font_size", 10);
         lbl.AddThemeColorOverride("font_color", new Color(0.85f, 0.85f, 0.85f));
         parent.AddChild(lbl);
         return lbl;
@@ -95,16 +95,16 @@ public partial class ItemTooltip : Control
         {
             // Row label uses the tool's own family name (e.g. "Pickaxe: 2")
             // rather than a generic "Pixels" label - matches the reference image.
-            _miningRow.Text   = $"Pixels: {item.MiningPower}";
-            _cooldownRow.Text = $"Cooldown: {item.CooldownSeconds:0.00}s";
-            _damageRow.Text   = $"Damage: {item.AttackDamage:0.0}";
+            _miningRow.Text   = $"{ "Pixels".PadRight(8)}: {item.MiningPower}";
+            _cooldownRow.Text = $"{ "Cooldown".PadRight(8)}: {item.CooldownSeconds:0.00}s";
+            _damageRow.Text   = $"{ "Damage".PadRight(8)}: {item.AttackDamage:0.0}";
         }
 
         _durabilityRow.Visible = item.HasDurability;
         if (item.HasDurability)
         {
             int current = currentDurability ?? item.MaxDurability;
-            _durabilityRow.Text = $"Durability: {current}/{item.MaxDurability}";
+            _durabilityRow.Text = $"{ "Dura".PadRight(8)}: {current}/{item.MaxDurability}";
         }
 
         Visible = true;

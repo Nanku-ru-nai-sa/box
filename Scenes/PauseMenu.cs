@@ -60,6 +60,21 @@ public partial class PauseMenu : Node
         GetTree().Paused = false;
         Input.MouseMode  = Input.MouseModeEnum.Captured;
     }
+
+    // Escape first navigates out of Settings; a second Escape closes the pause menu.
+    // If a keybind is currently listening, its Escape is consumed as "cancel bind".
+    public bool HandleEscape()
+    {
+        if (!IsOpen || _settingsPanel == null || !_settingsPanel.Visible)
+            return false;
+
+        if (_settingsPanel is SettingsPanel settings && settings.HandleEscape())
+            return true;
+
+        _settingsPanel.Visible = false;
+        _panel.Visible = true;
+        return true;
+    }
     public override void _UnhandledInput(InputEvent @event)
 {
     if (!IsOpen)
@@ -107,7 +122,7 @@ public partial class PauseMenu : Node
         vbox.AddThemeConstantOverride("separation", 14);
         _panel.AddChild(vbox);
 
-        var title = new Label();
+        var title = new BitmapFontLabel();
         title.Text                = "Paused";
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.AddThemeFontSizeOverride("font_size", 26);
@@ -155,10 +170,11 @@ public partial class PauseMenu : Node
 
     private Button MakeButton(string text)
     {
-        var btn = new Button();
+        var btn = new BitmapFontButton();
         btn.Text              = text;
-        btn.CustomMinimumSize = new Vector2(240f, 44f);
-        btn.AddThemeFontSizeOverride("font_size", 16);
+        btn.CustomMinimumSize = new Vector2(260f, 40f);
+        btn.PixelScale = 2;
+        btn.AddThemeFontSizeOverride("font_size", 10);
         return btn;
     }
 }

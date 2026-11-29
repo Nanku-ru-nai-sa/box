@@ -13,7 +13,7 @@ private CanvasLayer _deathLayer;
 private Vector3 _deathPosition;
 private bool _deathHandled = false;
 private bool _deathScreenOpen = false;
-private Label _deathLocationLabel;
+private BitmapFontLabel _deathLocationLabel;
 
 // -------------------------------------------------------------------------
 // INITIALIZE
@@ -183,7 +183,7 @@ center.AddThemeConstantOverride(
 _deathPanel.AddChild(center);
 
 // Death title.
-var title = new Label();
+var title = new BitmapFontLabel();
 
 title.Text = "YOU DIED";
 
@@ -198,7 +198,7 @@ title.AddThemeFontSizeOverride(
 center.AddChild(title);
 
 // Death location.
-_deathLocationLabel = new Label();
+_deathLocationLabel = new BitmapFontLabel();
 
 _deathLocationLabel.Name = "DeathLocation";
 _deathLocationLabel.Text = "Death Location";
@@ -214,7 +214,7 @@ _deathLocationLabel.AddThemeFontSizeOverride(
 center.AddChild(_deathLocationLabel);
 
 // Respawn button.
-var respawnButton = new Button();
+var respawnButton = new BitmapFontButton();
 
 respawnButton.Text = "Respawn";
 
@@ -226,7 +226,7 @@ respawnButton.Pressed += RespawnPlayer;
 center.AddChild(respawnButton);
 
 // Main menu button.
-var menuButton = new Button();
+var menuButton = new BitmapFontButton();
 
 menuButton.Text = "Return to Main Menu";
 

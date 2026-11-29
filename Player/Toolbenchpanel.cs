@@ -47,14 +47,14 @@ public partial class ToolBenchPanel : Control
     private Control       _socketRow;
     private Panel[]       _socketPanels = new Panel[4];
     private TextureRect[] _socketTex    = new TextureRect[4];
-    private Label[]       _socketCount  = new Label[4];
+    private BitmapFontLabel[]       _socketCount  = new BitmapFontLabel[4];
     private Panel         _centerPiece;
 
     private Panel        _outputSlot;
     private ItemTooltip  _tooltip;
     private TextureRect  _outputTex;
-    private Label        _outputLabel;
-    private Label        _statusLabel;
+    private BitmapFontLabel        _outputLabel;
+    private BitmapFontLabel        _statusLabel;
 
     // Live "does the current socket state make a craftable tool" check —
     // recomputed by UpdateOutputPreview() after every socket change.
@@ -131,10 +131,10 @@ public partial class ToolBenchPanel : Control
 
     private void BuildTitle()
     {
-        var title = new Label();
+        var title = new BitmapFontLabel();
         title.Text = "Tool Bench";
         title.Position = new Vector2(0f, -24f); // matches CraftingPanel's external title
-        title.AddThemeFontSizeOverride("font_size", 13);
+        title.AddThemeFontSizeOverride("font_size", 10);
         title.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
         title.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(title);
@@ -270,7 +270,7 @@ public partial class ToolBenchPanel : Control
             _socketCount[i]  = lbl;
 
             bool isTopRow = centers[i].Y < centerY; // centers[i] is at row0Y+28 or row2Y+28
-            var caption = new Label();
+            var caption = new BitmapFontLabel();
             caption.Text                = SocketLabels[i];
             caption.HorizontalAlignment = HorizontalAlignment.Center;
             caption.Position            = new Vector2(centers[i].X - (SlotSz + 16f) / 2f, isTopRow ? topLeft.Y - 14f : topLeft.Y + cornerSz + 3f);
@@ -293,7 +293,7 @@ public partial class ToolBenchPanel : Control
         float outputRowY  = 253f;
         float gridBottom  = 2 * (SlotSz + SlotGap) + SlotSz; // bottom edge of bottom row
 
-        var arrow = new Label();
+        var arrow = new BitmapFontLabel();
         arrow.Text                = "↓";
         arrow.HorizontalAlignment = HorizontalAlignment.Center;
         arrow.Position            = new Vector2(gridX, gridBottom + (outputRowY - gridBottom) / 2f - 8f);
@@ -316,7 +316,7 @@ public partial class ToolBenchPanel : Control
         _outputSlot.MouseExited += () => _tooltip?.HideTooltip();
         _socketRow.AddChild(_outputSlot);
 
-        _outputLabel = new Label();
+        _outputLabel = new BitmapFontLabel();
         _outputLabel.Text                = "";
         _outputLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _outputLabel.Position            = new Vector2(0f, outputRowY + outSz + 4f);
@@ -326,12 +326,11 @@ public partial class ToolBenchPanel : Control
         _outputLabel.MouseFilter         = MouseFilterEnum.Ignore;
         _socketRow.AddChild(_outputLabel);
 
-        _statusLabel = new Label();
+        _statusLabel = new BitmapFontLabel();
         _statusLabel.Text                = "";
         _statusLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _statusLabel.Position            = new Vector2(0f, outputRowY + outSz + 22f);
         _statusLabel.CustomMinimumSize   = new Vector2(PanelW, 32f);
-        _statusLabel.AutowrapMode        = TextServer.AutowrapMode.Word;
         _statusLabel.AddThemeFontSizeOverride("font_size", 10);
         _statusLabel.AddThemeColorOverride("font_color", new Color(0.8f, 0.35f, 0.3f)); // red - shown for invalid/failed craft reasons
         _statusLabel.MouseFilter         = MouseFilterEnum.Ignore;
@@ -708,9 +707,9 @@ public partial class ToolBenchPanel : Control
         return tex;
     }
 
-    private Label MakeCountLbl()
+    private BitmapFontLabel MakeCountLbl()
     {
-        var lbl = new Label();
+        var lbl = new BitmapFontLabel();
         lbl.HorizontalAlignment = HorizontalAlignment.Right;
         lbl.VerticalAlignment   = VerticalAlignment.Bottom;
         lbl.AnchorRight         = 1f; lbl.AnchorBottom = 1f;
