@@ -255,7 +255,7 @@ public partial class CraftingPanel : Control
         _gridView.AddChild(_outputSlot);
 
         // Clear button — bottom-left corner of the panel, for now.
-        float clearW = 50f, clearH = 22f;
+        float clearW = 70f, clearH = 22f;
         float panelBottomLocal = 339f - 14f; // panel height minus _gridView's own top offset
         var clearBtn = new BitmapFontButton();
         clearBtn.Text              = "Clear";
