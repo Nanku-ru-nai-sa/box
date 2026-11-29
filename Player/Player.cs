@@ -153,6 +153,7 @@ public partial class Player : CharacterBody3D
     private CreativeMenu _creativeMenu;
     private CanvasLayer _creativeMenuLayer;
     private bool _creativeMenuOpen = false;
+    private bool _creativeMenuOpenedInventory = false;
 
     private StatsHud _statsHud;
     private CanvasLayer _statsHudLayer;
@@ -3279,17 +3280,19 @@ if (key.Keycode == Key.Escape)
         return;
     }
 
+    // Close the creative catalog first. If it opened the inventory itself,
+    // ToggleCreativeMenu also closes that inventory; otherwise the inventory
+    // remains open underneath it.
+    if (_creativeMenuOpen)
+    {
+        ToggleCreativeMenu();
+        return;
+    }
+
     // Otherwise close normal inventory.
     if (_inventoryOpen)
     {
         ToggleInventory();
-        return;
-    }
-
-    // Otherwise close creative menu.
-    if (_creativeMenuOpen)
-    {
-        ToggleCreativeMenu();
         return;
     }
 
@@ -3346,7 +3349,7 @@ if (key.Keycode == Key.Escape)
         // =====================================================
 
         if (key.Keycode == Key.V &&
-            !_inventoryOpen &&
+            !_containerOpen &&
             (_creativeMenuOpen ||
              GameModeManager.Instance?.IsCreate == true))
         {
@@ -3532,6 +3535,7 @@ if (key.Keycode == Key.Escape)
 
         if (_inventoryOpen)
         {
+            _equipmentPanel?.ResetPreviewLook();
             _hotbarLayer.Visible = false;
 
             if (_statsHudLayer != null)
