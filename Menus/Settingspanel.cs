@@ -398,7 +398,7 @@ public partial class SettingsPanel : Panel
             keyBtn.CustomMinimumSize = new Vector2(120f, 0f);
 
             keyBtn.Text =
-                KeybindsManager.Instance?.GetKeyBitmapFontLabel(action) ?? "—";
+                KeybindsManager.Instance?.GetKeyLabel(action) ?? "—";
 
             keyBtn.Pressed += () =>
                 BeginListening(action, keyBtn);
@@ -465,7 +465,7 @@ public partial class SettingsPanel : Panel
         foreach (var kvp in _keybindButtons)
         {
             kvp.Value.Text =
-                KeybindsManager.Instance?.GetKeyBitmapFontLabel(kvp.Key) ?? "—";
+                KeybindsManager.Instance?.GetKeyLabel(kvp.Key) ?? "—";
         }
     }
 
