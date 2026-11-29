@@ -288,8 +288,11 @@ private float _stepTargetY = 0f;
     private bool _isDayDespawning = false;
     private float _dayDespawnElapsed = 0f;
     private Vector3 _dayDespawnStartPosition;
-    private const float DayDespawnDuration = 2.25f;
-    private const float DayDespawnSinkDistance = 2.5f;
+    // Naturally hostile mobs remain in the world for five minutes, then fade out.
+    private float _hostileLifetime = 0f;
+    private bool _hostileFadeStarted = false;
+    private const float HostileLifetimeSeconds = 300f;
+    private const float HostileFadeSeconds = 2f;
 
     private DayNightCycle _dayNightCycle;
 
@@ -1081,6 +1084,43 @@ private void RollAppearance()
         }
     }
 
+
+    private void UpdateHostileLifetime(float delta)
+    {
+        if (!IsNaturallyHostile() || _health <= 0f || _isBreeding)
+            return;
+
+        _hostileLifetime += delta;
+        if (_hostileLifetime < HostileLifetimeSeconds)
+            return;
+
+        if (!_hostileFadeStarted)
+        {
+            _hostileFadeStarted = true;
+            Velocity = Vector3.Zero;
+            _hasMovementTarget = false;
+            CollisionLayer = 0;
+            CollisionMask = 0;
+        }
+
+        float fade = Mathf.Clamp(
+            (_hostileLifetime - HostileLifetimeSeconds) / HostileFadeSeconds,
+            0f,
+            1f
+        );
+
+        if (_mobModel != null && GodotObject.IsInstanceValid(_mobModel))
+        {
+            foreach (Node node in _mobModel.FindChildren("*", "GeometryInstance3D", true, false))
+            {
+                if (node is GeometryInstance3D visual)
+                    visual.Transparency = fade;
+            }
+        }
+
+        if (fade >= 1f)
+            QueueFree();
+    }
 
     private bool IsNaturallyHostile()
     {
@@ -1902,6 +1942,8 @@ private void RollAppearance()
 
     public override void _Process(double delta)
     {
+        UpdateHostileLifetime((float)delta);
+
         if (!_pausedForDistance &&
             (IsMounted || _health <= 0f || !_hasLanded || _isDayDespawning || _isBreeding))
             return;
@@ -1958,24 +2000,8 @@ private void RollAppearance()
 
     public override void _PhysicsProcess(double delta)
     {
-        float dt =
-            (float)delta;
-
+        float dt = (float)delta;
         UpdateMobFallAndVoidDamage(dt);
-
-        if (UpdateDayDespawn(dt))
-            return;
-
-        // Only mobs whose original definition is hostile despawn.
-        // Neutral animals that become angry (for example, Beefalo) remain.
-        if (!_isDayDespawning &&
-            IsNaturallyHostile() &&
-            IsDaytime())
-        {
-            BeginDayDespawn();
-            UpdateDayDespawn(dt);
-            return;
-        }
 
         if (_sleepWakeTimer > 0f)
             _sleepWakeTimer = Mathf.Max(0f, _sleepWakeTimer - dt);
