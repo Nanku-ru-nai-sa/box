@@ -972,7 +972,7 @@ else if (b.BlockId is "crate" or "barrel")
         // Survival plants must be planted on natural dirt-like ground.
         // Create mode is intentionally exempt so items can be placed freely.
         if (consume && placedResource != null &&
-            (placedResource.IsCross || placedResource.IsFlatGround))
+            (placedResource.IsCross || placedResource.BlockId == "clover"))
         {
             Vector3I plantCell = new Vector3I(
                 Mathf.FloorToInt(worldTarget.X),
