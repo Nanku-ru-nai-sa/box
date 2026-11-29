@@ -133,7 +133,7 @@ public partial class ToolBenchPanel : Control
     {
         var title = new BitmapFontLabel();
         title.Text = "Tool Bench";
-        title.Position = new Vector2(0f, -24f); // matches CraftingPanel's external title
+        title.Position = new Vector2(0f, -16f); // matches the other workstation titles
         title.AddThemeFontSizeOverride("font_size", 10);
         title.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
         title.MouseFilter = MouseFilterEnum.Ignore;
