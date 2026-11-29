@@ -1175,11 +1175,13 @@ private void OnSlotMouseEntered(int slotIndex)
         _creativeMenu.OffsetRight =
             w / 2f;
 
+        // Match the container layout: the item catalog sits directly above
+        // the main inventory, leaving both side panels visible.
         _creativeMenu.OffsetTop =
-            -h / 2f;
+            -190f - h;
 
         _creativeMenu.OffsetBottom =
-            h / 2f;
+            -190f;
 
         _creativeMenu.Visible = false;
 
@@ -1528,33 +1530,40 @@ private Control GetSlotControl(int slotIndex)
 
     private void ToggleCreativeMenu()
     {
-        _creativeMenuOpen =
-            !_creativeMenuOpen;
-
-        _creativeMenu.Visible =
-            _creativeMenuOpen;
-
-        if (_creativeMenuOpen)
+        if (!_creativeMenuOpen)
         {
-            _hotbarLayer.Visible = false;
+            // The V catalog is an extension of the inventory. If the player
+            // opened it from gameplay, open the inventory underneath it too.
+            _creativeMenuOpenedInventory = !_inventoryOpen;
+            if (_creativeMenuOpenedInventory)
+                ToggleInventory();
 
+            _creativeMenuOpen = true;
+            _creativeMenu.Visible = true;
+
+            _hotbarLayer.Visible = false;
             if (_statsHudLayer != null)
                 _statsHudLayer.Visible = false;
 
-            Input.MouseMode =
-                Input.MouseModeEnum.Visible;
+            CallDeferred(nameof(RefreshInventorySidePanelVisibility));
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+            return;
+        }
+
+        _creativeMenuOpen = false;
+        _creativeMenu.Visible = false;
+
+        // Only close the inventory if the catalog was the thing that opened it.
+        if (_creativeMenuOpenedInventory)
+        {
+            _creativeMenuOpenedInventory = false;
+            ToggleInventory();
         }
         else
         {
-            _hotbarLayer.Visible =
-                _hudVisible;
-
-            if (_statsHudLayer != null)
-                _statsHudLayer.Visible =
-                    _hudVisible;
-
-            Input.MouseMode =
-                Input.MouseModeEnum.Captured;
+            // The player already had the inventory open before pressing V.
+            CallDeferred(nameof(RefreshInventorySidePanelVisibility));
+            Input.MouseMode = Input.MouseModeEnum.Visible;
         }
     }
 
