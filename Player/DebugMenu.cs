@@ -1,12 +1,14 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Collections.Generic;
 
 public partial class DebugMenu : CanvasLayer
 {
     private Panel _panel;
     private VBoxContainer _content;
     private VBoxContainer _debugLines;
+    private readonly List<BitmapFontLabel> _lineLabels = new();
     private BitmapFontButton _pauseTimeButton;
     private BitmapFontButton _seasonLockButton;
     private BitmapFontButton _chunkBordersButton;
@@ -157,23 +159,36 @@ public partial class DebugMenu : CanvasLayer
 
     private void SetDebugLines(params string[] lines)
     {
-        foreach (Node child in _debugLines.GetChildren())
-            child.QueueFree();
-
-        foreach (string line in lines)
+        // Reuse the existing labels while the menu is open. Rebuilding the
+        // entire list every frame caused queued nodes to pile up and made
+        // the debug panel progressively slower.
+        if (_lineLabels.Count != lines.Length)
         {
-            var label = new BitmapFontLabel
+            foreach (BitmapFontLabel oldLabel in _lineLabels)
             {
-                Text = line,
-                PixelScale = 2,
-                FontColor = new Color(0.84f, 0.84f, 0.84f),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                CustomMinimumSize = new Vector2(0f, 13f),
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
-            };
-            _debugLines.AddChild(label);
+                _debugLines.RemoveChild(oldLabel);
+                oldLabel.QueueFree();
+            }
+            _lineLabels.Clear();
+
+            foreach (string unused in lines)
+            {
+                var label = new BitmapFontLabel
+                {
+                    PixelScale = 2,
+                    FontColor = new Color(0.84f, 0.84f, 0.84f),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    CustomMinimumSize = new Vector2(0f, 13f),
+                    SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+                };
+                _debugLines.AddChild(label);
+                _lineLabels.Add(label);
+            }
         }
+
+        for (int i = 0; i < lines.Length; i++)
+            _lineLabels[i].Text = lines[i];
     }
 
     private void SetMenuVisible(bool visible)
