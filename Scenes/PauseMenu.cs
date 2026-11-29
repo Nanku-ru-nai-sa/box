@@ -157,8 +157,9 @@ public partial class PauseMenu : Node
     {
         var btn = new BitmapFontButton();
         btn.Text              = text;
-        btn.CustomMinimumSize = new Vector2(240f, 44f);
-        btn.AddThemeFontSizeOverride("font_size", 16);
+        btn.CustomMinimumSize = new Vector2(260f, 40f);
+        btn.PixelScale = 2;
+        btn.AddThemeFontSizeOverride("font_size", 10);
         return btn;
     }
 }
