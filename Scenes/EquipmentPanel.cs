@@ -310,7 +310,7 @@ public partial class EquipmentPanel : Control
         // Let the body follow a little, while the head completes the turn.
         // Let the shoulders and torso follow more of the cursor turn;
         // the head still completes the remaining movement.
-        _previewTargetYaw = totalYaw * 0.45f;
+        _previewTargetYaw = totalYaw * 0.30f;
         _previewTargetHeadYaw = totalYaw - _previewTargetYaw;
         _previewTargetPitch = totalPitch;
 
