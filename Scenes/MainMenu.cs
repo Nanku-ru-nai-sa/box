@@ -945,14 +945,12 @@ public partial class MainMenu : Control
                 8
             );
 
-            var nameBtn = MakeButton(
-                world.DisplayName
-            );
+            var selectBtn = new BitmapFontButton();
+            selectBtn.Text = ">";
+            selectBtn.CustomMinimumSize = new Vector2(44f, 44f);
+            selectBtn.AddThemeFontSizeOverride("font_size", 16);
 
-            nameBtn.SizeFlagsHorizontal =
-                Control.SizeFlags.ExpandFill;
-
-            nameBtn.Pressed += () =>
+            selectBtn.Pressed += () =>
             {
                 SaveManager.Instance.SetActiveWorld(
                     world.Id
@@ -960,6 +958,12 @@ public partial class MainMenu : Control
 
                 BeginWorldLoading();
             };
+
+            var nameLabel = new BitmapFontLabel();
+            nameLabel.Text = world.DisplayName;
+            nameLabel.VerticalAlignment = VerticalAlignment.Center;
+            nameLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            nameLabel.AddThemeFontSizeOverride("font_size", 16);
 
             var deleteBtn = new BitmapFontButton();
 
@@ -987,7 +991,8 @@ public partial class MainMenu : Control
                 );
             };
 
-            row.AddChild(nameBtn);
+            row.AddChild(selectBtn);
+            row.AddChild(nameLabel);
             row.AddChild(deleteBtn);
 
             _worldListContainer.AddChild(row);
