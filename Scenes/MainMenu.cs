@@ -877,6 +877,45 @@ public partial class MainMenu : Control
         content.AddChild(progress);
     }
 
+    // Keeps the real LineEdit for keyboard input, but draws its visible
+    // text and placeholder with the same bitmap font used by the menus.
+    private LineEdit CreateBitmapFontInput(string placeholder)
+    {
+        var edit = new LineEdit();
+        edit.PlaceholderText = placeholder;
+        edit.CustomMinimumSize = new Vector2(0f, 32f);
+        edit.AddThemeColorOverride("font_color", new Color(0f, 0f, 0f, 0f));
+        edit.AddThemeColorOverride("font_placeholder_color", new Color(0f, 0f, 0f, 0f));
+        edit.AddThemeColorOverride("font_selected_color", new Color(0f, 0f, 0f, 0f));
+        edit.AddThemeColorOverride("caret_color", new Color(1f, 1f, 1f, 0f));
+
+        var display = new BitmapFontLabel
+        {
+            PixelScale = 3,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontColor = new Color(0.9f, 0.9f, 0.9f),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        display.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        display.OffsetLeft = 8f;
+        display.OffsetRight = -8f;
+        edit.AddChild(display);
+
+        void RefreshDisplay(string value)
+        {
+            bool empty = string.IsNullOrEmpty(value);
+            display.Text = empty ? placeholder : value;
+            display.FontColor = empty
+                ? new Color(0.48f, 0.48f, 0.48f)
+                : new Color(0.92f, 0.92f, 0.92f);
+        }
+
+        edit.TextChanged += RefreshDisplay;
+        RefreshDisplay(edit.Text);
+        return edit;
+    }
+
     private void RefreshWorldList()
     {
         foreach (Node child in _worldListContainer.GetChildren())
@@ -980,12 +1019,7 @@ public partial class MainMenu : Control
 
         vbox.AddChild(nameLbl);
 
-        _worldNameEdit = new LineEdit();
-
-        _worldNameEdit.PlaceholderText = "My World";
-        _worldNameEdit.CustomMinimumSize =
-            new Vector2(0f, 32f);
-
+        _worldNameEdit = CreateBitmapFontInput("My World");
         vbox.AddChild(_worldNameEdit);
 
         var seedLbl = new BitmapFontLabel();
@@ -994,14 +1028,7 @@ public partial class MainMenu : Control
 
         vbox.AddChild(seedLbl);
 
-        _worldSeedEdit = new LineEdit();
-
-        _worldSeedEdit.PlaceholderText =
-            "Leave blank for random";
-
-        _worldSeedEdit.CustomMinimumSize =
-            new Vector2(0f, 32f);
-
+        _worldSeedEdit = CreateBitmapFontInput("Leave blank for random");
         vbox.AddChild(_worldSeedEdit);
 
         var grid = new GridContainer();
@@ -1172,14 +1199,7 @@ public partial class MainMenu : Control
 
         vbox.AddChild(nameLbl);
 
-        _characterNameEdit = new LineEdit();
-
-        _characterNameEdit.PlaceholderText =
-            "My Character";
-
-        _characterNameEdit.CustomMinimumSize =
-            new Vector2(0f, 32f);
-
+        _characterNameEdit = CreateBitmapFontInput("My Character");
         vbox.AddChild(_characterNameEdit);
 
         // Character creation options
