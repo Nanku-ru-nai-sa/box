@@ -193,7 +193,9 @@ public partial class CraftingPanel : Control
         int   size   = GridSize;
         int   count  = size * size;
         float gridPx = size * SlotSz + (size - 1) * SlotGap;
-        float gridX  = (PanelW - gridPx) / 2f;
+        // Keep the grid's right edge a fixed 8px inside the panel so
+        // its outermost slot can sit directly beside the inventory.
+        float gridX  = PanelW - gridPx - 8f;
         float rowH   = SlotSz + SlotGap; // 61 — one inventory row's height
 
         // 2x2 top row lines up with Armor/Belt (inventory row 1).
