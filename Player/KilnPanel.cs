@@ -75,9 +75,13 @@ public partial class KilnPanel : Control
 
         AddLabel("Kiln", new Vector2(0, -16), 10, new Color(0.8f, 0.8f, 0.8f));
 
-        AddLabel("Input", new Vector2(16, -6), 10);
-        AddLabel("Fuel", new Vector2(16, 116), 10);
-        AddLabel("Output", new Vector2(199, 55), 10);
+        // Labels sit beneath their matching slots so they never overlap icons.
+        var inputLabel = AddLabel("Input", new Vector2(16, 72), 10, new Color(0.62f, 0.62f, 0.62f));
+        inputLabel.Size = new Vector2(SlotSize, 14);
+        var fuelLabel = AddLabel("Fuel", new Vector2(16, 194), 10, new Color(0.62f, 0.62f, 0.62f));
+        fuelLabel.Size = new Vector2(SlotSize, 14);
+        var outputLabel = AddLabel("Output", new Vector2(199, 135), 10, new Color(0.62f, 0.62f, 0.62f));
+        outputLabel.Size = new Vector2(SlotSize + 12, 14);
 
         CreateSlot(0, new Vector2(16, 14), "Input");
         CreateSlot(1, new Vector2(16, 136), "Fuel");
