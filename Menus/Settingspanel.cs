@@ -85,12 +85,12 @@ public partial class SettingsPanel : Panel
         tabRow.Alignment = BoxContainer.AlignmentMode.Center;
         tabRow.AddThemeConstantOverride("separation", 8);
 
-        _settingsTabBtn = new Button();
+        _settingsTabBtn = new BitmapFontButton();
         _settingsTabBtn.Text = "Settings";
         _settingsTabBtn.ToggleMode = true;
         _settingsTabBtn.ButtonPressed = true;
 
-        _keybindsTabBtn = new Button();
+        _keybindsTabBtn = new BitmapFontButton();
         _keybindsTabBtn.Text = "Keybinds";
         _keybindsTabBtn.ToggleMode = true;
 
@@ -417,7 +417,7 @@ public partial class SettingsPanel : Panel
 
             row.AddChild(lbl);
 
-            var keyBtn = new Button();
+            var keyBtn = new BitmapFontButton();
             keyBtn.CustomMinimumSize = new Vector2(120f, 0f);
 
             keyBtn.Text =
@@ -430,7 +430,7 @@ public partial class SettingsPanel : Panel
 
             _keybindButtons[action] = keyBtn;
 
-            var resetBtn = new Button();
+            var resetBtn = new BitmapFontButton();
             resetBtn.Text = "Reset";
             resetBtn.CustomMinimumSize = new Vector2(64f, 0f);
 
@@ -533,7 +533,7 @@ public partial class SettingsPanel : Panel
 
     private Button MakeButton(string text)
     {
-        var btn = new Button();
+        var btn = new BitmapFontButton();
 
         btn.Text = text;
         btn.CustomMinimumSize = new Vector2(240f, 44f);
