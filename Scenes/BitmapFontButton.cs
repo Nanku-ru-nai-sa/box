@@ -7,9 +7,23 @@ using Godot;
 public partial class BitmapFontButton : Button
 {
     private BitmapFontLabel _caption;
-    private string _lastCaption = "";
+    private string _captionText = "";
     public int PixelScale { get; set; } = 3;
     public Color CaptionColor { get; set; } = Colors.White;
+
+    // Keep the native Godot Button text empty at all times. Its theme can
+    // otherwise draw a second caption on hover/focus behind the pixel label.
+    public new string Text
+    {
+        get => _captionText;
+        set
+        {
+            _captionText = value ?? "";
+            base.Text = "";
+            if (_caption != null)
+                _caption.Text = _captionText;
+        }
+    }
 
     public override void _Ready()
     {
@@ -23,9 +37,13 @@ public partial class BitmapFontButton : Button
         AddThemeColorOverride("font_focus_color", hiddenText);
         AddThemeFontSizeOverride("font_size", 1);
 
+        if (string.IsNullOrEmpty(_captionText))
+            _captionText = base.Text;
+        base.Text = "";
+
         _caption = new BitmapFontLabel
         {
-            Text = Text,
+            Text = _captionText,
             PixelScale = PixelScale,
             FontColor = CaptionColor,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -37,15 +55,5 @@ public partial class BitmapFontButton : Button
         _caption.OffsetLeft = 6f;
         _caption.OffsetRight = -6f;
         AddChild(_caption);
-        _lastCaption = Text;
-    }
-
-    public override void _Process(double delta)
-    {
-        if (_caption == null || _lastCaption == Text)
-            return;
-
-        _lastCaption = Text;
-        _caption.Text = Text;
     }
 }
