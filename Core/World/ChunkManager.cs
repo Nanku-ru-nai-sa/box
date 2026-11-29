@@ -209,12 +209,12 @@ public partial class ChunkManager : Node3D
     {
         new GeologyLayerDef { LayerName = "Ancient Crust",     BlockOptions = new string[] { "basalt", "granite", "magma" },        BlockWeights = new float[] { 33f, 33f, 33f } },
         new GeologyLayerDef { LayerName = "Layer 1",           BlockOptions = new string[] { "basalt", "gabbro", "sub_bedrock" },   BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Deep Crust",        BlockOptions = new string[] { "gabbro", "diorite", "deep_stone" },   BlockWeights = new float[] { 33f, 33f, 33f } },
+        new GeologyLayerDef { LayerName = "Deep Crust",        BlockOptions = new string[] { "gabbro", "diorite", "deep_rock" },    BlockWeights = new float[] { 33f, 33f, 33f } },
         new GeologyLayerDef { LayerName = "Crystalline Crust", BlockOptions = new string[] { "diorite", "granite", "basalt" },      BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Transitional Rock", BlockOptions = new string[] { "slate", "denser_stone", "limestone" },BlockWeights = new float[] { 33f, 33f, 33f } },
+        new GeologyLayerDef { LayerName = "Transitional Rock", BlockOptions = new string[] { "slate", "denser_rock", "limestone" }, BlockWeights = new float[] { 33f, 33f, 33f } },
         new GeologyLayerDef { LayerName = "Sedimentary Rock",  BlockOptions = new string[] { "limestone", "shale", "stone" },       BlockWeights = new float[] { 33f, 33f, 33f } },
         new GeologyLayerDef { LayerName = "Soft Sediment",     BlockOptions = new string[] { "silt", "stone", "mudstone" },         BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Loose Earth",       BlockOptions = new string[] { "silt", "soft_stone", "chalk" },       BlockWeights = new float[] { 33f, 33f, 33f } },
+        new GeologyLayerDef { LayerName = "Loose Earth",       BlockOptions = new string[] { "silt", "soft_rock", "chalk" },        BlockWeights = new float[] { 33f, 33f, 33f } },
     };
     private FastNoiseLite _geologyPatchNoise = new FastNoiseLite(); // shared across all layers; each layer's own PatchScale + a per-layer coordinate offset keep them from all patching in lockstep
 
