@@ -11,9 +11,9 @@ public partial class KilnPanel : Control
     private List<InventorySlot> _slots = new();
     private Panel[] _slotPanels = new Panel[3];
     private TextureRect[] _slotIcons = new TextureRect[3];
-    private Label[] _slotCounts = new Label[3];
+    private BitmapFontLabel[] _slotCounts = new BitmapFontLabel[3];
     private ProgressBar _progress;
-    private Label _status;
+    private BitmapFontLabel _status;
     private Vector3I _worldPosition;
     private const int PanelWidth = 271;
     private const int SlotSize = 56;
@@ -117,7 +117,7 @@ public partial class KilnPanel : Control
         icon.MouseFilter = MouseFilterEnum.Ignore;
         panel.AddChild(icon);
 
-        var count = new Label();
+        var count = new BitmapFontLabel();
         count.AnchorRight = 1f;
         count.AnchorBottom = 1f;
         count.OffsetRight = -4;
@@ -147,9 +147,9 @@ public partial class KilnPanel : Control
         AddChild(panel);
     }
 
-    private Label AddLabel(string text, Vector2 position, int size, Color? color = null)
+    private BitmapFontLabel AddLabel(string text, Vector2 position, int size, Color? color = null)
     {
-        var label = new Label();
+        var label = new BitmapFontLabel();
         label.Text = text;
         label.Position = position;
         label.AddThemeFontSizeOverride("font_size", size);
