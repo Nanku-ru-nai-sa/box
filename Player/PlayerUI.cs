@@ -38,7 +38,7 @@ public partial class Player : CharacterBody3D
             slot.AddChild(MakeCountLabel(9));
             slot.AddChild(MakeKeyHintLabel(i));
 
-            _hotbarLabels[i] = slot.GetChild<Label>(1);
+            _hotbarLabels[i] = slot.GetChild<BitmapFontLabel>(1);
 
             container.AddChild(slot);
             _hotbarSlots[i] = slot;
@@ -156,7 +156,7 @@ public partial class Player : CharacterBody3D
             slot.AddChild(MakeCountLabel(10));
 
             _invSlotPanels[i] = slot;
-            _invSlotLabels[i] = slot.GetChild<Label>(1);
+            _invSlotLabels[i] = slot.GetChild<BitmapFontLabel>(1);
 
             int idx = i;
 
@@ -264,7 +264,7 @@ public partial class Player : CharacterBody3D
             slot.AddChild(MakeKeyHintLabel(i));
 
             _invHotbarSlots[i]  = slot;
-            _invHotbarLabels[i] = slot.GetChild<Label>(1);
+            _invHotbarLabels[i] = slot.GetChild<BitmapFontLabel>(1);
 
             int idx = i;
 
@@ -398,7 +398,7 @@ else
     );
 
     // Crate heading OUTSIDE the panel.
-    _containerTitle = new Label();
+    _containerTitle = new BitmapFontLabel();
     _containerTitle.Text =
     _openedContainerBlockId == ContainerManager.BarrelBlockId
         ? "Barrel"
@@ -494,7 +494,7 @@ else
             );
 
         _containerSlotPanels.Add(slotPanel);
-        _containerSlotLabels.Add(slotPanel.GetChild<Label>(1));
+        _containerSlotLabels.Add(slotPanel.GetChild<BitmapFontLabel>(1));
 
         _containerGrid.AddChild(slotPanel);
     }
@@ -1347,9 +1347,9 @@ private void OnSlotMouseEntered(int slotIndex)
         return tex;
     }
 
-    private Label MakeCountLabel(int fontSize)
+    private BitmapFontLabel MakeCountLabel(int fontSize)
     {
-        var lbl = new Label();
+        var lbl = new BitmapFontLabel();
 
         lbl.HorizontalAlignment =
             HorizontalAlignment.Right;
@@ -1377,9 +1377,9 @@ private void OnSlotMouseEntered(int slotIndex)
         return lbl;
     }
 
-    private Label MakeKeyHintLabel(int i)
+    private BitmapFontLabel MakeKeyHintLabel(int i)
     {
-        var lbl = new Label();
+        var lbl = new BitmapFontLabel();
 
         lbl.Text =
             i < 9
