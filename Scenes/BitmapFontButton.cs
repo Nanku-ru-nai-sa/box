@@ -17,8 +17,12 @@ public partial class BitmapFontButton : Button
         AddThemeColorOverride("font_color", Colors.Transparent);
         AddThemeColorOverride("font_hover_color", Colors.Transparent);
         AddThemeColorOverride("font_pressed_color", Colors.Transparent);
-        AddThemeColorOverride("font_disabled_color", Colors.Transparent);
-        AddThemeColorOverride("font_focus_color", Colors.Transparent);
+        AddThemeColorOverride("font_disabled_color", new Color(0f, 0f, 0f, 0f));
+        AddThemeColorOverride("font_focus_color", new Color(0f, 0f, 0f, 0f));
+        AddThemeColorOverride("font_hover_color", new Color(0f, 0f, 0f, 0f));
+        AddThemeColorOverride("font_pressed_color", new Color(0f, 0f, 0f, 0f));
+        AddThemeColorOverride("font_color", new Color(0f, 0f, 0f, 0f));
+        AddThemeFontSizeOverride("font_size", 1);
 
         _caption = new BitmapFontLabel
         {
