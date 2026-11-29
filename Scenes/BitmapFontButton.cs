@@ -8,6 +8,7 @@ public partial class BitmapFontButton : Button
 {
     private BitmapFontLabel _caption;
     private string _lastCaption = "";
+    public int PixelScale { get; set; } = 3;
 
     public override void _Ready()
     {
@@ -22,7 +23,7 @@ public partial class BitmapFontButton : Button
         _caption = new BitmapFontLabel
         {
             Text = Text,
-            PixelScale = 3,
+            PixelScale = PixelScale,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore
