@@ -20,6 +20,14 @@ public partial class BitmapFontLabel : Control
     private HorizontalAlignment _horizontalAlignment = HorizontalAlignment.Center;
     private VerticalAlignment _verticalAlignment = VerticalAlignment.Center;
 
+    public static bool UseBitmapFont => SettingsManager.Instance?.UseBitmapFont ?? true;
+
+    private void OnSettingsChanged()
+    {
+        QueueRedraw();
+        UpdateMinimumSize();
+    }
+
     public static bool UseBitmapFont =>
         SettingsManager.Instance?.UseBitmapFont ?? true;
 
@@ -213,6 +221,21 @@ public partial class BitmapFontLabel : Control
         else if (_horizontalAlignment == HorizontalAlignment.Right)
             startX = Mathf.Round(Size.X - width);
 
+        float baseline = Mathf.Round((Size.Y - font.GetHeight(fontSize)) * 0.5f + font.GetAscent(fontSize));
+        DrawString(font, new Vector2(startX, baseline), _text, HorizontalAlignment.Left, -1, fontSize, _fontColor);
+    }
+
+    private void DrawStandardText()
+    {
+        Font font = ThemeDB.FallbackFont;
+        if (font == null)
+            return;
+        int fontSize = Mathf.Max(10, GlyphSize * _pixelScale);
+        float width = font.GetStringSize(_text, HorizontalAlignment.Left, -1, fontSize).X;
+        float startX = _horizontalAlignment == HorizontalAlignment.Center
+            ? Mathf.Round((Size.X - width) * 0.5f)
+            : _horizontalAlignment == HorizontalAlignment.Right
+                ? Mathf.Round(Size.X - width) : 0f;
         float baseline = Mathf.Round((Size.Y - font.GetHeight(fontSize)) * 0.5f + font.GetAscent(fontSize));
         DrawString(font, new Vector2(startX, baseline), _text, HorizontalAlignment.Left, -1, fontSize, _fontColor);
     }
