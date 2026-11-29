@@ -95,16 +95,16 @@ public partial class ItemTooltip : Control
         {
             // Row label uses the tool's own family name (e.g. "Pickaxe: 2")
             // rather than a generic "Pixels" label - matches the reference image.
-            _miningRow.Text   = $"Pixels  : {item.MiningPower}";
-            _cooldownRow.Text = $"Cooldown: {item.CooldownSeconds:0.00}s";
-            _damageRow.Text   = $"Damage  : {item.AttackDamage:0.0}";
+            _miningRow.Text   = $"{ "Pixels".PadRight(8) }: {item.MiningPower}";
+            _cooldownRow.Text = $"{ "Cooldown".PadRight(8) }: {item.CooldownSeconds:0.00}s";
+            _damageRow.Text   = $"{ "Damage".PadRight(8) }: {item.AttackDamage:0.0}";
         }
 
         _durabilityRow.Visible = item.HasDurability;
         if (item.HasDurability)
         {
             int current = currentDurability ?? item.MaxDurability;
-            _durabilityRow.Text = $"Dura    : {current}/{item.MaxDurability}";
+            _durabilityRow.Text = $"{ "Dura".PadRight(8) }: {current}/{item.MaxDurability}";
         }
 
         Visible = true;
