@@ -14,8 +14,9 @@ public partial class CreativeMenu : Panel
     // itemId, count. Left-click on a slot = full stack, right-click = one.
     public event Action<string, int> OnItemChosen;
 
-    public const int Columns      = 9;
-    public const int VisibleRows  = 5;
+    // Match the main inventory exactly: 12 columns by 4 visible rows.
+    public const int Columns      = 12;
+    public const int VisibleRows  = 4;
     private const int SlotSize    = 56;
     private const int SlotGap     = 5;
     private const float Pad       = 16f;

@@ -72,11 +72,14 @@ public partial class EquipmentPanel : Control
     private Label _manaLabel;
 
     private SubViewportContainer _previewContainer;
+    private SubViewport _previewViewport;
+    private Camera3D _previewCamera;
     private Node3D _previewPivot;
     private Node3D _previewHeadPivot;
     private float _previewTargetYaw;
     private float _previewTargetHeadYaw;
     private float _previewTargetPitch;
+    private bool _previewLookInitialized;
 
     // Called by Player before this node enters the tree (same pattern as
     // CraftingPanel.Init) — stores the reference; _Ready() reads it once
@@ -119,6 +122,7 @@ public partial class EquipmentPanel : Control
         AddChild(_previewContainer);
 
         var viewport = new SubViewport();
+        _previewViewport = viewport;
         viewport.Size = new Vector2I(262, 478);
         viewport.World3D = new World3D();
         viewport.TransparentBg = true;
@@ -168,6 +172,7 @@ public partial class EquipmentPanel : Control
         }
 
         var camera = new Camera3D();
+        _previewCamera = camera;
         // The preview is rendered into a fixed-height SubViewport. The old
         // 35-degree FOV at 3.5 units filled that viewport too tightly, so the
         // top of the head was clipped by the SubViewportContainer's bounds.
@@ -204,16 +209,26 @@ public partial class EquipmentPanel : Control
             playerParts.FindChild("right pupil", true, false) as Node3D
         };
 
-        Vector3 headCenter = Vector3.Zero;
+        Vector3 headPivotInHead = Vector3.Zero;
         if (headNode is MeshInstance3D headMesh && headMesh.Mesh != null)
-            headCenter = headMesh.GetAabb().GetCenter();
+        {
+            // The head mesh's local AABB starts at the bottom of the head.
+            // Use its bottom-centre as the hinge so rotation happens where
+            // the head meets the neck, rather than around the middle of the cube.
+            Aabb headBounds = headMesh.GetAabb();
+            headPivotInHead = new Vector3(
+                headBounds.GetCenter().X,
+                headBounds.Position.Y,
+                headBounds.GetCenter().Z
+            );
+        }
 
-        // Place the shared pivot at the head centre and preserve each imported
-        // mesh's world transform as it is reparented beneath the pivot.
-        Vector3 headCenterInModel = model.ToLocal(headNode.ToGlobal(headCenter));
+        // Preserve every imported face-part transform while moving the shared
+        // pivot down to the neck hinge at the bottom-centre of the head.
+        Vector3 headPivotInModel = model.ToLocal(headNode.ToGlobal(headPivotInHead));
         _previewHeadPivot = new Node3D { Name = "PreviewHeadPivot" };
         model.AddChild(_previewHeadPivot);
-        _previewHeadPivot.Position = headCenterInModel;
+        _previewHeadPivot.Position = headPivotInModel;
 
         foreach (Node3D facePart in faceParts)
         {
@@ -233,6 +248,13 @@ public partial class EquipmentPanel : Control
         }
     }
 
+    // Called whenever the inventory is opened so the preview snaps to the
+    // cursor's current position instead of easing from an old/forward pose.
+    public void ResetPreviewLook()
+    {
+        _previewLookInitialized = false;
+    }
+
     public override void _Process(double delta)
     {
         if (_previewPivot == null || !Visible || _previewContainer == null)
@@ -240,35 +262,87 @@ public partial class EquipmentPanel : Control
 
         // Use the main game viewport, not this small equipment panel, so the
         // preview keeps following the cursor anywhere while the inventory is open.
+        // Map the real mouse position into the preview SubViewport. The old
+        // code measured from the centre of the entire game window, which is
+        // not where the inventory character is drawn and caused the sideways
+        // gaze offset.
+        Rect2 previewRect = _previewContainer.GetGlobalRect();
+        if (previewRect.Size.X <= 0f || previewRect.Size.Y <= 0f ||
+            _previewViewport == null || _previewCamera == null)
+            return;
+
         Vector2 mouse = GetViewport().GetMousePosition();
-        Vector2 viewportSize = GetViewportRect().Size;
+        Vector2 previewMouse = new Vector2(
+            (mouse.X - previewRect.Position.X) / previewRect.Size.X * _previewViewport.Size.X,
+            (mouse.Y - previewRect.Position.Y) / previewRect.Size.Y * _previewViewport.Size.Y
+        );
 
-        float normalizedX =
-            (mouse.X - viewportSize.X * 0.5f) / (viewportSize.X * 0.5f);
-        float normalizedY =
-            (mouse.Y - viewportSize.Y * 0.5f) / (viewportSize.Y * 0.5f);
+        // Cast a ray through the cursor and intersect it with a plane just in
+        // front of the model's head. This makes the head look at the actual
+        // cursor position, including when the cursor is directly over it.
+        Vector3 headWorld = _previewHeadPivot != null &&
+            IsInstanceValid(_previewHeadPivot)
+                ? _previewHeadPivot.GlobalPosition
+                : _previewPivot.GlobalPosition + new Vector3(0f, 1.35f, 0f);
 
-        // Positive X/Y now follow the cursor direction rather than opposing it.
-        // Keep the body movement subtle; Minecraft-style menu movement is
-        // mostly the head tracking the cursor vertically.
-        _previewTargetYaw = Mathf.Clamp(normalizedX, -1f, 1f) * 0.42f;
-        _previewTargetHeadYaw = Mathf.Clamp(normalizedX, -1f, 1f) * 0.24f;
-        _previewTargetPitch = -Mathf.Clamp(normalizedY, -1f, 1f) * 0.36f;
+        Vector3 cameraBack = _previewCamera.GlobalBasis.Z.Normalized();
+        Vector3 lookPlanePoint = headWorld - cameraBack * 2.0f;
+        Vector3 rayOrigin = _previewCamera.ProjectRayOrigin(previewMouse);
+        Vector3 rayDirection = _previewCamera.ProjectRayNormal(previewMouse);
+        float denominator = rayDirection.Dot(cameraBack);
 
-        // Faster response and a wider range make the preview feel attached
-        // to the cursor instead of slowly drifting after it.
-        float weight = 1f - Mathf.Exp(-(float)delta * 28f);
+        if (Mathf.Abs(denominator) < 0.0001f)
+            return;
+
+        float rayDistance = (lookPlanePoint - rayOrigin).Dot(cameraBack) / denominator;
+        Vector3 mouseTarget = rayOrigin + rayDirection * rayDistance;
+        Vector3 lookDirection = mouseTarget - headWorld;
+
+        // The preview model faces -Z. Negative yaw turns its face toward a
+        // cursor on the right side of the preview, matching the cursor.
+        float horizontalDistance = new Vector2(
+            lookDirection.X, lookDirection.Z
+        ).Length();
+
+        float totalYaw = -Mathf.Atan2(lookDirection.X, -lookDirection.Z);
+        float totalPitch = Mathf.Atan2(lookDirection.Y, horizontalDistance);
+
+        totalYaw = Mathf.Clamp(totalYaw, -1.05f, 1.05f);
+        totalPitch = Mathf.Clamp(totalPitch, -0.7f, 0.7f);
+
+        // Let the body follow a little, while the head completes the turn.
+        _previewTargetYaw = totalYaw * 0.25f;
+        _previewTargetHeadYaw = totalYaw - _previewTargetYaw;
+        _previewTargetPitch = totalPitch;
+
+        // On the first visible frame, snap the model to the cursor's current
+        // position. Starting at a neutral forward pose makes the preview feel
+        // offset until the mouse moves, especially when opening the inventory.
+        // A gentler exponential follow makes the gaze feel alive instead
+        // of snapping to every cursor movement. This is frame-rate independent.
+        float weight = _previewLookInitialized
+            ? 1f - Mathf.Exp(-(float)delta * 6.5f)
+            : 1f;
+
         Vector3 bodyRotation = _previewPivot.Rotation;
-        bodyRotation.Y = Mathf.LerpAngle(bodyRotation.Y, _previewTargetYaw, weight);
+        bodyRotation.Y = _previewLookInitialized
+            ? Mathf.LerpAngle(bodyRotation.Y, _previewTargetYaw, weight)
+            : _previewTargetYaw;
         _previewPivot.Rotation = bodyRotation;
 
         if (_previewHeadPivot != null && IsInstanceValid(_previewHeadPivot))
         {
             Vector3 headRotation = _previewHeadPivot.Rotation;
-            headRotation.X = Mathf.LerpAngle(headRotation.X, _previewTargetPitch, weight);
-            headRotation.Y = Mathf.LerpAngle(headRotation.Y, _previewTargetHeadYaw, weight);
+            headRotation.X = _previewLookInitialized
+                ? Mathf.LerpAngle(headRotation.X, _previewTargetPitch, weight)
+                : _previewTargetPitch;
+            headRotation.Y = _previewLookInitialized
+                ? Mathf.LerpAngle(headRotation.Y, _previewTargetHeadYaw, weight)
+                : _previewTargetHeadYaw;
             _previewHeadPivot.Rotation = headRotation;
         }
+
+        _previewLookInitialized = true;
     }
 
     private void BuildBackground()

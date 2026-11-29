@@ -201,6 +201,11 @@ private void CloseCrateOnly()
 
     _inventoryScreen.Visible = true;
 
+    // Re-enable the CanvasLayers as well as their child controls. This keeps
+    // the crafting/equipment side panels visible while storage is open.
+    CallDeferred(nameof(RefreshInventorySidePanelVisibility));
+    _equipmentPanel?.ResetPreviewLook();
+
     if (_hotbarLayer != null)
         _hotbarLayer.Visible = false;
 

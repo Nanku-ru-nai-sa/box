@@ -54,6 +54,15 @@ public partial class MainMenu : Control
 
     private Label _activeCharacterName;
     private Label _activeCharacterInfo;
+    private SubViewportContainer _activeCharacterPreviewContainer;
+    private SubViewport _activeCharacterPreviewViewport;
+    private Camera3D _activeCharacterPreviewCamera;
+    private Node3D _activeCharacterPreviewPivot;
+    private Node3D _activeCharacterHeadPivot;
+    private bool _activeCharacterLookInitialized;
+
+    private ColorRect _worldLoadingOverlay;
+    private bool _worldLoadStarted;
 
     private LineEdit _worldNameEdit;
     private LineEdit _worldSeedEdit;
@@ -134,6 +143,8 @@ public partial class MainMenu : Control
         // Right-side character panel
         _characterPanel = BuildCharacterPanel();
         AddChild(_characterPanel);
+        // Build the preview only after its parent is inside the scene tree.
+        BuildActiveCharacterPreview();
 
         // Settings
         _settingsPanel = new SettingsPanel(() =>
@@ -434,13 +445,13 @@ public partial class MainMenu : Control
 
     vbox.AddThemeConstantOverride("separation", 10);
 
-    var preview = new ColorRect();
-    preview.Color = new Color(0.15f, 0.15f, 0.15f, 1f);
-
-    // Tall and narrow
-    preview.CustomMinimumSize = new Vector2(100f, 220f);
-
-    vbox.AddChild(preview);
+    // Live 3D preview using the exact same player model as the inventory.
+    _activeCharacterPreviewContainer = new SubViewportContainer();
+    _activeCharacterPreviewContainer.CustomMinimumSize = new Vector2(140f, 220f);
+    _activeCharacterPreviewContainer.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+    _activeCharacterPreviewContainer.Stretch = true;
+    _activeCharacterPreviewContainer.MouseFilter = Control.MouseFilterEnum.Ignore;
+    vbox.AddChild(_activeCharacterPreviewContainer);
 
         _activeCharacterName = new Label();
 
@@ -480,6 +491,195 @@ public partial class MainMenu : Control
         vbox.AddChild(switchBtn);
 
         return vbox;
+    }
+
+    private void BuildActiveCharacterPreview()
+    {
+        if (_activeCharacterPreviewContainer == null)
+            return;
+
+        var viewport = new SubViewport();
+        _activeCharacterPreviewViewport = viewport;
+        viewport.Size = new Vector2I(280, 440);
+        viewport.TransparentBg = true;
+        viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+        viewport.World3D = new World3D();
+
+        var environment = new Godot.Environment();
+        environment.BackgroundMode = Godot.Environment.BGMode.Canvas;
+        environment.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+        environment.AmbientLightColor = Colors.White;
+        environment.AmbientLightEnergy = 0.85f;
+
+        var worldEnvironment = new WorldEnvironment();
+        worldEnvironment.Environment = environment;
+        viewport.AddChild(worldEnvironment);
+        _activeCharacterPreviewContainer.AddChild(viewport);
+
+        PackedScene playerScene = GD.Load<PackedScene>(
+            "res://Assets/Models/Player/player.gltf");
+        if (playerScene == null)
+        {
+            GD.PrintErr("[MainMenu] Could not load player character preview.");
+            return;
+        }
+
+        _activeCharacterPreviewPivot = new Node3D
+        {
+            Name = "MenuCharacterPreviewPivot"
+        };
+        viewport.AddChild(_activeCharacterPreviewPivot);
+
+        Node3D model = playerScene.Instantiate<Node3D>();
+        model.Position = new Vector3(0f, -0.9f, 0f);
+        _activeCharacterPreviewPivot.AddChild(model);
+
+        Node3D playerParts = model.FindChild("player", true, false) as Node3D;
+        Node3D bones = model.FindChild("bones", true, false) as Node3D;
+        if (bones != null)
+            bones.Visible = false;
+
+        if (playerParts != null)
+        {
+            Node3D headNode = playerParts.FindChild("head", true, false) as Node3D;
+            if (headNode != null)
+            {
+                Node3D[] faceParts =
+                {
+                    headNode,
+                    playerParts.FindChild("left eye", true, false) as Node3D,
+                    playerParts.FindChild("left pupil", true, false) as Node3D,
+                    playerParts.FindChild("right eye", true, false) as Node3D,
+                    playerParts.FindChild("right pupil", true, false) as Node3D
+                };
+
+                Vector3 pivotInHead = Vector3.Zero;
+                if (headNode is MeshInstance3D headMesh && headMesh.Mesh != null)
+                {
+                    Aabb bounds = headMesh.GetAabb();
+                    pivotInHead = new Vector3(
+                        bounds.GetCenter().X,
+                        bounds.Position.Y,
+                        bounds.GetCenter().Z
+                    );
+                }
+
+                Vector3 pivotInModel = model.ToLocal(headNode.ToGlobal(pivotInHead));
+                _activeCharacterHeadPivot = new Node3D
+                {
+                    Name = "MenuPreviewHeadPivot"
+                };
+                model.AddChild(_activeCharacterHeadPivot);
+                _activeCharacterHeadPivot.Position = pivotInModel;
+
+                foreach (Node3D facePart in faceParts)
+                {
+                    if (facePart != null && IsInstanceValid(facePart))
+                    {
+                        // Imported GLTF nodes carry an owner from the source scene.
+                        // Clear it before moving the node under our runtime pivot.
+                        facePart.Owner = null;
+                        facePart.Reparent(_activeCharacterHeadPivot, true);
+                    }
+                }
+            }
+        }
+
+        var camera = new Camera3D();
+        _activeCharacterPreviewCamera = camera;
+        camera.Fov = 38f;
+        camera.Position = new Vector3(0f, 0.12f, -3.75f);
+        viewport.AddChild(camera);
+        camera.LookAt(Vector3.Zero, Vector3.Up);
+        camera.Current = true;
+
+        var light = new DirectionalLight3D();
+        light.RotationDegrees = new Vector3(-25f, -25f, 0f);
+        light.LightEnergy = 1.5f;
+        viewport.AddChild(light);
+    }
+
+
+    public override void _Process(double delta)
+    {
+        if (_activeCharacterPreviewPivot == null ||
+            _activeCharacterPreviewContainer == null ||
+            !_characterPanel.Visible ||
+            _activeCharacterPreviewCamera == null ||
+            _activeCharacterPreviewViewport == null)
+            return;
+
+        // Use the same viewport-ray targeting and gentle follow as the
+        // inventory character preview. The player looks toward the real
+        // mouse position even when the cursor is outside the preview.
+        Rect2 previewRect = _activeCharacterPreviewContainer.GetGlobalRect();
+        if (previewRect.Size.X <= 0f || previewRect.Size.Y <= 0f)
+            return;
+
+        Vector2 mouse = GetViewport().GetMousePosition();
+        Vector2 previewMouse = new Vector2(
+            (mouse.X - previewRect.Position.X) / previewRect.Size.X *
+                _activeCharacterPreviewViewport.Size.X,
+            (mouse.Y - previewRect.Position.Y) / previewRect.Size.Y *
+                _activeCharacterPreviewViewport.Size.Y
+        );
+
+        Vector3 headWorld = _activeCharacterHeadPivot != null &&
+            IsInstanceValid(_activeCharacterHeadPivot)
+                ? _activeCharacterHeadPivot.GlobalPosition
+                : _activeCharacterPreviewPivot.GlobalPosition +
+                    new Vector3(0f, 1.35f, 0f);
+
+        Vector3 cameraBack = _activeCharacterPreviewCamera.GlobalBasis.Z.Normalized();
+        Vector3 lookPlanePoint = headWorld - cameraBack * 2.0f;
+        Vector3 rayOrigin = _activeCharacterPreviewCamera.ProjectRayOrigin(previewMouse);
+        Vector3 rayDirection = _activeCharacterPreviewCamera.ProjectRayNormal(previewMouse);
+        float denominator = rayDirection.Dot(cameraBack);
+
+        if (Mathf.Abs(denominator) < 0.0001f)
+            return;
+
+        float rayDistance = (lookPlanePoint - rayOrigin).Dot(cameraBack) / denominator;
+        Vector3 mouseTarget = rayOrigin + rayDirection * rayDistance;
+        Vector3 lookDirection = mouseTarget - headWorld;
+
+        float horizontalDistance = new Vector2(
+            lookDirection.X,
+            lookDirection.Z
+        ).Length();
+
+        float totalYaw = -Mathf.Atan2(lookDirection.X, -lookDirection.Z);
+        float totalPitch = Mathf.Atan2(lookDirection.Y, horizontalDistance);
+
+        totalYaw = Mathf.Clamp(totalYaw, -1.05f, 1.05f);
+        totalPitch = Mathf.Clamp(totalPitch, -0.7f, 0.7f);
+
+        float bodyYaw = totalYaw * 0.25f;
+        float headYaw = totalYaw - bodyYaw;
+        float weight = _activeCharacterLookInitialized
+            ? 1f - Mathf.Exp(-(float)delta * 6.5f)
+            : 1f;
+
+        Vector3 bodyRotation = _activeCharacterPreviewPivot.Rotation;
+        bodyRotation.Y = _activeCharacterLookInitialized
+            ? Mathf.LerpAngle(bodyRotation.Y, bodyYaw, weight)
+            : bodyYaw;
+        _activeCharacterPreviewPivot.Rotation = bodyRotation;
+
+        if (_activeCharacterHeadPivot != null &&
+            IsInstanceValid(_activeCharacterHeadPivot))
+        {
+            Vector3 headRotation = _activeCharacterHeadPivot.Rotation;
+            headRotation.X = _activeCharacterLookInitialized
+                ? Mathf.LerpAngle(headRotation.X, totalPitch, weight)
+                : totalPitch;
+            headRotation.Y = _activeCharacterLookInitialized
+                ? Mathf.LerpAngle(headRotation.Y, headYaw, weight)
+                : headYaw;
+            _activeCharacterHeadPivot.Rotation = headRotation;
+        }
+
+        _activeCharacterLookInitialized = true;
     }
 
     private void RefreshCharacterPanel()
@@ -580,6 +780,97 @@ public partial class MainMenu : Control
         return vbox;
     }
 
+
+    private async void BeginWorldLoading()
+    {
+        if (_worldLoadStarted)
+            return;
+
+        _worldLoadStarted = true;
+        ShowWorldLoadingOverlay();
+
+        // Let the loading UI render before the scene resource starts loading.
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+        Error requestResult = ResourceLoader.LoadThreadedRequest(GameScene);
+        if (requestResult != Error.Ok)
+        {
+            GD.PrintErr($"[MainMenu] Threaded world load request failed: {requestResult}");
+            GetTree().ChangeSceneToFile(GameScene);
+            return;
+        }
+
+        ResourceLoader.ThreadLoadStatus status;
+        do
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            status = ResourceLoader.LoadThreadedGetStatus(GameScene);
+        }
+        while (status == ResourceLoader.ThreadLoadStatus.InProgress);
+
+        if (status != ResourceLoader.ThreadLoadStatus.Loaded)
+        {
+            GD.PrintErr($"[MainMenu] World scene failed to load: {status}");
+            _worldLoadStarted = false;
+            if (_worldLoadingOverlay != null)
+                _worldLoadingOverlay.QueueFree();
+            return;
+        }
+
+        PackedScene packedWorld = ResourceLoader.LoadThreadedGet(GameScene) as PackedScene;
+        if (packedWorld == null)
+        {
+            GD.PrintErr("[MainMenu] Loaded world scene was not a PackedScene.");
+            _worldLoadStarted = false;
+            if (_worldLoadingOverlay != null)
+                _worldLoadingOverlay.QueueFree();
+            return;
+        }
+
+        GetTree().ChangeSceneToPacked(packedWorld);
+    }
+
+    private void ShowWorldLoadingOverlay()
+    {
+        _worldLoadingOverlay = new ColorRect();
+        _worldLoadingOverlay.Color = new Color(0.05f, 0.05f, 0.07f, 1f);
+        _worldLoadingOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _worldLoadingOverlay.MouseFilter = Control.MouseFilterEnum.Stop;
+        _worldLoadingOverlay.ZIndex = 10000;
+        _worldLoadingOverlay.ZAsRelative = false;
+        AddChild(_worldLoadingOverlay);
+
+        var content = new VBoxContainer();
+        content.AnchorLeft = 0.2f;
+        content.AnchorRight = 0.8f;
+        content.AnchorTop = 0.38f;
+        content.AnchorBottom = 0.62f;
+        content.AddThemeConstantOverride("separation", 18);
+        _worldLoadingOverlay.AddChild(content);
+
+        var title = new Label();
+        title.Text = "BOX";
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        title.AddThemeFontSizeOverride("font_size", 64);
+        title.AddThemeColorOverride("font_color", Colors.White);
+        content.AddChild(title);
+
+        var status = new Label();
+        status.Text = "Loading world...";
+        status.HorizontalAlignment = HorizontalAlignment.Center;
+        status.AddThemeFontSizeOverride("font_size", 18);
+        status.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
+        content.AddChild(status);
+
+        var progress = new ProgressBar();
+        progress.MinValue = 0;
+        progress.MaxValue = 100;
+        progress.Value = 100;
+        progress.Indeterminate = true;
+        progress.CustomMinimumSize = new Vector2(0f, 18f);
+        content.AddChild(progress);
+    }
+
     private void RefreshWorldList()
     {
         foreach (Node child in _worldListContainer.GetChildren())
@@ -607,9 +898,7 @@ public partial class MainMenu : Control
                     world.Id
                 );
 
-                GetTree().ChangeSceneToFile(
-                    GameScene
-                );
+                BeginWorldLoading();
             };
 
             var deleteBtn = new Button();
@@ -833,9 +1122,7 @@ public partial class MainMenu : Control
             world.Id
         );
 
-        GetTree().ChangeSceneToFile(
-            GameScene
-        );
+        BeginWorldLoading();
     }
 
     // ── New Character options screen ────────────────────────────────────────
