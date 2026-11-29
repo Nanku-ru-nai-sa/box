@@ -893,8 +893,8 @@ private void OnSlotMouseEntered(int slotIndex)
 
         _stationSlotIds[0] = "default";
         SetStationSlot(0, "crafter", _craftingPanel?.IsShowingLearnedRecipes == true
-            ? "Hand Crafting — click to return to crafting grid"
-            : "Hand Crafting — click to view learned recipes");
+            ? "Hand Crafting - click to return to crafting grid"
+            : "Hand Crafting - click to view learned recipes");
 
         for (int i = 1; i < 4; i++)
         {
