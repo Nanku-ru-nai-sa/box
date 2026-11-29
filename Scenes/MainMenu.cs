@@ -135,6 +135,8 @@ public partial class MainMenu : Control
         // Right-side character panel
         _characterPanel = BuildCharacterPanel();
         AddChild(_characterPanel);
+        // Build the preview only after its parent is inside the scene tree.
+        BuildActiveCharacterPreview();
 
         // Settings
         _settingsPanel = new SettingsPanel(() =>
@@ -442,7 +444,6 @@ public partial class MainMenu : Control
     _activeCharacterPreviewContainer.Stretch = true;
     _activeCharacterPreviewContainer.MouseFilter = Control.MouseFilterEnum.Ignore;
     vbox.AddChild(_activeCharacterPreviewContainer);
-    BuildActiveCharacterPreview();
 
         _activeCharacterName = new Label();
 
@@ -556,7 +557,12 @@ public partial class MainMenu : Control
                 foreach (Node3D facePart in faceParts)
                 {
                     if (facePart != null && IsInstanceValid(facePart))
+                    {
+                        // Imported GLTF nodes carry an owner from the source scene.
+                        // Clear it before moving the node under our runtime pivot.
+                        facePart.Owner = null;
                         facePart.Reparent(headPivot, true);
+                    }
                 }
             }
         }
