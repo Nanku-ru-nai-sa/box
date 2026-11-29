@@ -331,7 +331,6 @@ public partial class ToolBenchPanel : Control
         _statusLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _statusLabel.Position            = new Vector2(0f, outputRowY + outSz + 22f);
         _statusLabel.CustomMinimumSize   = new Vector2(PanelW, 32f);
-        _statusLabel.AutowrapMode        = TextServer.AutowrapMode.Word;
         _statusLabel.AddThemeFontSizeOverride("font_size", 10);
         _statusLabel.AddThemeColorOverride("font_color", new Color(0.8f, 0.35f, 0.3f)); // red - shown for invalid/failed craft reasons
         _statusLabel.MouseFilter         = MouseFilterEnum.Ignore;
