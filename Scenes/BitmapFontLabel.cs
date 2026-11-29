@@ -18,6 +18,7 @@ public partial class BitmapFontLabel : Control
     private int _pixelScale = 3;
     private Color _fontColor = Colors.White;
     private HorizontalAlignment _horizontalAlignment = HorizontalAlignment.Center;
+    private VerticalAlignment _verticalAlignment = VerticalAlignment.Center;
 
     public string Text
     {
@@ -61,6 +62,38 @@ public partial class BitmapFontLabel : Control
         }
     }
 
+    // Label-compatible alignment properties so existing menu layout code can use this control.
+    public HorizontalAlignment HorizontalAlignment
+    {
+        get => _horizontalAlignment;
+        set
+        {
+            _horizontalAlignment = value;
+            QueueRedraw();
+        }
+    }
+
+    public VerticalAlignment VerticalAlignment
+    {
+        get => _verticalAlignment;
+        set
+        {
+            _verticalAlignment = value;
+            QueueRedraw();
+        }
+    }
+
+    public new void AddThemeFontSizeOverride(StringName name, int fontSize)
+    {
+        PixelScale = fontSize >= 56 ? 11 : fontSize >= 40 ? 8 : fontSize >= 28 ? 6 : fontSize >= 20 ? 4 : 3;
+    }
+
+    public new void AddThemeColorOverride(StringName name, Color color)
+    {
+        if (name == "font_color")
+            FontColor = color;
+    }
+
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
@@ -100,11 +133,11 @@ public partial class BitmapFontLabel : Control
 
         float startX = 0f;
         if (_horizontalAlignment == HorizontalAlignment.Center)
-            startX = (Size.X - totalWidth) * 0.5f;
+            startX = Mathf.Round((Size.X - totalWidth) * 0.5f);
         else if (_horizontalAlignment == HorizontalAlignment.Right)
-            startX = Size.X - totalWidth;
+            startX = Mathf.Round(Size.X - totalWidth);
 
-        float startY = (Size.Y - glyphHeight) * 0.5f;
+        float startY = Mathf.Round(_verticalAlignment == VerticalAlignment.Top ? 0f : _verticalAlignment == VerticalAlignment.Bottom ? Size.Y - glyphHeight : (Size.Y - glyphHeight) * 0.5f);
 
         for (int i = 0; i < _text.Length; i++)
         {
