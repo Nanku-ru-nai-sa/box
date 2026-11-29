@@ -85,7 +85,9 @@ public partial class BlockRegistry : Node
         var subBedrockTex  = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/sub_bedrock.png");
         var dioriteTex     = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/diorite.png");
         var deepStoneTex   = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/deep_stone.png");
+        var deepRockTex    = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/deep_rock.png");
         var denserStoneTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/denser_stone.png");
+        var denserRockTex  = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/denser_rock.png");
         var slateTex       = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/slate.png");
         var slate2Tex      = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/slate2.png");
         var limestoneTex   = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/limestone.png");
@@ -93,6 +95,7 @@ public partial class BlockRegistry : Node
         var siltTex        = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/silt.png");
         var mudstoneTex    = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/mudstone.png");
         var softStoneTex   = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/soft_stone.png");
+        var softRockTex    = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/soft_rock.png");
         var chalkTex       = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/chalk.png");
 
         // Ore Hint Rocks
@@ -474,6 +477,12 @@ Register(root);
         softStone.TextureTop = softStoneTex; softStone.TextureSide = softStoneTex; softStone.TextureBottom = softStoneTex;
         Register(softStone);
 
+        var softRock = new BlockResource();
+        softRock.BlockId = "soft_rock"; softRock.DisplayName = "Soft Rock";
+        softRock.IsSolid = true; softRock.CanChisel = true; softRock.Hardness = 0.8f;
+        softRock.TextureTop = softRockTex; softRock.TextureSide = softRockTex; softRock.TextureBottom = softRockTex;
+        Register(softRock);
+
         var chalk = new BlockResource();
         chalk.BlockId = "chalk"; chalk.DisplayName = "Chalk";
         chalk.IsSolid = true; chalk.CanChisel = true; chalk.Hardness = 0.7f;
@@ -516,6 +525,12 @@ Register(root);
         denserStone.TextureTop = denserStoneTex; denserStone.TextureSide = denserStoneTex; denserStone.TextureBottom = denserStoneTex;
         Register(denserStone);
 
+        var denserRock = new BlockResource();
+        denserRock.BlockId = "denser_rock"; denserRock.DisplayName = "Denser Rock";
+        denserRock.IsSolid = true; denserRock.CanChisel = true; denserRock.Hardness = 1.7f;
+        denserRock.TextureTop = denserRockTex; denserRock.TextureSide = denserRockTex; denserRock.TextureBottom = denserRockTex;
+        Register(denserRock);
+
         var diorite = new BlockResource();
         diorite.BlockId = "diorite"; diorite.DisplayName = "Diorite";
         diorite.IsSolid = true; diorite.CanChisel = true; diorite.Hardness = 1.9f;
@@ -533,6 +548,12 @@ Register(root);
         deepStone.IsSolid = true; deepStone.CanChisel = true; deepStone.Hardness = 2.1f;
         deepStone.TextureTop = deepStoneTex; deepStone.TextureSide = deepStoneTex; deepStone.TextureBottom = deepStoneTex;
         Register(deepStone);
+
+        var deepRock = new BlockResource();
+        deepRock.BlockId = "deep_rock"; deepRock.DisplayName = "Deep Rock";
+        deepRock.IsSolid = true; deepRock.CanChisel = true; deepRock.Hardness = 2.1f;
+        deepRock.TextureTop = deepRockTex; deepRock.TextureSide = deepRockTex; deepRock.TextureBottom = deepRockTex;
+        Register(deepRock);
 
         var gabbro = new BlockResource();
         gabbro.BlockId = "gabbro"; gabbro.DisplayName = "Gabbro";
