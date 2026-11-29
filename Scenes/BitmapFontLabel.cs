@@ -27,6 +27,23 @@ public partial class BitmapFontLabel : Control
 
     public static bool UseBitmapFont => SettingsManager.Instance?.UseBitmapFont ?? true;
 
+    private string DisplayText =>
+        SettingsManager.Instance?.UseCapitalLetters == false
+            ? _text
+            : _text.ToUpperInvariant();
+
+    private int GetEffectivePixelScale(string displayText)
+    {
+        if (string.IsNullOrEmpty(displayText) || Size.X <= 0f || Size.Y <= 0f)
+            return _pixelScale;
+
+        // Shrink text to fit its actual control bounds without stretching pixels.
+        float widthPerScale = (displayText.Length * CellSize) - 1f;
+        int widthScale = Mathf.FloorToInt(Size.X / widthPerScale);
+        int heightScale = Mathf.FloorToInt(Size.Y / GlyphSize);
+        return Mathf.Max(1, Mathf.Min(_pixelScale, widthScale, heightScale));
+    }
+
     private void OnSettingsChanged()
     {
         QueueRedraw();
@@ -98,7 +115,7 @@ public partial class BitmapFontLabel : Control
 
     public new void AddThemeFontSizeOverride(StringName name, int fontSize)
     {
-        PixelScale = fontSize >= 56 ? 11 : fontSize >= 40 ? 8 : fontSize >= 28 ? 6 : fontSize >= 20 ? 4 : 3;
+        PixelScale = fontSize >= 56 ? 11 : fontSize >= 40 ? 8 : fontSize >= 28 ? 6 : fontSize >= 20 ? 4 : fontSize >= 12 ? 3 : fontSize >= 9 ? 2 : 1;
     }
 
     public new void AddThemeColorOverride(StringName name, Color color)
@@ -130,39 +147,43 @@ public partial class BitmapFontLabel : Control
 
     public override Vector2 _GetMinimumSize()
     {
-        if (string.IsNullOrEmpty(_text))
+        string displayText = DisplayText;
+        if (string.IsNullOrEmpty(displayText))
             return Vector2.Zero;
 
         if (!UseBitmapFont && ThemeDB.FallbackFont != null)
         {
             int fontSize = Mathf.Max(10, GlyphSize * _pixelScale);
-            return ThemeDB.FallbackFont.GetStringSize(_text, HorizontalAlignment.Left, -1, fontSize);
+            return ThemeDB.FallbackFont.GetStringSize(displayText, HorizontalAlignment.Left, -1, fontSize);
         }
 
         float advance = CellSize * _pixelScale;
-        float width = (_text.Length * advance) - _pixelScale;
+        float width = (displayText.Length * advance) - _pixelScale;
         float height = GlyphSize * _pixelScale;
         return new Vector2(width, height);
     }
 
     public override void _Draw()
     {
-        if (string.IsNullOrEmpty(_text))
+        string displayText = DisplayText;
+        if (string.IsNullOrEmpty(displayText))
             return;
+
+        int drawScale = GetEffectivePixelScale(displayText);
 
         if (!UseBitmapFont)
         {
-            DrawStandardText();
+            DrawStandardText(displayText, drawScale);
             return;
         }
 
         if (_atlas == null)
             return;
 
-        float advance = CellSize * _pixelScale;
-        float glyphWidth = GlyphSize * _pixelScale;
-        float glyphHeight = GlyphSize * _pixelScale;
-        float totalWidth = (_text.Length * advance) - _pixelScale;
+        float advance = CellSize * drawScale;
+        float glyphWidth = GlyphSize * drawScale;
+        float glyphHeight = GlyphSize * drawScale;
+        float totalWidth = (displayText.Length * advance) - drawScale;
 
         float startX = 0f;
         if (_horizontalAlignment == HorizontalAlignment.Center)
@@ -172,9 +193,9 @@ public partial class BitmapFontLabel : Control
 
         float startY = Mathf.Round(_verticalAlignment == VerticalAlignment.Top ? 0f : _verticalAlignment == VerticalAlignment.Bottom ? Size.Y - glyphHeight : (Size.Y - glyphHeight) * 0.5f);
 
-        for (int i = 0; i < _text.Length; i++)
+        for (int i = 0; i < displayText.Length; i++)
         {
-            int character = _text[i];
+            int character = displayText[i];
 
             // The printable ASCII range is present in the atlas.
             // Unsupported characters are displayed as a question mark.
@@ -207,14 +228,14 @@ public partial class BitmapFontLabel : Control
         }
     }
 
-    private void DrawStandardText()
+    private void DrawStandardText(string displayText, int drawScale)
     {
         Font font = ThemeDB.FallbackFont;
         if (font == null)
             return;
 
-        int fontSize = Mathf.Max(10, GlyphSize * _pixelScale);
-        float width = font.GetStringSize(_text, HorizontalAlignment.Left, -1, fontSize).X;
+        int fontSize = Mathf.Max(10, GlyphSize * drawScale);
+        float width = font.GetStringSize(displayText, HorizontalAlignment.Left, -1, fontSize).X;
 
         float startX = 0f;
         if (_horizontalAlignment == HorizontalAlignment.Center)
@@ -223,7 +244,7 @@ public partial class BitmapFontLabel : Control
             startX = Mathf.Round(Size.X - width);
 
         float baseline = Mathf.Round((Size.Y - font.GetHeight(fontSize)) * 0.5f + font.GetAscent(fontSize));
-        DrawString(font, new Vector2(startX, baseline), _text, HorizontalAlignment.Left, -1, fontSize, _fontColor);
+        DrawString(font, new Vector2(startX, baseline), displayText, HorizontalAlignment.Left, -1, fontSize, _fontColor);
     }
 
 }
