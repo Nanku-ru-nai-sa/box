@@ -74,7 +74,7 @@ public partial class LoadingScreen : Node
         {
             Text = "BOX",
             PixelScale = 12,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = HorizontalAlignment.Center,
             FontColor = Colors.White
         };
         _titleLabel.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -99,7 +99,7 @@ public partial class LoadingScreen : Node
         {
             Text = "Preparing...",
             PixelScale = 3,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = HorizontalAlignment.Center,
             FontColor = new Color(0.65f, 0.65f, 0.65f)
         };
         _progressLabel.AnchorLeft   = 0.1f;
@@ -114,7 +114,7 @@ public partial class LoadingScreen : Node
         {
             Text = "Loading world...",
             PixelScale = 3,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = HorizontalAlignment.Center,
             FontColor = new Color(0.8f, 0.8f, 0.8f)
         };
         _statusLabel.AnchorLeft   = 0.1f;
