@@ -23,7 +23,7 @@ public partial class SettingsPanel : Panel
     private BitmapFontButton _keybindsTabBtn;
 
     private string _listeningAction = null;
-    private readonly Dictionary<string, Button> _keybindButtons = new();
+    private readonly Dictionary<string, BitmapFontButton> _keybindButtons = new();
     private BitmapFontLabel _listenHint;
 
     public SettingsPanel(Action onClose, string closeBitmapFontLabel = "Close")
@@ -508,7 +508,7 @@ public partial class SettingsPanel : Panel
     // KEY LISTENING
     // ================================================================
 
-    private void BeginListening(string action, Button button)
+    private void BeginListening(string action, BitmapFontButton button)
     {
         CancelListening();
 
