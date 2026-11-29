@@ -58,7 +58,7 @@ public partial class CraftingPanel : Control
     private Panel _tooltip;
     private BitmapFontLabel _tooltipTitle;
     private BitmapFontLabel _externalTitle;
-    private GridContainer _tooltipIngredients;
+    private VBoxContainer _tooltipIngredients;
 
     private const int SlotSz  = 56;
     private const int SlotGap = 5;
@@ -263,6 +263,7 @@ public partial class CraftingPanel : Control
         clearBtn.CustomMinimumSize = new Vector2(clearW, clearH);
         clearBtn.PixelScale = 2;
         clearBtn.AddThemeFontSizeOverride("font_size", 10);
+        clearBtn.AddThemeColorOverride("font_color", new Color(0.62f, 0.62f, 0.62f));
         clearBtn.Pressed          += ClearGrid;
         _gridView.AddChild(clearBtn);
 
@@ -322,10 +323,8 @@ public partial class CraftingPanel : Control
         vb.AddChild(_tooltipTitle);
 
         // Ingredient icons are displayed as small slots instead of a text list.
-        _tooltipIngredients = new GridContainer();
-        _tooltipIngredients.Columns = 4;
-        _tooltipIngredients.AddThemeConstantOverride("h_separation", 3);
-        _tooltipIngredients.AddThemeConstantOverride("v_separation", 3);
+        _tooltipIngredients = new VBoxContainer();
+        _tooltipIngredients.AddThemeConstantOverride("separation", 3);
         vb.AddChild(_tooltipIngredients);
 
         AddChild(_tooltip);
@@ -556,6 +555,7 @@ public partial class CraftingPanel : Control
 
             var tex = MakeTexRect();
             tex.Texture = GetIcon(recipe.ResultId);
+            FitPixelIcon(tex, tex.Texture, new Vector2(44f, 44f));
             btn.AddChild(tex);
 
             var lbl = MakeCountLbl();
@@ -666,19 +666,18 @@ public partial class CraftingPanel : Control
 
     private void ShowRecipeTooltip(RecipeManager.Recipe recipe, Control anchor)
     {
-        _tooltipTitle.Text = ItemRegistry.Instance?.GetItem(recipe.ResultId)?.DisplayName ?? recipe.ResultId;
+        string resultName = ItemRegistry.Instance?.GetItem(recipe.ResultId)?.DisplayName ?? recipe.ResultId;
 
         foreach (Node child in _tooltipIngredients.GetChildren())
             child.QueueFree();
 
-        // Count repeated ingredients, whether the recipe is shaped or shapeless.
         var needed = new Dictionary<string, int>();
         if (recipe.Shaped)
         {
             for (int r = 0; r < recipe.Pattern.GetLength(0); r++)
-                for (int c = 0; c < recipe.Pattern.GetLength(1); c++)
+                for (int col = 0; col < recipe.Pattern.GetLength(1); col++)
                 {
-                    string itemId = recipe.Pattern[r, c];
+                    string itemId = recipe.Pattern[r, col];
                     if (!string.IsNullOrEmpty(itemId) && itemId != " ")
                         needed[itemId] = needed.TryGetValue(itemId, out int count) ? count + 1 : 1;
                 }
@@ -689,47 +688,53 @@ public partial class CraftingPanel : Control
                 needed[itemId] = needed.TryGetValue(itemId, out int count) ? count + 1 : 1;
         }
 
+        bool canCraft = true;
+        foreach (var ingredient in needed)
+            if (_inventory == null || _inventory.GetItemCount(ingredient.Key) < ingredient.Value)
+                canCraft = false;
+
+        _tooltipTitle.Text = resultName;
+        _tooltipTitle.AddThemeColorOverride("font_color",
+            canCraft ? new Color(0.35f, 0.95f, 0.45f) : new Color(1f, 0.35f, 0.35f));
+
         foreach (var ingredient in needed)
         {
-            var tile = new Panel();
-            tile.CustomMinimumSize = new Vector2(32f, 32f);
-            tile.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.35f, 0.35f, 0.42f)));
+            bool hasEnough = _inventory != null &&
+                _inventory.GetItemCount(ingredient.Key) >= ingredient.Value;
+
+            var line = new HBoxContainer();
+            line.AddThemeConstantOverride("separation", 5);
 
             var icon = new TextureRect();
             icon.Texture = GetIcon(ingredient.Key);
             icon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
             icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
             icon.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
-            icon.Position = new Vector2(3f, 3f);
-            icon.Size = new Vector2(26f, 26f);
+            icon.CustomMinimumSize = new Vector2(24f, 24f);
+            icon.Size = new Vector2(24f, 24f);
             icon.MouseFilter = MouseFilterEnum.Ignore;
-            tile.AddChild(icon);
+            line.AddChild(icon);
 
-            if (ingredient.Value > 1)
-            {
-                var countLabel = new BitmapFontLabel();
-                countLabel.Text = ingredient.Value.ToString();
-                countLabel.HorizontalAlignment = HorizontalAlignment.Right;
-                countLabel.VerticalAlignment = VerticalAlignment.Bottom;
-                countLabel.AnchorRight = 1f;
-                countLabel.AnchorBottom = 1f;
-                countLabel.OffsetRight = -2f;
-                countLabel.OffsetBottom = -1f;
-                countLabel.AddThemeFontSizeOverride("font_size", 9);
-                countLabel.AddThemeColorOverride("font_color", Colors.White);
-                countLabel.MouseFilter = MouseFilterEnum.Ignore;
-                tile.AddChild(countLabel);
-            }
+            var ingredientLabel = new BitmapFontLabel();
+            string ingredientName = ItemRegistry.Instance?.GetItem(ingredient.Key)?.DisplayName ?? ingredient.Key;
+            ingredientLabel.Text = ingredientName + (ingredient.Value > 1 ? " x" + ingredient.Value : "");
+            ingredientLabel.PixelScale = 2;
+            ingredientLabel.HorizontalAlignment = HorizontalAlignment.Left;
+            ingredientLabel.AddThemeColorOverride("font_color",
+                hasEnough ? new Color(0.35f, 0.95f, 0.45f) : new Color(1f, 0.35f, 0.35f));
+            ingredientLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            ingredientLabel.CustomMinimumSize = new Vector2(0f, 24f);
+            ingredientLabel.MouseFilter = MouseFilterEnum.Ignore;
+            line.AddChild(ingredientLabel);
 
-            _tooltipIngredients.AddChild(tile);
+            _tooltipIngredients.AddChild(line);
         }
 
-        int rows = Mathf.Max(1, Mathf.CeilToInt(needed.Count / 4f));
-        _tooltip.Size = new Vector2(150f, 38f + rows * 35f);
+        _tooltip.Size = new Vector2(230f, 34f + Mathf.Max(1, needed.Count) * 27f);
         _tooltip.Visible = true;
 
         Vector2 pos = anchor.GlobalPosition - GlobalPosition;
-        pos.X -= 155f;
+        pos.X -= _tooltip.Size.X + 5f;
         pos.Y = Mathf.Max(0f, pos.Y);
         _tooltip.Position = pos;
     }
@@ -771,7 +776,20 @@ public partial class CraftingPanel : Control
         return s;
     }
 
-   private TextureRect MakeTexRect()
+   private void FitPixelIcon(TextureRect icon, Texture2D texture, Vector2 maxSize)
+    {
+        if (icon == null || texture == null) return;
+        Vector2 textureSize = texture.GetSize();
+        if (textureSize.X <= 0f || textureSize.Y <= 0f) return;
+        int scaleX = Mathf.Max(1, Mathf.FloorToInt(maxSize.X / textureSize.X));
+        int scaleY = Mathf.Max(1, Mathf.FloorToInt(maxSize.Y / textureSize.Y));
+        int scale = Mathf.Max(1, Mathf.Min(scaleX, scaleY));
+        Vector2 drawSize = textureSize * scale;
+        icon.Position = (new Vector2(SlotSz, SlotSz) - drawSize) * 0.5f;
+        icon.Size = drawSize;
+    }
+
+    private TextureRect MakeTexRect()
     {
         var tex = new TextureRect();
         tex.ExpandMode    = TextureRect.ExpandModeEnum.IgnoreSize;
