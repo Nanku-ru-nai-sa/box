@@ -57,6 +57,7 @@ public partial class CraftingPanel : Control
     // Tooltip
     private Panel _tooltip;
     private BitmapFontLabel _tooltipTitle;
+    private BitmapFontLabel _externalTitle;
     private GridContainer _tooltipIngredients;
 
     private const int SlotSz  = 56;
@@ -104,6 +105,8 @@ public partial class CraftingPanel : Control
 
         GridSize  = size;
         _atTable  = atTable;
+        if (_externalTitle != null)
+            _externalTitle.Text = atTable ? "Crafter" : "Craft";
         _currentMatch = null;
 
         RebuildGridSlots();
@@ -160,13 +163,13 @@ public partial class CraftingPanel : Control
 
     private void BuildExternalTitle()
     {
-        var externalTitle = new BitmapFontLabel();
-        externalTitle.Text = "Craft";
-        externalTitle.Position = new Vector2(0f, -24f);
-        externalTitle.AddThemeFontSizeOverride("font_size", 10);
-        externalTitle.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
-        externalTitle.MouseFilter = MouseFilterEnum.Ignore;
-        AddChild(externalTitle);
+        _externalTitle = new BitmapFontLabel();
+        _externalTitle.Text = _atTable ? "Crafter" : "Craft";
+        _externalTitle.Position = new Vector2(0f, -16f);
+        _externalTitle.AddThemeFontSizeOverride("font_size", 10);
+        _externalTitle.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
+        _externalTitle.MouseFilter = MouseFilterEnum.Ignore;
+        AddChild(_externalTitle);
     }
 
     private void BuildGridView()
@@ -258,6 +261,7 @@ public partial class CraftingPanel : Control
         clearBtn.Text              = "Clear";
         clearBtn.Position          = new Vector2(4f, panelBottomLocal - clearH - 4f);
         clearBtn.CustomMinimumSize = new Vector2(clearW, clearH);
+        clearBtn.PixelScale = 2;
         clearBtn.AddThemeFontSizeOverride("font_size", 10);
         clearBtn.Pressed          += ClearGrid;
         _gridView.AddChild(clearBtn);
