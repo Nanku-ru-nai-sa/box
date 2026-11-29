@@ -1754,10 +1754,10 @@ public Vector3 GetWorldSpawnPosition()
                         block = worldY switch
                         {
                             0 => new BlockState { BlockId = "bedrock", BitMask = 0xFF },
-                            1 => new BlockState { BlockId = "deep_rock", BitMask = 0xFF },
-                            2 => new BlockState { BlockId = "denser_rock", BitMask = 0xFF },
+                            1 => new BlockState { BlockId = "deep_stone", BitMask = 0xFF },
+                            2 => new BlockState { BlockId = "denser_stone", BitMask = 0xFF },
                             3 => new BlockState { BlockId = "stone", BitMask = 0xFF },
-                            4 => new BlockState { BlockId = "soft_rock", BitMask = 0xFF },
+                            4 => new BlockState { BlockId = "soft_stone", BitMask = 0xFF },
                             5 or 6 => new BlockState { BlockId = "dirt", BitMask = 0xFF },
                             7 => new BlockState { BlockId = "grass_block", BitMask = 0xFF },
                             _ => BlockState.Air
