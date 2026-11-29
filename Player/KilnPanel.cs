@@ -73,11 +73,11 @@ public partial class KilnPanel : Control
         bg.AddThemeStyleboxOverride("panel", style);
         AddChild(bg);
 
-        AddLabel("Kiln", new Vector2(0, -24), 13, new Color(0.8f, 0.8f, 0.8f));
+        AddLabel("Kiln", new Vector2(0, -16), 10, new Color(0.8f, 0.8f, 0.8f));
 
-        AddLabel("Input", new Vector2(16, -6), 11);
-        AddLabel("Fuel", new Vector2(16, 116), 11);
-        AddLabel("Output", new Vector2(199, 55), 11);
+        AddLabel("Input", new Vector2(16, -6), 10);
+        AddLabel("Fuel", new Vector2(16, 116), 10);
+        AddLabel("Output", new Vector2(199, 55), 10);
 
         CreateSlot(0, new Vector2(16, 14), "Input");
         CreateSlot(1, new Vector2(16, 136), "Fuel");
@@ -95,7 +95,7 @@ public partial class KilnPanel : Control
         _progress.ShowPercentage = false;
         AddChild(_progress);
 
-        _status = AddLabel("Ready", new Vector2(19, 258), 11, new Color(0.7f, 0.7f, 0.7f));
+        _status = AddLabel("Ready", new Vector2(19, 258), 10, new Color(0.7f, 0.7f, 0.7f));
     }
 
     private void CreateSlot(int index, Vector2 position, string tooltip)
