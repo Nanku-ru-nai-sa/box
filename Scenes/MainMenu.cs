@@ -921,7 +921,7 @@ public partial class MainMenu : Control
         if (edit == null) return;
         edit.Text = value ?? "";
 
-        var display = edit.GetChildOrNull<BitmapFontLabel>(0);
+        var display = edit.GetChildCount() > 0 ? edit.GetChild(0) as BitmapFontLabel : null;
         if (display == null) return;
 
         bool empty = string.IsNullOrEmpty(edit.Text);
