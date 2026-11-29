@@ -24,6 +24,9 @@ public partial class SettingsManager : Node
     // When true, HP / Mana / Stamina remain visible instead of fading when full.
     public bool ShowPlayerStats { get; private set; } = true;
 
+    // Accessibility: allow players to use the standard readable UI font.
+    public bool UseBitmapFont { get; private set; } = true;
+
     // Admin — unlocked by typing /admin <password> in chat
     public bool IsAdmin { get; private set; } = false;
 
@@ -86,6 +89,13 @@ public partial class SettingsManager : Node
     {
         ShowPlayerStats = value;
 
+        Save();
+        OnSettingsChanged?.Invoke();
+    }
+
+    public void SetUseBitmapFont(bool value)
+    {
+        UseBitmapFont = value;
         Save();
         OnSettingsChanged?.Invoke();
     }
@@ -154,7 +164,8 @@ public partial class SettingsManager : Node
             ["fov"]               = Fov,
             ["master_volume"]     = MasterVolume,
             ["fullscreen"]        = Fullscreen,
-            ["show_player_stats"] = ShowPlayerStats
+            ["show_player_stats"] = ShowPlayerStats,
+            ["use_bitmap_font"] = UseBitmapFont
         };
 
         using var file = FileAccess.Open(
@@ -205,6 +216,9 @@ public partial class SettingsManager : Node
         // In that case the default remains true.
         if (parsed.ContainsKey("show_player_stats"))
             ShowPlayerStats = (bool)parsed["show_player_stats"];
+
+        if (parsed.ContainsKey("use_bitmap_font"))
+            UseBitmapFont = (bool)parsed["use_bitmap_font"];
 
         GD.Print("Settings loaded.");
     }
