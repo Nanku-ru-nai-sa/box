@@ -20,6 +20,11 @@ public partial class BitmapFontLabel : Control
     private HorizontalAlignment _horizontalAlignment = HorizontalAlignment.Center;
     private VerticalAlignment _verticalAlignment = VerticalAlignment.Center;
 
+    public BitmapFontLabel()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+    }
+
     public static bool UseBitmapFont => SettingsManager.Instance?.UseBitmapFont ?? true;
 
     private void OnSettingsChanged()
@@ -104,7 +109,6 @@ public partial class BitmapFontLabel : Control
 
     public override void _Ready()
     {
-        MouseFilter = MouseFilterEnum.Ignore;
         TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
         _atlas = GD.Load<Texture2D>(AtlasPath);
 
@@ -128,6 +132,12 @@ public partial class BitmapFontLabel : Control
     {
         if (string.IsNullOrEmpty(_text))
             return Vector2.Zero;
+
+        if (!UseBitmapFont && ThemeDB.FallbackFont != null)
+        {
+            int fontSize = Mathf.Max(10, GlyphSize * _pixelScale);
+            return ThemeDB.FallbackFont.GetStringSize(_text, HorizontalAlignment.Left, -1, fontSize);
+        }
 
         float advance = CellSize * _pixelScale;
         float width = (_text.Length * advance) - _pixelScale;
