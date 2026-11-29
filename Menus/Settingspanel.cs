@@ -204,13 +204,16 @@ public partial class SettingsPanel : Panel
         fsRow.AddThemeConstantOverride("separation", 12);
 
         var fsBitmapFontLabel = new BitmapFontLabel();
+        fsBitmapFontLabel.PixelScale = 2;
         fsBitmapFontLabel.Text = "Fullscreen";
         fsBitmapFontLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
         var fsToggle = new CheckButton();
         fsToggle.ButtonPressed = sm.Fullscreen;
 
+        fsBitmapFontLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         fsRow.AddChild(fsBitmapFontLabel);
+        fsRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         fsRow.AddChild(fsToggle);
 
         vbox.AddChild(fsRow);
@@ -223,6 +226,7 @@ public partial class SettingsPanel : Panel
         fontRow.AddThemeConstantOverride("separation", 12);
 
         var fontLabel = new BitmapFontLabel();
+        fontLabel.PixelScale = 2;
         fontLabel.Text = "Box Pixel Font";
         fontLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
@@ -230,7 +234,9 @@ public partial class SettingsPanel : Panel
         fontToggle.ButtonPressed = sm.UseBitmapFont;
         fontToggle.TooltipText = "Turn off to use the standard, more readable font.";
 
+        fontLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         fontRow.AddChild(fontLabel);
+        fontRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         fontRow.AddChild(fontToggle);
         vbox.AddChild(fontRow);
 
@@ -242,6 +248,7 @@ public partial class SettingsPanel : Panel
         capitalsRow.AddThemeConstantOverride("separation", 12);
 
         var capitalsLabel = new BitmapFontLabel();
+        capitalsLabel.PixelScale = 2;
         capitalsLabel.Text = "Use Capital Letters";
         capitalsLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
@@ -249,7 +256,9 @@ public partial class SettingsPanel : Panel
         capitalsToggle.ButtonPressed = sm.UseCapitalLetters;
         capitalsToggle.TooltipText = "Display UI text in capital letters.";
 
+        capitalsLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         capitalsRow.AddChild(capitalsLabel);
+        capitalsRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         capitalsRow.AddChild(capitalsToggle);
         vbox.AddChild(capitalsRow);
 
@@ -260,13 +269,16 @@ public partial class SettingsPanel : Panel
         statsRow.AddThemeConstantOverride("separation", 12);
 
         var statsBitmapFontLabel = new BitmapFontLabel();
+        statsBitmapFontLabel.PixelScale = 2;
         statsBitmapFontLabel.Text = "Show Player Stats";
         statsBitmapFontLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
         var statsToggle = new CheckButton();
         statsToggle.ButtonPressed = sm.ShowPlayerStats;
 
+        statsBitmapFontLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         statsRow.AddChild(statsBitmapFontLabel);
+        statsRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         statsRow.AddChild(statsToggle);
 
         vbox.AddChild(statsRow);
@@ -332,6 +344,7 @@ public partial class SettingsPanel : Panel
         row.AddThemeConstantOverride("separation", 10);
 
         var lbl = new BitmapFontLabel();
+        lbl.PixelScale = 2;
         lbl.Text = labelText;
         lbl.CustomMinimumSize = new Vector2(180f, 0f);
 
@@ -352,6 +365,7 @@ public partial class SettingsPanel : Panel
                     : ((int)v).ToString();
 
         var valLbl = new BitmapFontLabel();
+        valLbl.PixelScale = 2;
         valLbl.Text = FormatVal(current);
         valLbl.CustomMinimumSize = new Vector2(48f, 0f);
         valLbl.HorizontalAlignment = HorizontalAlignment.Right;
@@ -414,6 +428,7 @@ public partial class SettingsPanel : Panel
         vbox.AddThemeConstantOverride("separation", 8);
 
         _listenHint = new BitmapFontLabel();
+        _listenHint.PixelScale = 2;
         _listenHint.Text = "";
         _listenHint.HorizontalAlignment = HorizontalAlignment.Center;
 
@@ -440,6 +455,7 @@ public partial class SettingsPanel : Panel
             row.AddThemeConstantOverride("separation", 10);
 
             var lbl = new BitmapFontLabel();
+            lbl.PixelScale = 2;
             lbl.Text = label;
             lbl.CustomMinimumSize = new Vector2(150f, 0f);
 
