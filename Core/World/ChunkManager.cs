@@ -22,23 +22,14 @@ public partial class ChunkManager : Node3D
 
     // ---- FLAT WORLD SETTINGS ----
     [ExportGroup("Flat World")]
-    // 1 - directly on top of the Y=0 bedrock floor, per request ("push the
-    // grass down to the bedrock so it goes grass, bedrock" - no gap
-    // between them). The old default (101, floating way above an unrelated
-    // distant bedrock floor at Y=0) is gone. The worldY<=WaterLevel
-    // dirt-vs-grass check and bedrock-zone logic elsewhere are both now
-    // special-cased for Flat worlds so this still comes out as grass, not
-    // dirt or stone, despite sitting at such a low Y.
-    [Export] public int FlatGroundHeight = 1;
+    // Flat world is a fixed 8-block stack: bedrock at Y0, then deep rock,
+    // denser rock, normal stone, soft rock, two dirt layers, and grass at Y7.
+    [Export] public int FlatGroundHeight = 7;
 
     // ---- ONE BLOCK WORLD SETTINGS ----
-    // Separate from FlatGroundHeight (used to share it, but that meant
-    // changing one to fix Flat's "grass on bedrock" request would have
-    // also silently moved One Block's spawn height). One Block has no
-    // bedrock at all now anyway (see the Y==0 check above), so this can
-    // sit anywhere - kept at the old shared default (101) so One Block's
-    // height/feel is unchanged by the Flat-world fix.
-    [Export] public int OneBlockHeight = 101;
+    // One Block is a single grass block at the world floor (Y0), at X0/Z0.
+    // It has no bedrock; the player spawns directly above it.
+    [Export] public int OneBlockHeight = 0;
 
     // ---- CAVE SETTINGS ----
     // How caves work: two noise fields are sampled at every underground
@@ -945,6 +936,16 @@ public Vector2? LoadPlayerLook()
         {
             for (int z = -RenderDistance; z <= RenderDistance; z++)
             {
+                int targetChunkX = playerChunk.X + x;
+                int targetChunkZ = playerChunk.Z + z;
+
+                // Flat worlds are finite: exactly 100 x 100 chunks, centered
+                // on world origin (chunk coordinates -50 through +49).
+                // Other world types continue streaming without this boundary.
+                if (WorldType == WorldGenType.Flat &&
+                    (targetChunkX < -50 || targetChunkX > 49 ||
+                     targetChunkZ < -50 || targetChunkZ > 49))
+                    continue;
                 int horizontalDistanceSquared = x * x + z * z;
                 float horizontalRadius = Mathf.Max(1, RenderDistance);
                 float verticalRadius = Mathf.Max(1, VerticalRenderDistance);
@@ -1195,27 +1196,18 @@ public Vector2? LoadPlayerLook()
         return GetNormalDensity(worldX, worldY, worldZ);
     }
 
-    // Flat world: solid ONLY at the single Y layer FlatGroundHeight - one
-    // block thick, air everywhere above AND below it (was previously a
-    // full solid slab from Y=0 up to FlatGroundHeight - ~100 layers of
-    // stone/dirt underneath a grass top instead of a true single layer).
-    // Still essentially free performance-wise - no noise sampling at all.
+    // Flat world: a fixed eight-block stack from bedrock (Y0) to grass (Y7).
+    // The stack is level everywhere; all space above it is air.
     private float GetFlatDensity(int worldY)
     {
-        const int worldHeightCap = 288;
-        if (worldY >= worldHeightCap) return -10f;
-        return worldY == FlatGroundHeight ? 10f : -10f;
+        return worldY >= 0 && worldY <= FlatGroundHeight ? 10f : -10f;
     }
 
-    // One Block challenge world: the ENTIRE world is a single solid block
-    // at one fixed X/Z (matching the player's spawn column, 8/8), at
-    // OneBlockHeight - everywhere else, in every direction, is pure
-    // void/air. No noise sampling, effectively free.
+    // One Block challenge world: exactly one grass block at world origin,
+    // resting on the bottom world layer. Everything else is void.
     private float GetOneBlockDensity(int worldX, int worldY, int worldZ)
     {
-        const int spawnX = 8;
-        const int spawnZ = 8;
-        return (worldX == spawnX && worldZ == spawnZ && worldY == OneBlockHeight) ? 10f : -10f;
+        return (worldX == 0 && worldZ == 0 && worldY == OneBlockHeight) ? 10f : -10f;
     }
 
     // Sky Islands world: no continuous ground. Islands are generated using
@@ -1602,7 +1594,7 @@ public Vector2? LoadPlayerLook()
         if (cacheable && WorldType == WorldGenType.OneBlock)
         {
             int oneBlockSurface =
-                worldX == 8 && worldZ == 8 &&
+                worldX == 0 && worldZ == 0 &&
                 OneBlockHeight >= 0 && OneBlockHeight < 288
                     ? OneBlockHeight
                     : searchBottom;
@@ -1756,7 +1748,22 @@ public Vector3 GetWorldSpawnPosition()
 
                     BlockState block;
 
-                    if (worldY == 0 && WorldType != WorldGenType.OneBlock)
+                    if (WorldType == WorldGenType.Flat)
+                    {
+                        // Fixed, perfectly level Flat-world geology stack.
+                        block = worldY switch
+                        {
+                            0 => new BlockState { BlockId = "bedrock", BitMask = 0xFF },
+                            1 => new BlockState { BlockId = "deep_rock", BitMask = 0xFF },
+                            2 => new BlockState { BlockId = "denser_rock", BitMask = 0xFF },
+                            3 => new BlockState { BlockId = "stone", BitMask = 0xFF },
+                            4 => new BlockState { BlockId = "soft_rock", BitMask = 0xFF },
+                            5 or 6 => new BlockState { BlockId = "dirt", BitMask = 0xFF },
+                            7 => new BlockState { BlockId = "grass_block", BitMask = 0xFF },
+                            _ => BlockState.Air
+                        };
+                    }
+                    else if (worldY == 0 && WorldType != WorldGenType.OneBlock)
                     {
                         // One Block worlds skip this - no bedrock anywhere,
                         // just the single floating block and void, per
