@@ -283,7 +283,7 @@ public partial class MainMenu : Control
         string imageName,
         int adventureIndex)
     {
-        var card = new Button();
+        var card = new BitmapFontButton();
 
         // Square card
         card.CustomMinimumSize = new Vector2(300f, 300f);
@@ -907,7 +907,7 @@ public partial class MainMenu : Control
                 BeginWorldLoading();
             };
 
-            var deleteBtn = new Button();
+            var deleteBtn = new BitmapFontButton();
 
             deleteBtn.Text = "X";
             deleteBtn.CustomMinimumSize =
@@ -1369,7 +1369,7 @@ public partial class MainMenu : Control
             row.Alignment =
                 BoxContainer.AlignmentMode.Center;
 
-            var leftBtn = new Button();
+            var leftBtn = new BitmapFontButton();
 
             leftBtn.Text = "<";
             leftBtn.CustomMinimumSize =
@@ -1396,7 +1396,7 @@ public partial class MainMenu : Control
             _valueLabel.CustomMinimumSize =
                 new Vector2(110f, 0f);
 
-            var rightBtn = new Button();
+            var rightBtn = new BitmapFontButton();
 
             rightBtn.Text = ">";
             rightBtn.CustomMinimumSize =
@@ -1418,7 +1418,7 @@ public partial class MainMenu : Control
 
             if (showLockToggle)
             {
-                _lockBtn = new Button();
+                _lockBtn = new BitmapFontButton();
 
                 _lockBtn.Text = "🔓";
                 _lockBtn.TooltipText =
@@ -1572,7 +1572,7 @@ public partial class MainMenu : Control
                 RefreshCharacterPanel();
             };
 
-            var deleteBtn = new Button();
+            var deleteBtn = new BitmapFontButton();
 
             deleteBtn.Text = "X";
 
@@ -1640,7 +1640,7 @@ public partial class MainMenu : Control
 
     private Button MakeButton(string text)
     {
-        var btn = new Button();
+        var btn = new BitmapFontButton();
 
         btn.Text = text;
 
