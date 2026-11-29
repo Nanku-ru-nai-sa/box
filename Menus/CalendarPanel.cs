@@ -17,10 +17,10 @@ public partial class CalendarPanel : PanelContainer
     // UI
     // ============================================================
 
-    private Label _yearLabel;
-    private Label _seasonLabel;
-    private Label _timeLabel;
-    private Label _moonLabel;
+    private BitmapFontLabel _yearLabel;
+    private BitmapFontLabel _seasonLabel;
+    private BitmapFontLabel _timeLabel;
+    private BitmapFontLabel _moonLabel;
 
     private VBoxContainer _content;
 
@@ -401,12 +401,12 @@ public partial class CalendarPanel : PanelContainer
     // LABEL CREATION
     // ============================================================
 
-    private Label CreateLabel(
+    private BitmapFontLabel CreateLabel(
         int fontSize,
         HorizontalAlignment alignment
     )
     {
-        var label = new Label();
+        var label = new BitmapFontLabel();
 
         label.HorizontalAlignment =
             alignment;
