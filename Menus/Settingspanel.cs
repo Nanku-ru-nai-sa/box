@@ -19,8 +19,8 @@ public partial class SettingsPanel : Panel
 
     private Control _settingsTab;
     private Control _keybindsTab;
-    private Button _settingsTabBtn;
-    private Button _keybindsTabBtn;
+    private BitmapFontButton _settingsTabBtn;
+    private BitmapFontButton _keybindsTabBtn;
 
     private string _listeningAction = null;
     private readonly Dictionary<string, Button> _keybindButtons = new();
