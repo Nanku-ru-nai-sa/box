@@ -263,7 +263,7 @@ public partial class CraftingPanel : Control
         clearBtn.CustomMinimumSize = new Vector2(clearW, clearH);
         clearBtn.PixelScale = 2;
         clearBtn.AddThemeFontSizeOverride("font_size", 10);
-        clearBtn.AddThemeColorOverride("font_color", new Color(0.62f, 0.62f, 0.62f));
+        clearBtn.CaptionColor = new Color(0.62f, 0.62f, 0.62f);
         clearBtn.Pressed          += ClearGrid;
         _gridView.AddChild(clearBtn);
 
