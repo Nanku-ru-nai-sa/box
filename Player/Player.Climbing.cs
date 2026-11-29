@@ -95,6 +95,78 @@ public partial class Player
         return false;
     }
 
+    // A mantle is available when the wall continues at hand/waist height
+    // but ends above the player's head, with a walkable block top just beyond it.
+    private bool TryMantleOverClimb()
+    {
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+        if (space == null || _playerCapsule == null || _playerCollision == null)
+            return false;
+
+        Vector3 forward = -_climbWallNormal;
+        forward.Y = 0f;
+        if (forward.LengthSquared() < 0.0001f)
+            return false;
+        forward = forward.Normalized();
+
+        Vector3 lowFrom = GlobalPosition + Vector3.Up * 0.25f;
+        var lowQuery = PhysicsRayQueryParameters3D.Create(
+            lowFrom, lowFrom + forward * 0.9f, CollisionMask);
+        lowQuery.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+        if (space.IntersectRay(lowQuery).Count == 0)
+            return false;
+
+        Vector3 targetXZ = GlobalPosition + forward * 0.85f;
+        Vector3 downFrom = targetXZ + Vector3.Up * 2.25f;
+        Vector3 downTo = targetXZ - Vector3.Up * 0.45f;
+        var topQuery = PhysicsRayQueryParameters3D.Create(
+            downFrom, downTo, CollisionMask);
+        topQuery.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+
+        Godot.Collections.Dictionary topHit = space.IntersectRay(topQuery);
+        if (topHit.Count == 0)
+            return false;
+
+        Vector3 topNormal = topHit["normal"].AsVector3();
+        if (topNormal.Y < 0.65f)
+            return false;
+
+        float topY = topHit["position"].AsVector3().Y;
+        float feetY = GlobalPosition.Y + _playerCollision.Position.Y -
+                      _standingCapsuleHeight * 0.5f;
+        float rise = topY - feetY;
+        if (rise < -0.1f || rise > 1.45f)
+            return false;
+
+        float targetBodyY = topY + _standingCapsuleHeight * 0.5f + 0.04f -
+                            _playerCollision.Position.Y;
+        Vector3 targetBodyPosition = new Vector3(
+            targetXZ.X, targetBodyY, targetXZ.Z);
+
+        // Check the full standing capsule at the landing point before moving.
+        Transform3D targetShapeTransform = _playerCollision.GlobalTransform;
+        targetShapeTransform.Origin += targetBodyPosition - GlobalPosition;
+
+        var clearance = new PhysicsShapeQueryParameters3D
+        {
+            Shape = _playerCapsule,
+            Transform = targetShapeTransform,
+            CollisionMask = CollisionMask,
+            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+            Margin = 0.02f
+        };
+
+        if (space.IntersectShape(clearance, 8).Count > 0)
+            return false;
+
+        GlobalPosition = targetBodyPosition;
+        Velocity = Vector3.Zero;
+        _isClimbing = false;
+        _stats?.SetStaminaActivity(false);
+        MoveAndSlide();
+        return true;
+    }
+
     private void HandleClimbing(float delta)
     {
         // Jump kicks away from the wall; crouch deliberately lets go.
@@ -115,6 +187,10 @@ public partial class Player
         Vector3 preferredSide = GlobalTransform.Basis.X * Mathf.Sign(input.X);
         if (Mathf.Abs(input.X) < 0.05f)
             preferredSide = Vector3.Zero;
+
+        // Try to pull up as soon as the player reaches a block's top edge.
+        if (input.Y < -0.1f && TryMantleOverClimb())
+            return;
 
         if (!TryGetClimbSurface(out Vector3 currentNormal, preferredSide))
         {
