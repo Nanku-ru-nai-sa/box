@@ -14,6 +14,8 @@ public partial class KilnPanel : Control
     private BitmapFontLabel[] _slotCounts = new BitmapFontLabel[3];
     private ProgressBar _progress;
     private BitmapFontLabel _status;
+    private Panel _slotTooltip;
+    private BitmapFontLabel _slotTooltipLabel;
     private Vector3I _worldPosition;
     private const int PanelWidth = 271;
     private const int SlotSize = 56;
@@ -75,17 +77,10 @@ public partial class KilnPanel : Control
 
         AddLabel("Kiln", new Vector2(0, -16), 10, new Color(0.8f, 0.8f, 0.8f));
 
-        // Labels sit beneath their matching slots so they never overlap icons.
-        var inputLabel = AddLabel("Input", new Vector2(16, 72), 10, new Color(0.62f, 0.62f, 0.62f));
-        inputLabel.Size = new Vector2(SlotSize, 14);
-        var fuelLabel = AddLabel("Fuel", new Vector2(16, 194), 10, new Color(0.62f, 0.62f, 0.62f));
-        fuelLabel.Size = new Vector2(SlotSize, 14);
-        var outputLabel = AddLabel("Output", new Vector2(199, 135), 10, new Color(0.62f, 0.62f, 0.62f));
-        outputLabel.Size = new Vector2(SlotSize + 12, 14);
-
         CreateSlot(0, new Vector2(16, 14), "Input");
         CreateSlot(1, new Vector2(16, 136), "Fuel");
         CreateSlot(2, new Vector2(199, 75), "Output");
+        BuildSlotTooltip();
 
         var arrow = AddLabel("→", new Vector2(111, 72), 22);
         arrow.Size = new Vector2(45, 40);
@@ -107,7 +102,7 @@ public partial class KilnPanel : Control
         var panel = new Panel();
         panel.Position = position;
         panel.CustomMinimumSize = new Vector2(SlotSize, SlotSize);
-        panel.TooltipText = tooltip;
+        panel.TooltipText = "";
         panel.MouseFilter = MouseFilterEnum.Stop;
         panel.AddThemeStyleboxOverride("panel", MakeSlotStyle(false));
 
@@ -132,8 +127,18 @@ public partial class KilnPanel : Control
         count.MouseFilter = MouseFilterEnum.Ignore;
         panel.AddChild(count);
 
-        panel.MouseEntered += () => panel.AddThemeStyleboxOverride("panel", MakeSlotStyle(true));
-        panel.MouseExited += () => panel.AddThemeStyleboxOverride("panel", MakeSlotStyle(false));
+        panel.MouseEntered += () =>
+        {
+            panel.AddThemeStyleboxOverride("panel", MakeSlotStyle(true));
+            InventorySlot current = _slots.Count > index ? _slots[index] : null;
+            if (current == null || current.IsEmpty)
+                ShowSlotTooltip(index, panel, tooltip);
+        };
+        panel.MouseExited += () =>
+        {
+            panel.AddThemeStyleboxOverride("panel", MakeSlotStyle(false));
+            HideSlotTooltip();
+        };
         panel.GuiInput += (InputEvent ev) =>
         {
             if (ev is InputEventMouseButton mb && mb.Pressed)
@@ -149,6 +154,63 @@ public partial class KilnPanel : Control
         _slotIcons[index] = icon;
         _slotCounts[index] = count;
         AddChild(panel);
+    }
+
+    private void BuildSlotTooltip()
+    {
+        _slotTooltip = new Panel();
+        _slotTooltip.Visible = false;
+        _slotTooltip.MouseFilter = Control.MouseFilterEnum.Ignore;
+        _slotTooltip.ZIndex = 200;
+
+        var style = new StyleBoxFlat
+        {
+            BgColor = new Color(0.05f, 0.08f, 0.10f, 0.97f),
+            BorderColor = new Color(0.35f, 0.35f, 0.40f),
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1
+        };
+        _slotTooltip.AddThemeStyleboxOverride("panel", style);
+
+        _slotTooltipLabel = new BitmapFontLabel();
+        _slotTooltipLabel.PixelScale = 2;
+        _slotTooltipLabel.FontColor = new Color(0.82f, 0.82f, 0.82f);
+        _slotTooltipLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _slotTooltipLabel.VerticalAlignment = VerticalAlignment.Center;
+        _slotTooltipLabel.Position = new Vector2(6f, 3f);
+        _slotTooltip.AddChild(_slotTooltipLabel);
+        AddChild(_slotTooltip);
+    }
+
+    private void ShowSlotTooltip(int index, Control anchor, string label)
+    {
+        if (_slotTooltip == null || anchor == null)
+            return;
+
+        _slotTooltipLabel.Text = label;
+        float width = Mathf.Max(40f, label.Length * 12f - 2f);
+        _slotTooltip.Size = new Vector2(width + 12f, 22f);
+        _slotTooltipLabel.Size = new Vector2(width, 16f);
+
+        Vector2 anchorPos = anchor.GlobalPosition;
+        Vector2 viewport = GetViewport().GetVisibleRect().Size;
+        float x = anchorPos.X + (anchor.Size.X - _slotTooltip.Size.X) * 0.5f;
+        float y = anchorPos.Y + anchor.Size.Y + 4f;
+        if (y + _slotTooltip.Size.Y > viewport.Y - 4f)
+            y = anchorPos.Y - _slotTooltip.Size.Y - 4f;
+
+        x = Mathf.Clamp(x, 4f, Mathf.Max(4f, viewport.X - _slotTooltip.Size.X - 4f));
+        y = Mathf.Clamp(y, 4f, Mathf.Max(4f, viewport.Y - _slotTooltip.Size.Y - 4f));
+        _slotTooltip.GlobalPosition = new Vector2(x, y);
+        _slotTooltip.Visible = true;
+    }
+
+    private void HideSlotTooltip()
+    {
+        if (_slotTooltip != null)
+            _slotTooltip.Visible = false;
     }
 
     private BitmapFontLabel AddLabel(string text, Vector2 position, int size, Color? color = null)
