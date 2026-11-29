@@ -432,8 +432,8 @@ public partial class EquipmentPanel : Control
     {
         bool isGearColumn = ReferenceEquals(target, GearSlots);
         float startX = columnIndex == 0
-            ? 0f
-            : PanelW - SlotSz;
+            ? 8f
+            : PanelW - SlotSz - 8f;
         float startY = 14f;
 
         for (int i = 0; i < labels.Length; i++)
