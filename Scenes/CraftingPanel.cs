@@ -555,7 +555,7 @@ public partial class CraftingPanel : Control
 
             var tex = MakeTexRect();
             tex.Texture = GetIcon(recipe.ResultId);
-            FitPixelIcon(tex, tex.Texture, new Vector2(44f, 44f));
+            FitPixelIcon(tex, tex.Texture, new Vector2(SlotSz, SlotSz), new Vector2(44f, 44f));
             btn.AddChild(tex);
 
             var lbl = MakeCountLbl();
@@ -705,15 +705,19 @@ public partial class CraftingPanel : Control
             var line = new HBoxContainer();
             line.AddThemeConstantOverride("separation", 5);
 
+            var iconTile = new Panel();
+            iconTile.CustomMinimumSize = new Vector2(32f, 32f);
+            iconTile.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.35f, 0.35f, 0.42f)));
+
             var icon = new TextureRect();
             icon.Texture = GetIcon(ingredient.Key);
             icon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
             icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
             icon.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
-            icon.CustomMinimumSize = new Vector2(24f, 24f);
-            icon.Size = new Vector2(24f, 24f);
             icon.MouseFilter = MouseFilterEnum.Ignore;
-            line.AddChild(icon);
+            iconTile.AddChild(icon);
+            FitPixelIcon(icon, icon.Texture, new Vector2(32f, 32f), new Vector2(32f, 32f));
+            line.AddChild(iconTile);
 
             var ingredientLabel = new BitmapFontLabel();
             string ingredientName = ItemRegistry.Instance?.GetItem(ingredient.Key)?.DisplayName ?? ingredient.Key;
@@ -723,14 +727,14 @@ public partial class CraftingPanel : Control
             ingredientLabel.AddThemeColorOverride("font_color",
                 hasEnough ? new Color(0.35f, 0.95f, 0.45f) : new Color(1f, 0.35f, 0.35f));
             ingredientLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            ingredientLabel.CustomMinimumSize = new Vector2(0f, 24f);
+            ingredientLabel.CustomMinimumSize = new Vector2(0f, 32f);
             ingredientLabel.MouseFilter = MouseFilterEnum.Ignore;
             line.AddChild(ingredientLabel);
 
             _tooltipIngredients.AddChild(line);
         }
 
-        _tooltip.Size = new Vector2(230f, 34f + Mathf.Max(1, needed.Count) * 27f);
+        _tooltip.Size = new Vector2(230f, 38f + Mathf.Max(1, needed.Count) * 35f);
         _tooltip.Visible = true;
 
         Vector2 pos = anchor.GlobalPosition - GlobalPosition;
@@ -777,7 +781,7 @@ public partial class CraftingPanel : Control
         return s;
     }
 
-   private void FitPixelIcon(TextureRect icon, Texture2D texture, Vector2 maxSize)
+   private void FitPixelIcon(TextureRect icon, Texture2D texture, Vector2 containerSize, Vector2 maxSize)
     {
         if (icon == null || texture == null) return;
         Vector2 textureSize = texture.GetSize();
@@ -790,7 +794,7 @@ public partial class CraftingPanel : Control
         icon.AnchorTop = 0f;
         icon.AnchorRight = 0f;
         icon.AnchorBottom = 0f;
-        icon.Position = (new Vector2(SlotSz, SlotSz) - drawSize) * 0.5f;
+        icon.Position = (containerSize - drawSize) * 0.5f;
         icon.Size = drawSize;
     }
 
