@@ -755,8 +755,8 @@ private void OnSlotMouseEntered(int slotIndex)
         _toolBenchPanel.AnchorBottom = 0.5f;
 
         // The rightmost rotated socket sits 5px from the inventory grid.
-        _toolBenchPanel.OffsetLeft = -invHalfW - 230f;
-        _toolBenchPanel.OffsetRight = -invHalfW + 41f;
+        _toolBenchPanel.OffsetLeft = -invHalfW - 254f;
+        _toolBenchPanel.OffsetRight = -invHalfW + 17f;
 
         _toolBenchPanel.OffsetTop =
             -180f;
@@ -795,8 +795,8 @@ private void OnSlotMouseEntered(int slotIndex)
         _kilnPanel.AnchorTop = 0.5f;
         _kilnPanel.AnchorBottom = 0.5f;
         // Keep the output slot 5px from the inventory's first slot.
-        _kilnPanel.OffsetLeft = -invHalfW - 244f;
-        _kilnPanel.OffsetRight = -invHalfW + 27f;
+        _kilnPanel.OffsetLeft = -invHalfW - 252f;
+        _kilnPanel.OffsetRight = -invHalfW + 19f;
         _kilnPanel.OffsetTop = -180f;
         _kilnPanel.OffsetBottom = 159f;
         _kilnPanel.Visible = false;
