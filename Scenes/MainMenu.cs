@@ -98,7 +98,7 @@ public partial class MainMenu : Control
 
         var title = new Label();
         title.Text = "BOX";
-        title.TextAlignment = HorizontalAlignment.Center;
+        title.HorizontalAlignment = HorizontalAlignment.Center;
         title.AnchorLeft = 0.5f;
         title.AnchorRight = 0.5f;
         title.AnchorTop = 0.15f;
@@ -224,7 +224,7 @@ public partial class MainMenu : Control
         // Title
         var title = new Label();
         title.Text = "ADVENTURES";
-        title.TextAlignment = HorizontalAlignment.Center;
+        title.HorizontalAlignment = HorizontalAlignment.Center;
         title.AddThemeFontSizeOverride("font_size", 32);
 
         root.AddChild(title);
@@ -353,7 +353,7 @@ public partial class MainMenu : Control
         var nameLabel = new Label();
 
         nameLabel.Text = gameName;
-        nameLabel.TextAlignment = HorizontalAlignment.Center;
+        nameLabel.HorizontalAlignment = HorizontalAlignment.Center;
         nameLabel.VerticalAlignment = VerticalAlignment.Center;
 
         nameLabel.AddThemeFontSizeOverride("font_size", 20);
@@ -407,7 +407,7 @@ public partial class MainMenu : Control
         var label = new Label();
 
         label.Text = text;
-        label.TextAlignment = HorizontalAlignment.Center;
+        label.HorizontalAlignment = HorizontalAlignment.Center;
         label.VerticalAlignment = VerticalAlignment.Center;
 
         label.SetAnchorsAndOffsetsPreset(
@@ -735,7 +735,7 @@ public partial class MainMenu : Control
         var title = new Label();
 
         title.Text = "Select World";
-        title.TextAlignment = HorizontalAlignment.Center;
+        title.HorizontalAlignment = HorizontalAlignment.Center;
         title.AddThemeFontSizeOverride("font_size", 20);
 
         vbox.AddChild(title);
