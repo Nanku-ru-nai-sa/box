@@ -28,6 +28,8 @@ public partial class Player : CharacterBody3D
     private Node3D _bonesModel;
     private Node3D _playerHeadPivot;
     private Node3D _playerUpperBodyPivot;
+    private readonly List<GeometryInstance3D> _firstPersonBodyLegVisuals = new();
+    private float _firstPersonBodyLegFade = 0f;
     private Vector3 _upperBodyBasePosition;
     private Vector3 _upperBodyBaseRotation;
     private float _sneakBlend = 0f;
@@ -472,6 +474,25 @@ public bool IsMounted =>
             _upperBodyBaseRotation = _playerUpperBodyPivot.Rotation;
         }
 
+        // Cache torso and leg visuals so first-person can fade them
+        // locally for this player without changing the third-person model.
+        _firstPersonBodyLegVisuals.Clear();
+        foreach (Node node in _playerModelParts.FindChildren("*", "GeometryInstance3D", true, false))
+        {
+            if (node is not GeometryInstance3D visual)
+                continue;
+
+            string partName = visual.Name.ToString().ToLowerInvariant();
+            if (partName.Contains("body") ||
+                partName.Contains("thigh") ||
+                partName.Contains("upper leg") ||
+                partName.Contains("lower leg") ||
+                partName.Contains("knee"))
+            {
+                _firstPersonBodyLegVisuals.Add(visual);
+            }
+        }
+
         // The imported model is authored with its feet at local Y=0,
         // while the player's capsule is centred on the CharacterBody.
         _playerModelRoot.Position = new Vector3(0f, -0.9f, 0f);
@@ -672,6 +693,34 @@ public bool IsMounted =>
     // Keep the first-person camera on the face, but stop it at nearby
     // world geometry so crouching or leaning against a wall cannot put the
     // camera through a block.
+    private void UpdateFirstPersonBodyLegFade(float delta)
+    {
+        if (_firstPersonBodyLegVisuals.Count == 0 || _playerCamera == null)
+            return;
+
+        // PlayerCamera pitch is negative when looking down.
+        // Begin fading before the camera reaches the torso, then ease to
+        // fully transparent for a clear view of block placement below.
+        float target = 0f;
+        if (_cameraMode == 0)
+        {
+            float pitch = _playerCamera.GetPitch();
+            target = Mathf.Clamp((-pitch - 0.55f) / 0.55f, 0f, 1f);
+        }
+
+        _firstPersonBodyLegFade = Mathf.MoveToward(
+            _firstPersonBodyLegFade,
+            target,
+            delta * 3.5f
+        );
+
+        foreach (GeometryInstance3D visual in _firstPersonBodyLegVisuals)
+        {
+            if (visual != null && GodotObject.IsInstanceValid(visual))
+                visual.Transparency = _firstPersonBodyLegFade;
+        }
+    }
+
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
     {
         Vector3 rayStart = GlobalPosition + Vector3.Up * 0.6f;
@@ -2093,6 +2142,7 @@ public bool IsMounted =>
 {
     UpdateFirstPersonArms((float)delta);
     UpdatePlayerHeadLook();
+    UpdateFirstPersonBodyLegFade((float)delta);
 
     if (_feedbackTimer > 0f)
     {
