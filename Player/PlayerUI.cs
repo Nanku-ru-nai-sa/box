@@ -425,7 +425,7 @@ else
     _containerTitle.VerticalAlignment =
         VerticalAlignment.Center;
 
-    _containerTitle.AddThemeFontSizeOverride("font_size", 13);
+    _containerTitle.AddThemeFontSizeOverride("font_size", 10);
 
     _containerTitle.AddThemeColorOverride(
         "font_color",
