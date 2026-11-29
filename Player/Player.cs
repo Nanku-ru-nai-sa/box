@@ -614,7 +614,7 @@ public bool IsMounted =>
                     _playerHeadPivot.GlobalBasis *
                     new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
 
-                _playerCamera.Position = ToLocal(faceFront);
+                SetFirstPersonCameraPosition(faceFront);
             }
             else
             {
@@ -669,6 +669,33 @@ public bool IsMounted =>
     private Vector3 _locomotionBaseModelRotation;
     private bool _locomotionBasePoseCaptured = false;
 
+    // Keep the first-person camera on the face, but stop it at nearby
+    // world geometry so crouching or leaning against a wall cannot put the
+    // camera through a block.
+    private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
+    {
+        Vector3 rayStart = GlobalPosition + Vector3.Up * 0.6f;
+        Vector3 rayEnd = desiredWorldPosition;
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+
+        if (space != null && rayStart.DistanceSquaredTo(rayEnd) > 0.0001f)
+        {
+            var query = PhysicsRayQueryParameters3D.Create(
+                rayStart, rayEnd, CollisionMask);
+            query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+
+            Godot.Collections.Dictionary hit = space.IntersectRay(query);
+            if (hit.Count > 0)
+            {
+                Vector3 hitPosition = hit["position"].AsVector3();
+                Vector3 hitNormal = hit["normal"].AsVector3();
+                desiredWorldPosition = hitPosition + hitNormal * 0.08f;
+            }
+        }
+
+        _playerCamera.Position = ToLocal(desiredWorldPosition);
+    }
+
     private void UpdateFirstPersonArms(float delta)
     {
         if (_playerModelParts == null || !IsInstanceValid(_playerModelParts))
@@ -702,7 +729,7 @@ public bool IsMounted =>
                 Vector3 faceFront = _playerHeadPivot.GlobalPosition +
                     _playerHeadPivot.GlobalBasis *
                     new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
-                _playerCamera.Position = ToLocal(faceFront);
+                SetFirstPersonCameraPosition(faceFront);
             }
             else
             {
