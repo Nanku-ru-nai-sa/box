@@ -1033,6 +1033,31 @@ public Vector2? LoadPlayerLook()
             UnloadChunk(pos);
     }
 
+    private void RefreshNeighborChunkMeshes(Vector3I chunkPos)
+    {
+        // A chunk that was previously missing exposed its boundary faces.
+        // Rebuild its neighbors when this chunk appears/disappears so shared
+        // underground walls are removed (or restored) correctly.
+        Vector3I[] offsets =
+        {
+            new Vector3I(1, 0, 0),
+            new Vector3I(-1, 0, 0),
+            new Vector3I(0, 1, 0),
+            new Vector3I(0, -1, 0),
+            new Vector3I(0, 0, 1),
+            new Vector3I(0, 0, -1)
+        };
+
+        foreach (Vector3I offset in offsets)
+        {
+            if (_chunks.TryGetValue(chunkPos + offset, out Chunk neighbor) &&
+                neighbor != null && GodotObject.IsInstanceValid(neighbor))
+            {
+                neighbor.RequestRebuild();
+            }
+        }
+    }
+
     private void LoadChunk(Vector3I chunkPos)
     {
         if (_chunks.ContainsKey(chunkPos)) return;
@@ -1062,6 +1087,7 @@ public Vector2? LoadPlayerLook()
 
         chunk.BuildMesh();
         _chunks[chunkPos] = chunk;
+        RefreshNeighborChunkMeshes(chunkPos);
 
         var columnKey = new Vector2I(chunkPos.X, chunkPos.Z);
         _columnRefCount[columnKey] = _columnRefCount.GetValueOrDefault(columnKey, 0) + 1;
@@ -1080,6 +1106,7 @@ public Vector2? LoadPlayerLook()
 
         chunk.QueueFree();
         _chunks.Remove(chunkPos);
+        RefreshNeighborChunkMeshes(chunkPos);
 
         // Drop this column's cached surface height/topsoil depth once the
         // last vertical chunk in it unloads, so the caches don't grow
