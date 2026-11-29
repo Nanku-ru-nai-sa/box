@@ -24,7 +24,7 @@ public partial class EquipmentPanel : Control
 
     public event Action<InputEvent, int> GearSlotInput;
     private readonly string[] _gearItemIds = new string[4];
-    private readonly Label[] _gearItemLabels = new Label[4];
+    private readonly Label[] _gearItemLabels = new BitmapFontLabel[4];
 
     public string GetGearSlotItem(int index)
     {
@@ -67,9 +67,9 @@ public partial class EquipmentPanel : Control
     }
 
     private PlayerStats _stats;
-    private Label _healthLabel;
-    private Label _staminaLabel;
-    private Label _manaLabel;
+    private BitmapFontLabel _healthLabel;
+    private BitmapFontLabel _staminaLabel;
+    private BitmapFontLabel _manaLabel;
 
     private SubViewportContainer _previewContainer;
     private SubViewport _previewViewport;
@@ -363,7 +363,7 @@ public partial class EquipmentPanel : Control
 
     private void BuildExternalTitle()
     {
-        var title = new Label();
+        var title = new BitmapFontLabel();
         title.Text = "Equipment";
         title.Position = new Vector2(0f, -22f);
         title.AddThemeFontSizeOverride("font_size", 13);
@@ -401,16 +401,16 @@ public partial class EquipmentPanel : Control
         }
     }
 
-    private Label MakeStatLabel()
+    private BitmapFontLabel MakeStatLabel()
     {
-        var lbl = new Label();
+        var lbl = new BitmapFontLabel();
         lbl.AddThemeFontSizeOverride("font_size", 12);
         lbl.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
         lbl.MouseFilter = MouseFilterEnum.Ignore;
         return lbl;
     }
 
-    private void UpdateStatLabel(Label lbl, string prefix, float cur, float max)
+    private void UpdateStatLabel(BitmapFontLabel lbl, string prefix, float cur, float max)
     {
         if (lbl == null) return;
         lbl.Text = $"{prefix}: {Mathf.RoundToInt(cur)}/{Mathf.RoundToInt(max)}";
@@ -449,7 +449,7 @@ public partial class EquipmentPanel : Control
             slot.MouseExited  += () => slot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.4f,0.4f,0.4f)));
             AddChild(slot);
 
-            var lbl = new Label();
+            var lbl = new BitmapFontLabel();
             lbl.Text        = labels[i];
             if (isGearColumn)
                 _gearItemLabels[i] = lbl;
