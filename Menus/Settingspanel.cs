@@ -462,6 +462,7 @@ public partial class SettingsPanel : Panel
             row.AddChild(lbl);
 
             var keyBtn = new BitmapFontButton();
+            keyBtn.PixelScale = 2;
             keyBtn.CustomMinimumSize = new Vector2(120f, 0f);
 
             keyBtn.Text =
@@ -475,6 +476,7 @@ public partial class SettingsPanel : Panel
             _keybindButtons[action] = keyBtn;
 
             var resetBtn = new BitmapFontButton();
+            resetBtn.PixelScale = 2;
             resetBtn.Text = "Reset";
             resetBtn.CustomMinimumSize = new Vector2(64f, 0f);
 
@@ -578,6 +580,7 @@ public partial class SettingsPanel : Panel
     private Button MakeButton(string text)
     {
         var btn = new BitmapFontButton();
+        btn.PixelScale = 2;
 
         btn.Text = text;
         btn.CustomMinimumSize = new Vector2(240f, 44f);
