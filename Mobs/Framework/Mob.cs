@@ -288,11 +288,12 @@ private float _stepTargetY = 0f;
     private bool _isDayDespawning = false;
     private float _dayDespawnElapsed = 0f;
     private Vector3 _dayDespawnStartPosition;
-    // Naturally hostile mobs remain in the world for five minutes, then fade out.
-    private float _hostileLifetime = 0f;
-    private bool _hostileFadeStarted = false;
-    private const float HostileLifetimeSeconds = 300f;
-    private const float HostileFadeSeconds = 2f;
+    private const float DayDespawnDuration = 2.25f;
+    private const float DayDespawnSinkDistance = 2.5f;
+
+    // Beefalo anger is temporary; this timer never despawns the animal.
+    private float _beefaloAngerTimer = 0f;
+    private const float BeefaloAngerDuration = 300f;
 
     private DayNightCycle _dayNightCycle;
 
@@ -1085,43 +1086,6 @@ private void RollAppearance()
     }
 
 
-    private void UpdateHostileLifetime(float delta)
-    {
-        if (!IsNaturallyHostile() || _health <= 0f || _isBreeding)
-            return;
-
-        _hostileLifetime += delta;
-        if (_hostileLifetime < HostileLifetimeSeconds)
-            return;
-
-        if (!_hostileFadeStarted)
-        {
-            _hostileFadeStarted = true;
-            Velocity = Vector3.Zero;
-            _hasMovementTarget = false;
-            CollisionLayer = 0;
-            CollisionMask = 0;
-        }
-
-        float fade = Mathf.Clamp(
-            (_hostileLifetime - HostileLifetimeSeconds) / HostileFadeSeconds,
-            0f,
-            1f
-        );
-
-        if (_mobModel != null && GodotObject.IsInstanceValid(_mobModel))
-        {
-            foreach (Node node in _mobModel.FindChildren("*", "GeometryInstance3D", true, false))
-            {
-                if (node is GeometryInstance3D visual)
-                    visual.Transparency = fade;
-            }
-        }
-
-        if (fade >= 1f)
-            QueueFree();
-    }
-
     private bool IsNaturallyHostile()
     {
         return _definition != null &&
@@ -1131,6 +1095,75 @@ private void RollAppearance()
                    "hostile",
                    StringComparison.OrdinalIgnoreCase
                );
+    }
+
+    private bool IsDaytime()
+    {
+        if (_dayNightCycle == null || !IsInstanceValid(_dayNightCycle))
+            return false;
+
+        float hour = Mathf.PosMod(_dayNightCycle.GetGameHour(), 24f);
+        return hour >= 6f && hour < 18f;
+    }
+
+    private void BeginDayDespawn()
+    {
+        if (_isDayDespawning)
+            return;
+
+        _isDayDespawning = true;
+        _dayDespawnElapsed = 0f;
+        _dayDespawnStartPosition = GlobalPosition;
+        _isSleeping = false;
+        _state = State.Idle;
+        _hasMovementTarget = false;
+        Velocity = Vector3.Zero;
+
+        // Stop colliding with the world/player while sinking away.
+        CollisionLayer = 0;
+        CollisionMask = 0;
+    }
+
+    private bool UpdateDayDespawn(float delta)
+    {
+        if (!_isDayDespawning)
+            return false;
+
+        _dayDespawnElapsed += delta;
+
+        float progress = Mathf.Clamp(
+            _dayDespawnElapsed / DayDespawnDuration,
+            0f,
+            1f
+        );
+
+        float easedProgress = progress * progress;
+        Vector3 position = _dayDespawnStartPosition;
+        position.Y -= DayDespawnSinkDistance * easedProgress;
+        GlobalPosition = position;
+
+        if (progress >= 1f)
+            QueueFree();
+
+        return true;
+    }
+
+    private void UpdateBeefaloAnger(float delta)
+    {
+        if (!IsBeefalo() || _beefaloAngerTimer <= 0f)
+            return;
+
+        _beefaloAngerTimer = Mathf.Max(0f, _beefaloAngerTimer - delta);
+        if (_beefaloAngerTimer > 0f || _health <= 0f)
+            return;
+
+        // Calm down without removing the Beefalo from the world.
+        BehaviorType = MobBehaviorType.Passive;
+        _hostileTarget = null;
+        _hasMovementTarget = false;
+        _attackTimer = 0f;
+        _state = State.Idle;
+        _idleTimer = _rng.RandfRange(MinIdleTime, MaxIdleTime);
     }
 
     private bool IsDaytime()
@@ -1942,8 +1975,6 @@ private void RollAppearance()
 
     public override void _Process(double delta)
     {
-        UpdateHostileLifetime((float)delta);
-
         if (!_pausedForDistance &&
             (IsMounted || _health <= 0f || !_hasLanded || _isDayDespawning || _isBreeding))
             return;
@@ -2002,6 +2033,22 @@ private void RollAppearance()
     {
         float dt = (float)delta;
         UpdateMobFallAndVoidDamage(dt);
+
+        if (UpdateDayDespawn(dt))
+            return;
+
+        // Only mobs whose original definition is hostile despawn in daylight.
+        // Beefalo can become angry, but remain in the world.
+        if (!_isDayDespawning &&
+            IsNaturallyHostile() &&
+            IsDaytime())
+        {
+            BeginDayDespawn();
+            UpdateDayDespawn(dt);
+            return;
+        }
+
+        UpdateBeefaloAnger(dt);
 
         if (_sleepWakeTimer > 0f)
             _sleepWakeTimer = Mathf.Max(0f, _sleepWakeTimer - dt);
@@ -3274,6 +3321,9 @@ return true;
 
         BehaviorType =
             MobBehaviorType.Hostile;
+
+        if (IsBeefalo())
+            _beefaloAngerTimer = BeefaloAngerDuration;
 
         if (_isSleeping)
         {
