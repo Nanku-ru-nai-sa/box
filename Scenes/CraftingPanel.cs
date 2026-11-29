@@ -163,7 +163,7 @@ public partial class CraftingPanel : Control
         var externalTitle = new BitmapFontLabel();
         externalTitle.Text = "Craft";
         externalTitle.Position = new Vector2(0f, -24f);
-        externalTitle.AddThemeFontSizeOverride("font_size", 13);
+        externalTitle.AddThemeFontSizeOverride("font_size", 10);
         externalTitle.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
         externalTitle.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(externalTitle);
@@ -313,7 +313,7 @@ public partial class CraftingPanel : Control
         _tooltip.AddChild(vb);
 
         _tooltipTitle = new BitmapFontLabel();
-        _tooltipTitle.AddThemeFontSizeOverride("font_size", 12);
+        _tooltipTitle.AddThemeFontSizeOverride("font_size", 10);
         _tooltipTitle.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.5f));
         vb.AddChild(_tooltipTitle);
 
