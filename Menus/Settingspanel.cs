@@ -230,21 +230,6 @@ public partial class SettingsPanel : Panel
         fontRow.AddChild(fontToggle);
         vbox.AddChild(fontRow);
 
-        // ------------------------------------------------------------
-        // Font Accessibility
-        // ------------------------------------------------------------
-        var fontRow = new HBoxContainer();
-        fontRow.AddThemeConstantOverride("separation", 12);
-        var fontLabel = new BitmapFontLabel();
-        fontLabel.Text = "Box Pixel Font";
-        fontLabel.CustomMinimumSize = new Vector2(180f, 0f);
-        var fontToggle = new CheckButton();
-        fontToggle.ButtonPressed = sm.UseBitmapFont;
-        fontToggle.TooltipText = "Turn off to use the standard, more readable font.";
-        fontRow.AddChild(fontLabel);
-        fontRow.AddChild(fontToggle);
-        vbox.AddChild(fontRow);
-
         // Show Player Stats
         // ------------------------------------------------------------
 
@@ -271,8 +256,6 @@ public partial class SettingsPanel : Panel
         {
             SettingsManager.Instance?.SetUseBitmapFont(v);
         };
-
-        fontToggle.Toggled += v => SettingsManager.Instance?.SetUseBitmapFont(v);
 
         sensSlider.ValueChanged += v =>
         {
