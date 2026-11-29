@@ -52,8 +52,8 @@ public partial class MainMenu : Control
     private VBoxContainer _worldListContainer;
     private VBoxContainer _characterListContainer;
 
-    private Label _activeCharacterName;
-    private Label _activeCharacterInfo;
+    private BitmapFontLabel _activeCharacterName;
+    private BitmapFontLabel _activeCharacterInfo;
     private SubViewportContainer _activeCharacterPreviewContainer;
     private SubViewport _activeCharacterPreviewViewport;
     private Camera3D _activeCharacterPreviewCamera;
@@ -96,7 +96,7 @@ public partial class MainMenu : Control
         bg.AnchorBottom = 1f;
         AddChild(bg);
 
-        var title = new Label();
+        var title = new BitmapFontLabel();
         title.Text = "BOX";
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.AnchorLeft = 0.5f;
@@ -222,7 +222,7 @@ public partial class MainMenu : Control
         root.AddThemeConstantOverride("separation", 18);
 
         // Title
-        var title = new Label();
+        var title = new BitmapFontLabel();
         title.Text = "ADVENTURES";
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.AddThemeFontSizeOverride("font_size", 32);
@@ -350,7 +350,7 @@ public partial class MainMenu : Control
         // Game name
         // ---------------------------------------------------------
 
-        var nameLabel = new Label();
+        var nameLabel = new BitmapFontLabel();
 
         nameLabel.Text = gameName;
         nameLabel.HorizontalAlignment = HorizontalAlignment.Center;
@@ -404,7 +404,7 @@ public partial class MainMenu : Control
 
         image.AddChild(placeholder);
 
-        var label = new Label();
+        var label = new BitmapFontLabel();
 
         label.Text = text;
         label.HorizontalAlignment = HorizontalAlignment.Center;
@@ -453,7 +453,7 @@ public partial class MainMenu : Control
     _activeCharacterPreviewContainer.MouseFilter = Control.MouseFilterEnum.Ignore;
     vbox.AddChild(_activeCharacterPreviewContainer);
 
-        _activeCharacterName = new Label();
+        _activeCharacterName = new BitmapFontLabel();
 
         _activeCharacterName.HorizontalAlignment =
             HorizontalAlignment.Center;
@@ -465,7 +465,7 @@ public partial class MainMenu : Control
 
         vbox.AddChild(_activeCharacterName);
 
-        _activeCharacterInfo = new Label();
+        _activeCharacterInfo = new BitmapFontLabel();
 
         _activeCharacterInfo.HorizontalAlignment =
             HorizontalAlignment.Center;
@@ -732,7 +732,7 @@ public partial class MainMenu : Control
 
         vbox.AddThemeConstantOverride("separation", 12);
 
-        var title = new Label();
+        var title = new BitmapFontLabel();
 
         title.Text = "Select World";
         title.HorizontalAlignment = HorizontalAlignment.Center;
@@ -836,7 +836,7 @@ public partial class MainMenu : Control
         _worldLoadingOverlay.Color = new Color(0.05f, 0.05f, 0.07f, 1f);
         _worldLoadingOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _worldLoadingOverlay.MouseFilter = Control.MouseFilterEnum.Stop;
-        _worldLoadingOverlay.ZIndex = 10000;
+        _worldLoadingOverlay.ZIndex = 4096;
         _worldLoadingOverlay.ZAsRelative = false;
         AddChild(_worldLoadingOverlay);
 
@@ -961,7 +961,7 @@ public partial class MainMenu : Control
             14
         );
 
-        var title = new Label();
+        var title = new BitmapFontLabel();
 
         title.Text = "New World";
         title.HorizontalAlignment =
@@ -974,7 +974,7 @@ public partial class MainMenu : Control
 
         vbox.AddChild(title);
 
-        var nameLbl = new Label();
+        var nameLbl = new BitmapFontLabel();
 
         nameLbl.Text = "World Name";
 
@@ -988,7 +988,7 @@ public partial class MainMenu : Control
 
         vbox.AddChild(_worldNameEdit);
 
-        var seedLbl = new Label();
+        var seedLbl = new BitmapFontLabel();
 
         seedLbl.Text = "Seed";
 
@@ -1152,7 +1152,7 @@ public partial class MainMenu : Control
             14
         );
 
-        var title = new Label();
+        var title = new BitmapFontLabel();
 
         title.Text = "New Character";
 
@@ -1166,7 +1166,7 @@ public partial class MainMenu : Control
 
         vbox.AddChild(title);
 
-        var nameLbl = new Label();
+        var nameLbl = new BitmapFontLabel();
 
         nameLbl.Text = "Character Name";
 
@@ -1310,7 +1310,7 @@ public partial class MainMenu : Control
     {
         private string[] _options;
         private int _index;
-        private Label _valueLabel;
+        private BitmapFontLabel _valueLabel;
         private Button _lockBtn;
 
         public string CurrentValue =>
@@ -1345,7 +1345,7 @@ public partial class MainMenu : Control
                 4
             );
 
-            var titleLbl = new Label();
+            var titleLbl = new BitmapFontLabel();
 
             titleLbl.Text = title;
 
@@ -1385,7 +1385,7 @@ public partial class MainMenu : Control
                     CurrentValue;
             };
 
-            _valueLabel = new Label();
+            _valueLabel = new BitmapFontLabel();
 
             _valueLabel.Text =
                 CurrentValue;
@@ -1467,7 +1467,7 @@ public partial class MainMenu : Control
             12
         );
 
-        var title = new Label();
+        var title = new BitmapFontLabel();
 
         title.Text = "Select Character";
 
