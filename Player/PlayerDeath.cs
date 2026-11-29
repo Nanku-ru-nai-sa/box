@@ -13,7 +13,7 @@ private CanvasLayer _deathLayer;
 private Vector3 _deathPosition;
 private bool _deathHandled = false;
 private bool _deathScreenOpen = false;
-private Label _deathLocationLabel;
+private BitmapFontLabel _deathLocationLabel;
 
 // -------------------------------------------------------------------------
 // INITIALIZE
@@ -183,7 +183,7 @@ center.AddThemeConstantOverride(
 _deathPanel.AddChild(center);
 
 // Death title.
-var title = new Label();
+var title = new BitmapFontLabel();
 
 title.Text = "YOU DIED";
 
@@ -198,7 +198,7 @@ title.AddThemeFontSizeOverride(
 center.AddChild(title);
 
 // Death location.
-_deathLocationLabel = new Label();
+_deathLocationLabel = new BitmapFontLabel();
 
 _deathLocationLabel.Name = "DeathLocation";
 _deathLocationLabel.Text = "Death Location";
