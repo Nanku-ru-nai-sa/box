@@ -24,7 +24,7 @@ public partial class EquipmentPanel : Control
 
     public event Action<InputEvent, int> GearSlotInput;
     private readonly string[] _gearItemIds = new string[4];
-    private readonly Label[] _gearItemLabels = new BitmapFontLabel[4];
+    private readonly BitmapFontLabel[] _gearItemLabels = new BitmapFontLabel[4];
 
     public string GetGearSlotItem(int index)
     {
