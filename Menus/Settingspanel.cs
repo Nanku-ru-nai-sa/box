@@ -74,7 +74,7 @@ public partial class SettingsPanel : Panel
         var title = new BitmapFontLabel();
         title.Text = "Settings";
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        title.AddThemeFontSizeOverride("font_size", 22);
+        title.AddThemeFontSizeOverride("font_size", 14);
         outer.AddChild(title);
 
         // ================================================================
@@ -87,11 +87,15 @@ public partial class SettingsPanel : Panel
 
         _settingsTabBtn = new BitmapFontButton();
         _settingsTabBtn.Text = "Settings";
+        _settingsTabBtn.CustomMinimumSize = new Vector2(130f, 34f);
+        _settingsTabBtn.PixelScale = 2;
         _settingsTabBtn.ToggleMode = true;
         _settingsTabBtn.ButtonPressed = true;
 
         _keybindsTabBtn = new BitmapFontButton();
         _keybindsTabBtn.Text = "Keybinds";
+        _keybindsTabBtn.CustomMinimumSize = new Vector2(130f, 34f);
+        _keybindsTabBtn.PixelScale = 2;
         _keybindsTabBtn.ToggleMode = true;
 
         tabRow.AddChild(_settingsTabBtn);
