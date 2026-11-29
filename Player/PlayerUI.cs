@@ -357,8 +357,8 @@ else
     rows = Mathf.CeilToInt(slotCount / (float)columns);
 }
 
-    // Let the container slots reach the panel edges. The bottom row
-    // then sits exactly one normal inventory gap (5px) above the inventory.
+    // Let the container slots reach the panel edges, with a half-slot
+    // (28px) gap between the bottom row and the main inventory.
     float pad = 0f;
 
     float gridWidth =
