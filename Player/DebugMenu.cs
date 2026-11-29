@@ -242,7 +242,7 @@ public partial class DebugMenu : CanvasLayer
 
     private Button CreateTestButton(string text, float y, Action pressed)
     {
-        var button = new Button();
+        var button = new BitmapFontButton();
         button.Position = new Vector2(20, y);
         button.Size = new Vector2(335, 45);
         button.Text = text;
