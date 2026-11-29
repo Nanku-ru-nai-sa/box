@@ -60,6 +60,21 @@ public partial class PauseMenu : Node
         GetTree().Paused = false;
         Input.MouseMode  = Input.MouseModeEnum.Captured;
     }
+
+    // Escape first navigates out of Settings; a second Escape closes the pause menu.
+    // If a keybind is currently listening, its Escape is consumed as "cancel bind".
+    public bool HandleEscape()
+    {
+        if (!IsOpen || _settingsPanel == null || !_settingsPanel.Visible)
+            return false;
+
+        if (_settingsPanel is SettingsPanel settings && settings.HandleEscape())
+            return true;
+
+        _settingsPanel.Visible = false;
+        _panel.Visible = true;
+        return true;
+    }
     public override void _UnhandledInput(InputEvent @event)
 {
     if (!IsOpen)
