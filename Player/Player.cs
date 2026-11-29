@@ -493,19 +493,27 @@ public bool IsMounted =>
             _playerModelParts.FindChild("right pupil", true, false) as Node3D
         };
 
-        Vector3 headCenter = Vector3.Zero;
+        Vector3 headPivotInHead = Vector3.Zero;
         if (headNode is MeshInstance3D headMesh && headMesh.Mesh != null)
         {
-            headCenter = headMesh.GetAabb().GetCenter();
-            _playerHeadHalfDepth = headMesh.GetAabb().Size.Z * 0.5f;
+            Aabb headBounds = headMesh.GetAabb();
+            _playerHeadHalfDepth = headBounds.Size.Z * 0.5f;
+
+            // Hinge at the bottom-centre of the head, where it meets the neck.
+            headPivotInHead = new Vector3(
+                headBounds.GetCenter().X,
+                headBounds.Position.Y,
+                headBounds.GetCenter().Z
+            );
         }
 
-        // Place the pivot at the head centre, then preserve each imported
-        // mesh's world transform as it is parented beneath the pivot.
-        Vector3 headCenterInModel = _playerModelParts.ToLocal(headNode.ToGlobal(headCenter));
+        // Place the pivot at the neck hinge and preserve the imported face
+        // meshes' world transforms as they are parented beneath it.
+        Vector3 headPivotInModel = _playerModelParts.ToLocal(
+            headNode.ToGlobal(headPivotInHead));
         _playerHeadPivot = new Node3D { Name = "PlayerHeadPivot" };
         _playerModelParts.AddChild(_playerHeadPivot);
-        _playerHeadPivot.Position = headCenterInModel;
+        _playerHeadPivot.Position = headPivotInModel;
 
         foreach (Node3D facePart in faceParts)
         {
