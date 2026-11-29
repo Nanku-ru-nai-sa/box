@@ -743,6 +743,7 @@ public partial class CraftingPanel : Control
     {
         if (string.IsNullOrEmpty(itemId)) { HideTooltip(); return; }
         _tooltipTitle.Text      = ItemRegistry.Instance?.GetItem(itemId)?.DisplayName ?? itemId;
+        _tooltipTitle.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.5f));
         foreach (Node child in _tooltipIngredients.GetChildren())
             child.QueueFree();
         _tooltip.Size           = new Vector2(120f, 38f);
@@ -785,6 +786,10 @@ public partial class CraftingPanel : Control
         int scaleY = Mathf.Max(1, Mathf.FloorToInt(maxSize.Y / textureSize.Y));
         int scale = Mathf.Max(1, Mathf.Min(scaleX, scaleY));
         Vector2 drawSize = textureSize * scale;
+        icon.AnchorLeft = 0f;
+        icon.AnchorTop = 0f;
+        icon.AnchorRight = 0f;
+        icon.AnchorBottom = 0f;
         icon.Position = (new Vector2(SlotSz, SlotSz) - drawSize) * 0.5f;
         icon.Size = drawSize;
     }
