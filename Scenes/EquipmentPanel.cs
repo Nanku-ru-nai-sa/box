@@ -72,6 +72,8 @@ public partial class EquipmentPanel : Control
     private Label _manaLabel;
 
     private SubViewportContainer _previewContainer;
+    private SubViewport _previewViewport;
+    private Camera3D _previewCamera;
     private Node3D _previewPivot;
     private Node3D _previewHeadPivot;
     private float _previewTargetYaw;
@@ -120,6 +122,7 @@ public partial class EquipmentPanel : Control
         AddChild(_previewContainer);
 
         var viewport = new SubViewport();
+        _previewViewport = viewport;
         viewport.Size = new Vector2I(262, 478);
         viewport.World3D = new World3D();
         viewport.TransparentBg = true;
@@ -169,6 +172,7 @@ public partial class EquipmentPanel : Control
         }
 
         var camera = new Camera3D();
+        _previewCamera = camera;
         // The preview is rendered into a fixed-height SubViewport. The old
         // 35-degree FOV at 3.5 units filled that viewport too tightly, so the
         // top of the head was clipped by the SubViewportContainer's bounds.
@@ -248,20 +252,58 @@ public partial class EquipmentPanel : Control
 
         // Use the main game viewport, not this small equipment panel, so the
         // preview keeps following the cursor anywhere while the inventory is open.
+        // Map the real mouse position into the preview SubViewport. The old
+        // code measured from the centre of the entire game window, which is
+        // not where the inventory character is drawn and caused the sideways
+        // gaze offset.
+        Rect2 previewRect = _previewContainer.GetGlobalRect();
+        if (previewRect.Size.X <= 0f || previewRect.Size.Y <= 0f ||
+            _previewViewport == null || _previewCamera == null)
+            return;
+
         Vector2 mouse = GetViewport().GetMousePosition();
-        Vector2 viewportSize = GetViewportRect().Size;
+        Vector2 previewMouse = new Vector2(
+            (mouse.X - previewRect.Position.X) / previewRect.Size.X * _previewViewport.Size.X,
+            (mouse.Y - previewRect.Position.Y) / previewRect.Size.Y * _previewViewport.Size.Y
+        );
 
-        float normalizedX =
-            (mouse.X - viewportSize.X * 0.5f) / (viewportSize.X * 0.5f);
-        float normalizedY =
-            (mouse.Y - viewportSize.Y * 0.5f) / (viewportSize.Y * 0.5f);
+        // Cast a ray through the cursor and intersect it with a plane just in
+        // front of the model's head. This makes the head look at the actual
+        // cursor position, including when the cursor is directly over it.
+        Vector3 headWorld = _previewHeadPivot != null &&
+            IsInstanceValid(_previewHeadPivot)
+                ? _previewHeadPivot.GlobalPosition
+                : _previewPivot.GlobalPosition + new Vector3(0f, 1.35f, 0f);
 
-        // Positive X/Y now follow the cursor direction rather than opposing it.
-        // Keep the body movement subtle; Minecraft-style menu movement is
-        // mostly the head tracking the cursor vertically.
-        _previewTargetYaw = Mathf.Clamp(normalizedX, -1f, 1f) * 0.42f;
-        _previewTargetHeadYaw = Mathf.Clamp(normalizedX, -1f, 1f) * 0.24f;
-        _previewTargetPitch = -Mathf.Clamp(normalizedY, -1f, 1f) * 0.36f;
+        Vector3 cameraBack = _previewCamera.GlobalBasis.Z.Normalized();
+        Vector3 lookPlanePoint = headWorld - cameraBack * 2.0f;
+        Vector3 rayOrigin = _previewCamera.ProjectRayOrigin(previewMouse);
+        Vector3 rayDirection = _previewCamera.ProjectRayNormal(previewMouse);
+        float denominator = rayDirection.Dot(cameraBack);
+
+        if (Mathf.Abs(denominator) < 0.0001f)
+            return;
+
+        float rayDistance = (lookPlanePoint - rayOrigin).Dot(cameraBack) / denominator;
+        Vector3 mouseTarget = rayOrigin + rayDirection * rayDistance;
+        Vector3 lookDirection = mouseTarget - headWorld;
+
+        // The preview model faces -Z. Negative yaw turns its face toward a
+        // cursor on the right side of the preview, matching the cursor.
+        float horizontalDistance = new Vector2(
+            lookDirection.X, lookDirection.Z
+        ).Length();
+
+        float totalYaw = -Mathf.Atan2(lookDirection.X, -lookDirection.Z);
+        float totalPitch = Mathf.Atan2(lookDirection.Y, horizontalDistance);
+
+        totalYaw = Mathf.Clamp(totalYaw, -1.05f, 1.05f);
+        totalPitch = Mathf.Clamp(totalPitch, -0.7f, 0.7f);
+
+        // Let the body follow a little, while the head completes the turn.
+        _previewTargetYaw = totalYaw * 0.25f;
+        _previewTargetHeadYaw = totalYaw - _previewTargetYaw;
+        _previewTargetPitch = totalPitch;
 
         // On the first visible frame, snap the model to the cursor's current
         // position. Starting at a neutral forward pose makes the preview feel
