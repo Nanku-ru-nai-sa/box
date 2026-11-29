@@ -54,6 +54,7 @@ public partial class MainMenu : Control
 
     private Label _activeCharacterName;
     private Label _activeCharacterInfo;
+    private SubViewportContainer _activeCharacterPreviewContainer;
 
     private LineEdit _worldNameEdit;
     private LineEdit _worldSeedEdit;
@@ -434,13 +435,14 @@ public partial class MainMenu : Control
 
     vbox.AddThemeConstantOverride("separation", 10);
 
-    var preview = new ColorRect();
-    preview.Color = new Color(0.15f, 0.15f, 0.15f, 1f);
-
-    // Tall and narrow
-    preview.CustomMinimumSize = new Vector2(100f, 220f);
-
-    vbox.AddChild(preview);
+    // Live 3D preview using the exact same player model as the inventory.
+    _activeCharacterPreviewContainer = new SubViewportContainer();
+    _activeCharacterPreviewContainer.CustomMinimumSize = new Vector2(140f, 220f);
+    _activeCharacterPreviewContainer.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+    _activeCharacterPreviewContainer.Stretch = true;
+    _activeCharacterPreviewContainer.MouseFilter = Control.MouseFilterEnum.Ignore;
+    vbox.AddChild(_activeCharacterPreviewContainer);
+    BuildActiveCharacterPreview();
 
         _activeCharacterName = new Label();
 
@@ -480,6 +482,96 @@ public partial class MainMenu : Control
         vbox.AddChild(switchBtn);
 
         return vbox;
+    }
+
+    private void BuildActiveCharacterPreview()
+    {
+        if (_activeCharacterPreviewContainer == null)
+            return;
+
+        var viewport = new SubViewport();
+        viewport.Size = new Vector2I(280, 440);
+        viewport.TransparentBg = true;
+        viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+        viewport.World3D = new World3D();
+
+        var environment = new Godot.Environment();
+        environment.BackgroundMode = Godot.Environment.BGMode.Canvas;
+        environment.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+        environment.AmbientLightColor = Colors.White;
+        environment.AmbientLightEnergy = 0.85f;
+
+        var worldEnvironment = new WorldEnvironment();
+        worldEnvironment.Environment = environment;
+        viewport.AddChild(worldEnvironment);
+        _activeCharacterPreviewContainer.AddChild(viewport);
+
+        PackedScene playerScene = GD.Load<PackedScene>(
+            "res://Assets/Models/Player/player.gltf");
+        if (playerScene == null)
+        {
+            GD.PrintErr("[MainMenu] Could not load player character preview.");
+            return;
+        }
+
+        Node3D model = playerScene.Instantiate<Node3D>();
+        model.Position = new Vector3(0f, -0.9f, 0f);
+        viewport.AddChild(model);
+
+        Node3D playerParts = model.FindChild("player", true, false) as Node3D;
+        Node3D bones = model.FindChild("bones", true, false) as Node3D;
+        if (bones != null)
+            bones.Visible = false;
+
+        if (playerParts != null)
+        {
+            Node3D headNode = playerParts.FindChild("head", true, false) as Node3D;
+            if (headNode != null)
+            {
+                Node3D[] faceParts =
+                {
+                    headNode,
+                    playerParts.FindChild("left eye", true, false) as Node3D,
+                    playerParts.FindChild("left pupil", true, false) as Node3D,
+                    playerParts.FindChild("right eye", true, false) as Node3D,
+                    playerParts.FindChild("right pupil", true, false) as Node3D
+                };
+
+                Vector3 pivotInHead = Vector3.Zero;
+                if (headNode is MeshInstance3D headMesh && headMesh.Mesh != null)
+                {
+                    Aabb bounds = headMesh.GetAabb();
+                    pivotInHead = new Vector3(
+                        bounds.GetCenter().X,
+                        bounds.Position.Y,
+                        bounds.GetCenter().Z
+                    );
+                }
+
+                Vector3 pivotInModel = model.ToLocal(headNode.ToGlobal(pivotInHead));
+                var headPivot = new Node3D { Name = "MenuPreviewHeadPivot" };
+                model.AddChild(headPivot);
+                headPivot.Position = pivotInModel;
+
+                foreach (Node3D facePart in faceParts)
+                {
+                    if (facePart != null && IsInstanceValid(facePart))
+                        facePart.Reparent(headPivot, true);
+                }
+            }
+        }
+
+        var camera = new Camera3D();
+        camera.Fov = 38f;
+        camera.Position = new Vector3(0f, 0.12f, -3.75f);
+        viewport.AddChild(camera);
+        camera.LookAt(Vector3.Zero, Vector3.Up);
+        camera.Current = true;
+
+        var light = new DirectionalLight3D();
+        light.RotationDegrees = new Vector3(-25f, -25f, 0f);
+        light.LightEnergy = 1.5f;
+        viewport.AddChild(light);
     }
 
     private void RefreshCharacterPanel()
