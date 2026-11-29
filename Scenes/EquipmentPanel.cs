@@ -364,7 +364,7 @@ public partial class EquipmentPanel : Control
     {
         var title = new BitmapFontLabel();
         title.Text = "Equipment";
-        title.Position = new Vector2(0f, -15f);
+        title.Position = new Vector2(0f, -22f);
         title.AddThemeFontSizeOverride("font_size", 10);
         title.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
         title.MouseFilter = MouseFilterEnum.Ignore;
