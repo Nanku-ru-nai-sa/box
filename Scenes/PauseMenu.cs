@@ -155,7 +155,7 @@ public partial class PauseMenu : Node
 
     private Button MakeButton(string text)
     {
-        var btn = new Button();
+        var btn = new BitmapFontButton();
         btn.Text              = text;
         btn.CustomMinimumSize = new Vector2(240f, 44f);
         btn.AddThemeFontSizeOverride("font_size", 16);
