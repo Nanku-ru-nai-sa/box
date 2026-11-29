@@ -147,9 +147,14 @@ public partial class Player
         Transform3D targetShapeTransform = _playerCollision.GlobalTransform;
         targetShapeTransform.Origin += targetBodyPosition - GlobalPosition;
 
+        var mantleCapsule = new CapsuleShape3D
+        {
+            Radius = _playerCapsule.Radius,
+            Height = _standingCapsuleHeight
+        };
         var clearance = new PhysicsShapeQueryParameters3D
         {
-            Shape = _playerCapsule,
+            Shape = mantleCapsule,
             Transform = targetShapeTransform,
             CollisionMask = CollisionMask,
             Exclude = new Godot.Collections.Array<Rid> { GetRid() },
