@@ -529,6 +529,17 @@ public partial class SettingsPanel : Panel
         RefreshKeyButtons();
     }
 
+    // Returns true only when Escape cancelled an active key rebind.
+    // Otherwise PauseMenu uses Escape to return to its main pause screen.
+    public bool HandleEscape()
+    {
+        if (_listeningAction == null)
+            return false;
+
+        CancelListening();
+        return true;
+    }
+
     private void RefreshKeyButtons()
     {
         foreach (var kvp in _keybindButtons)
