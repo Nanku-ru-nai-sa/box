@@ -230,6 +230,25 @@ public partial class SettingsPanel : Panel
         fontRow.AddChild(fontToggle);
         vbox.AddChild(fontRow);
 
+        // ------------------------------------------------------------
+        // Capital Letters
+        // ------------------------------------------------------------
+
+        var capitalsRow = new HBoxContainer();
+        capitalsRow.AddThemeConstantOverride("separation", 12);
+
+        var capitalsLabel = new BitmapFontLabel();
+        capitalsLabel.Text = "Use Capital Letters";
+        capitalsLabel.CustomMinimumSize = new Vector2(180f, 0f);
+
+        var capitalsToggle = new CheckButton();
+        capitalsToggle.ButtonPressed = sm.UseCapitalLetters;
+        capitalsToggle.TooltipText = "Display UI text in capital letters.";
+
+        capitalsRow.AddChild(capitalsLabel);
+        capitalsRow.AddChild(capitalsToggle);
+        vbox.AddChild(capitalsRow);
+
         // Show Player Stats
         // ------------------------------------------------------------
 
@@ -255,6 +274,11 @@ public partial class SettingsPanel : Panel
         fontToggle.Toggled += v =>
         {
             SettingsManager.Instance?.SetUseBitmapFont(v);
+        };
+
+        capitalsToggle.Toggled += v =>
+        {
+            SettingsManager.Instance?.SetUseCapitalLetters(v);
         };
 
         sensSlider.ValueChanged += v =>
