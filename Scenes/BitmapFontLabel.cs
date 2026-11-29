@@ -28,15 +28,6 @@ public partial class BitmapFontLabel : Control
         UpdateMinimumSize();
     }
 
-    public static bool UseBitmapFont =>
-        SettingsManager.Instance?.UseBitmapFont ?? true;
-
-    private void OnSettingsChanged()
-    {
-        QueueRedraw();
-        UpdateMinimumSize();
-    }
-
     public string Text
     {
         get => _text;
@@ -225,18 +216,4 @@ public partial class BitmapFontLabel : Control
         DrawString(font, new Vector2(startX, baseline), _text, HorizontalAlignment.Left, -1, fontSize, _fontColor);
     }
 
-    private void DrawStandardText()
-    {
-        Font font = ThemeDB.FallbackFont;
-        if (font == null)
-            return;
-        int fontSize = Mathf.Max(10, GlyphSize * _pixelScale);
-        float width = font.GetStringSize(_text, HorizontalAlignment.Left, -1, fontSize).X;
-        float startX = _horizontalAlignment == HorizontalAlignment.Center
-            ? Mathf.Round((Size.X - width) * 0.5f)
-            : _horizontalAlignment == HorizontalAlignment.Right
-                ? Mathf.Round(Size.X - width) : 0f;
-        float baseline = Mathf.Round((Size.Y - font.GetHeight(fontSize)) * 0.5f + font.GetAscent(fontSize));
-        DrawString(font, new Vector2(startX, baseline), _text, HorizontalAlignment.Left, -1, fontSize, _fontColor);
-    }
 }
