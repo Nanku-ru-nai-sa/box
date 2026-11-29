@@ -11,10 +11,10 @@ public partial class LoadingScreen : Node
 
     private CanvasLayer _layer;
     private ColorRect   _bg;
-    private Label       _titleLabel;
-    private Label       _statusLabel;
-    private ProgressBar _progressBar;
-    private Label       _progressLabel;
+    private BitmapFontLabel _titleLabel;
+    private BitmapFontLabel _statusLabel;
+    private ProgressBar     _progressBar;
+    private BitmapFontLabel _progressLabel;
 
     private bool  _worldReadyReceived = false;
     private int   _extraFrameCount    = 0;
@@ -70,14 +70,15 @@ public partial class LoadingScreen : Node
         _layer.AddChild(_bg);
 
         // Title
-        _titleLabel = new Label();
-        _titleLabel.Text = "BOX";
-        _titleLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _titleLabel = new BitmapFontLabel
+        {
+            Text = "BOX",
+            PixelScale = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            FontColor = Colors.White
+        };
         _titleLabel.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         _titleLabel.OffsetBottom = -200f;
-        _titleLabel.AddThemeFontSizeOverride("font_size", 72);
-        _titleLabel.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f));
-        _titleLabel.VerticalAlignment = VerticalAlignment.Center;
         _layer.AddChild(_titleLabel);
 
         // Progress bar — anchored to centre horizontally, fixed Y position
@@ -94,29 +95,33 @@ public partial class LoadingScreen : Node
         _layer.AddChild(_progressBar);
 
         // Chunk count text
-        _progressLabel = new Label();
-        _progressLabel.Text = "Preparing...";
-        _progressLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _progressLabel = new BitmapFontLabel
+        {
+            Text = "Preparing...",
+            PixelScale = 3,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            FontColor = new Color(0.65f, 0.65f, 0.65f)
+        };
         _progressLabel.AnchorLeft   = 0.1f;
         _progressLabel.AnchorRight  = 0.9f;
         _progressLabel.AnchorTop    = 0.72f;
         _progressLabel.AnchorBottom = 0.72f;
         _progressLabel.OffsetBottom = 24f;
-        _progressLabel.AddThemeFontSizeOverride("font_size", 14);
-        _progressLabel.AddThemeColorOverride("font_color", new Color(0.65f, 0.65f, 0.65f));
         _layer.AddChild(_progressLabel);
 
         // Status line
-        _statusLabel = new Label();
-        _statusLabel.Text = "Loading world...";
-        _statusLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _statusLabel = new BitmapFontLabel
+        {
+            Text = "Loading world...",
+            PixelScale = 3,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            FontColor = new Color(0.8f, 0.8f, 0.8f)
+        };
         _statusLabel.AnchorLeft   = 0.1f;
         _statusLabel.AnchorRight  = 0.9f;
         _statusLabel.AnchorTop    = 0.78f;
         _statusLabel.AnchorBottom = 0.78f;
         _statusLabel.OffsetBottom = 24f;
-        _statusLabel.AddThemeFontSizeOverride("font_size", 16);
-        _statusLabel.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
         _layer.AddChild(_statusLabel);
     }
 
