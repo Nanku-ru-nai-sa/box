@@ -79,7 +79,7 @@ public partial class KilnPanel : Control
 
         CreateSlot(0, new Vector2(16, 14), "Input");
         CreateSlot(1, new Vector2(16, 136), "Fuel");
-        CreateSlot(2, new Vector2(215, 75), "Output"); // output reaches the panel edge for slot alignment
+        CreateSlot(2, new Vector2(199, 75), "Output");
         BuildSlotTooltip();
 
         var arrow = AddLabel("→", new Vector2(111, 72), 22);
