@@ -75,7 +75,7 @@ public partial class KilnPanel : Control
         bg.AddThemeStyleboxOverride("panel", style);
         AddChild(bg);
 
-        AddLabel("Kiln", new Vector2(0, -16), 10, new Color(0.8f, 0.8f, 0.8f));
+        AddLabel("Kiln", new Vector2(0, -24), 10, new Color(0.8f, 0.8f, 0.8f));
 
         CreateSlot(0, new Vector2(16, 14), "Input");
         CreateSlot(1, new Vector2(16, 136), "Fuel");
