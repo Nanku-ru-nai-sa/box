@@ -41,7 +41,7 @@ public partial class BitmapFontLabel : Control
         float widthPerScale = (displayText.Length * CellSize) - 1f;
         int widthScale = Mathf.FloorToInt(Size.X / widthPerScale);
         int heightScale = Mathf.FloorToInt(Size.Y / GlyphSize);
-        return Mathf.Max(1, Mathf.Min(_pixelScale, widthScale, heightScale));
+        return Mathf.Max(1, Mathf.Min(_pixelScale, Mathf.Min(widthScale, heightScale)));
     }
 
     private void OnSettingsChanged()
