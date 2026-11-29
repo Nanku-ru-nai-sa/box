@@ -1368,9 +1368,6 @@ private void OnSlotMouseEntered(int slotIndex)
             fontSize
         );
 
-        lbl.AutowrapMode =
-            TextServer.AutowrapMode.Off;
-
         lbl.MouseFilter =
             Control.MouseFilterEnum.Ignore;
 
