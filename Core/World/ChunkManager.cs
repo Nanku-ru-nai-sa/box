@@ -1937,11 +1937,9 @@ public Vector3 GetWorldSpawnPosition()
             }
         }
 
-        // Ore veins get stamped on after the chunk's blocks are filled in,
-        // so PlaceOreVein can check what's actually there. Runs for every
-        // world type - Flat/OneBlock just won't have much eligible stone
-        // for it to land on.
-        GenerateOreVeins(chunk, chunkPos);
+        // Flat worlds are clean building/test spaces: no underground ore.
+        if (WorldType != WorldGenType.Flat)
+            GenerateOreVeins(chunk, chunkPos);
 
         GenerateTrees(chunk, chunkPos);
 
