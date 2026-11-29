@@ -612,7 +612,7 @@ public bool IsMounted =>
             {
                 Vector3 faceFront = _playerHeadPivot.GlobalPosition +
                     _playerHeadPivot.GlobalBasis *
-                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.32f));
+                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
 
                 _playerCamera.Position = ToLocal(faceFront);
             }
@@ -701,7 +701,7 @@ public bool IsMounted =>
                 // this keeps the view anchored just in front of the face.
                 Vector3 faceFront = _playerHeadPivot.GlobalPosition +
                     _playerHeadPivot.GlobalBasis *
-                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.32f));
+                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
                 _playerCamera.Position = ToLocal(faceFront);
             }
             else
@@ -3277,10 +3277,17 @@ public override void _UnhandledInput(InputEvent @event)
 // =====================================================
 if (key.Keycode == Key.Escape)
 {
-    // If pause menu is already open, close it.
+    // If pause menu is already open, let it handle settings/keybind navigation first.
     if (_pauseMenu != null && _pauseMenu.IsOpen)
     {
+        if (_pauseMenu.HandleEscape())
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         _pauseMenu.Close();
+        GetViewport().SetInputAsHandled();
         return;
     }
 
@@ -3288,6 +3295,7 @@ if (key.Keycode == Key.Escape)
     if (_containerOpen)
     {
         CloseContainerWindow();
+        GetViewport().SetInputAsHandled();
         return;
     }
 
@@ -3297,6 +3305,7 @@ if (key.Keycode == Key.Escape)
     if (_creativeMenuOpen)
     {
         ToggleCreativeMenu();
+        GetViewport().SetInputAsHandled();
         return;
     }
 
@@ -3304,6 +3313,7 @@ if (key.Keycode == Key.Escape)
     if (_inventoryOpen)
     {
         ToggleInventory();
+        GetViewport().SetInputAsHandled();
         return;
     }
 
@@ -3311,6 +3321,7 @@ if (key.Keycode == Key.Escape)
     if (_pauseMenu != null)
         _pauseMenu.Open();
 
+    GetViewport().SetInputAsHandled();
     return;
 }
 
