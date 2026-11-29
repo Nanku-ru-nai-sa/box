@@ -59,6 +59,8 @@ public partial class CraftingPanel : Control
     private BitmapFontLabel _tooltipTitle;
     private BitmapFontLabel _externalTitle;
     private VBoxContainer _tooltipIngredients;
+    private VBoxContainer _tooltipContent;
+    private Control _recipeTooltipAnchor;
 
     private const int SlotSz  = 56;
     private const int SlotGap = 5;
@@ -310,22 +312,20 @@ public partial class CraftingPanel : Control
         _tooltip.MouseFilter = MouseFilterEnum.Ignore;
         _tooltip.ZIndex      = 100;
 
-        var vb = new VBoxContainer();
-        vb.AnchorRight  = 1f; vb.AnchorBottom = 1f;
-        vb.OffsetLeft   = 6f; vb.OffsetRight  = -6f;
-        vb.OffsetTop    = 4f; vb.OffsetBottom = -4f;
-        vb.AddThemeConstantOverride("separation", 2);
-        _tooltip.AddChild(vb);
+        _tooltipContent = new VBoxContainer();
+        _tooltipContent.Position = new Vector2(6f, 4f);
+        _tooltipContent.AddThemeConstantOverride("separation", 2);
+        _tooltip.AddChild(_tooltipContent);
 
         _tooltipTitle = new BitmapFontLabel();
         _tooltipTitle.AddThemeFontSizeOverride("font_size", 10);
         _tooltipTitle.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.5f));
-        vb.AddChild(_tooltipTitle);
+        _tooltipContent.AddChild(_tooltipTitle);
 
         // Ingredient icons are displayed as small slots instead of a text list.
         _tooltipIngredients = new VBoxContainer();
         _tooltipIngredients.AddThemeConstantOverride("separation", 3);
-        vb.AddChild(_tooltipIngredients);
+        _tooltipContent.AddChild(_tooltipIngredients);
 
         AddChild(_tooltip);
     }
@@ -555,7 +555,6 @@ public partial class CraftingPanel : Control
 
             var tex = MakeTexRect();
             tex.Texture = GetIcon(recipe.ResultId);
-            FitPixelIcon(tex, tex.Texture, new Vector2(SlotSz, SlotSz), new Vector2(44f, 44f));
             btn.AddChild(tex);
 
             var lbl = MakeCountLbl();
@@ -734,13 +733,32 @@ public partial class CraftingPanel : Control
             _tooltipIngredients.AddChild(line);
         }
 
-        _tooltip.Size = new Vector2(230f, 38f + Mathf.Max(1, needed.Count) * 35f);
+        _recipeTooltipAnchor = anchor;
         _tooltip.Visible = true;
+        CallDeferred(nameof(ResizeRecipeTooltip));
+    }
 
-        Vector2 pos = anchor.GlobalPosition - GlobalPosition;
-        pos.X -= _tooltip.Size.X + 5f;
-        pos.Y = Mathf.Max(0f, pos.Y);
-        _tooltip.Position = pos;
+    private void ResizeRecipeTooltip()
+    {
+        if (_recipeTooltipAnchor == null || !GodotObject.IsInstanceValid(_recipeTooltipAnchor))
+            return;
+
+        Vector2 contentSize = _tooltipContent.GetCombinedMinimumSize();
+        _tooltip.Size = contentSize + new Vector2(12f, 8f);
+
+        Vector2 anchorPos = _recipeTooltipAnchor.GlobalPosition;
+        Vector2 anchorSize = _recipeTooltipAnchor.Size;
+        Vector2 viewport = GetViewport().GetVisibleRect().Size;
+
+        float x = anchorPos.X + (anchorSize.X - _tooltip.Size.X) * 0.5f;
+        float y = anchorPos.Y + anchorSize.Y + 4f;
+        if (y + _tooltip.Size.Y > viewport.Y - 4f)
+            y = anchorPos.Y - _tooltip.Size.Y - 4f;
+
+        x = Mathf.Clamp(x, 4f, Mathf.Max(4f, viewport.X - _tooltip.Size.X - 4f));
+        y = Mathf.Clamp(y, 4f, Mathf.Max(4f, viewport.Y - _tooltip.Size.Y - 4f));
+
+        _tooltip.GlobalPosition = new Vector2(x, y);
     }
 
     public void ShowItemTooltip(string itemId, Vector2 screenPos)
@@ -755,7 +773,11 @@ public partial class CraftingPanel : Control
         _tooltip.GlobalPosition = screenPos + new Vector2(10f, -30f);
     }
 
-    public void HideTooltip() => _tooltip.Visible = false;
+    public void HideTooltip()
+    {
+        _recipeTooltipAnchor = null;
+        _tooltip.Visible = false;
+    }
 
     // =========================================================================
     // HELPERS
