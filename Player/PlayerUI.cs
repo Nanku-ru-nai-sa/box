@@ -383,9 +383,9 @@ else
     _containerPanel.OffsetRight = panelWidth / 2f;
 
     _containerPanel.OffsetTop =
-        -171f - panelHeight;
+        -194f - panelHeight;
 
-    _containerPanel.OffsetBottom = -171f;
+    _containerPanel.OffsetBottom = -194f;
 
     _containerPanel.AddThemeStyleboxOverride(
         "panel",
@@ -412,10 +412,10 @@ else
 
     // Match the Craft panel title position.
     _containerTitle.OffsetTop =
-        -171f - panelHeight - 24f;
+        -194f - panelHeight - 24f;
 
     _containerTitle.OffsetBottom =
-        -171f - panelHeight;
+        -194f - panelHeight;
 
     _containerTitle.HorizontalAlignment =
         HorizontalAlignment.Left;
@@ -692,10 +692,9 @@ private void OnSlotMouseEntered(int slotIndex)
         _craftingPanel.AnchorTop    = 0.5f;
         _craftingPanel.AnchorBottom = 0.5f;
 
-        // Align the rightmost crafting slot 5px from the inventory's
-        // leftmost slot. CraftingPanel right-aligns its grid inside this panel.
-        _craftingPanel.OffsetLeft = -invHalfW - 260f;
-        _craftingPanel.OffsetRight = -invHalfW + 11f;
+        // Leave a half-slot (28px) gap between the crafting slots and inventory.
+        _craftingPanel.OffsetLeft = -invHalfW - 283f;
+        _craftingPanel.OffsetRight = -invHalfW - 12f;
 
         _craftingPanel.OffsetTop =
             -180f;
@@ -752,9 +751,9 @@ private void OnSlotMouseEntered(int slotIndex)
         _toolBenchPanel.AnchorTop    = 0.5f;
         _toolBenchPanel.AnchorBottom = 0.5f;
 
-        // The rightmost rotated socket sits 5px from the inventory grid.
-        _toolBenchPanel.OffsetLeft = -invHalfW - 260f;
-        _toolBenchPanel.OffsetRight = -invHalfW + 11f;
+        // Leave a half-slot (28px) gap between the rotated sockets and inventory.
+        _toolBenchPanel.OffsetLeft = -invHalfW - 283f;
+        _toolBenchPanel.OffsetRight = -invHalfW - 12f;
 
         _toolBenchPanel.OffsetTop =
             -180f;
@@ -792,9 +791,9 @@ private void OnSlotMouseEntered(int slotIndex)
         _kilnPanel.AnchorRight = 0.5f;
         _kilnPanel.AnchorTop = 0.5f;
         _kilnPanel.AnchorBottom = 0.5f;
-        // Keep the output slot 5px from the inventory's first slot.
-        _kilnPanel.OffsetLeft = -invHalfW - 260f;
-        _kilnPanel.OffsetRight = -invHalfW + 11f;
+        // Leave a half-slot (28px) gap between the kiln output and inventory.
+        _kilnPanel.OffsetLeft = -invHalfW - 283f;
+        _kilnPanel.OffsetRight = -invHalfW - 12f;
         _kilnPanel.OffsetTop = -180f;
         _kilnPanel.OffsetBottom = 159f;
         _kilnPanel.Visible = false;
@@ -816,7 +815,7 @@ private void OnSlotMouseEntered(int slotIndex)
 
         float selectorWidth = 4f * SlotSize + 3f * SlotGap;
         float selectorLeft =
-            -invHalfW - 10f -
+            -invHalfW - 33f -
             (WorkbenchPanelWidth + selectorWidth) / 2f;
 
         _stationTabBar.OffsetLeft = selectorLeft;
@@ -1189,10 +1188,9 @@ private void OnSlotMouseEntered(int slotIndex)
         _equipmentPanel.AnchorTop    = 0.5f;
         _equipmentPanel.AnchorBottom = 0.5f;
 
-        // The first equipment column sits 5px from the inventory's
-        // rightmost slot, matching the regular inventory slot gap.
-        _equipmentPanel.OffsetLeft = invHalfW - 11f;
-        _equipmentPanel.OffsetRight = invHalfW + 260f;
+        // Leave a half-slot (28px) gap between equipment and inventory.
+        _equipmentPanel.OffsetLeft = invHalfW + 12f;
+        _equipmentPanel.OffsetRight = invHalfW + 283f;
 
         _equipmentPanel.OffsetTop =
             -180f;
