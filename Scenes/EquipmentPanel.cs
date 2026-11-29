@@ -209,16 +209,26 @@ public partial class EquipmentPanel : Control
             playerParts.FindChild("right pupil", true, false) as Node3D
         };
 
-        Vector3 headCenter = Vector3.Zero;
+        Vector3 headPivotInHead = Vector3.Zero;
         if (headNode is MeshInstance3D headMesh && headMesh.Mesh != null)
-            headCenter = headMesh.GetAabb().GetCenter();
+        {
+            // The head mesh's local AABB starts at the bottom of the head.
+            // Use its bottom-centre as the hinge so rotation happens where
+            // the head meets the neck, rather than around the middle of the cube.
+            Aabb headBounds = headMesh.GetAabb();
+            headPivotInHead = new Vector3(
+                headBounds.GetCenter().X,
+                headBounds.Position.Y,
+                headBounds.GetCenter().Z
+            );
+        }
 
-        // Place the shared pivot at the head centre and preserve each imported
-        // mesh's world transform as it is reparented beneath the pivot.
-        Vector3 headCenterInModel = model.ToLocal(headNode.ToGlobal(headCenter));
+        // Preserve every imported face-part transform while moving the shared
+        // pivot down to the neck hinge at the bottom-centre of the head.
+        Vector3 headPivotInModel = model.ToLocal(headNode.ToGlobal(headPivotInHead));
         _previewHeadPivot = new Node3D { Name = "PreviewHeadPivot" };
         model.AddChild(_previewHeadPivot);
-        _previewHeadPivot.Position = headCenterInModel;
+        _previewHeadPivot.Position = headPivotInModel;
 
         foreach (Node3D facePart in faceParts)
         {
@@ -308,8 +318,10 @@ public partial class EquipmentPanel : Control
         // On the first visible frame, snap the model to the cursor's current
         // position. Starting at a neutral forward pose makes the preview feel
         // offset until the mouse moves, especially when opening the inventory.
+        // A gentler exponential follow makes the gaze feel alive instead
+        // of snapping to every cursor movement. This is frame-rate independent.
         float weight = _previewLookInitialized
-            ? 1f - Mathf.Exp(-(float)delta * 28f)
+            ? 1f - Mathf.Exp(-(float)delta * 6.5f)
             : 1f;
 
         Vector3 bodyRotation = _previewPivot.Rotation;
