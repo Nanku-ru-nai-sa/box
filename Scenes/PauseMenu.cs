@@ -107,7 +107,7 @@ public partial class PauseMenu : Node
         vbox.AddThemeConstantOverride("separation", 14);
         _panel.AddChild(vbox);
 
-        var title = new Label();
+        var title = new BitmapFontLabel();
         title.Text                = "Paused";
         title.HorizontalAlignment = HorizontalAlignment.Center;
         title.AddThemeFontSizeOverride("font_size", 26);
