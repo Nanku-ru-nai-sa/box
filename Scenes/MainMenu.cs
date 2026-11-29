@@ -848,18 +848,24 @@ public partial class MainMenu : Control
         content.AddThemeConstantOverride("separation", 18);
         _worldLoadingOverlay.AddChild(content);
 
-        var title = new Label();
-        title.Text = "BOX";
-        title.HorizontalAlignment = HorizontalAlignment.Center;
-        title.AddThemeFontSizeOverride("font_size", 64);
-        title.AddThemeColorOverride("font_color", Colors.White);
+        var title = new BitmapFontLabel
+        {
+            Text = "BOX",
+            PixelScale = 11,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            FontColor = Colors.White,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
         content.AddChild(title);
 
-        var status = new Label();
-        status.Text = "Loading world...";
-        status.HorizontalAlignment = HorizontalAlignment.Center;
-        status.AddThemeFontSizeOverride("font_size", 18);
-        status.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
+        var status = new BitmapFontLabel
+        {
+            Text = "Loading world...",
+            PixelScale = 3,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            FontColor = new Color(0.8f, 0.8f, 0.8f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
         content.AddChild(status);
 
         var progress = new ProgressBar();
