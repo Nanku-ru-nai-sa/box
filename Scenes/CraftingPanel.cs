@@ -744,6 +744,7 @@ public partial class CraftingPanel : Control
             return;
 
         Vector2 contentSize = _tooltipContent.GetCombinedMinimumSize();
+        _tooltipContent.Size = contentSize;
         _tooltip.Size = contentSize + new Vector2(12f, 8f);
 
         Vector2 anchorPos = _recipeTooltipAnchor.GlobalPosition;
