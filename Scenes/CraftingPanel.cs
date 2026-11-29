@@ -43,10 +43,10 @@ public partial class CraftingPanel : Control
     private Control       _gridView;
     private Panel[]       _gridSlotPanels  = new Panel[9];
     private TextureRect[] _gridSlotTex     = new TextureRect[9];
-    private Label[]       _gridSlotCount   = new Label[9];
+    private BitmapFontLabel[]       _gridSlotCount   = new BitmapFontLabel[9];
     private Panel         _outputSlot;
     private TextureRect   _outputTex;
-    private Label         _outputCount;
+    private BitmapFontLabel         _outputCount;
 
     // Learned view
     private Control       _learnedView;
@@ -56,7 +56,7 @@ public partial class CraftingPanel : Control
 
     // Tooltip
     private Panel _tooltip;
-    private Label _tooltipTitle;
+    private BitmapFontLabel _tooltipTitle;
     private GridContainer _tooltipIngredients;
 
     private const int SlotSz  = 56;
@@ -160,7 +160,7 @@ public partial class CraftingPanel : Control
 
     private void BuildExternalTitle()
     {
-        var externalTitle = new Label();
+        var externalTitle = new BitmapFontLabel();
         externalTitle.Text = "Craft";
         externalTitle.Position = new Vector2(0f, -24f);
         externalTitle.AddThemeFontSizeOverride("font_size", 13);
@@ -232,7 +232,7 @@ public partial class CraftingPanel : Control
         float outputRowY  = 253f; // hotbar row, relative to _gridView's own offset
         float outX        = (PanelW - outSz) / 2f;
 
-        var arrow = new Label();
+        var arrow = new BitmapFontLabel();
         arrow.Text                = "↓";
         arrow.HorizontalAlignment = HorizontalAlignment.Center;
         arrow.Position            = new Vector2(gridX, gridBottom + (outputRowY - gridBottom) / 2f - 8f);
@@ -312,7 +312,7 @@ public partial class CraftingPanel : Control
         vb.AddThemeConstantOverride("separation", 2);
         _tooltip.AddChild(vb);
 
-        _tooltipTitle = new Label();
+        _tooltipTitle = new BitmapFontLabel();
         _tooltipTitle.AddThemeFontSizeOverride("font_size", 12);
         _tooltipTitle.AddThemeColorOverride("font_color", new Color(1f, 0.9f, 0.5f));
         vb.AddChild(_tooltipTitle);
@@ -703,7 +703,7 @@ public partial class CraftingPanel : Control
 
             if (ingredient.Value > 1)
             {
-                var countLabel = new Label();
+                var countLabel = new BitmapFontLabel();
                 countLabel.Text = ingredient.Value.ToString();
                 countLabel.HorizontalAlignment = HorizontalAlignment.Right;
                 countLabel.VerticalAlignment = VerticalAlignment.Bottom;
@@ -780,9 +780,9 @@ public partial class CraftingPanel : Control
         return tex;
     }
 
-    private Label MakeCountLbl()
+    private BitmapFontLabel MakeCountLbl()
     {
-        var lbl = new Label();
+        var lbl = new BitmapFontLabel();
         lbl.HorizontalAlignment = HorizontalAlignment.Right;
         lbl.VerticalAlignment   = VerticalAlignment.Bottom;
         lbl.AnchorRight         = 1f; lbl.AnchorBottom = 1f;
