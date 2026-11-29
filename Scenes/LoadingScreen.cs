@@ -215,8 +215,11 @@ public partial class LoadingScreen : Node
     }
     else
     {
+        Vector3 spawnPosition = cm.GetWorldSpawnPosition();
+        player.GlobalPosition = spawnPosition;
+
         GD.Print(
-            "LoadingScreen: No saved position, using default spawn."
+            $"LoadingScreen: No saved position. Spawned at world surface {spawnPosition}."
         );
     }
 
