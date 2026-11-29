@@ -968,6 +968,42 @@ else if (b.BlockId is "crate" or "barrel")
 
         Vector3 localPosition = worldTarget - targetChunk.GlobalPosition;
         BlockResource placedResource = BlockRegistry.Instance.GetBlock(_selectedBlockId);
+
+        // Survival plants must be planted on natural dirt-like ground.
+        // Create mode is intentionally exempt so items can be placed freely.
+        if (consume && placedResource != null &&
+            (placedResource.IsCross || placedResource.IsFlatGround))
+        {
+            Vector3I plantCell = new Vector3I(
+                Mathf.FloorToInt(worldTarget.X),
+                Mathf.FloorToInt(worldTarget.Y),
+                Mathf.FloorToInt(worldTarget.Z)
+            );
+            Vector3I groundCell = plantCell + new Vector3I(0, -1, 0);
+            Vector3 groundWorld = new Vector3(
+                groundCell.X, groundCell.Y, groundCell.Z
+            );
+
+            Chunk groundChunk = cm.GetChunk(cm.WorldToChunk(groundWorld));
+            if (groundChunk == null)
+                return;
+
+            Vector3 groundLocal = groundWorld - groundChunk.GlobalPosition;
+            BlockState groundBlock = groundChunk.GetBlock(
+                Mathf.FloorToInt(groundLocal.X),
+                Mathf.FloorToInt(groundLocal.Y),
+                Mathf.FloorToInt(groundLocal.Z)
+            );
+
+            if (groundBlock.BlockId != "dirt" &&
+                groundBlock.BlockId != "grass_block" &&
+                groundBlock.BlockId != "soil")
+            {
+                ShowFeedback("Plants can only be placed on dirt, grass, or soil");
+                return;
+            }
+        }
+
         byte placementRotation = 0;
 
         if (placedResource != null && placedResource.TextureFront != null)
