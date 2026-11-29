@@ -24,6 +24,7 @@ public partial class SettingsManager : Node
     // When true, HP / Mana / Stamina remain visible instead of fading when full.
     public bool ShowPlayerStats { get; private set; } = true;
     public bool UseBitmapFont { get; private set; } = true;
+    public bool UseCapitalLetters { get; private set; } = true;
 
     // Accessibility: allow players to use the standard readable UI font.
 
@@ -101,6 +102,13 @@ public partial class SettingsManager : Node
         OnSettingsChanged?.Invoke();
     }
 
+    public void SetUseCapitalLetters(bool value)
+    {
+        UseCapitalLetters = value;
+        Save();
+        OnSettingsChanged?.Invoke();
+    }
+
     public bool TryUnlockAdmin(string password)
     {
         if (password == AdminPassword)
@@ -166,7 +174,8 @@ public partial class SettingsManager : Node
             ["master_volume"]     = MasterVolume,
             ["fullscreen"]        = Fullscreen,
             ["show_player_stats"] = ShowPlayerStats,
-            ["use_bitmap_font"] = UseBitmapFont
+            ["use_bitmap_font"] = UseBitmapFont,
+            ["use_capital_letters"] = UseCapitalLetters
         };
 
         using var file = FileAccess.Open(
@@ -220,6 +229,10 @@ public partial class SettingsManager : Node
 
         if (parsed.ContainsKey("use_bitmap_font"))
             UseBitmapFont = (bool)parsed["use_bitmap_font"];
+
+        // Older settings files default to capital letters being enabled.
+        if (parsed.ContainsKey("use_capital_letters"))
+            UseCapitalLetters = (bool)parsed["use_capital_letters"];
 
         GD.Print("Settings loaded.");
     }
