@@ -3932,9 +3932,10 @@ if (key.Keycode == Key.Escape)
         _chatFeedback.AnchorTop = 1f;
         _chatFeedback.AnchorBottom = 1f;
 
-        _chatFeedback.OffsetTop = -70f;
-        _chatFeedback.OffsetBottom = -46f;
+        _chatFeedback.OffsetTop = -38f;
+        _chatFeedback.OffsetBottom = -18f;
         _chatFeedback.OffsetLeft = 8f;
+        _chatFeedback.AnchorRight = 0.45f;
 
         _chatFeedback.AddThemeColorOverride(
             "font_color",
@@ -3943,7 +3944,7 @@ if (key.Keycode == Key.Escape)
 
         _chatFeedback.AddThemeFontSizeOverride(
             "font_size",
-            13
+            10
         );
 
         _chatFeedback.Visible = false;
