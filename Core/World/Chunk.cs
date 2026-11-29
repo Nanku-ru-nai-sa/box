@@ -3387,11 +3387,29 @@ private void AddQuadCropped(
     int nz,
     bool currentIsTransparent)
 {
+    BlockState neighbor;
     if (!IsInBounds(nx, ny, nz))
-        return true;
+    {
+        if (_chunkManager == null)
+            return true;
 
-    BlockState neighbor =
-        _blocks[nx, ny, nz];
+        Vector3I neighborWorldPosition = new Vector3I(
+            ChunkPosition.X * SIZE + nx,
+            ChunkPosition.Y * HEIGHT + ny,
+            ChunkPosition.Z * SIZE + nz
+        );
+
+        neighbor = _chunkManager.GetBlockAtWorld(neighborWorldPosition);
+
+        // If the adjacent chunk has not streamed in yet, keep the boundary
+        // face for now; it will be culled when that neighbor is available.
+        if (neighbor.IsAir())
+            return true;
+    }
+    else
+    {
+        neighbor = _blocks[nx, ny, nz];
+    }
 
     if (neighbor.IsAir())
         return true;
