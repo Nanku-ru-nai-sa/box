@@ -175,12 +175,10 @@ public partial class EquipmentPanel : Control
         // The preview is rendered into a fixed-height SubViewport. The old
         // 35-degree FOV at 3.5 units filled that viewport too tightly, so the
         // top of the head was clipped by the SubViewportContainer's bounds.
-        // Pull the camera back and widen the FOV to leave visible space above
-        // the head (and below the feet) without changing the UI panel layout.
-        // Keep the preview closer to its original size while
-        // leaving a little extra vertical room above the player's head.
+        // Pull the preview farther back so the character has more breathing
+        // room and the cursor remains easy to see around the model.
         camera.Fov = 38f;
-        camera.Position = new Vector3(0f, 0.12f, -3.75f);
+        camera.Position = new Vector3(0f, 0.12f, -4.25f);
         viewport.AddChild(camera);
         camera.LookAt(Vector3.Zero, Vector3.Up);
         camera.Current = true;
@@ -247,11 +245,11 @@ public partial class EquipmentPanel : Control
         }
     }
 
-    // Called whenever the inventory is opened so the preview snaps to the
-    // cursor's current position instead of easing from an old/forward pose.
+    // Keep the current pose when the inventory opens, then ease toward the
+    // cursor. This avoids the abrupt first-frame snap.
     public void ResetPreviewLook()
     {
-        _previewLookInitialized = false;
+        _previewLookInitialized = true;
     }
 
     public override void _Process(double delta)
@@ -310,7 +308,9 @@ public partial class EquipmentPanel : Control
         totalPitch = Mathf.Clamp(totalPitch, -0.7f, 0.7f);
 
         // Let the body follow a little, while the head completes the turn.
-        _previewTargetYaw = totalYaw * 0.25f;
+        // Let the shoulders and torso follow more of the cursor turn;
+        // the head still completes the remaining movement.
+        _previewTargetYaw = totalYaw * 0.45f;
         _previewTargetHeadYaw = totalYaw - _previewTargetYaw;
         _previewTargetPitch = totalPitch;
 
@@ -320,7 +320,7 @@ public partial class EquipmentPanel : Control
         // A gentler exponential follow makes the gaze feel alive instead
         // of snapping to every cursor movement. This is frame-rate independent.
         float weight = _previewLookInitialized
-            ? 1f - Mathf.Exp(-(float)delta * 6.5f)
+            ? 1f - Mathf.Exp(-(float)delta * 4.0f)
             : 1f;
 
         Vector3 bodyRotation = _previewPivot.Rotation;
