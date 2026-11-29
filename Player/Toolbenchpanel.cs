@@ -151,7 +151,7 @@ public partial class ToolBenchPanel : Control
         // Same math CraftingPanel uses for its 3x3 grid: gridX is the left
         // edge of column 0, columns/rows are SlotSz+SlotGap apart.
         float gridPx = 3 * SlotSz + 2 * SlotGap;      // 178
-        float gridX  = PanelW - gridPx - 8f;             // right edge aligns with Crafter
+        float gridX  = PanelW - gridPx - 2f;             // rotated socket edge nearly flush with panel
         float rowH   = SlotSz + SlotGap;                // 61
         float col0X  = gridX;                            // 61  (left column)
         float col2X  = gridX + 2 * rowH;                 // 183 (right column)
