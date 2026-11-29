@@ -214,7 +214,7 @@ _deathLocationLabel.AddThemeFontSizeOverride(
 center.AddChild(_deathLocationLabel);
 
 // Respawn button.
-var respawnButton = new Button();
+var respawnButton = new BitmapFontButton();
 
 respawnButton.Text = "Respawn";
 
@@ -226,7 +226,7 @@ respawnButton.Pressed += RespawnPlayer;
 center.AddChild(respawnButton);
 
 // Main menu button.
-var menuButton = new Button();
+var menuButton = new BitmapFontButton();
 
 menuButton.Text = "Return to Main Menu";
 
