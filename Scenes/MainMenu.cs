@@ -916,6 +916,21 @@ public partial class MainMenu : Control
         return edit;
     }
 
+    private void SetBitmapFontInputText(LineEdit edit, string value)
+    {
+        if (edit == null) return;
+        edit.Text = value ?? "";
+
+        var display = edit.GetChildOrNull<BitmapFontLabel>(0);
+        if (display == null) return;
+
+        bool empty = string.IsNullOrEmpty(edit.Text);
+        display.Text = empty ? edit.PlaceholderText : edit.Text;
+        display.FontColor = empty
+            ? new Color(0.48f, 0.48f, 0.48f)
+            : new Color(0.92f, 0.92f, 0.92f);
+    }
+
     private void RefreshWorldList()
     {
         foreach (Node child in _worldListContainer.GetChildren())
@@ -1111,8 +1126,8 @@ public partial class MainMenu : Control
 
     private void OnNewWorldPressed()
     {
-        _worldNameEdit.Text = "";
-        _worldSeedEdit.Text = "";
+        SetBitmapFontInputText(_worldNameEdit, "");
+        SetBitmapFontInputText(_worldSeedEdit, "");
 
         _themeSelector.Reset();
         _startBonusSelector.Reset();
@@ -1284,7 +1299,7 @@ public partial class MainMenu : Control
 
     private void OnNewCharacterPressed()
     {
-        _characterNameEdit.Text = "";
+        SetBitmapFontInputText(_characterNameEdit, "");
 
         _cheatSelector.Reset();
         _keepInvSelector.Reset();
