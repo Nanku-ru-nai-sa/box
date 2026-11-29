@@ -93,8 +93,8 @@ public partial class Player : CharacterBody3D
     private const int HotbarSize = 12;
     private Panel[] _hotbarSlots = new Panel[HotbarSize];
     private Panel[] _invHotbarSlots = new Panel[HotbarSize];
-    private Label[] _hotbarLabels = new Label[HotbarSize];
-    private Label[] _invHotbarLabels = new Label[HotbarSize];
+    private BitmapFontLabel[] _hotbarLabels = new BitmapFontLabel[HotbarSize];
+    private BitmapFontLabel[] _invHotbarLabels = new BitmapFontLabel[HotbarSize];
     private int _selectedSlot = 0;
 
     private const int MainInvSize = 48;
@@ -103,12 +103,12 @@ public partial class Player : CharacterBody3D
     private Panel[] _invSlotPanels = new Panel[MainInvSize];
     private ItemTooltip _invTooltip;
     private ItemTooltip _hotbarTooltip;
-    private Label[] _invSlotLabels = new Label[MainInvSize];
+    private BitmapFontLabel[] _invSlotLabels = new BitmapFontLabel[MainInvSize];
 
     private InventorySlot _heldSlot = new InventorySlot();
     private int _heldFromSlot = -1;
     private Panel _cursorPanel;
-    private Label _cursorLabel;
+    private BitmapFontLabel _cursorLabel;
     private TextureRect _cursorTex;
 
     private enum DragMode { None, LmbWithItem, LmbNoItem, RmbDrag, ShiftLmbNoItem }
@@ -167,7 +167,7 @@ public partial class Player : CharacterBody3D
     private const int MaxChatHistory = 50;
     private CanvasLayer _chatLayer;
     private LineEdit _chatInput;
-    private Label _chatFeedback;
+    private BitmapFontLabel _chatFeedback;
     private float _feedbackTimer = 0f;
     private const float FeedbackDuration = 3f;
     private double _lastJumpTime = 0.0;
@@ -3925,7 +3925,7 @@ if (key.Keycode == Key.Escape)
         );
 
         _chatFeedback =
-            new Label();
+            new BitmapFontLabel();
 
         _chatFeedback.AnchorLeft = 0f;
         _chatFeedback.AnchorRight = 0.6f;
