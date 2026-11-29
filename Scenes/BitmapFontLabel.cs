@@ -17,7 +17,7 @@ public partial class BitmapFontLabel : Control
     private string _text = "";
     private int _pixelScale = 3;
     private Color _fontColor = Colors.White;
-    private HorizontalAlignment _horizontalAlignment = HorizontalAlignment.Center;
+    private TextAlignment _horizontalAlignment = TextAlignment.Center;
 
     public string Text
     {
@@ -51,7 +51,7 @@ public partial class BitmapFontLabel : Control
         }
     }
 
-    public HorizontalAlignment HorizontalAlignment
+    public TextAlignment TextAlignment
     {
         get => _horizontalAlignment;
         set
@@ -99,9 +99,9 @@ public partial class BitmapFontLabel : Control
         float totalWidth = (_text.Length * advance) - _pixelScale;
 
         float startX = 0f;
-        if (_horizontalAlignment == HorizontalAlignment.Center)
+        if (_horizontalAlignment == TextAlignment.Center)
             startX = (Size.X - totalWidth) * 0.5f;
-        else if (_horizontalAlignment == HorizontalAlignment.Right)
+        else if (_horizontalAlignment == TextAlignment.Right)
             startX = Size.X - totalWidth;
 
         float startY = (Size.Y - glyphHeight) * 0.5f;
