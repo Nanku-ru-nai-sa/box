@@ -1,0 +1,6 @@
+{
+  "block": "denser_stone",
+  "drops": [
+    { "item": "denser_rock", "chance": 1 }
+  ]
+}
