@@ -20,6 +20,15 @@ public partial class BitmapFontLabel : Control
     private HorizontalAlignment _horizontalAlignment = HorizontalAlignment.Center;
     private VerticalAlignment _verticalAlignment = VerticalAlignment.Center;
 
+    public static bool UseBitmapFont =>
+        SettingsManager.Instance?.UseBitmapFont ?? true;
+
+    private void OnSettingsChanged()
+    {
+        QueueRedraw();
+        UpdateMinimumSize();
+    }
+
     public string Text
     {
         get => _text;
@@ -103,8 +112,17 @@ public partial class BitmapFontLabel : Control
         if (_atlas == null)
             GD.PrintErr($"[BitmapFontLabel] Could not load font atlas: {AtlasPath}");
 
+        if (SettingsManager.Instance != null)
+            SettingsManager.Instance.OnSettingsChanged += OnSettingsChanged;
+
         UpdateMinimumSize();
         QueueRedraw();
+    }
+
+    public override void _ExitTree()
+    {
+        if (SettingsManager.Instance != null)
+            SettingsManager.Instance.OnSettingsChanged -= OnSettingsChanged;
     }
 
     public override Vector2 _GetMinimumSize()
@@ -120,10 +138,16 @@ public partial class BitmapFontLabel : Control
 
     public override void _Draw()
     {
-        if (_atlas == null)
+        if (string.IsNullOrEmpty(_text))
             return;
 
-        if (string.IsNullOrEmpty(_text))
+        if (!UseBitmapFont)
+        {
+            DrawStandardText();
+            return;
+        }
+
+        if (_atlas == null)
             return;
 
         float advance = CellSize * _pixelScale;
@@ -172,5 +196,24 @@ public partial class BitmapFontLabel : Control
                 _fontColor
             );
         }
+    }
+
+    private void DrawStandardText()
+    {
+        Font font = ThemeDB.FallbackFont;
+        if (font == null)
+            return;
+
+        int fontSize = Mathf.Max(10, GlyphSize * _pixelScale);
+        float width = font.GetStringSize(_text, HorizontalAlignment.Left, -1, fontSize).X;
+
+        float startX = 0f;
+        if (_horizontalAlignment == HorizontalAlignment.Center)
+            startX = Mathf.Round((Size.X - width) * 0.5f);
+        else if (_horizontalAlignment == HorizontalAlignment.Right)
+            startX = Mathf.Round(Size.X - width);
+
+        float baseline = Mathf.Round((Size.Y - font.GetHeight(fontSize)) * 0.5f + font.GetAscent(fontSize));
+        DrawString(font, new Vector2(startX, baseline), _text, HorizontalAlignment.Left, -1, fontSize, _fontColor);
     }
 }
