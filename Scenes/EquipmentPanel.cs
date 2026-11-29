@@ -234,6 +234,13 @@ public partial class EquipmentPanel : Control
         }
     }
 
+    // Called whenever the inventory is opened so the preview snaps to the
+    // cursor's current position instead of easing from an old/forward pose.
+    public void ResetPreviewLook()
+    {
+        _previewLookInitialized = false;
+    }
+
     public override void _Process(double delta)
     {
         if (_previewPivot == null || !Visible || _previewContainer == null)
