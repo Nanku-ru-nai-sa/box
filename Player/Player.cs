@@ -40,6 +40,7 @@ public partial class Player : CharacterBody3D
     private Vector3 _defaultPlayerCameraPosition = new Vector3(0f, 0.6f, 0f);
     private Node3D _leftBicep;
     private Node3D _rightBicep;
+    private Vector3 _rightShoulderRestPosition = Vector3.Zero;
     private Node3D _leftHand;
     private Node3D _rightHand;
     // 0 = first-person, 1 = third-person, 2 = front-facing third-person.
@@ -466,7 +467,12 @@ public bool IsMounted =>
             if (leftShoulder != null)
                 leftShoulder.Reparent(_playerUpperBodyPivot, true);
             if (rightShoulder != null)
+            {
                 rightShoulder.Reparent(_playerUpperBodyPivot, true);
+                // Cache the post-reparent local position so the held offset
+                // never resets the shoulder to its old parent-space position.
+                _rightShoulderRestPosition = rightShoulder.Position;
+            }
             // Keep the thigh roots attached to the pelvis as the whole
             // upper-body group lowers and leans into the sneak pose.
             if (leftHip != null)
@@ -1065,17 +1071,17 @@ public bool IsMounted =>
         bool isHeldArmPart = isHeldUpperArm || isHeldForearm;
 
         // In first-person, bring the held arm just 2 pixels toward the
-        // camera. Keep its original shoulder height and side position.
+        // camera while preserving its actual post-reparent shoulder position.
         if (ReferenceEquals(parts, _rightArmParts) &&
             _rightArmParts.Count > 0 &&
             _rightArmParts[0].Node != null &&
             IsInstanceValid(_rightArmParts[0].Node))
         {
-            Vector3 shoulderPosition = new Vector3(0.25f, 1.5f, 0f);
             _rightArmParts[0].Node.Position =
-                holdingHotbarItem && _cameraMode == 0
-                    ? shoulderPosition + new Vector3(0f, 0f, PixelWorldSize * 2f)
-                    : shoulderPosition;
+                _rightShoulderRestPosition +
+                (holdingHotbarItem && _cameraMode == 0
+                    ? new Vector3(0f, 0f, PixelWorldSize * 2f)
+                    : Vector3.Zero);
         }
 
         if (isHeldArmPart)
