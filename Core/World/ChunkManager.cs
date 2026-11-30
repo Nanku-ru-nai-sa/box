@@ -119,6 +119,12 @@ public partial class ChunkManager : Node3D
     private Vector3I _lastPlayerChunk = new Vector3I(999, 999, 999);
     private Node3D _player;
 
+    // Generate one chunk at a time, but spread its terrain columns across frames.
+    private Chunk _activeChunk;
+    private Vector3I _activeChunkPosition;
+    private IEnumerator<bool> _activeChunkGeneration;
+    private Stopwatch _activeChunkLoadTimer;
+
     private const int InitialLoadHorizontalRadius = 2;
     private const int InitialLoadVerticalRadius = 1;
     private const int SimulationHorizontalRadius = 4;
@@ -468,46 +474,57 @@ public partial class ChunkManager : Node3D
         double msBudget = IsInitialLoadComplete ? ChunkMsBudgetStreaming : ChunkMsBudgetInitial;
         var sw = Stopwatch.StartNew();
 
-        while (_chunkLoadQueueIndex < _chunksToLoad.Count &&
-               sw.Elapsed.TotalMilliseconds < msBudget)
+        // Advance terrain generation a column at a time. A whole chunk used
+        // to generate all 4,096 voxels in one call, allowing one expensive
+        // chunk to exceed the frame budget and freeze movement at borders.
+        while (sw.Elapsed.TotalMilliseconds < msBudget)
         {
-            Vector3I chunkPos = _chunksToLoad[_chunkLoadQueueIndex++];
+            if (_activeChunkGeneration != null)
+            {
+                if (_activeChunkGeneration.MoveNext())
+                    continue;
 
+                _activeChunkGeneration.Dispose();
+                _activeChunkGeneration = null;
+                FinishChunkLoad();
+
+                _initialChunksPending.Remove(_activeChunkPosition);
+                if (!IsInitialLoadComplete &&
+                    _initialChunksPending.Count == 0 &&
+                    _chunks.Count > 0)
+                {
+                    IsInitialLoadComplete = true;
+                    EmitSignal(SignalName.WorldReady);
+                    GD.Print($"World spawn area ready! Loaded {_chunks.Count} chunks; background streaming continues.");
+                    break;
+                }
+                continue;
+            }
+
+            if (_chunkLoadQueueIndex >= _chunksToLoad.Count)
+                break;
+
+            Vector3I chunkPos = _chunksToLoad[_chunkLoadQueueIndex++];
             _chunksToLoadSet.Remove(chunkPos);
 
             int chunkBottomY = chunkPos.Y * Chunk.HEIGHT;
             if (chunkBottomY >= 288) continue;
-
             int chunkTopY = (chunkPos.Y + 1) * Chunk.HEIGHT;
             if (chunkTopY <= 0) continue;
 
-            if (!_chunks.ContainsKey(chunkPos))
+            if (_chunks.ContainsKey(chunkPos))
             {
-                var chunkLoadTimer = Stopwatch.StartNew();
-                LoadChunk(chunkPos);
-                chunkLoadTimer.Stop();
-
-                LastChunkLoadMilliseconds = (float)chunkLoadTimer.Elapsed.TotalMilliseconds;
-                _chunkLoadTimeTotalMilliseconds += LastChunkLoadMilliseconds;
-                _chunkLoadSampleCount++;
+                _initialChunksPending.Remove(chunkPos);
+                continue;
             }
 
-            _initialChunksPending.Remove(chunkPos);
-
-            if (!IsInitialLoadComplete &&
-                _initialChunksPending.Count == 0 &&
-                _chunks.Count > 0)
-            {
-                IsInitialLoadComplete = true;
-                EmitSignal(SignalName.WorldReady);
-                GD.Print($"World spawn area ready! Loaded {_chunks.Count} chunks; background streaming continues.");
-                break;
-            }
+            BeginChunkLoad(chunkPos);
         }
 
         // Advance an index instead of removing item zero (which shifts the
         // entire remaining list every time a chunk is loaded).
-        if (_chunkLoadQueueIndex >= _chunksToLoad.Count)
+        if (_chunkLoadQueueIndex >= _chunksToLoad.Count &&
+            _activeChunkGeneration == null)
         {
             _chunksToLoad.Clear();
             _chunkLoadQueueIndex = 0;
@@ -1089,15 +1106,29 @@ public Vector2? LoadPlayerLook()
         }
     }
 
-    private void LoadChunk(Vector3I chunkPos)
+    private void BeginChunkLoad(Vector3I chunkPos)
     {
-        if (_chunks.ContainsKey(chunkPos)) return;
+        if (_chunks.ContainsKey(chunkPos) || _activeChunkGeneration != null)
+            return;
 
-        var chunk = new Chunk();
-        chunk.SetChunkManager(this);
-        AddChild(chunk);
-        chunk.Initialize(chunkPos);
-        GenerateChunk(chunk, chunkPos);
+        _activeChunkPosition = chunkPos;
+        _activeChunkLoadTimer = Stopwatch.StartNew();
+        _activeChunk = new Chunk();
+        _activeChunk.SetChunkManager(this);
+        AddChild(_activeChunk);
+        _activeChunk.Initialize(chunkPos);
+        _activeChunkGeneration = GenerateChunkSteps(_activeChunk, chunkPos).GetEnumerator();
+    }
+
+    private void FinishChunkLoad()
+    {
+        if (_activeChunk == null)
+            return;
+
+        Chunk chunk = _activeChunk;
+        Vector3I chunkPos = _activeChunkPosition;
+        _activeChunk = null;
+
         LoadChunkModifications(chunk, chunkPos);
 
         // Re-queue liquid blocks from saved modifications. Generated liquids
@@ -1122,6 +1153,14 @@ public Vector2? LoadPlayerLook()
 
         var columnKey = new Vector2I(chunkPos.X, chunkPos.Z);
         _columnRefCount[columnKey] = _columnRefCount.GetValueOrDefault(columnKey, 0) + 1;
+
+        _activeChunkLoadTimer?.Stop();
+        LastChunkLoadMilliseconds = _activeChunkLoadTimer != null
+            ? (float)_activeChunkLoadTimer.Elapsed.TotalMilliseconds
+            : 0f;
+        _chunkLoadTimeTotalMilliseconds += LastChunkLoadMilliseconds;
+        _chunkLoadSampleCount++;
+        _activeChunkLoadTimer = null;
     }
 
     private void UnloadChunk(Vector3I chunkPos)
@@ -1768,7 +1807,7 @@ public Vector3 GetWorldSpawnPosition()
         return depth;
     }
 
-    private void GenerateChunk(Chunk chunk, Vector3I chunkPos)
+    private IEnumerable<bool> GenerateChunkSteps(Chunk chunk, Vector3I chunkPos)
     {
         const int bedrockHeight = 4;
         const int waterFloor = WaterLevel - MaxOceanDepthBelowSeaLevel; // non-solid pockets below this Y stay dry air instead of flooding - this is what keeps deep caves from turning into giant underground lakes
@@ -1992,6 +2031,11 @@ public Vector3 GetWorldSpawnPosition()
 
                     chunk.SetBlockInternal(x, y, z, block);
                 }
+
+                // Yield after each 16-block vertical column. This keeps noise,
+                // cache and registry access on the main thread while spreading
+                // terrain work over multiple frames.
+                yield return true;
             }
         }
 
