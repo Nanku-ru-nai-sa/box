@@ -1697,6 +1697,7 @@ private Control GetSlotControl(int slotIndex)
         UpdateHotbarSelectionBorder();
         UpdateCursorVisual();
         RefreshContainerSlotVisuals();
+        UpdateHeldItemVisual();
     }
 
     private void UpdateHotbarSelectionBorder()
