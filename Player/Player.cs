@@ -1079,7 +1079,7 @@ public bool IsMounted =>
             // hierarchy, keeping the hand in view as the player looks up/down
             // instead of leaving the arm fixed in world space.
             if (isHeldUpperArm && _cameraMode == 0 && _playerCamera != null)
-                pitch += _playerCamera.GetPitch();
+                pitch += _playerCamera.GetPitch() + 0.12f;
 
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
@@ -1145,6 +1145,19 @@ public bool IsMounted =>
                 : _locomotionBlend;
             Vector3 target = part.RestRotation +
                 new Vector3(pitch, yaw, roll) * poseBlend;
+
+            // When looking down, do not let the held upper arm drop below
+            // the matching resting height of the other arm.
+            if (isHeldUpperArm && _cameraMode == 0 &&
+                _leftArmParts.Count > 0 &&
+                _leftArmParts[0].Node != null &&
+                IsInstanceValid(_leftArmParts[0].Node))
+            {
+                target.X = Mathf.Max(
+                    target.X,
+                    _leftArmParts[0].Node.Rotation.X);
+            }
+
             Vector3 current = part.Node.Rotation;
             current.X = Mathf.LerpAngle(current.X, target.X, _poseSmoothing);
             current.Y = Mathf.LerpAngle(current.Y, target.Y, _poseSmoothing);
