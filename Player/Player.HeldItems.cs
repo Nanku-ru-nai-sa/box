@@ -180,8 +180,9 @@ public partial class Player : CharacterBody3D
 
             float depth = PixelWorldSize;
             mesh = BuildHeldVoxelSprite(texture, width, height, depth);
-            // Move the held item 1.5 pixels inward toward the forearm.
-            _heldItemRoot.Position += new Vector3(0f, 0f, PixelWorldSize * 1.5f);
+            // The right arm is on the player's +X side, so -X moves the
+            // held item inward toward the torso (not deeper along the forearm).
+            _heldItemRoot.Position += new Vector3(-PixelWorldSize * 1.5f, 0f, 0f);
             objectHeight = height;
         }
 
