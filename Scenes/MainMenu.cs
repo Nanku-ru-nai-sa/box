@@ -53,7 +53,6 @@ public partial class MainMenu : Control
     private VBoxContainer _characterListContainer;
 
     private BitmapFontLabel _activeCharacterName;
-    private BitmapFontLabel _activeCharacterInfo;
     private SubViewportContainer _activeCharacterPreviewContainer;
     private SubViewport _activeCharacterPreviewViewport;
     private Camera3D _activeCharacterPreviewCamera;
@@ -465,18 +464,6 @@ public partial class MainMenu : Control
 
         vbox.AddChild(_activeCharacterName);
 
-        _activeCharacterInfo = new BitmapFontLabel();
-
-        _activeCharacterInfo.HorizontalAlignment =
-            HorizontalAlignment.Center;
-
-        _activeCharacterInfo.AddThemeColorOverride(
-            "font_color",
-            new Color(0.7f, 0.7f, 0.7f)
-        );
-
-        vbox.AddChild(_activeCharacterInfo);
-
         var switchBtn = MakeButton("Switch");
 
         switchBtn.Pressed += () =>
@@ -699,7 +686,6 @@ public partial class MainMenu : Control
                 SaveManager.Instance.ActiveCharacterId))
         {
             _activeCharacterName.Text = "No Character";
-            _activeCharacterInfo.Text = "Create one to begin";
 
             return;
         }
@@ -709,9 +695,6 @@ public partial class MainMenu : Control
         );
 
         _activeCharacterName.Text = meta.DisplayName;
-
-        _activeCharacterInfo.Text =
-            $"{meta.LockedGameMode} — {meta.LockedDifficulty}";
     }
 
     // ── World select ─────────────────────────────────────────────────────────
