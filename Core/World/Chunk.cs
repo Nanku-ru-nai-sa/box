@@ -39,6 +39,8 @@ public partial class Chunk : Node3D
 
     private ChunkManager _chunkManager;
     private bool _isDirty = false;
+    public bool HasPendingMeshRebuild => _isDirty && IsGenerated;
+    public bool IsMeshRebuildReady => _isDirty && IsGenerated && _meshRebuildCooldown <= 0f;
     private bool _lightsDirty = true;
     private bool _collisionDirty = true;
     private Dictionary<Vector3I, BlockState> _modifiedBlocks = new();
@@ -513,6 +515,7 @@ public partial class Chunk : Node3D
     public void RequestRebuild()
     {
         _isDirty = true;
+        _chunkManager?.QueueChunkMeshRebuild(this);
     }
 
     public override void _Process(double delta)
@@ -524,10 +527,14 @@ public partial class Chunk : Node3D
             IsGenerated &&
             _meshRebuildCooldown <= 0f)
         {
-            BuildMesh();
-            _isDirty = false;
-            _meshRebuildCooldown =
-                MeshRebuildMinInterval;
+            if (_chunkManager != null)
+                _chunkManager.QueueChunkMeshRebuild(this);
+            else
+            {
+                BuildMesh();
+                _isDirty = false;
+                _meshRebuildCooldown = MeshRebuildMinInterval;
+            }
         }
 
         if (!IsGenerated)
