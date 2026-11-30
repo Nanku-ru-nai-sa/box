@@ -11,6 +11,7 @@ public partial class PlayerCamera : Node3D
     private float _pitch = 0f;
     private float _wallRunRoll = 0f;
     private float _wallRunRollTarget = 0f;
+    private float _firstPersonFovOffset = 0f;
     private const float WallRunCameraRoll = 0.24f; // ~13.8 degrees, Titanfall-style lean
 
     public void SetWallRunTilt(bool attached, float wallSide)
@@ -44,9 +45,9 @@ public partial class PlayerCamera : Node3D
         _camera.Current = true;
         _camera.Position = Vector3.Zero;
 
-        // Apply saved FOV if SettingsManager is available
-        if (SettingsManager.Instance != null)
-            _camera.Fov = SettingsManager.Instance.Fov;
+        // Apply the configured FOV, including the small first-person-only
+        // view adjustment when the player selects first-person mode.
+        RefreshFov();
 
         GD.Print("PlayerCamera ready.");
     }
@@ -72,8 +73,17 @@ public partial class PlayerCamera : Node3D
     // Called by SettingsManager when FOV changes at runtime
     public void RefreshFov()
     {
-        if (_camera != null && SettingsManager.Instance != null)
-            _camera.Fov = SettingsManager.Instance.Fov;
+        if (_camera != null)
+        {
+            float configuredFov = SettingsManager.Instance?.Fov ?? 75f;
+            _camera.Fov = Mathf.Clamp(configuredFov + _firstPersonFovOffset, 50f, 110f);
+        }
+    }
+
+    public void SetFirstPersonFovOffset(float offset)
+    {
+        _firstPersonFovOffset = offset;
+        RefreshFov();
     }
 
 public float GetPitch()
