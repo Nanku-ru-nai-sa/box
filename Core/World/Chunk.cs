@@ -1,5 +1,6 @@
 using Godot;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 public partial class Chunk : Node3D
 {
@@ -535,10 +536,19 @@ public partial class Chunk : Node3D
 
         if (_meshRebuildSteps != null)
         {
-            if (!_meshRebuildSteps.MoveNext())
+            // Give each dirty chunk a small slice of the frame. Several
+            // neighbors can be rebuilding at once, but none can monopolize it.
+            const double rebuildBudgetMs = 0.5;
+            var rebuildTimer = Stopwatch.StartNew();
+
+            while (_meshRebuildSteps != null &&
+                   rebuildTimer.Elapsed.TotalMilliseconds < rebuildBudgetMs)
             {
-                _meshRebuildSteps.Dispose();
-                _meshRebuildSteps = null;
+                if (!_meshRebuildSteps.MoveNext())
+                {
+                    _meshRebuildSteps.Dispose();
+                    _meshRebuildSteps = null;
+                }
             }
         }
 
