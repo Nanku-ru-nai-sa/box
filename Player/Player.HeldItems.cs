@@ -63,7 +63,13 @@ public partial class Player : CharacterBody3D
             return;
 
         Texture2D texture = null;
-        bool isBlock = !string.IsNullOrEmpty(item.PlacesBlockId) &&
+        // Bamboo's dedicated stick artwork must stay an item-shaped held
+        // object even though the world also has matching bamboo block IDs.
+        bool isBambooItem = itemId == "bamboo" ||
+                            itemId == "bamboo_stick" ||
+                            itemId == "big_bamboo";
+        bool isBlock = !isBambooItem &&
+                       !string.IsNullOrEmpty(item.PlacesBlockId) &&
                        BlockRegistry.Instance?.BlockExists(item.PlacesBlockId) == true;
 
         Vector3 meshSize;
