@@ -204,7 +204,9 @@ public partial class Player : CharacterBody3D
             Position = new Vector3(0f, objectHeight * 0.5f, 0f),
             // Minecraft-like in-hand transform: keep the pixel-art face
             // turned toward the player while pitching it through 3D space.
-            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(-35f, 0f, -18f)
+            // Twist the item farther in the hand so its broad pixel-art face
+            // sits at a more natural diagonal instead of looking flat-on.
+            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(-48f, 12f, -55f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
