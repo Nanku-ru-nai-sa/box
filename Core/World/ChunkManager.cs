@@ -139,8 +139,6 @@ public partial class ChunkManager : Node3D
     private const int InitialLoadVerticalRadius = 1;
     private const int SimulationHorizontalRadius = 4;
     private const int SimulationVerticalRadius = 2;
-    private const int ActiveSimulationDistance = 4;
-    private const int ActiveSimulationVerticalDistance = 2;
 
     // How much time (in milliseconds) LoadChunk work is allowed to eat per
     // frame, instead of a flat "load N chunks" count. A flat count either
@@ -1118,7 +1116,7 @@ public Vector2? LoadPlayerLook()
         // Random block simulation is intentionally local. Distant chunks
         // remain rendered and editable, but do not spend CPU sampling grass.
         foreach (var pair in _chunks)
-            pair.Value.SetRandomTicksEnabled(IsWithinActiveSimulationRange(pair.Key, playerChunk));
+            pair.Value.SetRandomTicksEnabled(IsChunkWithinSimulationDistance(pair.Key));
     }
 
     private void RefreshNeighborChunkMeshes(Vector3I chunkPos)
@@ -1177,13 +1175,6 @@ public Vector2? LoadPlayerLook()
         }
     }
 
-    private bool IsWithinActiveSimulationRange(Vector3I chunkPos, Vector3I playerChunk)
-    {
-        return Mathf.Abs(chunkPos.X - playerChunk.X) <= ActiveSimulationDistance &&
-               Mathf.Abs(chunkPos.Z - playerChunk.Z) <= ActiveSimulationDistance &&
-               Mathf.Abs(chunkPos.Y - playerChunk.Y) <= ActiveSimulationVerticalDistance;
-    }
-
     private bool IsChunkGuaranteedEmpty(Vector3I chunkPos)
     {
         // Normal terrain has a hard stop line at Y=208, and water ends far
@@ -1217,8 +1208,7 @@ public Vector2? LoadPlayerLook()
         chunk.Initialize(chunkPos);
         chunk.MarkGeneratedEmpty();
 
-        Vector3I playerChunk = _player != null ? WorldToChunk(_player.GlobalPosition) : chunkPos;
-        chunk.SetRandomTicksEnabled(IsWithinActiveSimulationRange(chunkPos, playerChunk));
+        chunk.SetRandomTicksEnabled(IsChunkWithinSimulationDistance(chunkPos));
 
         _chunks[chunkPos] = chunk;
         RegisterLoadedChunk(chunkPos);
@@ -1245,8 +1235,7 @@ public Vector2? LoadPlayerLook()
         chunk.SetChunkManager(this);
         AddChild(chunk);
         chunk.Initialize(chunkPos);
-        Vector3I playerChunk = _player != null ? WorldToChunk(_player.GlobalPosition) : chunkPos;
-        chunk.SetRandomTicksEnabled(IsWithinActiveSimulationRange(chunkPos, playerChunk));
+        chunk.SetRandomTicksEnabled(IsChunkWithinSimulationDistance(chunkPos));
 
         if (guaranteedEmpty)
         {
@@ -1283,7 +1272,11 @@ public Vector2? LoadPlayerLook()
             }
         }
 
-        chunk.BuildMesh();
+        // A never-edited guaranteed-air chunk has no geometry or collision
+        // to build. Saved edits still take the normal mesh/collision path.
+        if (!IsChunkGuaranteedEmpty(chunkPos) || chunk.GetModifications().Count > 0)
+            chunk.BuildMesh();
+
         _chunks[chunkPos] = chunk;
         RefreshNeighborChunkMeshes(chunkPos);
         RegisterLoadedChunk(chunkPos);
