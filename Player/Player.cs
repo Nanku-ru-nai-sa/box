@@ -616,6 +616,9 @@ public bool IsMounted =>
     {
         _cameraMode = ((mode % 3) + 3) % 3;
         _thirdPersonView = _cameraMode != 0;
+        // Widen first-person view slightly so the raised arm and held object
+        // sit more naturally in the visible frame.
+        _playerCamera?.SetFirstPersonFovOffset(_cameraMode == 0 ? 6f : 0f);
 
         if (_playerModelParts != null)
         {
@@ -1055,9 +1058,9 @@ public bool IsMounted =>
         if (holdingHotbarItem)
         {
             if (ReferenceEquals(parts, _rightArmParts))
-                pitch += 0.82f;
+                pitch += 1.02f;
             else if (ReferenceEquals(parts, _rightForearmParts))
-                pitch += 0.18f;
+                pitch += 0.28f;
         }
 
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
