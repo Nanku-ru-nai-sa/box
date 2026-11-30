@@ -218,7 +218,7 @@ public partial class Player : CharacterBody3D
 
     private string FindHeldItemTextureRecursive(string folder, string itemId)
     {
-        using DirAccess dir = DirAccess.Open(folder);
+        DirAccess dir = DirAccess.Open(folder);
         if (dir == null)
             return "";
 
@@ -267,13 +267,13 @@ public partial class Player : CharacterBody3D
         float h = size * 0.5f;
 
         AddHeldFace(st, new Vector3(h, 0, 0), Vector3.Right,
-            Vector3.Back, Vector3.Up, size);
-        AddHeldFace(st, new Vector3(-h, 0, 0), Vector3.Left,
             Vector3.Forward, Vector3.Up, size);
+        AddHeldFace(st, new Vector3(-h, 0, 0), Vector3.Left,
+            Vector3.Back, Vector3.Up, size);
         AddHeldFace(st, new Vector3(0, h, 0), Vector3.Up,
-            Vector3.Right, Vector3.Back, size);
-        AddHeldFace(st, new Vector3(0, -h, 0), Vector3.Down,
             Vector3.Right, Vector3.Forward, size);
+        AddHeldFace(st, new Vector3(0, -h, 0), Vector3.Down,
+            Vector3.Right, Vector3.Back, size);
         AddHeldFace(st, new Vector3(0, 0, h), Vector3.Back,
             Vector3.Right, Vector3.Up, size);
         AddHeldFace(st, new Vector3(0, 0, -h), Vector3.Forward,
