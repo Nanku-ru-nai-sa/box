@@ -1047,6 +1047,9 @@ else if (b.BlockId is "crate" or "barrel")
             placedBlock
         );
 
+        // Reuse the Q throw motion as a quick, joint-driven block placement animation.
+        _heldItemThrowTimer = HeldItemThrowDuration;
+
         if (consume)
             _inventory.RemoveItem(_selectedBlockId, 1);
     }
