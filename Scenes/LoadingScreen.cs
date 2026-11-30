@@ -63,66 +63,55 @@ public partial class LoadingScreen : Node
 
     private void BuildUI()
     {
-        // Full screen dark background
-        _bg              = new ColorRect();
-        _bg.Color        = new Color(0.05f, 0.05f, 0.07f, 1f);
-        _bg.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _bg = new ColorRect();
+        _bg.Color = new Color(0.05f, 0.05f, 0.07f, 1f);
+        _bg.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _layer.AddChild(_bg);
 
-        // Title
+        // Match the main-menu loading overlay exactly: same centered
+        // content bounds, spacing, title, status line, and progress bar.
+        var content = new VBoxContainer();
+        content.AnchorLeft = 0.2f;
+        content.AnchorRight = 0.8f;
+        content.AnchorTop = 0.38f;
+        content.AnchorBottom = 0.62f;
+        content.AddThemeConstantOverride("separation", 18);
+        _layer.AddChild(content);
+
         _titleLabel = new BitmapFontLabel
         {
             Text = "BOX",
-            PixelScale = 12,
+            PixelScale = 11,
             TextAlignment = HorizontalAlignment.Center,
-            FontColor = Colors.White
+            FontColor = Colors.White,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
         };
-        _titleLabel.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        _titleLabel.OffsetBottom = -200f;
-        _layer.AddChild(_titleLabel);
+        content.AddChild(_titleLabel);
 
-        // Progress bar — anchored to centre horizontally, fixed Y position
-        _progressBar              = new ProgressBar();
-        _progressBar.MinValue     = 0;
-        _progressBar.MaxValue     = 100;
-        _progressBar.Value        = 0;
-        _progressBar.ShowPercentage = false;
-        _progressBar.AnchorLeft   = 0.1f;
-        _progressBar.AnchorRight  = 0.9f;
-        _progressBar.AnchorTop    = 0.65f;
-        _progressBar.AnchorBottom = 0.65f;
-        _progressBar.OffsetBottom = 28f;
-        _layer.AddChild(_progressBar);
-
-        // Chunk count text
-        _progressLabel = new BitmapFontLabel
-        {
-            Text = "Preparing...",
-            PixelScale = 3,
-            TextAlignment = HorizontalAlignment.Center,
-            FontColor = new Color(0.65f, 0.65f, 0.65f)
-        };
-        _progressLabel.AnchorLeft   = 0.1f;
-        _progressLabel.AnchorRight  = 0.9f;
-        _progressLabel.AnchorTop    = 0.72f;
-        _progressLabel.AnchorBottom = 0.72f;
-        _progressLabel.OffsetBottom = 24f;
-        _layer.AddChild(_progressLabel);
-
-        // Status line
         _statusLabel = new BitmapFontLabel
         {
             Text = "Loading world...",
             PixelScale = 3,
             TextAlignment = HorizontalAlignment.Center,
-            FontColor = new Color(0.8f, 0.8f, 0.8f)
+            FontColor = new Color(0.8f, 0.8f, 0.8f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
         };
-        _statusLabel.AnchorLeft   = 0.1f;
-        _statusLabel.AnchorRight  = 0.9f;
-        _statusLabel.AnchorTop    = 0.78f;
-        _statusLabel.AnchorBottom = 0.78f;
-        _statusLabel.OffsetBottom = 24f;
-        _layer.AddChild(_statusLabel);
+        content.AddChild(_statusLabel);
+
+        _progressBar = new ProgressBar
+        {
+            MinValue = 0,
+            MaxValue = 100,
+            Value = 0,
+            ShowPercentage = false,
+            CustomMinimumSize = new Vector2(0f, 18f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        content.AddChild(_progressBar);
+
+        // Reuse the single status row for chunk progress so the loading
+        // screen has the same three-row layout as the menu overlay.
+        _progressLabel = _statusLabel;
     }
 
     public override void _Process(double delta)
@@ -215,8 +204,11 @@ public partial class LoadingScreen : Node
     }
     else
     {
+        Vector3 spawnPosition = cm.GetWorldSpawnPosition();
+        player.GlobalPosition = spawnPosition;
+
         GD.Print(
-            "LoadingScreen: No saved position, using default spawn."
+            $"LoadingScreen: No saved position. Spawned at world surface {spawnPosition}."
         );
     }
 

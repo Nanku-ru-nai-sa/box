@@ -131,6 +131,10 @@ public partial class Chunk : Node3D
         _isDirty = true;
         _modifiedBlocks[new Vector3I(x, y, z)] = block;
 
+        // A boundary block also controls face visibility in the adjacent
+        // chunk. Queue only that neighbor for a mesh rebuild.
+        NotifyBoundaryMeshChanged(x, y, z);
+
         NotifyLiquidAt(x, y, z, block);
 
         TryDecayGrassBelow(x, y, z, block);
@@ -302,6 +306,7 @@ public partial class Chunk : Node3D
             _blocks[x, y, z] = block;
             _isDirty = true;
             _modifiedBlocks[new Vector3I(x, y, z)] = block;
+            NotifyBoundaryMeshChanged(x, y, z);
             return;
         }
 
@@ -403,6 +408,7 @@ public partial class Chunk : Node3D
         _modifiedBlocks[new Vector3I(x, y, z)] = block;
 
         _isDirty = true;
+        NotifyBoundaryMeshChanged(x, y, z);
         NotifyLiquidAt(x, y, z, block);
     }
 
@@ -464,6 +470,20 @@ public partial class Chunk : Node3D
             worldPos,
             block
         );
+    }
+
+    private void NotifyBoundaryMeshChanged(int x, int y, int z)
+    {
+        if (_chunkManager == null)
+            return;
+
+        if (x == 0 || x == SIZE - 1 ||
+            y == 0 || y == HEIGHT - 1 ||
+            z == 0 || z == SIZE - 1)
+        {
+            _chunkManager.RequestNeighborChunkMeshRebuild(
+                ChunkPosition, x, y, z);
+        }
     }
 
     public void MarkDirty()
@@ -3387,11 +3407,29 @@ private void AddQuadCropped(
     int nz,
     bool currentIsTransparent)
 {
+    BlockState neighbor;
     if (!IsInBounds(nx, ny, nz))
-        return true;
+    {
+        if (_chunkManager == null)
+            return true;
 
-    BlockState neighbor =
-        _blocks[nx, ny, nz];
+        Vector3I neighborWorldPosition = new Vector3I(
+            ChunkPosition.X * SIZE + nx,
+            ChunkPosition.Y * HEIGHT + ny,
+            ChunkPosition.Z * SIZE + nz
+        );
+
+        neighbor = _chunkManager.GetBlockAtWorld(neighborWorldPosition);
+
+        // If the adjacent chunk has not streamed in yet, keep the boundary
+        // face for now; it will be culled when that neighbor is available.
+        if (neighbor.IsAir())
+            return true;
+    }
+    else
+    {
+        neighbor = _blocks[nx, ny, nz];
+    }
 
     if (neighbor.IsAir())
         return true;

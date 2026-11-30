@@ -28,6 +28,8 @@ public partial class Player : CharacterBody3D
     private Node3D _bonesModel;
     private Node3D _playerHeadPivot;
     private Node3D _playerUpperBodyPivot;
+    private readonly List<GeometryInstance3D> _firstPersonBodyLegVisuals = new();
+    private float _firstPersonBodyLegFade = 0f;
     private Vector3 _upperBodyBasePosition;
     private Vector3 _upperBodyBaseRotation;
     private float _sneakBlend = 0f;
@@ -79,6 +81,8 @@ public partial class Player : CharacterBody3D
     private const float DropForwardSpeed = 7.5f;
     private const float DropUpSpeed = 1.0f;
     private const float DropSpawnHeight = 1.0f;
+    private float _heldItemThrowTimer = 0f;
+    private const float HeldItemThrowDuration = 0.24f;
     private string _selectedBlockId = "";
     private MeshInstance3D _blockOutline;
 
@@ -472,11 +476,47 @@ public bool IsMounted =>
             _upperBodyBaseRotation = _playerUpperBodyPivot.Rotation;
         }
 
+        // Cache torso and leg visuals so first-person can fade them
+        // locally for this player without changing the third-person model.
+        _firstPersonBodyLegVisuals.Clear();
+        foreach (Node node in _playerModelParts.FindChildren("*", "GeometryInstance3D", true, false))
+        {
+            if (node is not GeometryInstance3D visual)
+                continue;
+
+            string partName = visual.Name.ToString().ToLowerInvariant();
+            if (partName.Contains("body") ||
+                partName.Contains("thigh") ||
+                partName.Contains("upper leg") ||
+                partName.Contains("lower leg") ||
+                partName.Contains("knee"))
+            {
+                _firstPersonBodyLegVisuals.Add(visual);
+
+                // Keep a separate shadow-only copy. The visible copy can
+                // fade for this player's first-person camera while the
+                // full body and legs continue casting normal shadows.
+                if (visual is MeshInstance3D meshVisual &&
+                    meshVisual.GetParent() != null)
+                {
+                    var shadowCopy = meshVisual.Duplicate() as MeshInstance3D;
+                    if (shadowCopy != null)
+                    {
+                        shadowCopy.Name = meshVisual.Name + "_ShadowOnly";
+                        shadowCopy.CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly;
+                        shadowCopy.Transparency = 0f;
+                        meshVisual.GetParent().AddChild(shadowCopy);
+                    }
+                }
+            }
+        }
+
         // The imported model is authored with its feet at local Y=0,
         // while the player's capsule is centred on the CharacterBody.
         _playerModelRoot.Position = new Vector3(0f, -0.9f, 0f);
 
         SetCameraMode(0);
+        UpdateHeldItemVisual();
     }
 
     private void BuildPlayerHeadPivot()
@@ -578,6 +618,9 @@ public bool IsMounted =>
     {
         _cameraMode = ((mode % 3) + 3) % 3;
         _thirdPersonView = _cameraMode != 0;
+        // Pull the first-person view farther back optically so more of the
+        // shoulder and upper arm remain visible without changing interaction reach.
+        _playerCamera?.SetFirstPersonFovOffset(_cameraMode == 0 ? 80f : 0f);
 
         if (_playerModelParts != null)
         {
@@ -672,6 +715,37 @@ public bool IsMounted =>
     // Keep the first-person camera on the face, but stop it at nearby
     // world geometry so crouching or leaning against a wall cannot put the
     // camera through a block.
+    private void UpdateFirstPersonBodyLegFade(float delta)
+    {
+        if (_firstPersonBodyLegVisuals.Count == 0 || _playerCamera == null)
+            return;
+
+        // PlayerCamera pitch is negative when looking down.
+        // Begin fading before the camera reaches the torso, then ease to
+        // fully transparent for a clear view of block placement below.
+        float target = 0f;
+        if (_cameraMode == 0)
+        {
+            float pitch = _playerCamera.GetPitch();
+            target = Mathf.Clamp((-pitch - 0.55f) / 0.55f, 0f, 1f);
+        }
+
+        // Smoothly ease both directions instead of snapping when the
+        // player looks down or raises the camera again.
+        float fadeBlend = 1f - Mathf.Exp(-delta * 5f);
+        _firstPersonBodyLegFade = Mathf.Lerp(
+            _firstPersonBodyLegFade,
+            target,
+            fadeBlend
+        );
+
+        foreach (GeometryInstance3D visual in _firstPersonBodyLegVisuals)
+        {
+            if (visual != null && GodotObject.IsInstanceValid(visual))
+                visual.Transparency = _firstPersonBodyLegFade;
+        }
+    }
+
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
     {
         Vector3 rayStart = GlobalPosition + Vector3.Up * 0.6f;
@@ -979,9 +1053,34 @@ public bool IsMounted =>
         float yaw,
         float roll)
     {
+        // Keep the item arm in a steady tool-holding pose. Unlike the empty
+        // arm, it must not counter-swing with the walking animation.
+        bool holdingHotbarItem = !string.IsNullOrEmpty(_heldVisualItemId);
+        bool isHeldUpperArm = holdingHotbarItem &&
+            ReferenceEquals(parts, _rightArmParts);
+        bool isHeldForearm = holdingHotbarItem &&
+            ReferenceEquals(parts, _rightForearmParts);
+        bool isHeldArmPart = isHeldUpperArm || isHeldForearm;
+        if (isHeldArmPart)
+        {
+            // While walking, retain the normal gait pose. As movement fades
+            // out, smoothly raise the arm into its item-holding position.
+            float idleBlend = 1f - Mathf.Clamp(_locomotionBlend, 0f, 1f);
+            float heldPitch = isHeldUpperArm ? 0.6412032f : 0.1765632f;
+            float throwBlend = _heldItemThrowTimer > 0f
+                ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
+                : 0f;
+            float throwLift = isHeldUpperArm ? 0.25f : 0.15f;
+            // Positive pitch sends the throwing arm outward instead of folding it inward.
+            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend;
+            yaw = Mathf.Lerp(yaw, 0f, idleBlend);
+            roll = Mathf.Lerp(roll, 0f, idleBlend);
+        }
+
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
         // drawn slightly inward. These are joint rotations, never mesh scaling.
-        if (_sneakBlend > 0f && !_isSliding)
+        if (_sneakBlend > 0f && !_isSliding &&
+            !isHeldUpperArm && !isHeldForearm)
         {
             if (ReferenceEquals(parts, _leftLegParts))
             {
@@ -1031,8 +1130,13 @@ public bool IsMounted =>
             if (part.Node == null || !IsInstanceValid(part.Node))
                 continue;
 
+            // The held arm follows the full walk cycle while moving. At
+            // idle, the blended holding pose takes over at full strength.
+            float poseBlend = isHeldArmPart
+                ? 1f
+                : _locomotionBlend;
             Vector3 target = part.RestRotation +
-                new Vector3(pitch, yaw, roll) * _locomotionBlend;
+                new Vector3(pitch, yaw, roll) * poseBlend;
             Vector3 current = part.Node.Rotation;
             current.X = Mathf.LerpAngle(current.X, target.X, _poseSmoothing);
             current.Y = Mathf.LerpAngle(current.Y, target.Y, _poseSmoothing);
@@ -2091,8 +2195,10 @@ public bool IsMounted =>
 
     public override void _Process(double delta)
 {
+    _heldItemThrowTimer = Mathf.Max(0f, _heldItemThrowTimer - (float)delta);
     UpdateFirstPersonArms((float)delta);
     UpdatePlayerHeadLook();
+    UpdateFirstPersonBodyLegFade((float)delta);
 
     if (_feedbackTimer > 0f)
     {
@@ -3413,7 +3519,8 @@ if (key.Keycode == Key.Escape)
         {
             _isDropping = true;
             _dropTimer = 0f;
-            DropOneItem();
+            if (DropOneItem())
+                _heldItemThrowTimer = HeldItemThrowDuration;
         }
 
         // =====================================================
@@ -3566,6 +3673,7 @@ if (key.Keycode == Key.Escape)
                 : s.ItemId;
 
         UpdateHotbarSelectionBorder();
+        UpdateHeldItemVisual();
     }
 
     private void ToggleInventory()

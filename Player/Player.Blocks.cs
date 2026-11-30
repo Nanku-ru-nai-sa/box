@@ -57,6 +57,17 @@ public partial class Player : CharacterBody3D
         if (blockId == "grass_block")
             return ("dirt", 1);
 
+        // Mineable stone blocks drop their portable rock counterpart.
+        // The kiln can recook these rocks back into their matching stone.
+        if (blockId == "stone")
+            return ("rock", 1);
+        if (blockId == "soft_stone")
+            return ("soft_rock", 1);
+        if (blockId == "denser_stone")
+            return ("denser_rock", 1);
+        if (blockId == "deep_stone")
+            return ("deep_rock", 1);
+
         if (blockId == "wet_sand1" ||
             blockId == "wet_sand2")
         {

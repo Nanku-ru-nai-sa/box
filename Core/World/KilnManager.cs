@@ -110,43 +110,66 @@ public partial class KilnManager : Node
         if (dir == null)
         {
             GD.PrintErr($"[KilnManager] Recipe folder missing: {folder}");
-            return;
         }
-
-        dir.ListDirBegin();
-        string fileName = dir.GetNext();
-        while (fileName != "")
+        else
         {
-            if (!dir.CurrentIsDir() && fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            dir.ListDirBegin();
+            string fileName = dir.GetNext();
+            while (fileName != "")
             {
-                string path = $"{folder}/{fileName}";
-                using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
-                if (file != null)
+                if (!dir.CurrentIsDir() && fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 {
-                    try
+                    string path = $"{folder}/{fileName}";
+                    using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+                    if (file != null)
                     {
-                        var data = Json.ParseString(file.GetAsText()).AsGodotDictionary();
-                        var recipe = new KilnRecipe
+                        try
                         {
-                            InputId = data.ContainsKey("input") ? (string)data["input"] : "",
-                            OutputId = data.ContainsKey("output") ? (string)data["output"] : "",
-                            OutputCount = data.ContainsKey("count") ? Mathf.Max(1, (int)data["count"]) : 1,
-                            Seconds = data.ContainsKey("seconds") ? Mathf.Max(0.1f, (float)data["seconds"]) : 10f
-                        };
-                        if (!string.IsNullOrWhiteSpace(recipe.InputId) &&
-                            !string.IsNullOrWhiteSpace(recipe.OutputId))
-                            _recipes[recipe.InputId] = recipe;
-                    }
-                    catch (Exception e)
-                    {
-                        GD.PrintErr($"[KilnManager] Invalid recipe {path}: {e.Message}");
+                            var data = Json.ParseString(file.GetAsText()).AsGodotDictionary();
+                            var recipe = new KilnRecipe
+                            {
+                                InputId = data.ContainsKey("input") ? (string)data["input"] : "",
+                                OutputId = data.ContainsKey("output") ? (string)data["output"] : "",
+                                OutputCount = data.ContainsKey("count") ? Mathf.Max(1, (int)data["count"]) : 1,
+                                Seconds = data.ContainsKey("seconds") ? Mathf.Max(0.1f, (float)data["seconds"]) : 10f
+                            };
+                            if (!string.IsNullOrWhiteSpace(recipe.InputId) &&
+                                !string.IsNullOrWhiteSpace(recipe.OutputId))
+                                _recipes[recipe.InputId] = recipe;
+                        }
+                        catch (Exception e)
+                        {
+                            GD.PrintErr($"[KilnManager] Invalid recipe {path}: {e.Message}");
+                        }
                     }
                 }
+                fileName = dir.GetNext();
             }
-            fileName = dir.GetNext();
+            dir.ListDirEnd();
         }
-        dir.ListDirEnd();
+
+        // Built-in stone restoration recipes. JSON recipes can override these
+        // by using the same input ID, just like all other kiln recipes.
+        AddBuiltInRecipe("rock", "stone");
+        AddBuiltInRecipe("soft_rock", "soft_stone");
+        AddBuiltInRecipe("denser_rock", "denser_stone");
+        AddBuiltInRecipe("deep_rock", "deep_stone");
+
         GD.Print($"[KilnManager] Loaded {_recipes.Count} kiln recipes.");
+    }
+
+    private void AddBuiltInRecipe(string inputId, string outputId)
+    {
+        if (_recipes.ContainsKey(inputId))
+            return;
+
+        _recipes[inputId] = new KilnRecipe
+        {
+            InputId = inputId,
+            OutputId = outputId,
+            OutputCount = 1,
+            Seconds = 10f
+        };
     }
 
     private void EnsureWorldLoaded()

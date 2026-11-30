@@ -22,23 +22,14 @@ public partial class ChunkManager : Node3D
 
     // ---- FLAT WORLD SETTINGS ----
     [ExportGroup("Flat World")]
-    // 1 - directly on top of the Y=0 bedrock floor, per request ("push the
-    // grass down to the bedrock so it goes grass, bedrock" - no gap
-    // between them). The old default (101, floating way above an unrelated
-    // distant bedrock floor at Y=0) is gone. The worldY<=WaterLevel
-    // dirt-vs-grass check and bedrock-zone logic elsewhere are both now
-    // special-cased for Flat worlds so this still comes out as grass, not
-    // dirt or stone, despite sitting at such a low Y.
-    [Export] public int FlatGroundHeight = 1;
+    // Flat world is a fixed 8-block stack: bedrock at Y0, then deep rock,
+    // denser rock, normal stone, soft rock, two dirt layers, and grass at Y7.
+    [Export] public int FlatGroundHeight = 7;
 
     // ---- ONE BLOCK WORLD SETTINGS ----
-    // Separate from FlatGroundHeight (used to share it, but that meant
-    // changing one to fix Flat's "grass on bedrock" request would have
-    // also silently moved One Block's spawn height). One Block has no
-    // bedrock at all now anyway (see the Y==0 check above), so this can
-    // sit anywhere - kept at the old shared default (101) so One Block's
-    // height/feel is unchanged by the Flat-world fix.
-    [Export] public int OneBlockHeight = 101;
+    // One Block is a single grass block at the world floor (Y0), at X0/Z0.
+    // It has no bedrock; the player spawns directly above it.
+    [Export] public int OneBlockHeight = 0;
 
     // ---- CAVE SETTINGS ----
     // How caves work: two noise fields are sampled at every underground
@@ -209,12 +200,12 @@ public partial class ChunkManager : Node3D
     {
         new GeologyLayerDef { LayerName = "Ancient Crust",     BlockOptions = new string[] { "basalt", "granite", "magma" },        BlockWeights = new float[] { 33f, 33f, 33f } },
         new GeologyLayerDef { LayerName = "Layer 1",           BlockOptions = new string[] { "basalt", "gabbro", "sub_bedrock" },   BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Deep Crust",        BlockOptions = new string[] { "gabbro", "diorite", "deep_stone" },   BlockWeights = new float[] { 33f, 33f, 33f } },
+        new GeologyLayerDef { LayerName = "Deep Crust",        BlockOptions = new string[] { "gabbro", "diorite", "deep_rock" },    BlockWeights = new float[] { 33f, 33f, 33f } },
         new GeologyLayerDef { LayerName = "Crystalline Crust", BlockOptions = new string[] { "diorite", "granite", "basalt" },      BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Transitional Rock", BlockOptions = new string[] { "slate", "denser_stone", "limestone" },BlockWeights = new float[] { 33f, 33f, 33f } },
+        new GeologyLayerDef { LayerName = "Transitional Rock", BlockOptions = new string[] { "slate", "denser_rock", "limestone" }, BlockWeights = new float[] { 33f, 33f, 33f } },
         new GeologyLayerDef { LayerName = "Sedimentary Rock",  BlockOptions = new string[] { "limestone", "shale", "stone" },       BlockWeights = new float[] { 33f, 33f, 33f } },
         new GeologyLayerDef { LayerName = "Soft Sediment",     BlockOptions = new string[] { "silt", "stone", "mudstone" },         BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Loose Earth",       BlockOptions = new string[] { "silt", "soft_stone", "chalk" },       BlockWeights = new float[] { 33f, 33f, 33f } },
+        new GeologyLayerDef { LayerName = "Loose Earth",       BlockOptions = new string[] { "silt", "soft_rock", "chalk" },        BlockWeights = new float[] { 33f, 33f, 33f } },
     };
     private FastNoiseLite _geologyPatchNoise = new FastNoiseLite(); // shared across all layers; each layer's own PatchScale + a per-layer coordinate offset keep them from all patching in lockstep
 
@@ -945,6 +936,16 @@ public Vector2? LoadPlayerLook()
         {
             for (int z = -RenderDistance; z <= RenderDistance; z++)
             {
+                int targetChunkX = playerChunk.X + x;
+                int targetChunkZ = playerChunk.Z + z;
+
+                // Flat worlds are finite: exactly 100 x 100 chunks, centered
+                // on world origin (chunk coordinates -50 through +49).
+                // Other world types continue streaming without this boundary.
+                if (WorldType == WorldGenType.Flat &&
+                    (targetChunkX < -50 || targetChunkX > 49 ||
+                     targetChunkZ < -50 || targetChunkZ > 49))
+                    continue;
                 int horizontalDistanceSquared = x * x + z * z;
                 float horizontalRadius = Mathf.Max(1, RenderDistance);
                 float verticalRadius = Mathf.Max(1, VerticalRenderDistance);
@@ -1032,6 +1033,62 @@ public Vector2? LoadPlayerLook()
             UnloadChunk(pos);
     }
 
+    private void RefreshNeighborChunkMeshes(Vector3I chunkPos)
+    {
+        // A chunk that was previously missing exposed its boundary faces.
+        // Rebuild its neighbors when this chunk appears/disappears so shared
+        // underground walls are removed (or restored) correctly.
+        Vector3I[] offsets =
+        {
+            new Vector3I(1, 0, 0),
+            new Vector3I(-1, 0, 0),
+            new Vector3I(0, 1, 0),
+            new Vector3I(0, -1, 0),
+            new Vector3I(0, 0, 1),
+            new Vector3I(0, 0, -1)
+        };
+
+        foreach (Vector3I offset in offsets)
+        {
+            if (_chunks.TryGetValue(chunkPos + offset, out Chunk neighbor) &&
+                neighbor != null && GodotObject.IsInstanceValid(neighbor))
+            {
+                neighbor.RequestRebuild();
+            }
+        }
+    }
+
+    // A block edit on a chunk boundary changes which faces the
+    // neighboring chunk must draw. Mark only the touching neighbors dirty;
+    // their normal mesh cooldown batches repeated edits into one rebuild.
+    public void RequestNeighborChunkMeshRebuild(
+        Vector3I chunkPos, int localX, int localY, int localZ)
+    {
+        if (localX == 0)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(-1, 0, 0));
+        if (localX == Chunk.SIZE - 1)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(1, 0, 0));
+
+        if (localY == 0)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(0, -1, 0));
+        if (localY == Chunk.HEIGHT - 1)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 1, 0));
+
+        if (localZ == 0)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 0, -1));
+        if (localZ == Chunk.SIZE - 1)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 0, 1));
+    }
+
+    private void RequestChunkMeshRebuild(Vector3I chunkPos)
+    {
+        if (_chunks.TryGetValue(chunkPos, out Chunk neighbor) &&
+            neighbor != null && GodotObject.IsInstanceValid(neighbor))
+        {
+            neighbor.RequestRebuild();
+        }
+    }
+
     private void LoadChunk(Vector3I chunkPos)
     {
         if (_chunks.ContainsKey(chunkPos)) return;
@@ -1061,6 +1118,7 @@ public Vector2? LoadPlayerLook()
 
         chunk.BuildMesh();
         _chunks[chunkPos] = chunk;
+        RefreshNeighborChunkMeshes(chunkPos);
 
         var columnKey = new Vector2I(chunkPos.X, chunkPos.Z);
         _columnRefCount[columnKey] = _columnRefCount.GetValueOrDefault(columnKey, 0) + 1;
@@ -1079,6 +1137,7 @@ public Vector2? LoadPlayerLook()
 
         chunk.QueueFree();
         _chunks.Remove(chunkPos);
+        RefreshNeighborChunkMeshes(chunkPos);
 
         // Drop this column's cached surface height/topsoil depth once the
         // last vertical chunk in it unloads, so the caches don't grow
@@ -1195,27 +1254,18 @@ public Vector2? LoadPlayerLook()
         return GetNormalDensity(worldX, worldY, worldZ);
     }
 
-    // Flat world: solid ONLY at the single Y layer FlatGroundHeight - one
-    // block thick, air everywhere above AND below it (was previously a
-    // full solid slab from Y=0 up to FlatGroundHeight - ~100 layers of
-    // stone/dirt underneath a grass top instead of a true single layer).
-    // Still essentially free performance-wise - no noise sampling at all.
+    // Flat world: a fixed eight-block stack from bedrock (Y0) to grass (Y7).
+    // The stack is level everywhere; all space above it is air.
     private float GetFlatDensity(int worldY)
     {
-        const int worldHeightCap = 288;
-        if (worldY >= worldHeightCap) return -10f;
-        return worldY == FlatGroundHeight ? 10f : -10f;
+        return worldY >= 0 && worldY <= FlatGroundHeight ? 10f : -10f;
     }
 
-    // One Block challenge world: the ENTIRE world is a single solid block
-    // at one fixed X/Z (matching the player's spawn column, 8/8), at
-    // OneBlockHeight - everywhere else, in every direction, is pure
-    // void/air. No noise sampling, effectively free.
+    // One Block challenge world: exactly one grass block at world origin,
+    // resting on the bottom world layer. Everything else is void.
     private float GetOneBlockDensity(int worldX, int worldY, int worldZ)
     {
-        const int spawnX = 8;
-        const int spawnZ = 8;
-        return (worldX == spawnX && worldZ == spawnZ && worldY == OneBlockHeight) ? 10f : -10f;
+        return (worldX == 0 && worldZ == 0 && worldY == OneBlockHeight) ? 10f : -10f;
     }
 
     // Sky Islands world: no continuous ground. Islands are generated using
@@ -1602,7 +1652,7 @@ public Vector2? LoadPlayerLook()
         if (cacheable && WorldType == WorldGenType.OneBlock)
         {
             int oneBlockSurface =
-                worldX == 8 && worldZ == 8 &&
+                worldX == 0 && worldZ == 0 &&
                 OneBlockHeight >= 0 && OneBlockHeight < 288
                     ? OneBlockHeight
                     : searchBottom;
@@ -1756,7 +1806,22 @@ public Vector3 GetWorldSpawnPosition()
 
                     BlockState block;
 
-                    if (worldY == 0 && WorldType != WorldGenType.OneBlock)
+                    if (WorldType == WorldGenType.Flat)
+                    {
+                        // Fixed, perfectly level Flat-world geology stack.
+                        block = worldY switch
+                        {
+                            0 => new BlockState { BlockId = "bedrock", BitMask = 0xFF },
+                            1 => new BlockState { BlockId = "deep_stone", BitMask = 0xFF },
+                            2 => new BlockState { BlockId = "denser_stone", BitMask = 0xFF },
+                            3 => new BlockState { BlockId = "stone", BitMask = 0xFF },
+                            4 => new BlockState { BlockId = "soft_stone", BitMask = 0xFF },
+                            5 or 6 => new BlockState { BlockId = "dirt", BitMask = 0xFF },
+                            7 => new BlockState { BlockId = "grass_block", BitMask = 0xFF },
+                            _ => BlockState.Air
+                        };
+                    }
+                    else if (worldY == 0 && WorldType != WorldGenType.OneBlock)
                     {
                         // One Block worlds skip this - no bedrock anywhere,
                         // just the single floating block and void, per
@@ -1930,11 +1995,9 @@ public Vector3 GetWorldSpawnPosition()
             }
         }
 
-        // Ore veins get stamped on after the chunk's blocks are filled in,
-        // so PlaceOreVein can check what's actually there. Runs for every
-        // world type - Flat/OneBlock just won't have much eligible stone
-        // for it to land on.
-        GenerateOreVeins(chunk, chunkPos);
+        // Flat worlds are clean building/test spaces: no underground ore.
+        if (WorldType != WorldGenType.Flat)
+            GenerateOreVeins(chunk, chunkPos);
 
         GenerateTrees(chunk, chunkPos);
 

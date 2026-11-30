@@ -291,6 +291,10 @@ private float _stepTargetY = 0f;
     private const float DayDespawnDuration = 2.25f;
     private const float DayDespawnSinkDistance = 2.5f;
 
+    // Beefalo anger is temporary; this timer never despawns the animal.
+    private float _beefaloAngerTimer = 0f;
+    private const float BeefaloAngerDuration = 300f;
+
     private DayNightCycle _dayNightCycle;
 
 
@@ -1133,9 +1137,7 @@ private void RollAppearance()
             1f
         );
 
-        // Ease in gently as the mob sinks below the ground.
         float easedProgress = progress * progress;
-
         Vector3 position = _dayDespawnStartPosition;
         position.Y -= DayDespawnSinkDistance * easedProgress;
         GlobalPosition = position;
@@ -1146,6 +1148,23 @@ private void RollAppearance()
         return true;
     }
 
+    private void UpdateBeefaloAnger(float delta)
+    {
+        if (!IsBeefalo() || _beefaloAngerTimer <= 0f)
+            return;
+
+        _beefaloAngerTimer = Mathf.Max(0f, _beefaloAngerTimer - delta);
+        if (_beefaloAngerTimer > 0f || _health <= 0f)
+            return;
+
+        // Calm down without removing the Beefalo from the world.
+        BehaviorType = MobBehaviorType.Passive;
+        _hostileTarget = null;
+        _hasMovementTarget = false;
+        _attackTimer = 0f;
+        _state = State.Idle;
+        _idleTimer = _rng.RandfRange(MinIdleTime, MaxIdleTime);
+    }
 
     private void UpdateSleepSchedule()
     {
@@ -1958,16 +1977,14 @@ private void RollAppearance()
 
     public override void _PhysicsProcess(double delta)
     {
-        float dt =
-            (float)delta;
-
+        float dt = (float)delta;
         UpdateMobFallAndVoidDamage(dt);
 
         if (UpdateDayDespawn(dt))
             return;
 
-        // Only mobs whose original definition is hostile despawn.
-        // Neutral animals that become angry (for example, Beefalo) remain.
+        // Only mobs whose original definition is hostile despawn in daylight.
+        // Beefalo can become angry, but remain in the world.
         if (!_isDayDespawning &&
             IsNaturallyHostile() &&
             IsDaytime())
@@ -1976,6 +1993,8 @@ private void RollAppearance()
             UpdateDayDespawn(dt);
             return;
         }
+
+        UpdateBeefaloAnger(dt);
 
         if (_sleepWakeTimer > 0f)
             _sleepWakeTimer = Mathf.Max(0f, _sleepWakeTimer - dt);
@@ -3248,6 +3267,9 @@ return true;
 
         BehaviorType =
             MobBehaviorType.Hostile;
+
+        if (IsBeefalo())
+            _beefaloAngerTimer = BeefaloAngerDuration;
 
         if (_isSleeping)
         {

@@ -1,0 +1,457 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+/// <summary>
+/// Builds the selected hotbar item as a small 3D object attached to the
+/// lower right arm. Blocks use the same 4x4-pixel cropped cube as world drops.
+/// Other items use their complete inventory/item texture on a thin 3D prism.
+/// </summary>
+public partial class Player : CharacterBody3D
+{
+    private const string HeldItemTextureRoot = "res://Assets/Textures/Items";
+    private const int HeldDropPixels = 4;
+    private const int HeldBlockPixels = 2;
+    private const float PixelWorldSize = 1f / 16f;
+
+    private Node3D _heldItemRoot;
+    private MeshInstance3D _heldItemMesh;
+    private string _heldVisualItemId = "";
+    private float _heldItemAnchorY = 0f;
+    private float _heldItemFrontZ = -0.08f;
+
+    private void EnsureHeldItemRoot()
+    {
+        // Attach to the animated lower right arm, not the hand tip. This lets
+        // the item sit just above the bottom edge of the forearm and follow
+        // elbow movement naturally.
+        Node3D forearmPivot = _rightForearmParts.Count > 0
+            ? _rightForearmParts[0].Node
+            : null;
+
+        if (forearmPivot == null || !GodotObject.IsInstanceValid(forearmPivot))
+            return;
+
+        if (_heldItemRoot != null && GodotObject.IsInstanceValid(_heldItemRoot))
+        {
+            if (_heldItemRoot.GetParent() != forearmPivot)
+                _heldItemRoot.Reparent(forearmPivot, false);
+            return;
+        }
+
+        _heldItemRoot = new Node3D { Name = "HeldItemRoot" };
+        forearmPivot.AddChild(_heldItemRoot);
+        PositionHeldItemAtForearmBottom(forearmPivot);
+    }
+
+    private void PositionHeldItemAtForearmBottom(Node3D forearmPivot)
+    {
+        // Find the visible lower-arm mesh bounds in the forearm pivot's local
+        // space, then anchor the held object one texture pixel above its base.
+        bool found = false;
+        Vector3 min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+        Vector3 max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+
+        CollectHeldArmBounds(forearmPivot, forearmPivot, ref found, ref min, ref max);
+
+        float bottomY = found ? min.Y : -0.18f;
+        float frontZ = found ? min.Z - PixelWorldSize : -0.08f;
+
+        _heldItemAnchorY = bottomY + PixelWorldSize;
+        _heldItemFrontZ = frontZ;
+        // Always derive the hand position from the arm anchor. Never add
+        // offsets to the previous item's position, or item switches drift.
+        _heldItemRoot.Position = new Vector3(
+            -PixelWorldSize * 1.5f,
+            _heldItemAnchorY,
+            _heldItemFrontZ
+        );
+        _heldItemRoot.Rotation = Vector3.Zero;
+    }
+
+    private void CollectHeldArmBounds(
+        Node current,
+        Node3D localSpace,
+        ref bool found,
+        ref Vector3 min,
+        ref Vector3 max)
+    {
+        if (current is MeshInstance3D meshInstance && meshInstance.Mesh != null)
+        {
+            Aabb aabb = meshInstance.GetAabb();
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = new Vector3(
+                    (i & 1) == 0 ? aabb.Position.X : aabb.End.X,
+                    (i & 2) == 0 ? aabb.Position.Y : aabb.End.Y,
+                    (i & 4) == 0 ? aabb.Position.Z : aabb.End.Z
+                );
+                Vector3 point = localSpace.ToLocal(meshInstance.ToGlobal(corner));
+                min = new Vector3(
+                    Mathf.Min(min.X, point.X),
+                    Mathf.Min(min.Y, point.Y),
+                    Mathf.Min(min.Z, point.Z));
+                max = new Vector3(
+                    Mathf.Max(max.X, point.X),
+                    Mathf.Max(max.Y, point.Y),
+                    Mathf.Max(max.Z, point.Z));
+                found = true;
+            }
+        }
+
+        foreach (Node child in current.GetChildren())
+            CollectHeldArmBounds(child, localSpace, ref found, ref min, ref max);
+    }
+
+    private void UpdateHeldItemVisual()
+    {
+        EnsureHeldItemRoot();
+        if (_heldItemRoot == null)
+            return;
+
+        InventorySlot slot = _inventory?.Slots != null &&
+            MainInvSize + _selectedSlot < _inventory.Slots.Length
+                ? _inventory.Slots[MainInvSize + _selectedSlot]
+                : null;
+
+        string itemId = slot == null || slot.IsEmpty ? "" : slot.ItemId;
+        if (itemId == _heldVisualItemId &&
+            _heldItemMesh != null &&
+            GodotObject.IsInstanceValid(_heldItemMesh))
+            return;
+
+        _heldVisualItemId = itemId;
+
+        // Reset to the same hand anchor every time the selected item changes.
+        _heldItemRoot.Position = new Vector3(
+            -PixelWorldSize * 1.5f,
+            _heldItemAnchorY,
+            _heldItemFrontZ
+        );
+        _heldItemRoot.Rotation = Vector3.Zero;
+
+        foreach (Node child in _heldItemRoot.GetChildren())
+        {
+            _heldItemRoot.RemoveChild(child);
+            child.QueueFree();
+        }
+        _heldItemMesh = null;
+
+        if (string.IsNullOrEmpty(itemId))
+            return;
+
+        ItemResource item = ItemRegistry.Instance?.GetItem(itemId);
+        if (item == null)
+            return;
+
+        bool isBambooItem = itemId == "bamboo" ||
+                            itemId == "bamboo_stick" ||
+                            itemId == "big_bamboo";
+        bool isBlock = !isBambooItem &&
+                       !string.IsNullOrEmpty(item.PlacesBlockId) &&
+                       BlockRegistry.Instance?.BlockExists(item.PlacesBlockId) == true;
+
+        Texture2D texture;
+        Mesh mesh;
+        float objectHeight;
+
+        if (isBlock)
+        {
+            BlockResource block = BlockRegistry.Instance.GetBlock(item.PlacesBlockId);
+            Texture2D source = block?.TextureSide ?? block?.TextureTop ?? GetItemIcon(itemId);
+            texture = CropHeldTextureCenter(source, HeldBlockPixels);
+            float size = HeldBlockPixels * PixelWorldSize; // exactly 2x2x2 pixels
+            mesh = BuildHeldUniformCube(size);
+            objectHeight = size;
+            // Drop the block another half pixel so it sits more naturally
+            // against the lower edge of the hand/forearm.
+            _heldItemRoot.Position = new Vector3(
+                _heldItemRoot.Position.X,
+                _heldItemAnchorY - PixelWorldSize * 0.5f,
+                _heldItemRoot.Position.Z);
+        }
+        else
+        {
+            // Ordinary tools/items sit four pixels below the arm anchor,
+            // moving the model down two more pixels so its lower edge reaches
+            // the end of the hand. Keep the same one-pixel front clearance.
+            _heldItemRoot.Position = new Vector3(
+                _heldItemRoot.Position.X,
+                _heldItemAnchorY - PixelWorldSize * 4f,
+                _heldItemFrontZ
+            );
+
+            texture = FindHeldItemTexture(itemId) ?? GetItemIcon(itemId);
+            if (texture == null)
+                return;
+
+            // Keep the full 16x16 item image on a thin one-pixel-deep prism.
+            // Its front and back faces show the full icon; transparent pixels
+            // are alpha-scissored so the silhouette stays pixel-art sharp.
+            // One source-art pixel equals one world pixel (1/16 block).
+            // A 16x16 icon therefore becomes a true 16x16x1-pixel model,
+            // rather than the previous 8x8x1-pixel, squashed version.
+            float width = texture.GetWidth() * PixelWorldSize;
+            float height = texture.GetHeight() * PixelWorldSize;
+            float depth = PixelWorldSize;
+            mesh = BuildHeldVoxelSprite(texture, width, height, depth);
+            objectHeight = height;
+        }
+
+        if (texture == null || mesh == null)
+            return;
+
+        var material = new StandardMaterial3D
+        {
+            AlbedoTexture = texture,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+            AlphaScissorThreshold = 0.5f,
+            Roughness = 1f,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled
+        };
+
+        _heldItemMesh = new MeshInstance3D
+        {
+            Name = isBlock ? "HeldBlockModel" : "HeldItemModel",
+            Mesh = mesh,
+            MaterialOverride = material,
+            Position = new Vector3(0f, objectHeight * 0.5f, 0f),
+            // Turn the extruded pixel-art item inward by 90 degrees so its
+            // narrow side faces the camera, like a held Minecraft tool,
+            // rather than presenting the broad face like food.
+            // Turn the item inward 90 degrees, then flip its pixel art 180 degrees
+            // so the icon is upright from the player's first-person view.
+            // Pitch the held object 45 degrees upward/back toward the player.
+            // Keep the block's existing held angle. Restore only the ordinary
+            // item PNG to its earlier upright, inward-facing orientation.
+            RotationDegrees = isBlock
+                ? new Vector3(-45f, 0f, 0f)
+                : new Vector3(0f, 90f, 225f)
+        };
+        _heldItemRoot.AddChild(_heldItemMesh);
+    }
+
+    private Texture2D FindHeldItemTexture(string itemId)
+    {
+        string bambooPath = $"{HeldItemTextureRoot}/stick/{itemId}.png";
+        if ((itemId == "bamboo" || itemId == "bamboo_stick" || itemId == "big_bamboo") &&
+            ResourceLoader.Exists(bambooPath))
+            return ResourceLoader.Load<Texture2D>(bambooPath);
+
+        string found = FindHeldItemTextureRecursive(HeldItemTextureRoot, itemId);
+        if (!string.IsNullOrEmpty(found))
+            return ResourceLoader.Load<Texture2D>(found);
+
+        string celestial = $"res://Assets/Textures/Celestial/{itemId}.png";
+        return ResourceLoader.Exists(celestial)
+            ? ResourceLoader.Load<Texture2D>(celestial)
+            : null;
+    }
+
+    private string FindHeldItemTextureRecursive(string folder, string itemId)
+    {
+        DirAccess dir = DirAccess.Open(folder);
+        if (dir == null)
+            return "";
+
+        foreach (string file in dir.GetFiles())
+        {
+            if (!file.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!string.Equals(Path.GetFileNameWithoutExtension(file), itemId,
+                    StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string path = $"{folder}/{file}";
+            if (ResourceLoader.Exists(path))
+                return path;
+        }
+
+        foreach (string child in dir.GetDirectories())
+        {
+            string result = FindHeldItemTextureRecursive($"{folder}/{child}", itemId);
+            if (!string.IsNullOrEmpty(result))
+                return result;
+        }
+
+        return "";
+    }
+
+    private Texture2D CropHeldTextureCenter(Texture2D source, int pixels)
+    {
+        if (source == null)
+            return null;
+
+        Image image = source.GetImage();
+        image.Convert(Image.Format.Rgba8);
+        int width = Mathf.Min(pixels, image.GetWidth());
+        int height = Mathf.Min(pixels, image.GetHeight());
+        int x = Mathf.Max(0, (image.GetWidth() - width) / 2);
+        int y = Mathf.Max(0, (image.GetHeight() - height) / 2);
+        Image cropped = image.GetRegion(new Rect2I(x, y, width, height));
+        return ImageTexture.CreateFromImage(cropped);
+    }
+
+    private Mesh BuildHeldUniformCube(float size)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        float h = size * 0.5f;
+
+        AddHeldFace(st, new Vector3(h, 0, 0), Vector3.Right,
+            Vector3.Forward, Vector3.Up, size);
+        AddHeldFace(st, new Vector3(-h, 0, 0), Vector3.Left,
+            Vector3.Back, Vector3.Up, size);
+        AddHeldFace(st, new Vector3(0, h, 0), Vector3.Up,
+            Vector3.Right, Vector3.Forward, size);
+        AddHeldFace(st, new Vector3(0, -h, 0), Vector3.Down,
+            Vector3.Right, Vector3.Back, size);
+        AddHeldFace(st, new Vector3(0, 0, h), Vector3.Back,
+            Vector3.Right, Vector3.Up, size);
+        AddHeldFace(st, new Vector3(0, 0, -h), Vector3.Forward,
+            Vector3.Left, Vector3.Up, size);
+
+        return st.Commit();
+    }
+
+    // Build the item as an actual extruded pixel-art model. Every opaque
+    // source pixel becomes a tiny voxel, and only exposed faces are emitted.
+    // This keeps the silhouette and side pixels crisp instead of stretching
+    // one centre colour across the entire edge of a flat rectangle.
+    private Mesh BuildHeldVoxelSprite(Texture2D texture, float width, float height, float depth)
+    {
+        if (texture == null)
+            return null;
+
+        Image image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+            return null;
+        image.Convert(Image.Format.Rgba8);
+
+        int imageWidth = image.GetWidth();
+        int imageHeight = image.GetHeight();
+        float pixelWidth = width / imageWidth;
+        float pixelHeight = height / imageHeight;
+        float pixelDepth = Mathf.Max(depth, Mathf.Min(pixelWidth, pixelHeight));
+        float leftEdge = -width * 0.5f;
+        float topEdge = height * 0.5f;
+        float frontZ = -pixelDepth * 0.5f;
+        float backZ = pixelDepth * 0.5f;
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        for (int py = 0; py < imageHeight; py++)
+        {
+            for (int px = 0; px < imageWidth; px++)
+            {
+                Color pixel = image.GetPixel(px, py);
+                if (pixel.A < 0.5f)
+                    continue;
+
+                float x0 = leftEdge + px * pixelWidth;
+                float x1 = x0 + pixelWidth;
+                float y1 = topEdge - py * pixelHeight;
+                float y0 = y1 - pixelHeight;
+                Vector2 uv = new Vector2(
+                    (px + 0.5f) / imageWidth,
+                    (py + 0.5f) / imageHeight);
+
+                // Front and back faces are emitted for every opaque pixel.
+                AddHeldPixelQuad(st,
+                    new Vector3(x0, y0, frontZ),
+                    new Vector3(x1, y0, frontZ),
+                    new Vector3(x1, y1, frontZ),
+                    new Vector3(x0, y1, frontZ),
+                    Vector3.Forward, uv);
+                AddHeldPixelQuad(st,
+                    new Vector3(x1, y0, backZ),
+                    new Vector3(x0, y0, backZ),
+                    new Vector3(x0, y1, backZ),
+                    new Vector3(x1, y1, backZ),
+                    Vector3.Back, uv);
+
+                // Emit side faces only where this pixel borders transparency
+                // or the edge of the source image.
+                if (px == 0 || image.GetPixel(px - 1, py).A < 0.5f)
+                    AddHeldPixelQuad(st,
+                        new Vector3(x0, y0, backZ), new Vector3(x0, y0, frontZ),
+                        new Vector3(x0, y1, frontZ), new Vector3(x0, y1, backZ),
+                        Vector3.Left, uv);
+                if (px == imageWidth - 1 || image.GetPixel(px + 1, py).A < 0.5f)
+                    AddHeldPixelQuad(st,
+                        new Vector3(x1, y0, frontZ), new Vector3(x1, y0, backZ),
+                        new Vector3(x1, y1, backZ), new Vector3(x1, y1, frontZ),
+                        Vector3.Right, uv);
+                if (py == 0 || image.GetPixel(px, py - 1).A < 0.5f)
+                    AddHeldPixelQuad(st,
+                        new Vector3(x0, y1, frontZ), new Vector3(x1, y1, frontZ),
+                        new Vector3(x1, y1, backZ), new Vector3(x0, y1, backZ),
+                        Vector3.Up, uv);
+                if (py == imageHeight - 1 || image.GetPixel(px, py + 1).A < 0.5f)
+                    AddHeldPixelQuad(st,
+                        new Vector3(x0, y0, backZ), new Vector3(x1, y0, backZ),
+                        new Vector3(x1, y0, frontZ), new Vector3(x0, y0, frontZ),
+                        Vector3.Down, uv);
+            }
+        }
+
+        return st.Commit();
+    }
+
+    private void AddHeldPixelQuad(
+        SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+        Vector3 normal, Vector2 uv)
+    {
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(c);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(b);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(d);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(c);
+    }
+
+    private void AddHeldSideQuad(
+        SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal)
+    {
+        Vector2 centerUv = new Vector2(0.5f, 0.5f);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(c);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(b);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(d);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(c);
+    }
+
+    private void AddHeldQuad(
+        SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal)
+    {
+        st.SetNormal(normal); st.SetUV(new Vector2(0, 1)); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(new Vector2(1, 0)); st.AddVertex(c);
+        st.SetNormal(normal); st.SetUV(new Vector2(1, 1)); st.AddVertex(b);
+        st.SetNormal(normal); st.SetUV(new Vector2(0, 1)); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(new Vector2(0, 0)); st.AddVertex(d);
+        st.SetNormal(normal); st.SetUV(new Vector2(1, 0)); st.AddVertex(c);
+    }
+
+    private void AddHeldFace(
+        SurfaceTool st, Vector3 center, Vector3 normal,
+        Vector3 right, Vector3 up, float size)
+    {
+        Vector3 r = right * (size * 0.5f);
+        Vector3 u = up * (size * 0.5f);
+        Vector3 p0 = center - r - u;
+        Vector3 p1 = center + r - u;
+        Vector3 p2 = center + r + u;
+        Vector3 p3 = center - r + u;
+
+        st.SetNormal(normal); st.SetUV(new Vector2(0, 1)); st.AddVertex(p0);
+        st.SetNormal(normal); st.SetUV(new Vector2(1, 0)); st.AddVertex(p2);
+        st.SetNormal(normal); st.SetUV(new Vector2(1, 1)); st.AddVertex(p1);
+        st.SetNormal(normal); st.SetUV(new Vector2(0, 1)); st.AddVertex(p0);
+        st.SetNormal(normal); st.SetUV(new Vector2(0, 0)); st.AddVertex(p3);
+        st.SetNormal(normal); st.SetUV(new Vector2(1, 0)); st.AddVertex(p2);
+    }
+}

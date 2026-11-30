@@ -944,12 +944,12 @@ public partial class Player : CharacterBody3D
         return true;
     }
 
-    private void DropOneItem()
+    private bool DropOneItem()
     {
         var gm = GameModeManager.Instance;
 
         if (gm != null && gm.IsStory)
-            return;
+            return false;
 
         InventorySlot slot = null;
         if (_inventoryOpen && _hoveredInventorySlotIndex >= 0)
@@ -958,7 +958,7 @@ public partial class Player : CharacterBody3D
             slot = _inventory.Slots[MainInvSize + _selectedSlot];
 
         if (slot == null || slot.IsEmpty)
-            return;
+            return false;
 
         string itemId = slot.ItemId;
 
@@ -981,6 +981,7 @@ public partial class Player : CharacterBody3D
             Vector3.Up * DropUpSpeed;
 
         SpawnItemDrop(itemId, 1, spawnPos, tossVel);
+        return true;
     }
 
     private void DropEntireHeldStack()

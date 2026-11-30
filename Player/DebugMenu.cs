@@ -1,261 +1,255 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 public partial class DebugMenu : CanvasLayer
 {
     private Panel _panel;
-    private BitmapFontLabel _label;
-    private Button _pauseTimeButton;
-    private Button _advanceDayButton;
-    private Button _advanceHourButton;
-    private Button _seasonLockButton;
-    private Button _chunkBordersButton;
-    private Button _closeButton;
+    private Panel _buttonPanel;
+    private VBoxContainer _content;
+    private VBoxContainer _buttonContent;
+    private VBoxContainer _debugLines;
+    private readonly List<BitmapFontLabel> _lineLabels = new();
+    private BitmapFontButton _pauseTimeButton;
+    private BitmapFontButton _seasonLockButton;
+    private BitmapFontButton _chunkBordersButton;
     private Input.MouseModeEnum _previousMouseMode = Input.MouseModeEnum.Captured;
 
-    private bool _visible = false;
-
-    private bool _f6Held = false;
-    private bool _f7Held = false;
-    private bool _f9Held = false;
-    private bool _f10Held = false;
+    private bool _visible;
+    private bool _f6Held;
+    private bool _f7Held;
+    private bool _f9Held;
+    private bool _f10Held;
 
     public override void _Ready()
     {
         Layer = 100;
-
+        ProcessMode = ProcessModeEnum.Always;
         BuildMenu();
-
-        // Always start hidden.
         _visible = false;
         _panel.Visible = false;
+        _buttonPanel.Visible = false;
     }
 
     public override void _Process(double delta)
     {
-        // ========================================================
-        // WORLD CHECK
-        // ========================================================
-        //
-        // The Debug Menu is only available when a DayNightCycle
-        // exists in the active world.
-        //
-        // Main menu = no DayNightCycle = debug menu unavailable.
-        // ========================================================
-
-        DayNightCycle dayNight =
-            GetDayNightCycle();
-
-        bool inWorld =
-            dayNight != null &&
-            IsInstanceValid(dayNight) &&
-            dayNight.IsInsideTree();
-
-        // ========================================================
-        // NOT IN A WORLD
-        // ========================================================
+        DayNightCycle dayNight = GetDayNightCycle();
+        bool inWorld = dayNight != null &&
+                       GodotObject.IsInstanceValid(dayNight) &&
+                       dayNight.IsInsideTree();
 
         if (!inWorld)
         {
-            // Force the debug menu closed.
             if (_visible)
-            {
-                _visible = false;
-                _panel.Visible = false;
+                SetMenuVisible(false);
 
-                GD.Print(
-                    "[DebugMenu] Closed - no active world."
-                );
-            }
-
-            // Reset key states so returning to a world
-            // doesn't accidentally trigger a key press.
-            _f6Held = false;
-            _f7Held = false;
-            _f9Held = false;
-            _f10Held = false;
-
+            _f6Held = _f7Held = _f9Held = _f10Held = false;
             return;
         }
-
-        // ========================================================
-        // F6 - OPEN / CLOSE DEBUG MENU
-        // ========================================================
 
         if (Input.IsKeyPressed(Key.F6))
         {
             if (!_f6Held)
             {
                 _f6Held = true;
-
                 SetMenuVisible(!_visible);
             }
         }
-        else
-        {
-            _f6Held = false;
-        }
-
-        // ========================================================
-        // MENU CLOSED
-        // ========================================================
+        else _f6Held = false;
 
         if (!_visible)
+        {
+            _f7Held = _f9Held = _f10Held = false;
             return;
-
-        // ========================================================
-        // F7 - ADVANCE ONE DAY
-        // ========================================================
+        }
 
         if (Input.IsKeyPressed(Key.F7))
         {
-            if (!_f7Held)
-            {
-                _f7Held = true;
-
-                AdvanceDay();
-            }
+            if (!_f7Held) { _f7Held = true; AdvanceDay(); }
         }
-        else
-        {
-            _f7Held = false;
-        }
-
-        // ========================================================
-        // F9 - TOGGLE SEASON LOCK
-        // ========================================================
+        else _f7Held = false;
 
         if (Input.IsKeyPressed(Key.F9))
         {
-            if (!_f9Held)
-            {
-                _f9Held = true;
-
-                ToggleSeasonLock();
-            }
+            if (!_f9Held) { _f9Held = true; ToggleSeasonLock(); }
         }
-        else
-        {
-            _f9Held = false;
-        }
-
-        // ========================================================
-        // F10 - ADVANCE ONE HOUR
-        // ========================================================
+        else _f9Held = false;
 
         if (Input.IsKeyPressed(Key.F10))
         {
-            if (!_f10Held)
-            {
-                _f10Held = true;
-
-                AdvanceHour();
-            }
+            if (!_f10Held) { _f10Held = true; AdvanceHour(); }
         }
-        else
-        {
-            _f10Held = false;
-        }
-
-        // ========================================================
-        // UPDATE DISPLAY
-        // ========================================================
+        else _f10Held = false;
 
         UpdateDisplay();
     }
 
-    // ============================================================
-    // BUILD MENU
-    // ============================================================
-
     private void BuildMenu()
     {
-        _panel = new Panel();
+        _panel = new Panel
+        {
+            Position = new Vector2(12f, 12f),
+            ProcessMode = ProcessModeEnum.Always,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            ClipContents = true
+        };
 
-        _panel.Position =
-            new Vector2(20, 5);
-
-        _panel.Size =
-            new Vector2(375, 1070);
-        _panel.ProcessMode = ProcessModeEnum.Always;
-        _panel.MouseFilter = Control.MouseFilterEnum.Stop;
-
+        Vector2 viewportSize = GetViewport().GetVisibleRect().Size;
+        _panel.Size = new Vector2(
+            Mathf.Min(390f, Mathf.Max(300f, viewportSize.X - 24f)),
+            Mathf.Max(320f, viewportSize.Y - 24f)
+        );
         AddChild(_panel);
 
-        var style =
-            new StyleBoxFlat();
+        // Anchor the controls panel to the viewport's right edge instead
+        // of calculating an absolute X position. This keeps the entire panel
+        // visible at different window sizes and display scaling settings.
+        float controlsWidth = Mathf.Min(390f, Mathf.Max(220f, viewportSize.X - 24f));
+        _buttonPanel = new Panel
+        {
+            AnchorLeft = 1f,
+            AnchorRight = 1f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = -12f - controlsWidth,
+            OffsetRight = -12f,
+            OffsetTop = 12f,
+            OffsetBottom = viewportSize.Y - 12f,
+            ProcessMode = ProcessModeEnum.Always,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            ClipContents = true
+        };
+        AddChild(_buttonPanel);
 
-        style.BgColor =
-            new Color(
-                0.03f,
-                0.03f,
-                0.03f,
-                0.92f
-            );
+        var style = new StyleBoxFlat();
+        style.BgColor = new Color(0.035f, 0.035f, 0.045f, 0.96f);
+        style.SetBorderWidthAll(2);
+        style.BorderColor = new Color(0.48f, 0.48f, 0.48f, 0.95f);
+        style.SetCornerRadiusAll(5);
+        _panel.AddThemeStyleboxOverride("panel", style);
+        _buttonPanel.AddThemeStyleboxOverride("panel", (StyleBoxFlat)style.Duplicate());
 
-        style.BorderWidthLeft = 2;
-        style.BorderWidthTop = 2;
-        style.BorderWidthRight = 2;
-        style.BorderWidthBottom = 2;
+        var buttonScroll = new ScrollContainer
+        {
+            AnchorRight = 1f,
+            AnchorBottom = 1f,
+            OffsetLeft = 10f,
+            OffsetTop = 10f,
+            OffsetRight = -10f,
+            OffsetBottom = -10f,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto
+        };
+        _buttonPanel.AddChild(buttonScroll);
+        _buttonContent = new VBoxContainer();
+        _buttonContent.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _buttonContent.AddThemeConstantOverride("separation", 7);
+        buttonScroll.AddChild(_buttonContent);
 
-        style.BorderColor =
-            new Color(
-                0.5f,
-                0.5f,
-                0.5f,
-                0.9f
-            );
+        var buttonHeading = new BitmapFontLabel
+        {
+            Text = "DEBUG CONTROLS",
+            PixelScale = 4,
+            FontColor = Colors.White,
+            CustomMinimumSize = new Vector2(0f, 24f),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        _buttonContent.AddChild(buttonHeading);
 
-        style.CornerRadiusTopLeft = 6;
-        style.CornerRadiusTopRight = 6;
-        style.CornerRadiusBottomLeft = 6;
-        style.CornerRadiusBottomRight = 6;
+        var scroll = new ScrollContainer
+        {
+            Position = new Vector2(10f, 10f),
+            Size = _panel.Size - new Vector2(20f, 20f),
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto
+        };
+        _panel.AddChild(scroll);
 
-        _panel.AddThemeStyleboxOverride(
-            "panel",
-            style
-        );
+        _content = new VBoxContainer();
+        _content.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _content.AddThemeConstantOverride("separation", 7);
+        scroll.AddChild(_content);
 
-        _label = new BitmapFontLabel();
+        var heading = new BitmapFontLabel
+        {
+            Text = "BOX DEBUG",
+            PixelScale = 4,
+            FontColor = Colors.White,
+            CustomMinimumSize = new Vector2(0f, 24f),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        _content.AddChild(heading);
 
-        _label.Position =
-            new Vector2(20, 15);
+        _debugLines = new VBoxContainer();
+        _debugLines.AddThemeConstantOverride("separation", 3);
+        _content.AddChild(_debugLines);
 
-        _label.Size =
-            new Vector2(335, 730);
-        _label.MouseFilter = Control.MouseFilterEnum.Ignore;
-
-        _label.AddThemeFontSizeOverride(
-            "font_size",
-            18
-        );
-
-        _panel.AddChild(_label);
-
-        _pauseTimeButton = CreateTestButton("Pause Time", 740, OnPauseTimePressed);
-        _advanceDayButton = CreateTestButton("Advance One Day", 795, AdvanceDay);
-        _advanceHourButton = CreateTestButton("Advance One Hour", 850, AdvanceHour);
-        _seasonLockButton = CreateTestButton("Toggle Season Lock", 905, ToggleSeasonLock);
-        _chunkBordersButton = CreateTestButton("Chunk Borders: OFF", 960, ToggleChunkBorders);
-        _closeButton = CreateTestButton("Close Debug Menu", 1015, () => SetMenuVisible(false));
+        _pauseTimeButton = CreateTestButton("Pause Time", OnPauseTimePressed);
+        CreateTestButton("Advance One Day  [F7]", AdvanceDay);
+        CreateTestButton("Advance One Hour  [F10]", AdvanceHour);
+        _seasonLockButton = CreateTestButton("Toggle Season Lock  [F9]", ToggleSeasonLock);
+        _chunkBordersButton = CreateTestButton("Chunk Borders: OFF", ToggleChunkBorders);
+        CreateTestButton("Clear Weather", OnClearWeatherPressed);
+        CreateTestButton("Close Debug Menu  [F6]", () => SetMenuVisible(false));
     }
 
-    private Button CreateTestButton(string text, float y, Action pressed)
+    private BitmapFontButton CreateTestButton(string text, Action pressed)
     {
-        var button = new BitmapFontButton();
-        button.Position = new Vector2(20, y);
-        button.Size = new Vector2(335, 45);
-        button.Text = text;
-        button.MouseFilter = Control.MouseFilterEnum.Stop;
+        var button = new BitmapFontButton
+        {
+            Text = text,
+            PixelScale = 2,
+            CustomMinimumSize = new Vector2(0f, 34f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
         button.Pressed += pressed;
-        _panel.AddChild(button);
+        _buttonContent.AddChild(button);
         return button;
+    }
+
+    private void SetDebugLines(params string[] lines)
+    {
+        // Reuse the existing labels while the menu is open. Rebuilding the
+        // entire list every frame caused queued nodes to pile up and made
+        // the debug panel progressively slower.
+        if (_lineLabels.Count != lines.Length)
+        {
+            foreach (BitmapFontLabel oldLabel in _lineLabels)
+            {
+                _debugLines.RemoveChild(oldLabel);
+                oldLabel.QueueFree();
+            }
+            _lineLabels.Clear();
+
+            foreach (string unused in lines)
+            {
+                var label = new BitmapFontLabel
+                {
+                    PixelScale = 2,
+                    FontColor = new Color(0.84f, 0.84f, 0.84f),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    CustomMinimumSize = new Vector2(0f, 13f),
+                    SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+                };
+                _debugLines.AddChild(label);
+                _lineLabels.Add(label);
+            }
+        }
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (_lineLabels[i].Text != lines[i])
+                _lineLabels[i].Text = lines[i];
+        }
     }
 
     private void SetMenuVisible(bool visible)
     {
         _visible = visible;
         _panel.Visible = visible;
+        _buttonPanel.Visible = visible;
 
         if (visible)
         {
@@ -265,346 +259,135 @@ public partial class DebugMenu : CanvasLayer
         }
         else
         {
-            Input.MouseMode = _previousMouseMode == Input.MouseModeEnum.Captured
-                ? Input.MouseModeEnum.Captured
-                : _previousMouseMode;
+            Input.MouseMode = _previousMouseMode;
         }
     }
 
     private void ToggleChunkBorders()
     {
         Player player = GetTree().GetFirstNodeInGroup("player") as Player;
-        if (player == null)
+        if (player == null) return;
+        player.SetChunkBordersFromDebugMenu(!player.AreChunkBordersVisible);
+        UpdateDisplay();
+    }
+
+    private void OnClearWeatherPressed()
+    {
+        WeatherManager weather = WeatherManager.Instance;
+        if (weather == null || !GodotObject.IsInstanceValid(weather))
             return;
 
-        player.SetChunkBordersFromDebugMenu(!player.AreChunkBordersVisible);
+        weather.DebugClear();
         UpdateDisplay();
     }
 
     private void OnPauseTimePressed()
     {
         DayNightCycle dayNight = GetDayNightCycle();
-
-        if (dayNight == null || !IsInstanceValid(dayNight))
-            return;
-
+        if (dayNight == null || !GodotObject.IsInstanceValid(dayNight)) return;
         dayNight.ToggleTimePause();
         UpdateDisplay();
     }
 
-    // ============================================================
-    // UPDATE DISPLAY
-    // ============================================================
-
     private void UpdateDisplay()
     {
-        // --------------------------------------------------------
-        // Make absolutely sure we're still in a world.
-        // --------------------------------------------------------
-
-        DayNightCycle dayNight =
-            GetDayNightCycle();
-
-        if (dayNight == null ||
-            !IsInstanceValid(dayNight) ||
-            !dayNight.IsInsideTree())
+        DayNightCycle dayNight = GetDayNightCycle();
+        if (dayNight == null || !GodotObject.IsInstanceValid(dayNight) || !dayNight.IsInsideTree())
         {
             _visible = false;
-
-            if (IsInstanceValid(_panel))
-                _panel.Visible = false;
-
+            if (GodotObject.IsInstanceValid(_panel)) _panel.Visible = false;
+            if (GodotObject.IsInstanceValid(_buttonPanel)) _buttonPanel.Visible = false;
             return;
         }
 
-        SeasonManager seasonManager =
-            GetSeasonManager();
-
-        if (seasonManager == null)
+        SeasonManager seasons = GetSeasonManager();
+        if (seasons == null)
         {
-            _label.Text =
-                "BOX BUG\n\n" +
-                "SeasonManager not found.";
-
+            SetDebugLines("SEASON MANAGER NOT FOUND");
             return;
         }
 
-        // ========================================================
-        // SEASON STATES
-        // ========================================================
+        ChunkManager chunks = ChunkManager.Instance;
+        int mobs = GetTree().GetNodesInGroup("mobs").Count;
+        Player player = GetTree().GetFirstNodeInGroup("player") as Player;
 
-        string spring =
-            seasonManager.SpringEnabled
-                ? "ON"
-                : "OFF";
-
-        string summer =
-            seasonManager.SummerEnabled
-                ? "ON"
-                : "OFF";
-
-        string autumn =
-            seasonManager.AutumnEnabled
-                ? "ON"
-                : "OFF";
-
-        string winter =
-            seasonManager.WinterEnabled
-                ? "ON"
-                : "OFF";
-
-        string lockState =
-            seasonManager.SeasonLocked
-                ? "LOCKED"
-                : "UNLOCKED";
-
-        // ========================================================
-        // TIME
-        // ========================================================
-
-        string timeString =
-            "N/A";
-
-        string timeName =
-            "N/A";
-
-        float timeProgress =
-            0f;
-
-        if (dayNight != null)
-        {
-            timeString =
-                dayNight.GetTimeString();
-
-            timeName =
-                dayNight.GetTimeOfDayName();
-
-            timeProgress =
-                dayNight.GetTimeOfDay();
-        }
-
-        // ========================================================
-        // SEASON DAYLIGHT
-        // ========================================================
-
-        string daylight =
-            GetSeasonDaylight(
-                seasonManager.CurrentSeason
-            );
-
-        string night =
-            GetSeasonNight(
-                seasonManager.CurrentSeason
-            );
-
-        // ========================================================
-        // PERFORMANCE
-        // ========================================================
-
-        ChunkManager chunkManager = ChunkManager.Instance;
-        int mobCount = GetTree().GetNodesInGroup("mobs").Count;
-        string performanceText = chunkManager != null
-            ? $"FPS: {Engine.GetFramesPerSecond()}   Chunks: {chunkManager.LoadedChunkCount}\n" +
-              $"Queue: {chunkManager.PendingChunkCount}   Mobs: {mobCount}\n" +
-              $"Last chunk: {chunkManager.LastChunkLoadMilliseconds:0.0} ms   Avg: {chunkManager.AverageChunkLoadMilliseconds:0.0} ms"
-            : "Chunk manager unavailable";
-
-        // ========================================================
-        // DISPLAY
-        // ========================================================
-
-        _label.Text =
-            "BOX DEBUG\n" +
-            "══════════════════════════════════\n\n" +
-
-            "PERFORMANCE\n" +
-            performanceText + "\n\n" +
-
-            "TIME\n" +
-            $"Time:        {timeString}\n" +
-            $"Period:      {timeName}\n" +
-            $"Progress:    {timeProgress * 100f:0.0}%\n\n" +
-
-            "CALENDAR\n" +
-            $"Year:        {seasonManager.CurrentYear}\n" +
-            $"Season:      {seasonManager.GetSeasonName()}\n" +
-            $"Day:         {seasonManager.CurrentDay} / {seasonManager.DaysPerSeason}\n\n" +
-
-            "SEASON LIGHT\n" +
-            $"Daylight:    {daylight}\n" +
-            $"Night:       {night}\n\n" +
-
-            "MOON\n" +
-            $"Phase:       {seasonManager.GetMoonPhaseName()}\n" +
-            $"Progress:    {seasonManager.GetMoonProgress() * 100f:0.0}%\n\n" +
-
-            "SEASONS\n" +
-            $"Spring:      {spring}\n" +
-            $"Summer:      {summer}\n" +
-            $"Autumn:      {autumn}\n" +
-            $"Winter:      {winter}\n\n" +
-
-            "SEASON LOCK\n" +
-            $"{lockState}\n\n" +
-            "TEST CONTROLS\n" +
-            "Use the buttons below or keyboard shortcuts.";
+        SetDebugLines(
+            "PERFORMANCE",
+            $"FPS: {Engine.GetFramesPerSecond()}",
+            $"Chunks: {(chunks != null ? chunks.LoadedChunkCount : 0)}",
+            $"Queue: {(chunks != null ? chunks.PendingChunkCount : 0)}",
+            $"Mobs: {mobs}",
+            $"Last chunk: {(chunks != null ? chunks.LastChunkLoadMilliseconds : 0f):0.0} ms",
+            $"Average: {(chunks != null ? chunks.AverageChunkLoadMilliseconds : 0f):0.0} ms",
+            " ",
+            "WORLD TIME",
+            $"Time: {dayNight.GetTimeString()}",
+            $"Period: {dayNight.GetTimeOfDayName()}",
+            $"Progress: {dayNight.GetTimeOfDay() * 100f:0}%",
+            $"Paused: {(dayNight.IsTimePaused ? "YES" : "NO")}",
+            " ",
+            "CALENDAR",
+            $"Year: {seasons.CurrentYear}",
+            $"Season: {seasons.GetSeasonName()}",
+            $"Day: {seasons.CurrentDay}/{seasons.DaysPerSeason}",
+            $"Moon: {seasons.GetMoonPhaseName()}",
+            $"Moon progress: {seasons.GetMoonProgress() * 100f:0}%",
+            " ",
+            "SEASON SETTINGS",
+            $"Spring: {(seasons.SpringEnabled ? "ON" : "OFF")}",
+            $"Summer: {(seasons.SummerEnabled ? "ON" : "OFF")}",
+            $"Autumn: {(seasons.AutumnEnabled ? "ON" : "OFF")}",
+            $"Winter: {(seasons.WinterEnabled ? "ON" : "OFF")}",
+            $"Season lock: {(seasons.SeasonLocked ? "ON" : "OFF")}",
+            " ",
+            "KEYS: F6 menu | F7 day",
+            "F9 season lock | F10 hour"
+        );
 
         if (_pauseTimeButton != null)
             _pauseTimeButton.Text = dayNight.IsTimePaused ? "Resume Time" : "Pause Time";
 
         if (_seasonLockButton != null)
-            _seasonLockButton.Text = seasonManager.SeasonLocked ? "Unlock Season" : "Lock Season";
+            _seasonLockButton.Text = seasons.SeasonLocked ? "Unlock Season  [F9]" : "Lock Season  [F9]";
 
         if (_chunkBordersButton != null)
-        {
-            Player player = GetTree().GetFirstNodeInGroup("player") as Player;
-            _chunkBordersButton.Text =
-                player != null && player.AreChunkBordersVisible
-                    ? "Chunk Borders: ON"
-                    : "Chunk Borders: OFF";
-        }
+            _chunkBordersButton.Text = player != null && player.AreChunkBordersVisible
+                ? "Chunk Borders: ON"
+                : "Chunk Borders: OFF";
     }
-
-    // ============================================================
-    // SEASON DAYLIGHT DISPLAY
-    // ============================================================
-
-    private string GetSeasonDaylight(
-        SeasonManager.Season season
-    )
-    {
-        return season switch
-        {
-            SeasonManager.Season.Spring =>
-                "10 min",
-
-            SeasonManager.Season.Summer =>
-                "11 min",
-
-            SeasonManager.Season.Autumn =>
-                "9 min",
-
-            SeasonManager.Season.Winter =>
-                "8 min",
-
-            _ =>
-                "Unknown"
-        };
-    }
-
-    // ============================================================
-    // SEASON NIGHT DISPLAY
-    // ============================================================
-
-    private string GetSeasonNight(
-        SeasonManager.Season season
-    )
-    {
-        return season switch
-        {
-            SeasonManager.Season.Spring =>
-                "5 min",
-
-            SeasonManager.Season.Summer =>
-                "4 min",
-
-            SeasonManager.Season.Autumn =>
-                "6 min",
-
-            SeasonManager.Season.Winter =>
-                "7 min",
-
-            _ =>
-                "Unknown"
-        };
-    }
-
-    // ============================================================
-    // ADVANCE DAY
-    // ============================================================
 
     private void AdvanceDay()
     {
-        SeasonManager seasonManager =
-            GetSeasonManager();
-
-        if (seasonManager == null)
-            return;
-
-        seasonManager.AdvanceDay();
-
+        SeasonManager seasons = GetSeasonManager();
+        if (seasons == null) return;
+        seasons.AdvanceDay();
         UpdateDisplay();
     }
-
-    // ============================================================
-    // ADVANCE HOUR
-    // ============================================================
 
     private void AdvanceHour()
     {
-        DayNightCycle dayNight =
-            GetDayNightCycle();
-
-        if (dayNight == null)
-        {
-            GD.Print(
-                "[DebugMenu] DayNightCycle not found."
-            );
-
-            return;
-        }
-
+        DayNightCycle dayNight = GetDayNightCycle();
+        if (dayNight == null) return;
         dayNight.AdvanceDebugHour();
-
         UpdateDisplay();
     }
-
-    // ============================================================
-    // TOGGLE SEASON LOCK
-    // ============================================================
 
     private void ToggleSeasonLock()
     {
-        SeasonManager seasonManager =
-            GetSeasonManager();
-
-        if (seasonManager == null)
-            return;
-
-        seasonManager.ToggleSeasonLock();
-
+        SeasonManager seasons = GetSeasonManager();
+        if (seasons == null) return;
+        seasons.ToggleSeasonLock();
         UpdateDisplay();
     }
 
-    // ============================================================
-    // GET SEASON MANAGER
-    // ============================================================
-
     private SeasonManager GetSeasonManager()
     {
-        if (!IsInsideTree())
-            return null;
-
-        return GetNodeOrNull<SeasonManager>(
-            "/root/SeasonManager"
-        );
+        return IsInsideTree() ? GetNodeOrNull<SeasonManager>("/root/SeasonManager") : null;
     }
-
-    // ============================================================
-    // GET DAY NIGHT CYCLE
-    // ============================================================
 
     private DayNightCycle GetDayNightCycle()
     {
-        if (!IsInsideTree())
-            return null;
-
-        Node node =
-            GetTree()
-                .GetFirstNodeInGroup(
-                    "day_night_cycle"
-                );
-
-        return node as DayNightCycle;
+        if (!IsInsideTree()) return null;
+        return GetTree().GetFirstNodeInGroup("day_night_cycle") as DayNightCycle;
     }
 }

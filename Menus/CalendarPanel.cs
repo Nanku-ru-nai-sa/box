@@ -114,7 +114,7 @@ public partial class CalendarPanel : PanelContainer
 
         _yearLabel =
             CreateLabel(
-                18,
+                10,
                 HorizontalAlignment.Left
             );
 
@@ -126,7 +126,7 @@ public partial class CalendarPanel : PanelContainer
 
         _seasonLabel =
             CreateLabel(
-                22,
+                10,
                 HorizontalAlignment.Left
             );
 
@@ -138,7 +138,7 @@ public partial class CalendarPanel : PanelContainer
 
         _timeLabel =
             CreateLabel(
-                20,
+                10,
                 HorizontalAlignment.Left
             );
 
@@ -150,7 +150,7 @@ public partial class CalendarPanel : PanelContainer
 
         _moonLabel =
             CreateLabel(
-                16,
+                10,
                 HorizontalAlignment.Left
             );
 
@@ -410,6 +410,11 @@ public partial class CalendarPanel : PanelContainer
 
         label.HorizontalAlignment =
             alignment;
+
+        label.AddThemeColorOverride(
+            "font_color",
+            new Color(0.75f, 0.75f, 0.75f)
+        );
 
         label.AddThemeFontSizeOverride(
             "font_size",
