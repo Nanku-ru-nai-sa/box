@@ -1048,6 +1048,18 @@ public bool IsMounted =>
         float yaw,
         float roll)
     {
+        // A selected hotbar item raises the right arm into a forward-held
+        // pose, matching the familiar block-game item-holding stance. This
+        // is added to the current gait so the arm still moves while walking.
+        bool holdingHotbarItem = !string.IsNullOrEmpty(_heldVisualItemId);
+        if (holdingHotbarItem)
+        {
+            if (ReferenceEquals(parts, _rightArmParts))
+                pitch += 0.82f;
+            else if (ReferenceEquals(parts, _rightForearmParts))
+                pitch += 0.18f;
+        }
+
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
         // drawn slightly inward. These are joint rotations, never mesh scaling.
         if (_sneakBlend > 0f && !_isSliding)
