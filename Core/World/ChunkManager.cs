@@ -100,7 +100,7 @@ public partial class ChunkManager : Node3D
     public int InitialLoadTargetCount { get; private set; }
     public int InitialLoadedChunkCount => Mathf.Max(0, InitialLoadTargetCount - _initialChunksPending.Count);
     public int LoadedChunkCount => _chunks.Count;
-    public int PendingChunkCount => Mathf.Max(0, _chunksToLoad.Count - _chunkLoadQueueIndex);
+    public int PendingChunkCount => Mathf.Max(0, _chunksToLoad.Count - _chunkLoadQueueIndex) + (_activeChunkGeneration != null ? 1 : 0);
     public float LastChunkLoadMilliseconds { get; private set; }
     public float AverageChunkLoadMilliseconds =>
         _chunkLoadSampleCount > 0
@@ -120,6 +120,18 @@ public partial class ChunkManager : Node3D
     private HashSet<Vector3I> _chunksToLoadSet = new();
     private readonly HashSet<Vector3I> _initialChunksPending = new();
     private int _chunkLoadQueueIndex = 0;
+
+    // Chunk voxel generation is advanced a few columns at a time. This keeps
+    // the expensive noise/terrain work from monopolizing a single frame.
+    private sealed class ChunkGenerationJob
+    {
+        public Vector3I Position;
+        public Chunk Chunk;
+        public IEnumerator<bool> Steps;
+        public double WorkMilliseconds;
+    }
+
+    private ChunkGenerationJob _activeChunkGeneration;
     private Vector3I _lastPlayerChunk = new Vector3I(999, 999, 999);
     private Node3D _player;
 
@@ -472,33 +484,69 @@ public partial class ChunkManager : Node3D
             UpdateChunks();
 
         double msBudget = IsInitialLoadComplete ? ChunkMsBudgetStreaming : ChunkMsBudgetInitial;
-        var sw = Stopwatch.StartNew();
+        var frameTimer = Stopwatch.StartNew();
 
-        while (_chunkLoadQueueIndex < _chunksToLoad.Count &&
-               sw.Elapsed.TotalMilliseconds < msBudget)
+        while (frameTimer.Elapsed.TotalMilliseconds < msBudget)
         {
-            Vector3I chunkPos = _chunksToLoad[_chunkLoadQueueIndex++];
-
-            _chunksToLoadSet.Remove(chunkPos);
-
-            int chunkBottomY = chunkPos.Y * Chunk.HEIGHT;
-            if (chunkBottomY >= 288) continue;
-
-            int chunkTopY = (chunkPos.Y + 1) * Chunk.HEIGHT;
-            if (chunkTopY <= 0) continue;
-
-            if (!_chunks.ContainsKey(chunkPos))
+            if (_activeChunkGeneration == null)
             {
-                var chunkLoadTimer = Stopwatch.StartNew();
-                LoadChunk(chunkPos);
-                chunkLoadTimer.Stop();
+                if (_chunkLoadQueueIndex >= _chunksToLoad.Count)
+                    break;
 
-                LastChunkLoadMilliseconds = (float)chunkLoadTimer.Elapsed.TotalMilliseconds;
-                _chunkLoadTimeTotalMilliseconds += LastChunkLoadMilliseconds;
-                _chunkLoadSampleCount++;
+                Vector3I nextChunkPos = _chunksToLoad[_chunkLoadQueueIndex++];
+                _chunksToLoadSet.Remove(nextChunkPos);
+
+                int chunkBottomY = nextChunkPos.Y * Chunk.HEIGHT;
+                int chunkTopY = (nextChunkPos.Y + 1) * Chunk.HEIGHT;
+                if (chunkBottomY >= 288 || chunkTopY <= 0 ||
+                    _chunks.ContainsKey(nextChunkPos))
+                {
+                    _initialChunksPending.Remove(nextChunkPos);
+                    continue;
+                }
+
+                BeginChunkLoad(nextChunkPos);
+
+                // Guaranteed-empty chunks complete immediately without a
+                // voxel generation job. They still count toward initial load.
+                if (_activeChunkGeneration == null)
+                {
+                    _initialChunksPending.Remove(nextChunkPos);
+                    if (!IsInitialLoadComplete &&
+                        _initialChunksPending.Count == 0 &&
+                        _chunks.Count > 0)
+                    {
+                        IsInitialLoadComplete = true;
+                        EmitSignal(SignalName.WorldReady);
+                        GD.Print($"World spawn area ready! Loaded {_chunks.Count} chunks; background streaming continues.");
+                        break;
+                    }
+                    continue;
+                }
             }
 
-            _initialChunksPending.Remove(chunkPos);
+            ChunkGenerationJob job = _activeChunkGeneration;
+            var stepTimer = Stopwatch.StartNew();
+            bool hasMoreSteps = job.Steps.MoveNext();
+            stepTimer.Stop();
+            job.WorkMilliseconds += stepTimer.Elapsed.TotalMilliseconds;
+
+            if (hasMoreSteps)
+                continue;
+
+            job.Steps.Dispose();
+            _activeChunkGeneration = null;
+
+            var finalizeTimer = Stopwatch.StartNew();
+            CompleteChunkLoad(job.Position, job.Chunk);
+            finalizeTimer.Stop();
+            job.WorkMilliseconds += finalizeTimer.Elapsed.TotalMilliseconds;
+
+            LastChunkLoadMilliseconds = (float)job.WorkMilliseconds;
+            _chunkLoadTimeTotalMilliseconds += LastChunkLoadMilliseconds;
+            _chunkLoadSampleCount++;
+
+            _initialChunksPending.Remove(job.Position);
 
             if (!IsInitialLoadComplete &&
                 _initialChunksPending.Count == 0 &&
@@ -926,6 +974,21 @@ public Vector2? LoadPlayerLook()
             playerChunk.Z
         );
 
+        // Cancel an unfinished chunk if the player has moved well beyond
+        // it. Stale generation must never delay chunks around the new area.
+        if (_activeChunkGeneration != null)
+        {
+            Vector3I activePos = _activeChunkGeneration.Position;
+            if (Mathf.Abs(activePos.X - playerChunk.X) > RenderDistance + 1 ||
+                Mathf.Abs(activePos.Z - playerChunk.Z) > RenderDistance + 1 ||
+                Mathf.Abs(activePos.Y - playerChunk.Y) > VerticalRenderDistance + 1)
+            {
+                _activeChunkGeneration.Steps.Dispose();
+                _activeChunkGeneration.Chunk.QueueFree();
+                _activeChunkGeneration = null;
+            }
+        }
+
         _chunksToLoad.Clear();
         _chunksToLoadSet.Clear();
         _chunkLoadQueueIndex = 0;
@@ -984,6 +1047,14 @@ public Vector2? LoadPlayerLook()
                     if (_chunks.ContainsKey(chunkPos) ||
                         _knownEmptyChunks.Contains(chunkPos))
                         continue;
+
+                    if (_activeChunkGeneration != null &&
+                        _activeChunkGeneration.Position == chunkPos)
+                    {
+                        if (!IsInitialLoadComplete && isInitialCore)
+                            _initialChunksPending.Add(chunkPos);
+                        continue;
+                    }
 
                     if (_chunksToLoadSet.Add(chunkPos))
                     {
@@ -1154,7 +1225,7 @@ public Vector2? LoadPlayerLook()
         return chunk;
     }
 
-    private void LoadChunk(Vector3I chunkPos)
+    private void BeginChunkLoad(Vector3I chunkPos)
     {
         if (_chunks.ContainsKey(chunkPos)) return;
 
@@ -1174,15 +1245,26 @@ public Vector2? LoadPlayerLook()
         chunk.SetChunkManager(this);
         AddChild(chunk);
         chunk.Initialize(chunkPos);
-
         Vector3I playerChunk = _player != null ? WorldToChunk(_player.GlobalPosition) : chunkPos;
         chunk.SetRandomTicksEnabled(IsWithinActiveSimulationRange(chunkPos, playerChunk));
 
         if (guaranteedEmpty)
+        {
             chunk.MarkGeneratedEmpty();
-        else
-            GenerateChunk(chunk, chunkPos);
+            CompleteChunkLoad(chunkPos, chunk);
+            return;
+        }
 
+        _activeChunkGeneration = new ChunkGenerationJob
+        {
+            Position = chunkPos,
+            Chunk = chunk,
+            Steps = GenerateChunkSteps(chunk, chunkPos).GetEnumerator()
+        };
+    }
+
+    private void CompleteChunkLoad(Vector3I chunkPos, Chunk chunk)
+    {
         LoadChunkModifications(chunk, chunkPos);
 
         // Re-queue liquid blocks from saved modifications. Generated liquids
@@ -1204,7 +1286,6 @@ public Vector2? LoadPlayerLook()
         chunk.BuildMesh();
         _chunks[chunkPos] = chunk;
         RefreshNeighborChunkMeshes(chunkPos);
-
         RegisterLoadedChunk(chunkPos);
     }
 
@@ -1852,7 +1933,7 @@ public Vector3 GetWorldSpawnPosition()
         return depth;
     }
 
-    private void GenerateChunk(Chunk chunk, Vector3I chunkPos)
+    private IEnumerable<bool> GenerateChunkSteps(Chunk chunk, Vector3I chunkPos)
     {
         const int bedrockHeight = 4;
         const int waterFloor = WaterLevel - MaxOceanDepthBelowSeaLevel; // non-solid pockets below this Y stay dry air instead of flooding - this is what keeps deep caves from turning into giant underground lakes
@@ -2076,24 +2157,35 @@ public Vector3 GetWorldSpawnPosition()
 
                     chunk.SetBlockInternal(x, y, z, block);
                 }
+
+                // Yield after each complete X/Z column. A single column is
+                // bounded work, so terrain generation can resume next frame.
+                yield return true;
             }
         }
 
-        // Flat worlds are clean building/test spaces: no underground ore.
+        // Feature passes are separated too, so they cannot all pile onto
+        // the final voxel-generation frame.
         if (WorldType != WorldGenType.Flat)
+        {
             GenerateOreVeins(chunk, chunkPos);
+            yield return true;
+        }
 
         GenerateTrees(chunk, chunkPos);
+        yield return true;
 
-        // Flowers and melons are skipped on Flat and One Block worlds -
-        // these are meant as clean, empty testing/building spaces, not
-        // dotted with random decoration. Trees are untouched here since
-        // only flowers/melons were asked to go.
+        // Flowers and melons are skipped on Flat and One Block worlds.
         if (WorldType != WorldGenType.Flat && WorldType != WorldGenType.OneBlock)
         {
             SpawnMelons(chunk, chunkPos);
+            yield return true;
+
             SpawnDecorations(chunk, chunkPos);
+            yield return true;
+
             SpawnOreHintRocks(chunk, chunkPos);
+            yield return true;
         }
 
         chunk.MarkDirty();
