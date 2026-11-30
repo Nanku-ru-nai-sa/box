@@ -112,6 +112,10 @@ public partial class ChunkManager : Node3D
 [Signal] public delegate void WorldReadyEventHandler();
 
     private Dictionary<Vector3I, Chunk> _chunks = new();
+    // Dirty neighbor meshes are rebuilt gradually instead of all six
+    // neighbors rebuilding together on the frame a chunk appears.
+    private readonly Queue<Chunk> _chunkMeshRebuildQueue = new();
+    private readonly HashSet<Chunk> _chunkMeshRebuildSet = new();
     // Guaranteed-air chunks are tracked as coordinates only. This avoids
     // allocating thousands of empty Chunk nodes, voxel arrays, meshes and
     // collision bodies while exploring normal/flat/one-block worlds.
@@ -556,6 +560,8 @@ public partial class ChunkManager : Node3D
                 break;
             }
         }
+
+        ProcessChunkMeshRebuildQueue();
 
         // Advance an index instead of removing item zero (which shifts the
         // entire remaining list every time a chunk is loaded).
@@ -1117,6 +1123,43 @@ public Vector2? LoadPlayerLook()
         // remain rendered and editable, but do not spend CPU sampling grass.
         foreach (var pair in _chunks)
             pair.Value.SetRandomTicksEnabled(IsChunkWithinSimulationDistance(pair.Key));
+    }
+
+    public void QueueChunkMeshRebuild(Chunk chunk)
+    {
+        if (chunk == null ||
+            !GodotObject.IsInstanceValid(chunk) ||
+            !chunk.HasPendingMeshRebuild)
+            return;
+
+        if (_chunkMeshRebuildSet.Add(chunk))
+            _chunkMeshRebuildQueue.Enqueue(chunk);
+    }
+
+    private void ProcessChunkMeshRebuildQueue()
+    {
+        // At most one queued neighbor/edit mesh is rebuilt per frame. A
+        // single chunk upload can still take work, but a boundary arrival
+        // can no longer trigger six full mesh builds on the same frame.
+        int queuedAtStart = _chunkMeshRebuildQueue.Count;
+        for (int i = 0; i < queuedAtStart; i++)
+        {
+            Chunk chunk = _chunkMeshRebuildQueue.Dequeue();
+            _chunkMeshRebuildSet.Remove(chunk);
+
+            if (chunk == null || !GodotObject.IsInstanceValid(chunk) ||
+                !chunk.HasPendingMeshRebuild)
+                continue;
+
+            if (!chunk.IsMeshRebuildReady)
+            {
+                QueueChunkMeshRebuild(chunk);
+                continue;
+            }
+
+            chunk.BuildMesh();
+            break;
+        }
     }
 
     private void RefreshNeighborChunkMeshes(Vector3I chunkPos)
