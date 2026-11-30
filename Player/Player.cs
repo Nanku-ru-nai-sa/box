@@ -618,7 +618,7 @@ public bool IsMounted =>
         _thirdPersonView = _cameraMode != 0;
         // Pull the first-person view farther back optically so more of the
         // shoulder and upper arm remain visible without changing interaction reach.
-        _playerCamera?.SetFirstPersonFovOffset(_cameraMode == 0 ? 22f : 0f);
+        _playerCamera?.SetFirstPersonFovOffset(_cameraMode == 0 ? 32f : 0f);
 
         if (_playerModelParts != null)
         {
@@ -1060,13 +1060,13 @@ public bool IsMounted =>
             ReferenceEquals(parts, _rightForearmParts);
         if (isHeldUpperArm)
         {
-            pitch = 1.38f;
+            pitch = 0.828f;
             yaw = 0f;
             roll = 0f;
         }
         else if (isHeldForearm)
         {
-            pitch = 0.38f;
+            pitch = 0.228f;
             yaw = 0f;
             roll = 0f;
         }
