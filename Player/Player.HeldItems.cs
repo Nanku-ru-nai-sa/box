@@ -298,16 +298,28 @@ public partial class Player : CharacterBody3D
             new Vector3(-x, y, z), new Vector3(x, y, z), Vector3.Back);
 
         // Thin side faces complete the one-pixel-thick 3D shape.
-        AddHeldQuad(st, new Vector3(-x, -y, z), new Vector3(-x, -y, -z),
+        AddHeldSideQuad(st, new Vector3(-x, -y, z), new Vector3(-x, -y, -z),
             new Vector3(-x, y, -z), new Vector3(-x, y, z), Vector3.Left);
-        AddHeldQuad(st, new Vector3(x, -y, -z), new Vector3(x, -y, z),
+        AddHeldSideQuad(st, new Vector3(x, -y, -z), new Vector3(x, -y, z),
             new Vector3(x, y, z), new Vector3(x, y, -z), Vector3.Right);
-        AddHeldQuad(st, new Vector3(-x, y, -z), new Vector3(x, y, -z),
+        AddHeldSideQuad(st, new Vector3(-x, y, -z), new Vector3(x, y, -z),
             new Vector3(x, y, z), new Vector3(-x, y, z), Vector3.Up);
-        AddHeldQuad(st, new Vector3(-x, -y, z), new Vector3(x, -y, z),
+        AddHeldSideQuad(st, new Vector3(-x, -y, z), new Vector3(x, -y, z),
             new Vector3(x, -y, -z), new Vector3(-x, -y, -z), Vector3.Down);
 
         return st.Commit();
+    }
+
+    private void AddHeldSideQuad(
+        SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal)
+    {
+        Vector2 centerUv = new Vector2(0.5f, 0.5f);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(c);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(b);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(d);
+        st.SetNormal(normal); st.SetUV(centerUv); st.AddVertex(c);
     }
 
     private void AddHeldQuad(
