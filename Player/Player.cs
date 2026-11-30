@@ -3635,6 +3635,7 @@ if (key.Keycode == Key.Escape)
                 : s.ItemId;
 
         UpdateHotbarSelectionBorder();
+        UpdateHeldItemVisual();
     }
 
     private void ToggleInventory()
