@@ -114,8 +114,7 @@ public partial class DebugMenu : CanvasLayer
             OffsetLeft = -12f - controlsWidth,
             OffsetRight = -12f,
             OffsetTop = 12f,
-            OffsetBottom = Mathf.Max(332f, viewportSize.Y - 12f),
-            Size = new Vector2(controlsWidth, Mathf.Max(320f, viewportSize.Y - 24f)),
+            OffsetBottom = viewportSize.Y - 12f,
             ProcessMode = ProcessModeEnum.Always,
             MouseFilter = Control.MouseFilterEnum.Stop,
             ClipContents = true
