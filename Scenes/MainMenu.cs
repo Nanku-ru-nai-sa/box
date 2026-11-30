@@ -945,9 +945,13 @@ public partial class MainMenu : Control
                 8
             );
 
+            // Keep the original wide world-selection button. The world
+            // name is rendered inside it, aligned to the left.
             var selectBtn = new BitmapFontButton();
-            selectBtn.Text = ">";
-            selectBtn.CustomMinimumSize = new Vector2(44f, 44f);
+            selectBtn.Text = world.DisplayName;
+            selectBtn.CustomMinimumSize = new Vector2(280f, 44f);
+            selectBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            selectBtn.CaptionAlignment = HorizontalAlignment.Left;
             selectBtn.AddThemeFontSizeOverride("font_size", 16);
 
             selectBtn.Pressed += () =>
@@ -958,12 +962,6 @@ public partial class MainMenu : Control
 
                 BeginWorldLoading();
             };
-
-            var nameLabel = new BitmapFontLabel();
-            nameLabel.Text = world.DisplayName;
-            nameLabel.VerticalAlignment = VerticalAlignment.Center;
-            nameLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            nameLabel.AddThemeFontSizeOverride("font_size", 16);
 
             var deleteBtn = new BitmapFontButton();
 
@@ -992,7 +990,6 @@ public partial class MainMenu : Control
             };
 
             row.AddChild(selectBtn);
-            row.AddChild(nameLabel);
             row.AddChild(deleteBtn);
 
             _worldListContainer.AddChild(row);
