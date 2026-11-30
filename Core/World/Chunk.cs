@@ -41,6 +41,10 @@ public partial class Chunk : Node3D
     private bool _isDirty = false;
     private bool _lightsDirty = true;
     private bool _collisionDirty = true;
+    private int _meshDirtyVersion = 0;
+    private int _lightsDirtyVersion = 0;
+    private int _collisionDirtyVersion = 0;
+    private IEnumerator<bool> _meshRebuildSteps;
     private Dictionary<Vector3I, BlockState> _modifiedBlocks = new();
 
     private float _randomTickTimer = 0f;
@@ -80,6 +84,24 @@ public partial class Chunk : Node3D
     public void SetChunkManager(ChunkManager chunkManager)
     {
         _chunkManager = chunkManager;
+    }
+
+    private void MarkMeshDirty()
+    {
+        MarkMeshDirty();
+        _meshDirtyVersion++;
+    }
+
+    private void MarkLightsDirty()
+    {
+        MarkLightsDirty();
+        _lightsDirtyVersion++;
+    }
+
+    private void MarkCollisionDirty()
+    {
+        MarkCollisionDirty();
+        _collisionDirtyVersion++;
     }
 
     public void Initialize(Vector3I chunkPosition)
@@ -123,12 +145,12 @@ public partial class Chunk : Node3D
     {
         BlockState previous = _blocks[x, y, z];
         if (GetBlockLightLevel(previous) != GetBlockLightLevel(block))
-            _lightsDirty = true;
+            MarkLightsDirty();
         if (CollisionGeometryChanged(previous, block))
-            _collisionDirty = true;
+            MarkCollisionDirty();
 
         _blocks[x, y, z] = block;
-        _isDirty = true;
+        MarkMeshDirty();
         _modifiedBlocks[new Vector3I(x, y, z)] = block;
 
         // A boundary block also controls face visibility in the adjacent
@@ -191,7 +213,7 @@ public partial class Chunk : Node3D
 
     _blocks[x, by, z] = dirtBlock;
     _modifiedBlocks[new Vector3I(x, by, z)] = dirtBlock;
-    _isDirty = true;
+    MarkMeshDirty();
 }
 
     private bool IsSolidSupport(BlockState block)
@@ -301,10 +323,10 @@ public partial class Chunk : Node3D
         {
             BlockState previous = _blocks[x, y, z];
             if (CollisionGeometryChanged(previous, block))
-                _collisionDirty = true;
+                MarkCollisionDirty();
 
             _blocks[x, y, z] = block;
-            _isDirty = true;
+            MarkMeshDirty();
             _modifiedBlocks[new Vector3I(x, y, z)] = block;
             NotifyBoundaryMeshChanged(x, y, z);
             return;
@@ -333,10 +355,10 @@ public partial class Chunk : Node3D
             BlockState previous = _blocks[x, y, z];
 
             if (GetBlockLightLevel(previous) != GetBlockLightLevel(block))
-                _lightsDirty = true;
+                MarkLightsDirty();
 
             if (CollisionGeometryChanged(previous, block))
-                _collisionDirty = true;
+                MarkCollisionDirty();
         }
 
         _blocks[x, y, z] = block;
@@ -372,12 +394,12 @@ public partial class Chunk : Node3D
 
         if (mods.Count > 0)
         {
-            _lightsDirty = true;
-            _collisionDirty = true;
+            MarkLightsDirty();
+            MarkCollisionDirty();
         }
 
         _modifiedBlocks = mods;
-        _isDirty = true;
+        MarkMeshDirty();
     }
 
     private bool IsInBounds(int x, int y, int z)
@@ -398,16 +420,16 @@ public partial class Chunk : Node3D
 
         BlockState previous = _blocks[x, y, z];
         if (GetBlockLightLevel(previous) != GetBlockLightLevel(block))
-            _lightsDirty = true;
+            MarkLightsDirty();
         if (CollisionGeometryChanged(previous, block))
-            _collisionDirty = true;
+            MarkCollisionDirty();
 
         _blocks[x, y, z] = block;
 
         // Natural growth must persist just like player changes.
         _modifiedBlocks[new Vector3I(x, y, z)] = block;
 
-        _isDirty = true;
+        MarkMeshDirty();
         NotifyBoundaryMeshChanged(x, y, z);
         NotifyLiquidAt(x, y, z, block);
     }
@@ -488,12 +510,12 @@ public partial class Chunk : Node3D
 
     public void MarkDirty()
     {
-        _isDirty = true;
+        MarkMeshDirty();
     }
 
     public void RequestRebuild()
     {
-        _isDirty = true;
+        MarkMeshDirty();
     }
 
     public override void _Process(double delta)
@@ -501,14 +523,23 @@ public partial class Chunk : Node3D
         if (_meshRebuildCooldown > 0f)
             _meshRebuildCooldown -= (float)delta;
 
-        if (_isDirty &&
+        // Dirty chunk meshes are rebuilt incrementally. This is especially
+        // important when a newly loaded chunk exposes faces on its neighbors.
+        if (_meshRebuildSteps == null &&
+            _isDirty &&
             IsGenerated &&
             _meshRebuildCooldown <= 0f)
         {
-            BuildMesh();
-            _isDirty = false;
-            _meshRebuildCooldown =
-                MeshRebuildMinInterval;
+            _meshRebuildSteps = BuildMeshSteps().GetEnumerator();
+        }
+
+        if (_meshRebuildSteps != null)
+        {
+            if (!_meshRebuildSteps.MoveNext())
+            {
+                _meshRebuildSteps.Dispose();
+                _meshRebuildSteps = null;
+            }
         }
 
         if (!IsGenerated)
@@ -591,7 +622,7 @@ public partial class Chunk : Node3D
                     BitMask = 0xFF
                 };
 
-            _isDirty = true;
+            MarkMeshDirty();
         }
     }
 
@@ -613,7 +644,7 @@ public partial class Chunk : Node3D
                     BitMask = 0xFF
                 };
 
-            _isDirty = true;
+            MarkMeshDirty();
         }
     }
 
@@ -650,7 +681,7 @@ public partial class Chunk : Node3D
             );
 
             _blocks[x, y, z] = wetSand2;
-            _isDirty = true;
+            MarkMeshDirty();
 
             return;
         }
@@ -942,6 +973,12 @@ public partial class Chunk : Node3D
 
     public IEnumerable<bool> BuildMeshSteps()
     {
+        int meshVersionAtStart = _meshDirtyVersion;
+        int lightsVersionAtStart = _lightsDirtyVersion;
+        int collisionVersionAtStart = _collisionDirtyVersion;
+        bool rebuildLights = _lightsDirty;
+        bool rebuildCollision = _collisionDirty;
+
         var solidSurfaces =
             new Dictionary<Texture2D, SurfaceTool>();
 
@@ -954,8 +991,6 @@ public partial class Chunk : Node3D
         // Collision meshes only need rebuilding when a block's collision
         // shape/target changed. Liquid level updates and visual overlays can
         // rebuild the render mesh without touching physics geometry.
-        bool rebuildCollision = _collisionDirty;
-
         SurfaceTool plantTargetSurface = null;
         if (rebuildCollision)
         {
@@ -966,7 +1001,7 @@ public partial class Chunk : Node3D
         bool hasPlantTargets = false;
         var blockResourceCache = new Dictionary<string, BlockResource>();
         List<(Vector3 Position, int LightLevel)> lightSources =
-            _lightsDirty ? new List<(Vector3 Position, int LightLevel)>() : null;
+            rebuildLights ? new List<(Vector3 Position, int LightLevel)>() : null;
 
         for (int x = 0; x < SIZE; x++)
         {
@@ -1207,6 +1242,8 @@ public partial class Chunk : Node3D
             int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
                 arrayMesh.SurfaceSetMaterial(surfIdx, GetCutoutMaterial(kvp.Key));
+
+            yield return true;
         }
 
         foreach (var kvp in solidSurfaces)
@@ -1219,6 +1256,8 @@ public partial class Chunk : Node3D
             int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
                 arrayMesh.SurfaceSetMaterial(surfIdx, GetSolidMaterial(kvp.Key));
+
+            yield return true;
         }
 
         foreach (var kvp in transparentSurfaces)
@@ -1229,6 +1268,8 @@ public partial class Chunk : Node3D
             int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
                 arrayMesh.SurfaceSetMaterial(surfIdx, GetTransparentMaterial(kvp.Key));
+
+            yield return true;
         }
 
         _meshInstance.Mesh = arrayMesh.GetSurfaceCount() > 0
@@ -1242,17 +1283,19 @@ public partial class Chunk : Node3D
             // after the last plant in a chunk is broken.
             CallDeferred("BuildCollision", solidOnlyMesh);
             CallDeferred("BuildPlantTargetCollision", plantTargetMesh);
-            _collisionDirty = false;
+            if (_collisionDirtyVersion == collisionVersionAtStart)
+                _collisionDirty = false;
         }
 
-        if (_lightsDirty)
+        if (rebuildLights)
         {
             RebuildBlockLights(lightSources);
-            _lightsDirty = false;
+            if (_lightsDirtyVersion == lightsVersionAtStart)
+                _lightsDirty = false;
         }
 
         IsGenerated = true;
-        _isDirty = false;
+        _isDirty = _meshDirtyVersion != meshVersionAtStart;
         _meshRebuildCooldown = MeshRebuildMinInterval;
     }
 
