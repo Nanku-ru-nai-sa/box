@@ -1057,10 +1057,12 @@ public bool IsMounted =>
         bool holdingHotbarItem = !string.IsNullOrEmpty(_heldVisualItemId);
         if (holdingHotbarItem)
         {
+            // Push the whole right arm much farther forward while an item
+            // is selected, with a little extra elbow extension to carry it.
             if (ReferenceEquals(parts, _rightArmParts))
-                pitch += 1.02f;
+                pitch += 1.72f;
             else if (ReferenceEquals(parts, _rightForearmParts))
-                pitch += 0.28f;
+                pitch += 0.48f;
         }
 
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
