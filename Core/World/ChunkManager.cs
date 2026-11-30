@@ -115,6 +115,7 @@ public partial class ChunkManager : Node3D
     private List<Vector3I> _chunksToLoad = new();
     private HashSet<Vector3I> _chunksToLoadSet = new();
     private readonly HashSet<Vector3I> _initialChunksPending = new();
+    private readonly HashSet<Vector3I> _desiredChunkSet = new();
 
     // Boundary maintenance is queued so entering a new chunk does not unload
     // many old chunks or rebuild all six neighbors in one frame.
@@ -526,6 +527,12 @@ public partial class ChunkManager : Node3D
 
             Vector3I chunkPos = _chunksToLoad[_chunkLoadQueueIndex++];
             _chunksToLoadSet.Remove(chunkPos);
+
+            // Old pending requests are kept in the queue across player chunk
+            // changes, but only positions still inside the current view window
+            // are allowed to start loading.
+            if (!_desiredChunkSet.Contains(chunkPos))
+                continue;
 
             int chunkBottomY = chunkPos.Y * Chunk.HEIGHT;
             if (chunkBottomY >= 288) continue;
@@ -967,9 +974,17 @@ public Vector2? LoadPlayerLook()
             playerChunk.Z
         );
 
-        _chunksToLoad.Clear();
-        _chunksToLoadSet.Clear();
-        _chunkLoadQueueIndex = 0;
+        // Compact already-consumed queue entries, but preserve pending work.
+        // Only newly entering chunks need to be sorted and inserted at the
+        // front of the pending queue.
+        if (_chunkLoadQueueIndex > 0)
+        {
+            _chunksToLoad.RemoveRange(0, _chunkLoadQueueIndex);
+            _chunkLoadQueueIndex = 0;
+        }
+
+        _desiredChunkSet.Clear();
+        var newlyQueuedChunks = new List<Vector3I>();
 
         if (!IsInitialLoadComplete)
             _initialChunksPending.Clear();
@@ -1022,21 +1037,29 @@ public Vector2? LoadPlayerLook()
                     if (isInitialCore)
                         InitialLoadTargetCount++;
 
+                    _desiredChunkSet.Add(chunkPos);
+
+                    if (!IsInitialLoadComplete && isInitialCore)
+                        _initialChunksPending.Add(chunkPos);
+
                     if (_chunks.ContainsKey(chunkPos))
+                    {
+                        _initialChunksPending.Remove(chunkPos);
+                        continue;
+                    }
+
+                    // The active chunk is already being generated; do not add
+                    // a duplicate request for it after the player crosses a border.
+                    if (_activeChunk != null && _activeChunkPosition == chunkPos)
                         continue;
 
                     if (_chunksToLoadSet.Add(chunkPos))
-                    {
-                        _chunksToLoad.Add(chunkPos);
-
-                        if (!IsInitialLoadComplete && isInitialCore)
-                            _initialChunksPending.Add(chunkPos);
-                    }
+                        newlyQueuedChunks.Add(chunkPos);
                 }
             }
         }
 
-        _chunksToLoad.Sort((a, b) =>
+        newlyQueuedChunks.Sort((a, b) =>
         {
             Vector3I da = a - loadCenterChunk;
             Vector3I db = b - loadCenterChunk;
@@ -1057,6 +1080,11 @@ public Vector2? LoadPlayerLook()
             float distB = db.X * db.X + db.Z * db.Z + db.Y * db.Y * 1.5f;
             return distA.CompareTo(distB);
         });
+
+        // New chunks near the player take priority; older pending requests
+        // remain queued behind them and are skipped if they leave the view.
+        if (newlyQueuedChunks.Count > 0)
+            _chunksToLoad.InsertRange(_chunkLoadQueueIndex, newlyQueuedChunks);
 
         float unloadHorizontalRadius = RenderDistance + 1f;
         float unloadVerticalRadius = VerticalRenderDistance + 1f;
@@ -1250,6 +1278,14 @@ public Vector2? LoadPlayerLook()
 
         _chunks[chunkPos] = chunk;
         RefreshNeighborChunkMeshes(chunkPos);
+
+        // A chunk whose generation finished after the player moved away can
+        // be safely unloaded through the same paced queue as other old chunks.
+        if (!_desiredChunkSet.Contains(chunkPos) &&
+            _chunksToUnloadSet.Add(chunkPos))
+        {
+            _chunksToUnload.Enqueue(chunkPos);
+        }
 
         var columnKey = new Vector2I(chunkPos.X, chunkPos.Z);
         _columnRefCount[columnKey] = _columnRefCount.GetValueOrDefault(columnKey, 0) + 1;
