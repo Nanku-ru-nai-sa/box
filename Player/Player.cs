@@ -1070,8 +1070,9 @@ public bool IsMounted =>
             ReferenceEquals(parts, _rightForearmParts);
         bool isHeldArmPart = isHeldUpperArm || isHeldForearm;
 
-        // In first-person, bring the held arm just 2 pixels toward the
-        // camera while preserving its actual post-reparent shoulder position.
+        // In first-person, shift the held shoulder 2 pixels outward so
+        // the item sits nearer the screen edge without pushing it toward
+        // the camera or changing its height.
         if (ReferenceEquals(parts, _rightArmParts) &&
             _rightArmParts.Count > 0 &&
             _rightArmParts[0].Node != null &&
@@ -1080,7 +1081,7 @@ public bool IsMounted =>
             _rightArmParts[0].Node.Position =
                 _rightShoulderRestPosition +
                 (holdingHotbarItem && _cameraMode == 0
-                    ? new Vector3(0f, 0f, PixelWorldSize * 2f)
+                    ? new Vector3(PixelWorldSize * 2f, 0f, 0f)
                     : Vector3.Zero);
         }
 
@@ -1169,8 +1170,8 @@ public bool IsMounted =>
             Vector3 target = part.RestRotation +
                 new Vector3(pitch, yaw, roll) * poseBlend;
 
-            // When looking down, do not let the held upper arm drop below
-            // the matching resting height of the other arm.
+            // When lowering the held hand, stop its upper arm at the
+            // opposite arm's angle instead of letting it swing past it.
             if (isHeldUpperArm && _cameraMode == 0 &&
                 _leftArmParts.Count > 0 &&
                 _leftArmParts[0].Node != null &&
