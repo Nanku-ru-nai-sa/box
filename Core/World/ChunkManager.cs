@@ -112,6 +112,10 @@ public partial class ChunkManager : Node3D
 [Signal] public delegate void WorldReadyEventHandler();
 
     private Dictionary<Vector3I, Chunk> _chunks = new();
+    // Guaranteed-air chunks are tracked as coordinates only. This avoids
+    // allocating thousands of empty Chunk nodes, voxel arrays, meshes and
+    // collision bodies while exploring normal/flat/one-block worlds.
+    private HashSet<Vector3I> _knownEmptyChunks = new();
     private List<Vector3I> _chunksToLoad = new();
     private HashSet<Vector3I> _chunksToLoadSet = new();
     private readonly HashSet<Vector3I> _initialChunksPending = new();
@@ -123,6 +127,8 @@ public partial class ChunkManager : Node3D
     private const int InitialLoadVerticalRadius = 1;
     private const int SimulationHorizontalRadius = 4;
     private const int SimulationVerticalRadius = 2;
+    private const int ActiveSimulationDistance = 4;
+    private const int ActiveSimulationVerticalDistance = 2;
 
     // How much time (in milliseconds) LoadChunk work is allowed to eat per
     // frame, instead of a flat "load N chunks" count. A flat count either
@@ -975,7 +981,8 @@ public Vector2? LoadPlayerLook()
                     if (isInitialCore)
                         InitialLoadTargetCount++;
 
-                    if (_chunks.ContainsKey(chunkPos))
+                    if (_chunks.ContainsKey(chunkPos) ||
+                        _knownEmptyChunks.Contains(chunkPos))
                         continue;
 
                     if (_chunksToLoadSet.Add(chunkPos))
@@ -988,6 +995,11 @@ public Vector2? LoadPlayerLook()
                 }
             }
         }
+
+        _knownEmptyChunks.RemoveWhere(pos =>
+            Mathf.Abs(pos.X - playerChunk.X) > RenderDistance + 2 ||
+            Mathf.Abs(pos.Z - playerChunk.Z) > RenderDistance + 2 ||
+            Mathf.Abs(pos.Y - playerChunk.Y) > VerticalRenderDistance + 2);
 
         _chunksToLoad.Sort((a, b) =>
         {
@@ -1031,6 +1043,11 @@ public Vector2? LoadPlayerLook()
 
         foreach (var pos in toUnload)
             UnloadChunk(pos);
+
+        // Random block simulation is intentionally local. Distant chunks
+        // remain rendered and editable, but do not spend CPU sampling grass.
+        foreach (var pair in _chunks)
+            pair.Value.SetRandomTicksEnabled(IsWithinActiveSimulationRange(pair.Key, playerChunk));
     }
 
     private void RefreshNeighborChunkMeshes(Vector3I chunkPos)
@@ -1089,15 +1106,83 @@ public Vector2? LoadPlayerLook()
         }
     }
 
+    private bool IsWithinActiveSimulationRange(Vector3I chunkPos, Vector3I playerChunk)
+    {
+        return Mathf.Abs(chunkPos.X - playerChunk.X) <= ActiveSimulationDistance &&
+               Mathf.Abs(chunkPos.Z - playerChunk.Z) <= ActiveSimulationDistance &&
+               Mathf.Abs(chunkPos.Y - playerChunk.Y) <= ActiveSimulationVerticalDistance;
+    }
+
+    private bool IsChunkGuaranteedEmpty(Vector3I chunkPos)
+    {
+        // Normal terrain has a hard stop line at Y=208, and water ends far
+        // below it, so chunk Y=13 and above are always air.
+        if (WorldType == WorldGenType.Normal)
+            return chunkPos.Y >= 13;
+
+        if (WorldType == WorldGenType.Flat)
+            return chunkPos.Y != Mathf.FloorToInt((float)FlatGroundHeight / Chunk.HEIGHT);
+
+        if (WorldType == WorldGenType.OneBlock)
+            return chunkPos.X != 0 ||
+                   chunkPos.Z != 0 ||
+                   chunkPos.Y != Mathf.FloorToInt((float)OneBlockHeight / Chunk.HEIGHT);
+
+        // Sky-island chunks can contain terrain throughout the full height.
+        return false;
+    }
+
+    private void RegisterLoadedChunk(Vector3I chunkPos)
+    {
+        var columnKey = new Vector2I(chunkPos.X, chunkPos.Z);
+        _columnRefCount[columnKey] = _columnRefCount.GetValueOrDefault(columnKey, 0) + 1;
+    }
+
+    private Chunk CreateEmptyChunkForEdit(Vector3I chunkPos)
+    {
+        var chunk = new Chunk();
+        chunk.SetChunkManager(this);
+        AddChild(chunk);
+        chunk.Initialize(chunkPos);
+        chunk.MarkGeneratedEmpty();
+
+        Vector3I playerChunk = _player != null ? WorldToChunk(_player.GlobalPosition) : chunkPos;
+        chunk.SetRandomTicksEnabled(IsWithinActiveSimulationRange(chunkPos, playerChunk));
+
+        _chunks[chunkPos] = chunk;
+        RegisterLoadedChunk(chunkPos);
+        return chunk;
+    }
+
     private void LoadChunk(Vector3I chunkPos)
     {
         if (_chunks.ContainsKey(chunkPos)) return;
+
+        bool guaranteedEmpty = IsChunkGuaranteedEmpty(chunkPos);
+        string savedChunkPath = $"{SaveDirectory}chunk_{chunkPos.X}_{chunkPos.Y}_{chunkPos.Z}.json";
+
+        // Saved edits take precedence over the empty-world shortcut.
+        if (guaranteedEmpty && !FileAccess.FileExists(savedChunkPath))
+        {
+            _knownEmptyChunks.Add(chunkPos);
+            return;
+        }
+
+        _knownEmptyChunks.Remove(chunkPos);
 
         var chunk = new Chunk();
         chunk.SetChunkManager(this);
         AddChild(chunk);
         chunk.Initialize(chunkPos);
-        GenerateChunk(chunk, chunkPos);
+
+        Vector3I playerChunk = _player != null ? WorldToChunk(_player.GlobalPosition) : chunkPos;
+        chunk.SetRandomTicksEnabled(IsWithinActiveSimulationRange(chunkPos, playerChunk));
+
+        if (guaranteedEmpty)
+            chunk.MarkGeneratedEmpty();
+        else
+            GenerateChunk(chunk, chunkPos);
+
         LoadChunkModifications(chunk, chunkPos);
 
         // Re-queue liquid blocks from saved modifications. Generated liquids
@@ -1120,8 +1205,7 @@ public Vector2? LoadPlayerLook()
         _chunks[chunkPos] = chunk;
         RefreshNeighborChunkMeshes(chunkPos);
 
-        var columnKey = new Vector2I(chunkPos.X, chunkPos.Z);
-        _columnRefCount[columnKey] = _columnRefCount.GetValueOrDefault(columnKey, 0) + 1;
+        RegisterLoadedChunk(chunkPos);
     }
 
     private void UnloadChunk(Vector3I chunkPos)
@@ -2599,7 +2683,14 @@ public Vector3 GetWorldSpawnPosition()
     {
         Vector3I chunkPos = WorldToChunk(worldPos);
         if (!_chunks.TryGetValue(chunkPos, out Chunk chunk))
-            return;
+        {
+            if (state.IsAir() || !_knownEmptyChunks.Remove(chunkPos))
+                return;
+
+            // A player may build into a coordinate-only empty chunk.
+            // Materialize it only when a real block is placed there.
+            chunk = CreateEmptyChunkForEdit(chunkPos);
+        }
 
         int localX = worldPos.X - chunkPos.X * Chunk.SIZE;
         int localY = worldPos.Y - chunkPos.Y * Chunk.HEIGHT;
