@@ -172,6 +172,9 @@ public partial class Player : CharacterBody3D
 
     private void TryBreakBlock()
     {
+        // Every mining attempt gets a short forward/downward arm swing.
+        _breakSwingTimer = BreakSwingDuration;
+
         if (!_rayCast.IsColliding())
         {
             ResetBreak();
@@ -898,6 +901,9 @@ else if (b.BlockId is "crate" or "barrel")
 
     private void TryPlaceBlock()
     {
+        // Restore the quick arm thrust used when attempting to place a block.
+        _placeSwingTimer = PlaceSwingDuration;
+
         if (!_rayCast.IsColliding() || string.IsNullOrEmpty(_selectedBlockId))
             return;
 
