@@ -81,6 +81,8 @@ public partial class Player : CharacterBody3D
     private const float DropForwardSpeed = 7.5f;
     private const float DropUpSpeed = 1.0f;
     private const float DropSpawnHeight = 1.0f;
+    private float _heldItemThrowTimer = 0f;
+    private const float HeldItemThrowDuration = 0.24f;
     private string _selectedBlockId = "";
     private MeshInstance3D _blockOutline;
 
@@ -1064,8 +1066,12 @@ public bool IsMounted =>
             // While walking, retain the normal gait pose. As movement fades
             // out, smoothly raise the arm into its item-holding position.
             float idleBlend = 1f - Mathf.Clamp(_locomotionBlend, 0f, 1f);
-            float heldPitch = isHeldUpperArm ? 0.52992f : 0.14592f;
-            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend);
+            float heldPitch = isHeldUpperArm ? 0.582912f : 0.160512f;
+            float throwBlend = _heldItemThrowTimer > 0f
+                ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
+                : 0f;
+            float throwLift = isHeldUpperArm ? 0.20f : 0.12f;
+            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) - throwLift * throwBlend;
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
         }
@@ -2188,6 +2194,7 @@ public bool IsMounted =>
 
     public override void _Process(double delta)
 {
+    _heldItemThrowTimer = Mathf.Max(0f, _heldItemThrowTimer - (float)delta);
     UpdateFirstPersonArms((float)delta);
     UpdatePlayerHeadLook();
     UpdateFirstPersonBodyLegFade((float)delta);
@@ -3511,7 +3518,8 @@ if (key.Keycode == Key.Escape)
         {
             _isDropping = true;
             _dropTimer = 0f;
-            DropOneItem();
+            if (DropOneItem())
+                _heldItemThrowTimer = HeldItemThrowDuration;
         }
 
         // =====================================================
