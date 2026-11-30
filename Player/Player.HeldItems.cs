@@ -202,10 +202,10 @@ public partial class Player : CharacterBody3D
             Mesh = mesh,
             MaterialOverride = material,
             Position = new Vector3(0f, objectHeight * 0.5f, 0f),
-            // Keep the long axis of tool-shaped item art parallel with
-            // the forearm. The forearm itself supplies the held angle, rather
-            // than twisting the item into a food-like presentation.
-            RotationDegrees = Vector3.Zero
+            // Turn the extruded pixel-art item inward by 90 degrees so its
+            // narrow side faces the camera, like a held Minecraft tool,
+            // rather than presenting the broad face like food.
+            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(0f, 90f, 0f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
