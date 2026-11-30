@@ -1242,6 +1242,8 @@ public partial class Chunk : Node3D
             plantTargetSurface.Commit(
                 plantTargetMesh
             );
+
+            yield return true;
         }
 
         foreach (var kvp in cutoutSurfaces)
