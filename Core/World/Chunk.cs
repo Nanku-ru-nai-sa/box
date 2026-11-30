@@ -935,6 +935,13 @@ public partial class Chunk : Node3D
 
     public void BuildMesh()
     {
+        foreach (bool _ in BuildMeshSteps())
+        {
+        }
+    }
+
+    public IEnumerable<bool> BuildMeshSteps()
+    {
         var solidSurfaces =
             new Dictionary<Texture2D, SurfaceTool>();
 
@@ -1172,6 +1179,10 @@ public partial class Chunk : Node3D
                         );
                     }
                 }
+
+                // Yield after each 16-block row so first-time chunk meshes
+                // share the streaming frame budget instead of causing a spike.
+                yield return true;
             }
         }
 
