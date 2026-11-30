@@ -179,7 +179,7 @@ public partial class Player : CharacterBody3D
             }
 
             float depth = PixelWorldSize;
-            mesh = BuildHeldItemPrism(width, height, depth);
+            mesh = BuildHeldVoxelSprite(texture, width, height, depth);
             objectHeight = height;
         }
 
@@ -202,10 +202,9 @@ public partial class Player : CharacterBody3D
             Mesh = mesh,
             MaterialOverride = material,
             Position = new Vector3(0f, objectHeight * 0.5f, 0f),
-            // Flat item faces the direction the player faces and is tilted
-            // diagonally like the familiar Minecraft held-item pose. Blocks
-            // stay square-on instead of being rotated diagonally.
-            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(0f, 0f, -45f)
+            // Minecraft-like in-hand transform: keep the pixel-art face
+            // turned toward the player while pitching it through 3D space.
+            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(-35f, 0f, -18f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
@@ -293,32 +292,101 @@ public partial class Player : CharacterBody3D
         return st.Commit();
     }
 
-    private Mesh BuildHeldItemPrism(float width, float height, float depth)
+    // Build the item as an actual extruded pixel-art model. Every opaque
+    // source pixel becomes a tiny voxel, and only exposed faces are emitted.
+    // This keeps the silhouette and side pixels crisp instead of stretching
+    // one centre colour across the entire edge of a flat rectangle.
+    private Mesh BuildHeldVoxelSprite(Texture2D texture, float width, float height, float depth)
     {
+        if (texture == null)
+            return null;
+
+        Image image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+            return null;
+        image.Convert(Image.Format.Rgba8);
+
+        int imageWidth = image.GetWidth();
+        int imageHeight = image.GetHeight();
+        float pixelWidth = width / imageWidth;
+        float pixelHeight = height / imageHeight;
+        float pixelDepth = Mathf.Max(depth, Mathf.Min(pixelWidth, pixelHeight));
+        float leftEdge = -width * 0.5f;
+        float topEdge = height * 0.5f;
+        float frontZ = -pixelDepth * 0.5f;
+        float backZ = pixelDepth * 0.5f;
+
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        float x = width * 0.5f;
-        float y = height * 0.5f;
-        float z = depth * 0.5f;
+        for (int py = 0; py < imageHeight; py++)
+        {
+            for (int px = 0; px < imageWidth; px++)
+            {
+                Color pixel = image.GetPixel(px, py);
+                if (pixel.A < 0.5f)
+                    continue;
 
-        // Front and back retain the complete inventory image.
-        AddHeldQuad(st, new Vector3(-x, -y, -z), new Vector3(x, -y, -z),
-            new Vector3(x, y, -z), new Vector3(-x, y, -z), Vector3.Forward);
-        AddHeldQuad(st, new Vector3(x, -y, z), new Vector3(-x, -y, z),
-            new Vector3(-x, y, z), new Vector3(x, y, z), Vector3.Back);
+                float x0 = leftEdge + px * pixelWidth;
+                float x1 = x0 + pixelWidth;
+                float y1 = topEdge - py * pixelHeight;
+                float y0 = y1 - pixelHeight;
+                Vector2 uv = new Vector2(
+                    (px + 0.5f) / imageWidth,
+                    (py + 0.5f) / imageHeight);
 
-        // Thin side faces complete the one-pixel-thick 3D shape.
-        AddHeldSideQuad(st, new Vector3(-x, -y, z), new Vector3(-x, -y, -z),
-            new Vector3(-x, y, -z), new Vector3(-x, y, z), Vector3.Left);
-        AddHeldSideQuad(st, new Vector3(x, -y, -z), new Vector3(x, -y, z),
-            new Vector3(x, y, z), new Vector3(x, y, -z), Vector3.Right);
-        AddHeldSideQuad(st, new Vector3(-x, y, -z), new Vector3(x, y, -z),
-            new Vector3(x, y, z), new Vector3(-x, y, z), Vector3.Up);
-        AddHeldSideQuad(st, new Vector3(-x, -y, z), new Vector3(x, -y, z),
-            new Vector3(x, -y, -z), new Vector3(-x, -y, -z), Vector3.Down);
+                // Front and back faces are emitted for every opaque pixel.
+                AddHeldPixelQuad(st,
+                    new Vector3(x0, y0, frontZ),
+                    new Vector3(x1, y0, frontZ),
+                    new Vector3(x1, y1, frontZ),
+                    new Vector3(x0, y1, frontZ),
+                    Vector3.Forward, uv);
+                AddHeldPixelQuad(st,
+                    new Vector3(x1, y0, backZ),
+                    new Vector3(x0, y0, backZ),
+                    new Vector3(x0, y1, backZ),
+                    new Vector3(x1, y1, backZ),
+                    Vector3.Back, uv);
+
+                // Emit side faces only where this pixel borders transparency
+                // or the edge of the source image.
+                if (px == 0 || image.GetPixel(px - 1, py).A < 0.5f)
+                    AddHeldPixelQuad(st,
+                        new Vector3(x0, y0, backZ), new Vector3(x0, y0, frontZ),
+                        new Vector3(x0, y1, frontZ), new Vector3(x0, y1, backZ),
+                        Vector3.Left, uv);
+                if (px == imageWidth - 1 || image.GetPixel(px + 1, py).A < 0.5f)
+                    AddHeldPixelQuad(st,
+                        new Vector3(x1, y0, frontZ), new Vector3(x1, y0, backZ),
+                        new Vector3(x1, y1, backZ), new Vector3(x1, y1, frontZ),
+                        Vector3.Right, uv);
+                if (py == 0 || image.GetPixel(px, py - 1).A < 0.5f)
+                    AddHeldPixelQuad(st,
+                        new Vector3(x0, y1, frontZ), new Vector3(x1, y1, frontZ),
+                        new Vector3(x1, y1, backZ), new Vector3(x0, y1, backZ),
+                        Vector3.Up, uv);
+                if (py == imageHeight - 1 || image.GetPixel(px, py + 1).A < 0.5f)
+                    AddHeldPixelQuad(st,
+                        new Vector3(x0, y0, backZ), new Vector3(x1, y0, backZ),
+                        new Vector3(x1, y0, frontZ), new Vector3(x0, y0, frontZ),
+                        Vector3.Down, uv);
+            }
+        }
 
         return st.Commit();
+    }
+
+    private void AddHeldPixelQuad(
+        SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+        Vector3 normal, Vector2 uv)
+    {
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(c);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(b);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(d);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(c);
     }
 
     private void AddHeldSideQuad(
