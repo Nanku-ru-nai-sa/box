@@ -84,6 +84,8 @@ public partial class Player : CharacterBody3D
     private const float DropSpawnHeight = 1.0f;
     private float _heldItemThrowTimer = 0f;
     private const float HeldItemThrowDuration = 0.24f;
+    private float _heldBlockPlaceTimer = 0f;
+    private const float HeldBlockPlaceDuration = 0.24f;
     private string _selectedBlockId = "";
     private MeshInstance3D _blockOutline;
 
@@ -1064,7 +1066,8 @@ public bool IsMounted =>
         // Keep the item arm in a steady tool-holding pose. Unlike the empty
         // arm, it must not counter-swing with the walking animation.
         bool holdingHotbarItem = !string.IsNullOrEmpty(_heldVisualItemId) ||
-            _heldItemThrowTimer > 0f;
+            _heldItemThrowTimer > 0f ||
+            _heldBlockPlaceTimer > 0f;
         bool isHeldUpperArm = holdingHotbarItem &&
             ReferenceEquals(parts, _rightArmParts);
         bool isHeldForearm = holdingHotbarItem &&
@@ -1096,9 +1099,14 @@ public bool IsMounted =>
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
+            float placeBlend = _heldBlockPlaceTimer > 0f
+                ? Mathf.Sin((1f - _heldBlockPlaceTimer / HeldBlockPlaceDuration) * Mathf.Pi)
+                : 0f;
             float throwLift = isHeldUpperArm ? 0.75f : 0.45f;
-            // Positive pitch sends the throwing arm outward instead of folding it inward.
-            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend;
+            // Item throws keep their full motion; block placement uses half strength.
+            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) +
+                throwLift * throwBlend +
+                throwLift * placeBlend * 0.5f;
 
             // In first person, rotate the held upper arm with the camera's
             // pitch. The forearm and held item inherit this through the arm
@@ -2244,6 +2252,7 @@ public bool IsMounted =>
     public override void _Process(double delta)
 {
     _heldItemThrowTimer = Mathf.Max(0f, _heldItemThrowTimer - (float)delta);
+    _heldBlockPlaceTimer = Mathf.Max(0f, _heldBlockPlaceTimer - (float)delta);
     UpdateFirstPersonArms((float)delta);
     UpdatePlayerHeadLook();
     UpdateFirstPersonBodyLegFade((float)delta);
