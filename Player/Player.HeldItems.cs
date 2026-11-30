@@ -173,11 +173,11 @@ public partial class Player : CharacterBody3D
         }
         else
         {
-            // Raise ordinary held tools/items by one pixel while keeping their
-            // established forward offset, size, and hand attachment.
+            // Lower ordinary held tools/items by half a pixel from the last position,
+            // keeping their established forward offset, size, and hand attachment.
             _heldItemRoot.Position = new Vector3(
                 _heldItemRoot.Position.X,
-                _heldItemAnchorY - PixelWorldSize * 6f,
+                _heldItemAnchorY - PixelWorldSize * 6.5f,
                 _heldItemFrontZ - PixelWorldSize
             );
 
@@ -224,10 +224,10 @@ public partial class Player : CharacterBody3D
             // so the icon is upright from the player's first-person view.
             // Pitch the held object 45 degrees upward/back toward the player.
             // Keep the block's existing held angle. Restore only the ordinary
-            // item PNG around the vertical axis so the artwork faces the camera correctly.
+            // item PNG 180 degrees clockwise around its facing axis.
             RotationDegrees = isBlock
                 ? new Vector3(-45f, 0f, 0f)
-                : new Vector3(0f, 270f, 225f)
+                : new Vector3(0f, 270f, 405f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
