@@ -88,19 +88,19 @@ public partial class Chunk : Node3D
 
     private void MarkMeshDirty()
     {
-        MarkMeshDirty();
+        _isDirty = true;
         _meshDirtyVersion++;
     }
 
     private void MarkLightsDirty()
     {
-        MarkLightsDirty();
+        _lightsDirty = true;
         _lightsDirtyVersion++;
     }
 
     private void MarkCollisionDirty()
     {
-        MarkCollisionDirty();
+        _collisionDirty = true;
         _collisionDirtyVersion++;
     }
 
