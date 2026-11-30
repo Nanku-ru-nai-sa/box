@@ -1885,6 +1885,62 @@ public Vector2? LoadPlayerLook()
 
         return result;
     }
+
+    // Incremental equivalent of GetSurfaceHeight for chunk generation.
+    // Each density sample yields back to the streaming scheduler, keeping
+    // the expensive first-time 208-block column scan from becoming one
+    // uninterruptible frame spike. Negative values are progress markers;
+    // the final non-negative value is the cached surface height.
+    private IEnumerable<int> GetSurfaceHeightSteps(int worldX, int worldZ)
+    {
+        var key = new Vector2I(worldX, worldZ);
+        if (_surfaceHeightCache.TryGetValue(key, out int cached))
+        {
+            yield return cached;
+            yield break;
+        }
+
+        if (WorldType == WorldGenType.Flat)
+        {
+            int flatSurface = FlatGroundHeight >= 0 && FlatGroundHeight < 288
+                ? FlatGroundHeight
+                : 0;
+            _surfaceHeightCache[key] = flatSurface;
+            yield return flatSurface;
+            yield break;
+        }
+
+        if (WorldType == WorldGenType.OneBlock)
+        {
+            int oneBlockSurface =
+                worldX == 0 && worldZ == 0 &&
+                OneBlockHeight >= 0 && OneBlockHeight < 288
+                    ? OneBlockHeight
+                    : 0;
+            _surfaceHeightCache[key] = oneBlockSurface;
+            yield return oneBlockSurface;
+            yield break;
+        }
+
+        int searchTop = WorldType == WorldGenType.Normal ? 208 : 288;
+        int result = 0;
+        for (int y = searchTop; y >= 0; y--)
+        {
+            if (GetDensity(worldX, y, worldZ) > 0f)
+            {
+                result = y;
+                _surfaceHeightCache[key] = result;
+                yield return result;
+                yield break;
+            }
+
+            yield return -1;
+        }
+
+        _surfaceHeightCache[key] = result;
+        yield return result;
+    }
+
 public Vector3 GetWorldSpawnPosition()
 {
     const int spawnX = 0;
@@ -1996,7 +2052,15 @@ public Vector3 GetWorldSpawnPosition()
                 // cave ceilings/walls don't get mistaken for the actual
                 // ground surface and coated in dirt/grass - that mix-up was
                 // why caves were coming out full of dirt.
-                int trueSurfaceY = GetSurfaceHeight(worldX, worldZ);
+                int trueSurfaceY = 0;
+                foreach (int surfaceStep in GetSurfaceHeightSteps(worldX, worldZ))
+                {
+                    if (surfaceStep < 0)
+                        yield return true;
+                    else
+                        trueSurfaceY = surfaceStep;
+                }
+
                 int topsoilDepth = GetTopsoilDepth(worldX, worldZ);
 
                 for (int y = 0; y < Chunk.HEIGHT; y++)
@@ -2192,11 +2256,8 @@ public Vector3 GetWorldSpawnPosition()
                         block = new BlockState { BlockId = "wet_sand1", BitMask = 0xFF };
 
                     chunk.SetBlockInternal(x, y, z, block);
+                    yield return true;
                 }
-
-                // Yield after each complete X/Z column. A single column is
-                // bounded work, so terrain generation can resume next frame.
-                yield return true;
             }
         }
 
