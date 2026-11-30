@@ -488,6 +488,10 @@ public partial class ChunkManager : Node3D
         double msBudget = IsInitialLoadComplete ? ChunkMsBudgetStreaming : ChunkMsBudgetInitial;
         var frameTimer = Stopwatch.StartNew();
 
+        // Neighbor/edit meshes share the same frame budget as terrain
+        // generation, so they cannot stack on top of a full generation slice.
+        ProcessChunkMeshRebuildQueue();
+
         while (frameTimer.Elapsed.TotalMilliseconds < msBudget)
         {
             if (_activeChunkGeneration == null)
@@ -560,8 +564,6 @@ public partial class ChunkManager : Node3D
                 break;
             }
         }
-
-        ProcessChunkMeshRebuildQueue();
 
         // Advance an index instead of removing item zero (which shifts the
         // entire remaining list every time a chunk is loaded).
