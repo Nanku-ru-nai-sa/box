@@ -1085,6 +1085,10 @@ public bool IsMounted =>
             pitch += placeSwing * 0.82f + breakSwing * 1.20f;
         else if (ReferenceEquals(parts, _rightForearmParts))
             pitch += placeSwing * 0.32f + breakSwing * 0.52f;
+        bool isActionArmPart =
+            (ReferenceEquals(parts, _rightArmParts) ||
+             ReferenceEquals(parts, _rightForearmParts)) &&
+            (_placeSwingTimer > 0f || _breakSwingTimer > 0f);
         if (isHeldArmPart)
         {
             // While walking, retain the normal gait pose. As movement fades
@@ -1156,7 +1160,7 @@ public bool IsMounted =>
 
             // The held arm follows the full walk cycle while moving. At
             // idle, the blended holding pose takes over at full strength.
-            float poseBlend = isHeldArmPart
+            float poseBlend = isHeldArmPart || isActionArmPart
                 ? 1f
                 : _locomotionBlend;
             Vector3 target = part.RestRotation +
