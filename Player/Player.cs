@@ -1058,17 +1058,16 @@ public bool IsMounted =>
             ReferenceEquals(parts, _rightArmParts);
         bool isHeldForearm = holdingHotbarItem &&
             ReferenceEquals(parts, _rightForearmParts);
-        if (isHeldUpperArm)
+        bool isHeldArmPart = isHeldUpperArm || isHeldForearm;
+        if (isHeldArmPart)
         {
-            pitch = 0.6624f;
-            yaw = 0f;
-            roll = 0f;
-        }
-        else if (isHeldForearm)
-        {
-            pitch = 0.1824f;
-            yaw = 0f;
-            roll = 0f;
+            // While walking, retain the normal gait pose. As movement fades
+            // out, smoothly raise the arm into its item-holding position.
+            float idleBlend = 1f - Mathf.Clamp(_locomotionBlend, 0f, 1f);
+            float heldPitch = isHeldUpperArm ? 0.52992f : 0.14592f;
+            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend);
+            yaw = Mathf.Lerp(yaw, 0f, idleBlend);
+            roll = Mathf.Lerp(roll, 0f, idleBlend);
         }
 
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
@@ -1124,9 +1123,9 @@ public bool IsMounted =>
             if (part.Node == null || !IsInstanceValid(part.Node))
                 continue;
 
-            // A held right arm uses a full-strength fixed pose even while
-            // standing; the locomotion blend must not weaken or swing it.
-            float poseBlend = isHeldUpperArm || isHeldForearm
+            // The held arm follows the full walk cycle while moving. At
+            // idle, the blended holding pose takes over at full strength.
+            float poseBlend = isHeldArmPart
                 ? 1f
                 : _locomotionBlend;
             Vector3 target = part.RestRotation +
