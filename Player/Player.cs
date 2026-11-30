@@ -1070,20 +1070,15 @@ public bool IsMounted =>
             ReferenceEquals(parts, _rightForearmParts);
         bool isHeldArmPart = isHeldUpperArm || isHeldForearm;
 
-        // Keep the held arm connected to its normal shoulder/elbow
-        // animation hierarchy. In first-person, move that shoulder pivot
-        // outward and upward by two texture pixels; the hand and held item
-        // follow naturally as part of the character pose.
+        // Keep the shoulder pivot exactly at its rigged attachment point.
+        // The held-arm adjustment below is rotational only, so the shoulder
+        // stays connected to the torso and the hand follows the arm animation.
         if (ReferenceEquals(parts, _rightArmParts) &&
             _rightArmParts.Count > 0 &&
             _rightArmParts[0].Node != null &&
             IsInstanceValid(_rightArmParts[0].Node))
         {
-            _rightArmParts[0].Node.Position =
-                _rightShoulderRestPosition +
-                (holdingHotbarItem && _cameraMode == 0
-                    ? new Vector3(PixelWorldSize * 2f, PixelWorldSize * 2f, 0f)
-                    : Vector3.Zero);
+            _rightArmParts[0].Node.Position = _rightShoulderRestPosition;
         }
 
         if (isHeldArmPart)
@@ -1108,6 +1103,12 @@ public bool IsMounted =>
 
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
+
+            // In first-person, angle the attached upper arm slightly outward.
+            // This rotates the whole connected limb at the shoulder joint,
+            // lifting the hand in the view without translating the shoulder.
+            if (isHeldUpperArm && _cameraMode == 0)
+                roll += 0.24f;
         }
 
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
