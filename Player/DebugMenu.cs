@@ -5,7 +5,9 @@ using System.Collections.Generic;
 public partial class DebugMenu : CanvasLayer
 {
     private Panel _panel;
+    private Panel _buttonPanel;
     private VBoxContainer _content;
+    private VBoxContainer _buttonContent;
     private VBoxContainer _debugLines;
     private readonly List<BitmapFontLabel> _lineLabels = new();
     private BitmapFontButton _pauseTimeButton;
@@ -26,6 +28,7 @@ public partial class DebugMenu : CanvasLayer
         BuildMenu();
         _visible = false;
         _panel.Visible = false;
+        _buttonPanel.Visible = false;
     }
 
     public override void _Process(double delta)
@@ -98,12 +101,46 @@ public partial class DebugMenu : CanvasLayer
         );
         AddChild(_panel);
 
+        _buttonPanel = new Panel
+        {
+            Position = new Vector2(Mathf.Max(12f, viewportSize.X - 312f), 12f),
+            Size = new Vector2(300f, Mathf.Max(320f, viewportSize.Y - 24f)),
+            ProcessMode = ProcessModeEnum.Always,
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            ClipContents = true
+        };
+        AddChild(_buttonPanel);
+
         var style = new StyleBoxFlat();
         style.BgColor = new Color(0.035f, 0.035f, 0.045f, 0.96f);
         style.SetBorderWidthAll(2);
         style.BorderColor = new Color(0.48f, 0.48f, 0.48f, 0.95f);
         style.SetCornerRadiusAll(5);
         _panel.AddThemeStyleboxOverride("panel", style);
+        _buttonPanel.AddThemeStyleboxOverride("panel", (StyleBoxFlat)style.Duplicate());
+
+        var buttonScroll = new ScrollContainer
+        {
+            Position = new Vector2(10f, 10f),
+            Size = _buttonPanel.Size - new Vector2(20f, 20f),
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto
+        };
+        _buttonPanel.AddChild(buttonScroll);
+        _buttonContent = new VBoxContainer();
+        _buttonContent.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _buttonContent.AddThemeConstantOverride("separation", 7);
+        buttonScroll.AddChild(_buttonContent);
+
+        var buttonHeading = new BitmapFontLabel
+        {
+            Text = "DEBUG CONTROLS",
+            PixelScale = 4,
+            FontColor = Colors.White,
+            CustomMinimumSize = new Vector2(0f, 24f),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        _buttonContent.AddChild(buttonHeading);
 
         var scroll = new ScrollContainer
         {
@@ -138,6 +175,7 @@ public partial class DebugMenu : CanvasLayer
         CreateTestButton("Advance One Hour  [F10]", AdvanceHour);
         _seasonLockButton = CreateTestButton("Toggle Season Lock  [F9]", ToggleSeasonLock);
         _chunkBordersButton = CreateTestButton("Chunk Borders: OFF", ToggleChunkBorders);
+        CreateTestButton("Clear Weather", OnClearWeatherPressed);
         CreateTestButton("Close Debug Menu  [F6]", () => SetMenuVisible(false));
     }
 
@@ -152,7 +190,7 @@ public partial class DebugMenu : CanvasLayer
             MouseFilter = Control.MouseFilterEnum.Stop
         };
         button.Pressed += pressed;
-        _content.AddChild(button);
+        _buttonContent.AddChild(button);
         return button;
     }
 
@@ -197,6 +235,7 @@ public partial class DebugMenu : CanvasLayer
     {
         _visible = visible;
         _panel.Visible = visible;
+        _buttonPanel.Visible = visible;
 
         if (visible)
         {
@@ -218,6 +257,16 @@ public partial class DebugMenu : CanvasLayer
         UpdateDisplay();
     }
 
+    private void OnClearWeatherPressed()
+    {
+        WeatherManager weather = WeatherManager.Instance;
+        if (weather == null || !GodotObject.IsInstanceValid(weather))
+            return;
+
+        weather.DebugClear();
+        UpdateDisplay();
+    }
+
     private void OnPauseTimePressed()
     {
         DayNightCycle dayNight = GetDayNightCycle();
@@ -233,6 +282,7 @@ public partial class DebugMenu : CanvasLayer
         {
             _visible = false;
             if (GodotObject.IsInstanceValid(_panel)) _panel.Visible = false;
+            if (GodotObject.IsInstanceValid(_buttonPanel)) _buttonPanel.Visible = false;
             return;
         }
 
