@@ -36,7 +36,7 @@ public partial class Player : CharacterBody3D
             return;
 
         InventorySlot slot = _inventory?.Slots != null &&
-            MainInvSize + _selectedSlot < _inventory.Slots.Count
+            MainInvSize + _selectedSlot < _inventory.Slots.Length
                 ? _inventory.Slots[MainInvSize + _selectedSlot]
                 : null;
 
