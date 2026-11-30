@@ -202,11 +202,10 @@ public partial class Player : CharacterBody3D
             Mesh = mesh,
             MaterialOverride = material,
             Position = new Vector3(0f, objectHeight * 0.5f, 0f),
-            // Minecraft-like in-hand transform: keep the pixel-art face
-            // turned toward the player while pitching it through 3D space.
-            // Twist the item farther in the hand so its broad pixel-art face
-            // sits at a more natural diagonal instead of looking flat-on.
-            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(-48f, 12f, -55f)
+            // Keep the long axis of tool-shaped item art parallel with
+            // the forearm. The forearm itself supplies the held angle, rather
+            // than twisting the item into a food-like presentation.
+            RotationDegrees = Vector3.Zero
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
