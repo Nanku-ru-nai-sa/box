@@ -1090,7 +1090,8 @@ public bool IsMounted =>
             // held hand by roughly two model pixels in first-person view.
             // Both adjustments are joint rotations, so the shoulder remains
             // attached and the hand/item follow the connected forearm.
-            float heldPitch = isHeldUpperArm ? 0.7612032f : 0.4565632f;
+            // Keep the shoulder pose, but add one more pixel of lift at the elbow.
+            float heldPitch = isHeldUpperArm ? 0.7612032f : 0.5965632f;
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
@@ -1108,11 +1109,6 @@ public bool IsMounted =>
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
 
-            // In first-person, angle the attached upper arm slightly outward.
-            // This rotates the whole connected limb at the shoulder joint,
-            // lifting the hand in the view without translating the shoulder.
-            if (isHeldUpperArm && _cameraMode == 0)
-                roll += 0.24f;
         }
 
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
