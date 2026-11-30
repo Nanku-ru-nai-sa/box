@@ -103,8 +103,8 @@ public partial class DebugMenu : CanvasLayer
 
         _buttonPanel = new Panel
         {
-            Position = new Vector2(Mathf.Max(12f, viewportSize.X - 312f), 12f),
-            Size = new Vector2(300f, Mathf.Max(320f, viewportSize.Y - 24f)),
+            Position = new Vector2(Mathf.Max(12f, viewportSize.X - 402f), 12f),
+            Size = new Vector2(390f, Mathf.Max(320f, viewportSize.Y - 24f)),
             ProcessMode = ProcessModeEnum.Always,
             MouseFilter = Control.MouseFilterEnum.Stop,
             ClipContents = true
