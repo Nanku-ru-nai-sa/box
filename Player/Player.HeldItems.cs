@@ -12,12 +12,14 @@ public partial class Player : CharacterBody3D
 {
     private const string HeldItemTextureRoot = "res://Assets/Textures/Items";
     private const int HeldDropPixels = 4;
+    private const int HeldBlockPixels = 2;
     private const float PixelWorldSize = 1f / 16f;
 
     private Node3D _heldItemRoot;
     private MeshInstance3D _heldItemMesh;
     private string _heldVisualItemId = "";
     private float _heldItemAnchorY = 0f;
+    private float _heldItemFrontZ = -0.08f;
 
     private void EnsureHeldItemRoot()
     {
@@ -57,10 +59,13 @@ public partial class Player : CharacterBody3D
         float frontZ = found ? min.Z - PixelWorldSize : -0.08f;
 
         _heldItemAnchorY = bottomY + PixelWorldSize;
+        _heldItemFrontZ = frontZ;
+        // Always derive the hand position from the arm anchor. Never add
+        // offsets to the previous item's position, or item switches drift.
         _heldItemRoot.Position = new Vector3(
-            0f,
+            -PixelWorldSize * 1.5f,
             _heldItemAnchorY,
-            frontZ
+            _heldItemFrontZ
         );
         _heldItemRoot.Rotation = Vector3.Zero;
     }
@@ -118,6 +123,14 @@ public partial class Player : CharacterBody3D
 
         _heldVisualItemId = itemId;
 
+        // Reset to the same hand anchor every time the selected item changes.
+        _heldItemRoot.Position = new Vector3(
+            -PixelWorldSize * 1.5f,
+            _heldItemAnchorY,
+            _heldItemFrontZ
+        );
+        _heldItemRoot.Rotation = Vector3.Zero;
+
         foreach (Node child in _heldItemRoot.GetChildren())
         {
             _heldItemRoot.RemoveChild(child);
@@ -147,8 +160,8 @@ public partial class Player : CharacterBody3D
         {
             BlockResource block = BlockRegistry.Instance.GetBlock(item.PlacesBlockId);
             Texture2D source = block?.TextureSide ?? block?.TextureTop ?? GetItemIcon(itemId);
-            texture = CropHeldTextureCenter(source, HeldDropPixels);
-            float size = HeldDropPixels * PixelWorldSize; // exactly 4x4x4 pixels
+            texture = CropHeldTextureCenter(source, HeldBlockPixels);
+            float size = HeldBlockPixels * PixelWorldSize; // exactly 2x2x2 pixels
             mesh = BuildHeldUniformCube(size);
             objectHeight = size;
             // Drop the block another half pixel so it sits more naturally
@@ -180,9 +193,6 @@ public partial class Player : CharacterBody3D
 
             float depth = PixelWorldSize;
             mesh = BuildHeldVoxelSprite(texture, width, height, depth);
-            // The right arm is on the player's +X side, so -X moves the
-            // held item inward toward the torso (not deeper along the forearm).
-            _heldItemRoot.Position += new Vector3(-PixelWorldSize * 1.5f, 0f, 0f);
             objectHeight = height;
         }
 
@@ -210,7 +220,12 @@ public partial class Player : CharacterBody3D
             // rather than presenting the broad face like food.
             // Turn the item inward 90 degrees, then flip its pixel art 180 degrees
             // so the icon is upright from the player's first-person view.
-            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(0f, 90f, 180f)
+            // Pitch the held object 45 degrees upward/back toward the player.
+            // Keep the block's existing held angle. Restore only the ordinary
+            // item PNG to its earlier upright, inward-facing orientation.
+            RotationDegrees = isBlock
+                ? new Vector3(-45f, 0f, 0f)
+                : new Vector3(0f, 90f, 180f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
