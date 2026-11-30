@@ -116,6 +116,7 @@ public partial class ChunkManager : Node3D
     private HashSet<Vector3I> _chunksToLoadSet = new();
     private readonly HashSet<Vector3I> _initialChunksPending = new();
     private readonly HashSet<Vector3I> _desiredChunkSet = new();
+    private readonly HashSet<Vector3I> _previousDesiredChunkSet = new();
 
     // Boundary maintenance is queued so entering a new chunk does not unload
     // many old chunks or rebuild all six neighbors in one frame.
@@ -144,7 +145,7 @@ public partial class ChunkManager : Node3D
     // stutters on expensive chunks (lots of cave/ore/tree work) or wastes
     // time on cheap ones (mostly air). A time budget adapts to both and to
     // whatever machine it's running on.
-    private const double ChunkMsBudgetStreaming = 6.0;   // per frame once the world is already loaded and the player is just walking around
+    private const double ChunkMsBudgetStreaming = 3.0;   // keep background streaming lighter during normal play
     private const double ChunkMsBudgetInitial   = 40.0;  // per frame during the initial load screen - higher because there's a loading screen covering it anyway
 
     private const int WaterLevel = 100;
@@ -975,8 +976,10 @@ public Vector2? LoadPlayerLook()
         );
 
         // Rebuild the desired window, while preserving still-relevant pending
-        // requests. This avoids sorting the entire render-distance queue every
-        // time the player crosses a chunk border.
+        // requests. Keep the previous set so we can find departing chunks
+        // without scanning every loaded chunk in the world.
+        _previousDesiredChunkSet.Clear();
+        _previousDesiredChunkSet.UnionWith(_desiredChunkSet);
         _desiredChunkSet.Clear();
         var newlyQueuedChunks = new List<Vector3I>();
 
@@ -1096,20 +1099,10 @@ public Vector2? LoadPlayerLook()
         _chunksToLoad.AddRange(retainedPendingChunks);
         _chunkLoadQueueIndex = 0;
 
-        float unloadHorizontalRadius = RenderDistance + 1f;
-        float unloadVerticalRadius = VerticalRenderDistance + 1f;
-
-        foreach (var pos in _chunks.Keys)
+        foreach (var pos in _previousDesiredChunkSet)
         {
-            int dx = pos.X - playerChunk.X;
-            int dz = pos.Z - playerChunk.Z;
-            int dy = pos.Y - centerChunkY;
-
-            float normalizedDistance =
-                (dx * dx + dz * dz) / (unloadHorizontalRadius * unloadHorizontalRadius) +
-                (dy * dy) / (unloadVerticalRadius * unloadVerticalRadius);
-
-            if (normalizedDistance > 1f &&
+            if (!_desiredChunkSet.Contains(pos) &&
+                _chunks.ContainsKey(pos) &&
                 _chunksToUnloadSet.Add(pos))
             {
                 _chunksToUnload.Enqueue(pos);
