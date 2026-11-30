@@ -47,8 +47,11 @@ public partial class Chunk : Node3D
     // Grass spread is a background world simulation, not a per-frame
     // mechanic. A small number of samples at a slower interval prevents
     // every loaded chunk from doing hundreds of random block lookups/sec.
-    private const float RandomTickInterval = 0.1f;
-    private const int RandomTicksPerInterval = 1;
+    // Grass spread is slow background simulation. A few attempts once per
+    // second are enough; distant chunks are paused entirely by ChunkManager.
+    private const float RandomTickInterval = 1.0f;
+    private const int RandomTicksPerInterval = 3;
+    private bool _randomTicksEnabled = false;
 
     private float _meshRebuildCooldown = 0f;
     private const float MeshRebuildMinInterval = 0.1f;
@@ -109,6 +112,22 @@ public partial class Chunk : Node3D
             );
 
         _chunkManager = GetParent() as ChunkManager;
+    }
+
+    // Guaranteed-air chunks need no voxel fill, mesh, or collision build.
+    // They can still be materialized later if the player edits them.
+    public void MarkGeneratedEmpty()
+    {
+        IsGenerated = true;
+        _isDirty = false;
+        _meshInstance.Mesh = null;
+    }
+
+    public void SetRandomTicksEnabled(bool enabled)
+    {
+        _randomTicksEnabled = enabled;
+        if (!enabled)
+            _randomTickTimer = 0f;
     }
 
     public BlockState GetBlock(int x, int y, int z)
@@ -514,17 +533,15 @@ public partial class Chunk : Node3D
         if (!IsGenerated)
             return;
 
-        _randomTickTimer += (float)delta;
-
-        if (_randomTickTimer >= RandomTickInterval)
+        if (_randomTicksEnabled)
         {
-            // Preserve each chunk's phase offset without trying to catch up
-            // on every missed tick after a long frame.
-            _randomTickTimer %= RandomTickInterval;
+            _randomTickTimer += (float)delta;
 
-            if (_chunkManager == null ||
-                _chunkManager.IsChunkWithinSimulationDistance(ChunkPosition))
+            if (_randomTickTimer >= RandomTickInterval)
             {
+                // Preserve each chunk's phase offset without trying to catch up
+                // on every missed tick after a long frame.
+                _randomTickTimer %= RandomTickInterval;
                 RandomTick();
             }
         }
