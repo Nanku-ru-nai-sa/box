@@ -616,9 +616,9 @@ public bool IsMounted =>
     {
         _cameraMode = ((mode % 3) + 3) % 3;
         _thirdPersonView = _cameraMode != 0;
-        // Widen first-person view slightly so the raised arm and held object
-        // sit more naturally in the visible frame.
-        _playerCamera?.SetFirstPersonFovOffset(_cameraMode == 0 ? 6f : 0f);
+        // Pull the first-person view farther back optically so more of the
+        // shoulder and upper arm remain visible without changing interaction reach.
+        _playerCamera?.SetFirstPersonFovOffset(_cameraMode == 0 ? 14f : 0f);
 
         if (_playerModelParts != null)
         {
@@ -1051,23 +1051,30 @@ public bool IsMounted =>
         float yaw,
         float roll)
     {
-        // A selected hotbar item raises the right arm into a forward-held
-        // pose, matching the familiar block-game item-holding stance. This
-        // is added to the current gait so the arm still moves while walking.
+        // Keep the item arm in a steady tool-holding pose. Unlike the empty
+        // arm, it must not counter-swing with the walking animation.
         bool holdingHotbarItem = !string.IsNullOrEmpty(_heldVisualItemId);
-        if (holdingHotbarItem)
+        bool isHeldUpperArm = holdingHotbarItem &&
+            ReferenceEquals(parts, _rightArmParts);
+        bool isHeldForearm = holdingHotbarItem &&
+            ReferenceEquals(parts, _rightForearmParts);
+        if (isHeldUpperArm)
         {
-            // Push the whole right arm much farther forward while an item
-            // is selected, with a little extra elbow extension to carry it.
-            if (ReferenceEquals(parts, _rightArmParts))
-                pitch += 1.72f;
-            else if (ReferenceEquals(parts, _rightForearmParts))
-                pitch += 0.48f;
+            pitch = 1.72f;
+            yaw = 0f;
+            roll = 0f;
+        }
+        else if (isHeldForearm)
+        {
+            pitch = 0.48f;
+            yaw = 0f;
+            roll = 0f;
         }
 
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
         // drawn slightly inward. These are joint rotations, never mesh scaling.
-        if (_sneakBlend > 0f && !_isSliding)
+        if (_sneakBlend > 0f && !_isSliding &&
+            !isHeldUpperArm && !isHeldForearm)
         {
             if (ReferenceEquals(parts, _leftLegParts))
             {
@@ -1117,8 +1124,13 @@ public bool IsMounted =>
             if (part.Node == null || !IsInstanceValid(part.Node))
                 continue;
 
+            // A held right arm uses a full-strength fixed pose even while
+            // standing; the locomotion blend must not weaken or swing it.
+            float poseBlend = isHeldUpperArm || isHeldForearm
+                ? 1f
+                : _locomotionBlend;
             Vector3 target = part.RestRotation +
-                new Vector3(pitch, yaw, roll) * _locomotionBlend;
+                new Vector3(pitch, yaw, roll) * poseBlend;
             Vector3 current = part.Node.Rotation;
             current.X = Mathf.LerpAngle(current.X, target.X, _poseSmoothing);
             current.Y = Mathf.LerpAngle(current.Y, target.Y, _poseSmoothing);
