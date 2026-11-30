@@ -178,7 +178,7 @@ public partial class Player : CharacterBody3D
             // the end of the hand. Keep the same one-pixel front clearance.
             _heldItemRoot.Position = new Vector3(
                 _heldItemRoot.Position.X,
-                _heldItemAnchorY - PixelWorldSize * 4f,
+                _heldItemAnchorY - PixelWorldSize * 8f,
                 _heldItemFrontZ
             );
 
