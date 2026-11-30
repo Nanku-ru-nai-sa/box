@@ -10,6 +10,7 @@ public partial class BitmapFontButton : Button
     private string _captionText = "";
     public int PixelScale { get; set; } = 3;
     public Color CaptionColor { get; set; } = Colors.White;
+    public HorizontalAlignment CaptionAlignment { get; set; } = HorizontalAlignment.Center;
 
     // Keep the native Godot Button text empty at all times. Its theme can
     // otherwise draw a second caption on hover/focus behind the pixel label.
@@ -46,7 +47,7 @@ public partial class BitmapFontButton : Button
             Text = _captionText,
             PixelScale = PixelScale,
             FontColor = CaptionColor,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalAlignment = CaptionAlignment,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
