@@ -514,6 +514,7 @@ public bool IsMounted =>
         _playerModelRoot.Position = new Vector3(0f, -0.9f, 0f);
 
         SetCameraMode(0);
+        UpdateHeldItemVisual();
     }
 
     private void BuildPlayerHeadPivot()
