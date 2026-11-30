@@ -173,12 +173,12 @@ public partial class Player : CharacterBody3D
         }
         else
         {
-            // Ordinary tools/items sit slightly lower into the grip: their
-            // bottom edge hangs two pixels below the hand anchor. Keep the
-            // same one-pixel front clearance used by held blocks.
+            // Ordinary tools/items sit four pixels below the arm anchor,
+            // moving the model down two more pixels so its lower edge reaches
+            // the end of the hand. Keep the same one-pixel front clearance.
             _heldItemRoot.Position = new Vector3(
                 _heldItemRoot.Position.X,
-                _heldItemAnchorY - PixelWorldSize * 2f,
+                _heldItemAnchorY - PixelWorldSize * 4f,
                 _heldItemFrontZ
             );
 
@@ -189,17 +189,11 @@ public partial class Player : CharacterBody3D
             // Keep the full 16x16 item image on a thin one-pixel-deep prism.
             // Its front and back faces show the full icon; transparent pixels
             // are alpha-scissored so the silhouette stays pixel-art sharp.
-            float width = 0.5f;
-            float height = 0.5f;
-            if (texture.GetHeight() > 0)
-            {
-                float aspect = (float)texture.GetWidth() / texture.GetHeight();
-                if (aspect >= 1f)
-                    height = width / Mathf.Max(0.05f, aspect);
-                else
-                    width = height * aspect;
-            }
-
+            // One source-art pixel equals one world pixel (1/16 block).
+            // A 16x16 icon therefore becomes a true 16x16x1-pixel model,
+            // rather than the previous 8x8x1-pixel, squashed version.
+            float width = texture.GetWidth() * PixelWorldSize;
+            float height = texture.GetHeight() * PixelWorldSize;
             float depth = PixelWorldSize;
             mesh = BuildHeldVoxelSprite(texture, width, height, depth);
             objectHeight = height;
