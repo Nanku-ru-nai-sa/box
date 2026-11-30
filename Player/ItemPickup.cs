@@ -339,20 +339,32 @@ public partial class ItemPickup : Node3D
         // CREATE VISUAL
         // --------------------------------------------------------
 
-        Mesh cubeMesh =
-            BuildUniformFaceCube(
-                _dropSize
-            );
+        Mesh pickupMesh;
+        if (_isBlock)
+        {
+            // Blocks keep their existing small dropped-block cube.
+            pickupMesh = BuildUniformFaceCube(_dropSize);
+        }
+        else if (sourceTexture != null)
+        {
+            // Non-block drops use the same full-resolution extruded pixel-art
+            // model as held items. Each source pixel is one world pixel;
+            // depth remains exactly one pixel.
+            float itemWidth = sourceTexture.GetWidth() * (1f / 16f);
+            float itemHeight = sourceTexture.GetHeight() * (1f / 16f);
+            pickupMesh = BuildItemVoxelMesh(
+                sourceTexture, itemWidth, itemHeight, 1f / 16f);
+            _dropSize = Mathf.Max(itemWidth, itemHeight);
+        }
+        else
+        {
+            pickupMesh = BuildUniformFaceCube(_dropSize);
+        }
 
-        _visual =
-            new MeshInstance3D();
-
-        _visual.Mesh =
-            cubeMesh;
-
-        _restHeight =
-            _dropSize *
-            0.5f;
+        _rollRadius = Mathf.Max(0.01f, _dropSize * 0.5f);
+        _visual = new MeshInstance3D();
+        _visual.Mesh = pickupMesh;
+        _restHeight = _dropSize * 0.5f;
 
         _visual.MaterialOverride =
             mat;
@@ -454,6 +466,73 @@ public partial class ItemPickup : Node3D
             );
     }
 
+
+    // Builds ordinary dropped items as actual extruded pixel-art meshes.
+    // Every opaque source texel becomes a one-pixel voxel, with exposed sides.
+    private Mesh BuildItemVoxelMesh(Texture2D texture, float width, float height, float depth)
+    {
+        Image image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+            return BuildUniformFaceCube(Mathf.Max(width, height));
+
+        image.Convert(Image.Format.Rgba8);
+        int w = image.GetWidth();
+        int h = image.GetHeight();
+        float pxSize = width / w;
+        float pySize = height / h;
+        float halfDepth = depth * 0.5f;
+        float left = -width * 0.5f;
+        float top = height * 0.5f;
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            Color color = image.GetPixel(x, y);
+            if (color.A < 0.5f)
+                continue;
+
+            float x0 = left + x * pxSize;
+            float x1 = x0 + pxSize;
+            float y1 = top - y * pySize;
+            float y0 = y1 - pySize;
+            Vector2 uv = new Vector2((x + 0.5f) / w, (y + 0.5f) / h);
+
+            AddItemPixelQuad(st, new Vector3(x0,y0,-halfDepth), new Vector3(x1,y0,-halfDepth),
+                new Vector3(x1,y1,-halfDepth), new Vector3(x0,y1,-halfDepth), Vector3.Forward, uv);
+            AddItemPixelQuad(st, new Vector3(x1,y0,halfDepth), new Vector3(x0,y0,halfDepth),
+                new Vector3(x0,y1,halfDepth), new Vector3(x1,y1,halfDepth), Vector3.Back, uv);
+
+            if (x == 0 || image.GetPixel(x - 1, y).A < 0.5f)
+                AddItemPixelQuad(st, new Vector3(x0,y0,halfDepth), new Vector3(x0,y0,-halfDepth),
+                    new Vector3(x0,y1,-halfDepth), new Vector3(x0,y1,halfDepth), Vector3.Left, uv);
+            if (x == w - 1 || image.GetPixel(x + 1, y).A < 0.5f)
+                AddItemPixelQuad(st, new Vector3(x1,y0,-halfDepth), new Vector3(x1,y0,halfDepth),
+                    new Vector3(x1,y1,halfDepth), new Vector3(x1,y1,-halfDepth), Vector3.Right, uv);
+            if (y == 0 || image.GetPixel(x, y - 1).A < 0.5f)
+                AddItemPixelQuad(st, new Vector3(x0,y1,-halfDepth), new Vector3(x1,y1,-halfDepth),
+                    new Vector3(x1,y1,halfDepth), new Vector3(x0,y1,halfDepth), Vector3.Up, uv);
+            if (y == h - 1 || image.GetPixel(x, y + 1).A < 0.5f)
+                AddItemPixelQuad(st, new Vector3(x0,y0,halfDepth), new Vector3(x1,y0,halfDepth),
+                    new Vector3(x1,y0,-halfDepth), new Vector3(x0,y0,-halfDepth), Vector3.Down, uv);
+        }
+
+        return st.Commit();
+    }
+
+    private void AddItemPixelQuad(
+        SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+        Vector3 normal, Vector2 uv)
+    {
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(c);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(b);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(a);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(d);
+        st.SetNormal(normal); st.SetUV(uv); st.AddVertex(c);
+    }
 
     // ============================================================
     // FIND ITEM TEXTURE RECURSIVELY
