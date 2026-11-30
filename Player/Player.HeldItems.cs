@@ -173,13 +173,12 @@ public partial class Player : CharacterBody3D
         }
         else
         {
-            // Ordinary tools/items sit four pixels below the arm anchor,
-            // moving the model down two more pixels so its lower edge reaches
-            // the end of the hand. Keep the same one-pixel front clearance.
+            // Ordinary tools/items sit seven pixels below the arm anchor.
+            // Move them two pixels farther forward, away from the arm/body.
             _heldItemRoot.Position = new Vector3(
                 _heldItemRoot.Position.X,
-                _heldItemAnchorY - PixelWorldSize * 4f,
-                _heldItemFrontZ
+                _heldItemAnchorY - PixelWorldSize * 7f,
+                _heldItemFrontZ - PixelWorldSize * 2f
             );
 
             texture = FindHeldItemTexture(itemId) ?? GetItemIcon(itemId);
