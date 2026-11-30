@@ -225,7 +225,7 @@ public partial class Player : CharacterBody3D
             // item PNG to its earlier upright, inward-facing orientation.
             RotationDegrees = isBlock
                 ? new Vector3(-45f, 0f, 0f)
-                : new Vector3(0f, 90f, 180f)
+                : new Vector3(0f, 90f, 225f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
