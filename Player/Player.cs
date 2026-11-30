@@ -490,6 +490,22 @@ public bool IsMounted =>
                 partName.Contains("knee"))
             {
                 _firstPersonBodyLegVisuals.Add(visual);
+
+                // Keep a separate shadow-only copy. The visible copy can
+                // fade for this player's first-person camera while the
+                // full body and legs continue casting normal shadows.
+                if (visual is MeshInstance3D meshVisual &&
+                    meshVisual.GetParent() != null)
+                {
+                    var shadowCopy = meshVisual.Duplicate() as MeshInstance3D;
+                    if (shadowCopy != null)
+                    {
+                        shadowCopy.Name = meshVisual.Name + "_ShadowOnly";
+                        shadowCopy.CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly;
+                        shadowCopy.Transparency = 0f;
+                        meshVisual.GetParent().AddChild(shadowCopy);
+                    }
+                }
             }
         }
 
@@ -708,10 +724,13 @@ public bool IsMounted =>
             target = Mathf.Clamp((-pitch - 0.55f) / 0.55f, 0f, 1f);
         }
 
-        _firstPersonBodyLegFade = Mathf.MoveToward(
+        // Smoothly ease both directions instead of snapping when the
+        // player looks down or raises the camera again.
+        float fadeBlend = 1f - Mathf.Exp(-delta * 5f);
+        _firstPersonBodyLegFade = Mathf.Lerp(
             _firstPersonBodyLegFade,
             target,
-            delta * 3.5f
+            fadeBlend
         );
 
         foreach (GeometryInstance3D visual in _firstPersonBodyLegVisuals)
