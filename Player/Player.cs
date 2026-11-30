@@ -1086,7 +1086,11 @@ public bool IsMounted =>
             // While walking, retain the normal gait pose. As movement fades
             // out, smoothly raise the arm into its item-holding position.
             float idleBlend = 1f - Mathf.Clamp(_locomotionBlend, 0f, 1f);
-            float heldPitch = isHeldUpperArm ? 0.6412032f : 0.1765632f;
+            // A small shoulder lift plus a deeper elbow bend raises the
+            // held hand by roughly two model pixels in first-person view.
+            // Both adjustments are joint rotations, so the shoulder remains
+            // attached and the hand/item follow the connected forearm.
+            float heldPitch = isHeldUpperArm ? 0.7612032f : 0.4565632f;
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
