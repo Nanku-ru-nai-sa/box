@@ -123,6 +123,7 @@ public partial class ChunkManager : Node3D
     private Chunk _activeChunk;
     private Vector3I _activeChunkPosition;
     private IEnumerator<bool> _activeChunkGeneration;
+    private IEnumerator<bool> _activeChunkMeshBuild;
     private Stopwatch _activeChunkLoadTimer;
 
     private const int InitialLoadHorizontalRadius = 2;
@@ -486,6 +487,18 @@ public partial class ChunkManager : Node3D
 
                 _activeChunkGeneration.Dispose();
                 _activeChunkGeneration = null;
+                PrepareChunkMesh();
+                _activeChunkMeshBuild = _activeChunk.BuildMeshSteps().GetEnumerator();
+                continue;
+            }
+
+            if (_activeChunkMeshBuild != null)
+            {
+                if (_activeChunkMeshBuild.MoveNext())
+                    continue;
+
+                _activeChunkMeshBuild.Dispose();
+                _activeChunkMeshBuild = null;
                 FinishChunkLoad();
 
                 _initialChunksPending.Remove(_activeChunkPosition);
@@ -524,7 +537,8 @@ public partial class ChunkManager : Node3D
         // Advance an index instead of removing item zero (which shifts the
         // entire remaining list every time a chunk is loaded).
         if (_chunkLoadQueueIndex >= _chunksToLoad.Count &&
-            _activeChunkGeneration == null)
+            _activeChunkGeneration == null &&
+            _activeChunkMeshBuild == null)
         {
             _chunksToLoad.Clear();
             _chunkLoadQueueIndex = 0;
@@ -1108,7 +1122,9 @@ public Vector2? LoadPlayerLook()
 
     private void BeginChunkLoad(Vector3I chunkPos)
     {
-        if (_chunks.ContainsKey(chunkPos) || _activeChunkGeneration != null)
+        if (_chunks.ContainsKey(chunkPos) ||
+            _activeChunkGeneration != null ||
+            _activeChunkMeshBuild != null)
             return;
 
         _activeChunkPosition = chunkPos;
@@ -1120,6 +1136,30 @@ public Vector2? LoadPlayerLook()
         _activeChunkGeneration = GenerateChunkSteps(_activeChunk, chunkPos).GetEnumerator();
     }
 
+    private void PrepareChunkMesh()
+    {
+        if (_activeChunk == null)
+            return;
+
+        LoadChunkModifications(_activeChunk, _activeChunkPosition);
+
+        // Re-queue liquid blocks from saved modifications. Generated liquids
+        // are queued directly by Chunk.SetBlockInternal during world generation.
+        foreach (var mod in _activeChunk.GetModifications())
+        {
+            BlockResource liquidResource = BlockRegistry.Instance.GetBlock(mod.Value.BlockId);
+            if (liquidResource != null && liquidResource.IsLiquid)
+            {
+                Vector3I world = new Vector3I(
+                    _activeChunkPosition.X * Chunk.SIZE + mod.Key.X,
+                    _activeChunkPosition.Y * Chunk.HEIGHT + mod.Key.Y,
+                    _activeChunkPosition.Z * Chunk.SIZE + mod.Key.Z
+                );
+                _liquidManager?.Enqueue(world);
+            }
+        }
+    }
+
     private void FinishChunkLoad()
     {
         if (_activeChunk == null)
@@ -1129,25 +1169,6 @@ public Vector2? LoadPlayerLook()
         Vector3I chunkPos = _activeChunkPosition;
         _activeChunk = null;
 
-        LoadChunkModifications(chunk, chunkPos);
-
-        // Re-queue liquid blocks from saved modifications. Generated liquids
-        // are queued directly by Chunk.SetBlockInternal during world generation.
-        foreach (var mod in chunk.GetModifications())
-        {
-            BlockResource liquidResource = BlockRegistry.Instance.GetBlock(mod.Value.BlockId);
-            if (liquidResource != null && liquidResource.IsLiquid)
-            {
-                Vector3I world = new Vector3I(
-                    chunkPos.X * Chunk.SIZE + mod.Key.X,
-                    chunkPos.Y * Chunk.HEIGHT + mod.Key.Y,
-                    chunkPos.Z * Chunk.SIZE + mod.Key.Z
-                );
-                _liquidManager?.Enqueue(world);
-            }
-        }
-
-        chunk.BuildMesh();
         _chunks[chunkPos] = chunk;
         RefreshNeighborChunkMeshes(chunkPos);
 
