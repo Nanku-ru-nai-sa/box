@@ -974,15 +974,9 @@ public Vector2? LoadPlayerLook()
             playerChunk.Z
         );
 
-        // Compact already-consumed queue entries, but preserve pending work.
-        // Only newly entering chunks need to be sorted and inserted at the
-        // front of the pending queue.
-        if (_chunkLoadQueueIndex > 0)
-        {
-            _chunksToLoad.RemoveRange(0, _chunkLoadQueueIndex);
-            _chunkLoadQueueIndex = 0;
-        }
-
+        // Rebuild the desired window, while preserving still-relevant pending
+        // requests. This avoids sorting the entire render-distance queue every
+        // time the player crosses a chunk border.
         _desiredChunkSet.Clear();
         var newlyQueuedChunks = new List<Vector3I>();
 
@@ -1081,10 +1075,26 @@ public Vector2? LoadPlayerLook()
             return distA.CompareTo(distB);
         });
 
-        // New chunks near the player take priority; older pending requests
-        // remain queued behind them and are skipped if they leave the view.
-        if (newlyQueuedChunks.Count > 0)
-            _chunksToLoad.InsertRange(_chunkLoadQueueIndex, newlyQueuedChunks);
+        // Keep pending chunks that are still in range, discard stale requests,
+        // and put only newly entering chunks at the front of the queue.
+        var retainedPendingChunks = new List<Vector3I>();
+        for (int i = _chunkLoadQueueIndex; i < _chunksToLoad.Count; i++)
+        {
+            Vector3I pending = _chunksToLoad[i];
+            if (_desiredChunkSet.Contains(pending) && !_chunks.ContainsKey(pending))
+            {
+                retainedPendingChunks.Add(pending);
+            }
+            else
+            {
+                _chunksToLoadSet.Remove(pending);
+            }
+        }
+
+        _chunksToLoad.Clear();
+        _chunksToLoad.AddRange(newlyQueuedChunks);
+        _chunksToLoad.AddRange(retainedPendingChunks);
+        _chunkLoadQueueIndex = 0;
 
         float unloadHorizontalRadius = RenderDistance + 1f;
         float unloadVerticalRadius = VerticalRenderDistance + 1f;
