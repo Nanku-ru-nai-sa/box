@@ -1071,7 +1071,8 @@ public bool IsMounted =>
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
             float throwLift = isHeldUpperArm ? 0.25f : 0.15f;
-            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) - throwLift * throwBlend;
+            // Positive pitch sends the throwing arm outward instead of folding it inward.
+            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend;
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
         }
