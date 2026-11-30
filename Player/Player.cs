@@ -1073,6 +1073,14 @@ public bool IsMounted =>
             float throwLift = isHeldUpperArm ? 0.25f : 0.15f;
             // Positive pitch sends the throwing arm outward instead of folding it inward.
             pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend;
+
+            // In first person, rotate the held upper arm with the camera's
+            // pitch. The forearm and held item inherit this through the arm
+            // hierarchy, keeping the hand in view as the player looks up/down
+            // instead of leaving the arm fixed in world space.
+            if (isHeldUpperArm && _cameraMode == 0 && _playerCamera != null)
+                pitch += _playerCamera.GetPitch();
+
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
         }
