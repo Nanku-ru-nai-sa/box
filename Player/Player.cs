@@ -40,6 +40,7 @@ public partial class Player : CharacterBody3D
     private Vector3 _defaultPlayerCameraPosition = new Vector3(0f, 0.6f, 0f);
     private Node3D _leftBicep;
     private Node3D _rightBicep;
+    private Vector3 _rightShoulderRestPosition = Vector3.Zero;
     private Node3D _leftHand;
     private Node3D _rightHand;
     // 0 = first-person, 1 = third-person, 2 = front-facing third-person.
@@ -413,9 +414,12 @@ public bool IsMounted =>
                 "LeftShoulderPivot", new Vector3(-0.25f, 1.5f, 0f),
                 _leftArmParts, null, _leftBicep);
         if (_rightBicep != null)
+        {
             rightShoulder = CreateLimbPivot(
                 "RightShoulderPivot", new Vector3(0.25f, 1.5f, 0f),
                 _rightArmParts, null, _rightBicep);
+            _rightShoulderRestPosition = rightShoulder.Position;
+        }
 
         if (_leftHand != null && leftShoulder != null)
             CreateLimbPivot(
@@ -1061,6 +1065,22 @@ public bool IsMounted =>
         bool isHeldForearm = holdingHotbarItem &&
             ReferenceEquals(parts, _rightForearmParts);
         bool isHeldArmPart = isHeldUpperArm || isHeldForearm;
+
+        // In first-person, shift the complete held arm slightly upward and
+        // outward so the hand/tool sits more naturally toward the screen edge.
+        // Always derive from the saved shoulder position to prevent drift.
+        if (ReferenceEquals(parts, _rightArmParts) &&
+            _rightArmParts.Count > 0 &&
+            _rightArmParts[0].Node != null &&
+            IsInstanceValid(_rightArmParts[0].Node))
+        {
+            Vector3 heldArmOffset = holdingHotbarItem && _cameraMode == 0
+                ? new Vector3(PixelWorldSize * 2f, PixelWorldSize * 2f, 0f)
+                : Vector3.Zero;
+            _rightArmParts[0].Node.Position =
+                _rightShoulderRestPosition + heldArmOffset;
+        }
+
         if (isHeldArmPart)
         {
             // While walking, retain the normal gait pose. As movement fades
