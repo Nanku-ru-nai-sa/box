@@ -1066,7 +1066,7 @@ public bool IsMounted =>
             // While walking, retain the normal gait pose. As movement fades
             // out, smoothly raise the arm into its item-holding position.
             float idleBlend = 1f - Mathf.Clamp(_locomotionBlend, 0f, 1f);
-            float heldPitch = isHeldUpperArm ? 0.582912f : 0.160512f;
+            float heldPitch = isHeldUpperArm ? 0.6412032f : 0.1765632f;
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
