@@ -1106,7 +1106,10 @@ public Vector2? LoadPlayerLook()
 
     private bool ProcessNextNeighborMeshRefresh()
     {
-        while (_neighborMeshRefreshQueue.Count > 0)
+        // Bound even stale queue cleanup so rapid direction changes cannot
+        // turn one frame into a large queue-draining pass.
+        int inspected = 0;
+        while (_neighborMeshRefreshQueue.Count > 0 && inspected++ < 8)
         {
             Vector3I pos = _neighborMeshRefreshQueue.Dequeue();
             _neighborMeshRefreshSet.Remove(pos);
@@ -1140,7 +1143,10 @@ public Vector2? LoadPlayerLook()
 
     private bool ProcessNextChunkUnload()
     {
-        while (_chunksToUnload.Count > 0)
+        // Bound stale entries too; a fast-moving player can make old unload
+        // requests obsolete before the queue reaches them.
+        int inspected = 0;
+        while (_chunksToUnload.Count > 0 && inspected++ < 8)
         {
             Vector3I pos = _chunksToUnload.Dequeue();
             _chunksToUnloadSet.Remove(pos);
