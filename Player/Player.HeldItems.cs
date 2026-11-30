@@ -17,6 +17,7 @@ public partial class Player : CharacterBody3D
     private Node3D _heldItemRoot;
     private MeshInstance3D _heldItemMesh;
     private string _heldVisualItemId = "";
+    private float _heldItemAnchorY = 0f;
 
     private void EnsureHeldItemRoot()
     {
@@ -55,9 +56,10 @@ public partial class Player : CharacterBody3D
         float bottomY = found ? min.Y : -0.18f;
         float frontZ = found ? min.Z - PixelWorldSize : -0.08f;
 
+        _heldItemAnchorY = bottomY + PixelWorldSize;
         _heldItemRoot.Position = new Vector3(
             0f,
-            bottomY + PixelWorldSize,
+            _heldItemAnchorY,
             frontZ
         );
         _heldItemRoot.Rotation = Vector3.Zero;
@@ -149,6 +151,12 @@ public partial class Player : CharacterBody3D
             float size = HeldDropPixels * PixelWorldSize; // exactly 4x4x4 pixels
             mesh = BuildHeldUniformCube(size);
             objectHeight = size;
+            // Drop the block another half pixel so it sits more naturally
+            // against the lower edge of the hand/forearm.
+            _heldItemRoot.Position = new Vector3(
+                _heldItemRoot.Position.X,
+                _heldItemAnchorY - PixelWorldSize * 0.5f,
+                _heldItemRoot.Position.Z);
         }
         else
         {
@@ -194,7 +202,10 @@ public partial class Player : CharacterBody3D
             Mesh = mesh,
             MaterialOverride = material,
             Position = new Vector3(0f, objectHeight * 0.5f, 0f),
-            RotationDegrees = isBlock ? new Vector3(0f, 35f, 0f) : Vector3.Zero
+            // Flat item faces the direction the player faces and is tilted
+            // diagonally like the familiar Minecraft held-item pose. Blocks
+            // stay square-on instead of being rotated diagonally.
+            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(0f, 0f, -45f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
