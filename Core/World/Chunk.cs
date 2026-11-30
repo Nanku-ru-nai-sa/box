@@ -58,6 +58,12 @@ public partial class Chunk : Node3D
     private float _meshRebuildCooldown = 0f;
     private const float MeshRebuildMinInterval = 0.1f;
 
+    // Shared by every loaded chunk: many small per-chunk budgets can still
+    // add up to a large frame spike when a chunk border dirties its neighbors.
+    private static ulong _meshRebuildBudgetFrame = ulong.MaxValue;
+    private static double _meshRebuildBudgetUsedMs;
+    private const double MeshRebuildBudgetPerFrameMs = 1.25;
+
     private enum FaceDirection
     {
         Top, Bottom, North, South, East, West
@@ -536,15 +542,23 @@ public partial class Chunk : Node3D
 
         if (_meshRebuildSteps != null)
         {
-            // Give each dirty chunk a small slice of the frame. Several
-            // neighbors can be rebuilding at once, but none can monopolize it.
-            const double rebuildBudgetMs = 0.5;
-            var rebuildTimer = Stopwatch.StartNew();
+            // Reset once per rendered process frame. Every chunk shares this
+            // allowance, so 20 dirty chunks cannot each spend another 0.5 ms.
+            ulong processFrame = Engine.GetProcessFrames();
+            if (_meshRebuildBudgetFrame != processFrame)
+            {
+                _meshRebuildBudgetFrame = processFrame;
+                _meshRebuildBudgetUsedMs = 0.0;
+            }
 
             while (_meshRebuildSteps != null &&
-                   rebuildTimer.Elapsed.TotalMilliseconds < rebuildBudgetMs)
+                   _meshRebuildBudgetUsedMs < MeshRebuildBudgetPerFrameMs)
             {
-                if (!_meshRebuildSteps.MoveNext())
+                var rebuildTimer = Stopwatch.StartNew();
+                bool hasMoreSteps = _meshRebuildSteps.MoveNext();
+                _meshRebuildBudgetUsedMs += rebuildTimer.Elapsed.TotalMilliseconds;
+
+                if (!hasMoreSteps)
                 {
                     _meshRebuildSteps.Dispose();
                     _meshRebuildSteps = null;
