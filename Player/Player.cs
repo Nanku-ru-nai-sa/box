@@ -727,7 +727,11 @@ public bool IsMounted =>
         if (_cameraMode == 0)
         {
             float pitch = _playerCamera.GetPitch();
-            target = Mathf.Clamp((-pitch - 0.55f) / 0.55f, 0f, 1f);
+            // Shift the complete fade window earlier by three in-game pixels
+            // so the torso and legs clear the first-person view sooner.
+            const float fadeAdvancePixels = 3f;
+            float fadeStartPitch = 0.55f - (fadeAdvancePixels / 16f);
+            target = Mathf.Clamp((-pitch - fadeStartPitch) / 0.55f, 0f, 1f);
         }
 
         // Smoothly ease both directions instead of snapping when the
