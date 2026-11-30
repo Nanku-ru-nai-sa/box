@@ -180,6 +180,8 @@ public partial class Player : CharacterBody3D
 
             float depth = PixelWorldSize;
             mesh = BuildHeldVoxelSprite(texture, width, height, depth);
+            // Move the held item 1.5 pixels inward toward the forearm.
+            _heldItemRoot.Position += new Vector3(0f, 0f, PixelWorldSize * 1.5f);
             objectHeight = height;
         }
 
@@ -205,7 +207,9 @@ public partial class Player : CharacterBody3D
             // Turn the extruded pixel-art item inward by 90 degrees so its
             // narrow side faces the camera, like a held Minecraft tool,
             // rather than presenting the broad face like food.
-            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(0f, 90f, 0f)
+            // Turn the item inward 90 degrees, then flip its pixel art 180 degrees
+            // so the icon is upright from the player's first-person view.
+            RotationDegrees = isBlock ? Vector3.Zero : new Vector3(0f, 90f, 180f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
