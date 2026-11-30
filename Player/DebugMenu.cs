@@ -101,10 +101,21 @@ public partial class DebugMenu : CanvasLayer
         );
         AddChild(_panel);
 
+        // Anchor the controls panel to the viewport's right edge instead
+        // of calculating an absolute X position. This keeps the entire panel
+        // visible at different window sizes and display scaling settings.
+        float controlsWidth = Mathf.Min(390f, Mathf.Max(220f, viewportSize.X - 24f));
         _buttonPanel = new Panel
         {
-            Position = new Vector2(Mathf.Max(12f, viewportSize.X - 402f), 12f),
-            Size = new Vector2(390f, Mathf.Max(320f, viewportSize.Y - 24f)),
+            AnchorLeft = 1f,
+            AnchorRight = 1f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = -12f - controlsWidth,
+            OffsetRight = -12f,
+            OffsetTop = 12f,
+            OffsetBottom = Mathf.Max(332f, viewportSize.Y - 12f),
+            Size = new Vector2(controlsWidth, Mathf.Max(320f, viewportSize.Y - 24f)),
             ProcessMode = ProcessModeEnum.Always,
             MouseFilter = Control.MouseFilterEnum.Stop,
             ClipContents = true
@@ -121,8 +132,12 @@ public partial class DebugMenu : CanvasLayer
 
         var buttonScroll = new ScrollContainer
         {
-            Position = new Vector2(10f, 10f),
-            Size = _buttonPanel.Size - new Vector2(20f, 20f),
+            AnchorRight = 1f,
+            AnchorBottom = 1f,
+            OffsetLeft = 10f,
+            OffsetTop = 10f,
+            OffsetRight = -10f,
+            OffsetBottom = -10f,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
             VerticalScrollMode = ScrollContainer.ScrollMode.Auto
         };
