@@ -115,6 +115,13 @@ public partial class ChunkManager : Node3D
     private List<Vector3I> _chunksToLoad = new();
     private HashSet<Vector3I> _chunksToLoadSet = new();
     private readonly HashSet<Vector3I> _initialChunksPending = new();
+
+    // Boundary maintenance is queued so entering a new chunk does not unload
+    // many old chunks or rebuild all six neighbors in one frame.
+    private readonly Queue<Vector3I> _chunksToUnload = new();
+    private readonly HashSet<Vector3I> _chunksToUnloadSet = new();
+    private readonly Queue<Vector3I> _neighborMeshRefreshQueue = new();
+    private readonly HashSet<Vector3I> _neighborMeshRefreshSet = new();
     private int _chunkLoadQueueIndex = 0;
     private Vector3I _lastPlayerChunk = new Vector3I(999, 999, 999);
     private Node3D _player;
@@ -532,6 +539,15 @@ public partial class ChunkManager : Node3D
             }
 
             BeginChunkLoad(chunkPos);
+        }
+
+        // Spend any remaining streaming budget on one boundary-maintenance
+        // task. Neighbor refreshes are prioritized over unloading so newly
+        // arrived terrain becomes visually seamless first.
+        if (sw.Elapsed.TotalMilliseconds < msBudget)
+        {
+            if (!ProcessNextNeighborMeshRefresh())
+                ProcessNextChunkUnload();
         }
 
         // Advance an index instead of removing item zero (which shifts the
@@ -1042,7 +1058,6 @@ public Vector2? LoadPlayerLook()
             return distA.CompareTo(distB);
         });
 
-        var toUnload = new List<Vector3I>();
         float unloadHorizontalRadius = RenderDistance + 1f;
         float unloadVerticalRadius = VerticalRenderDistance + 1f;
 
@@ -1056,19 +1071,18 @@ public Vector2? LoadPlayerLook()
                 (dx * dx + dz * dz) / (unloadHorizontalRadius * unloadHorizontalRadius) +
                 (dy * dy) / (unloadVerticalRadius * unloadVerticalRadius);
 
-            if (normalizedDistance > 1f)
-                toUnload.Add(pos);
+            if (normalizedDistance > 1f &&
+                _chunksToUnloadSet.Add(pos))
+            {
+                _chunksToUnload.Enqueue(pos);
+            }
         }
-
-        foreach (var pos in toUnload)
-            UnloadChunk(pos);
     }
 
     private void RefreshNeighborChunkMeshes(Vector3I chunkPos)
     {
         // A chunk that was previously missing exposed its boundary faces.
-        // Rebuild its neighbors when this chunk appears/disappears so shared
-        // underground walls are removed (or restored) correctly.
+        // Queue its neighbors and refresh one at a time across later frames.
         Vector3I[] offsets =
         {
             new Vector3I(1, 0, 0),
@@ -1081,12 +1095,71 @@ public Vector2? LoadPlayerLook()
 
         foreach (Vector3I offset in offsets)
         {
-            if (_chunks.TryGetValue(chunkPos + offset, out Chunk neighbor) &&
+            Vector3I neighborPos = chunkPos + offset;
+            if (_chunks.ContainsKey(neighborPos) &&
+                _neighborMeshRefreshSet.Add(neighborPos))
+            {
+                _neighborMeshRefreshQueue.Enqueue(neighborPos);
+            }
+        }
+    }
+
+    private bool ProcessNextNeighborMeshRefresh()
+    {
+        while (_neighborMeshRefreshQueue.Count > 0)
+        {
+            Vector3I pos = _neighborMeshRefreshQueue.Dequeue();
+            _neighborMeshRefreshSet.Remove(pos);
+
+            if (_chunks.TryGetValue(pos, out Chunk neighbor) &&
                 neighbor != null && GodotObject.IsInstanceValid(neighbor))
             {
                 neighbor.RequestRebuild();
+                return true;
             }
         }
+
+        return false;
+    }
+
+    private bool IsChunkOutsideUnloadRange(Vector3I pos)
+    {
+        int centerChunkY = Mathf.Clamp(_lastPlayerChunk.Y, 0, 17);
+        int dx = pos.X - _lastPlayerChunk.X;
+        int dz = pos.Z - _lastPlayerChunk.Z;
+        int dy = pos.Y - centerChunkY;
+
+        float horizontalRadius = RenderDistance + 1f;
+        float verticalRadius = VerticalRenderDistance + 1f;
+        float normalizedDistance =
+            (dx * dx + dz * dz) / (horizontalRadius * horizontalRadius) +
+            (dy * dy) / (verticalRadius * verticalRadius);
+
+        return normalizedDistance > 1f;
+    }
+
+    private bool ProcessNextChunkUnload()
+    {
+        while (_chunksToUnload.Count > 0)
+        {
+            Vector3I pos = _chunksToUnload.Dequeue();
+            _chunksToUnloadSet.Remove(pos);
+
+            // The player may have moved back before this queued unload ran.
+            if (!_chunks.ContainsKey(pos) || !IsChunkOutsideUnloadRange(pos))
+                continue;
+
+            if (!UnloadChunk(pos))
+            {
+                // Keep modified chunks resident if their save could not be written.
+                if (_chunksToUnloadSet.Add(pos))
+                    _chunksToUnload.Enqueue(pos);
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     // A block edit on a chunk boundary changes which faces the
@@ -1184,15 +1257,15 @@ public Vector2? LoadPlayerLook()
         _activeChunkLoadTimer = null;
     }
 
-    private void UnloadChunk(Vector3I chunkPos)
+    private bool UnloadChunk(Vector3I chunkPos)
     {
-        if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)) return;
+        if (!_chunks.TryGetValue(chunkPos, out Chunk chunk)) return true;
 
         // Never discard modified world data during distance-based unloading.
         if (chunk.GetModifications().Count > 0 &&
             !SaveChunkModifications(chunkPos, chunk))
         {
-            return;
+            return false;
         }
 
         chunk.QueueFree();
@@ -1232,6 +1305,8 @@ public Vector2? LoadPlayerLook()
                 _columnRefCount[columnKey] = count;
             }
         }
+
+        return true;
     }
 
     private enum Biome { Plains, Forest, Desert, Beach }
@@ -2062,9 +2137,13 @@ public Vector3 GetWorldSpawnPosition()
 
         // Flat worlds are clean building/test spaces: no underground ore.
         if (WorldType != WorldGenType.Flat)
+        {
             GenerateOreVeins(chunk, chunkPos);
+            yield return true;
+        }
 
         GenerateTrees(chunk, chunkPos);
+        yield return true;
 
         // Flowers and melons are skipped on Flat and One Block worlds -
         // these are meant as clean, empty testing/building spaces, not
@@ -2073,8 +2152,13 @@ public Vector3 GetWorldSpawnPosition()
         if (WorldType != WorldGenType.Flat && WorldType != WorldGenType.OneBlock)
         {
             SpawnMelons(chunk, chunkPos);
+            yield return true;
+
             SpawnDecorations(chunk, chunkPos);
+            yield return true;
+
             SpawnOreHintRocks(chunk, chunkPos);
+            yield return true;
         }
 
         chunk.MarkDirty();
