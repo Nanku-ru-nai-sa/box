@@ -173,6 +173,15 @@ public partial class Player : CharacterBody3D
         }
         else
         {
+            // Ordinary tools/items sit slightly lower into the grip: their
+            // bottom edge hangs two pixels below the hand anchor. Keep the
+            // same one-pixel front clearance used by held blocks.
+            _heldItemRoot.Position = new Vector3(
+                _heldItemRoot.Position.X,
+                _heldItemAnchorY - PixelWorldSize * 2f,
+                _heldItemFrontZ
+            );
+
             texture = FindHeldItemTexture(itemId) ?? GetItemIcon(itemId);
             if (texture == null)
                 return;
