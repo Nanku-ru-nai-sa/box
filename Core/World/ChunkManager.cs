@@ -1058,6 +1058,37 @@ public Vector2? LoadPlayerLook()
         }
     }
 
+    // A block edit on a chunk boundary changes which faces the
+    // neighboring chunk must draw. Mark only the touching neighbors dirty;
+    // their normal mesh cooldown batches repeated edits into one rebuild.
+    public void RequestNeighborChunkMeshRebuild(
+        Vector3I chunkPos, int localX, int localY, int localZ)
+    {
+        if (localX == 0)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(-1, 0, 0));
+        if (localX == Chunk.SIZE - 1)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(1, 0, 0));
+
+        if (localY == 0)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(0, -1, 0));
+        if (localY == Chunk.HEIGHT - 1)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 1, 0));
+
+        if (localZ == 0)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 0, -1));
+        if (localZ == Chunk.SIZE - 1)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 0, 1));
+    }
+
+    private void RequestChunkMeshRebuild(Vector3I chunkPos)
+    {
+        if (_chunks.TryGetValue(chunkPos, out Chunk neighbor) &&
+            neighbor != null && GodotObject.IsInstanceValid(neighbor))
+        {
+            neighbor.RequestRebuild();
+        }
+    }
+
     private void LoadChunk(Vector3I chunkPos)
     {
         if (_chunks.ContainsKey(chunkPos)) return;
