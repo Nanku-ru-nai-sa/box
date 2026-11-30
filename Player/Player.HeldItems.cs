@@ -215,15 +215,12 @@ public partial class Player : CharacterBody3D
             Mesh = mesh,
             MaterialOverride = material,
             Position = new Vector3(0f, objectHeight * 0.5f, 0f),
-            // Turn the extruded pixel-art item inward by 90 degrees so its
-            // narrow side faces the camera, like a held Minecraft tool,
-            // rather than presenting the broad face like food.
-            // Turn the item inward 90 degrees, then flip its pixel art 180 degrees
-            // so the icon is upright from the player's first-person view.
-            // Pitch the held object 45 degrees upward/back toward the player.
+            // Keep the PNG face untwisted and rotate it diagonally in its
+            // own plane: the top-left corner points upward/away, while the
+            // bottom-right corner rests toward the player's grip.
             RotationDegrees = isBlock
-                ? new Vector3(-45f, 0f, 0f)
-                : new Vector3(-45f, 90f, 180f)
+                ? Vector3.Zero
+                : new Vector3(0f, 0f, -45f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
