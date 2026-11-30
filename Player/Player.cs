@@ -1070,7 +1070,7 @@ public bool IsMounted =>
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
-            float throwLift = isHeldUpperArm ? 0.20f : 0.12f;
+            float throwLift = isHeldUpperArm ? 0.25f : 0.15f;
             pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) - throwLift * throwBlend;
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
