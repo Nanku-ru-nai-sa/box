@@ -1063,7 +1063,8 @@ public bool IsMounted =>
     {
         // Keep the item arm in a steady tool-holding pose. Unlike the empty
         // arm, it must not counter-swing with the walking animation.
-        bool holdingHotbarItem = !string.IsNullOrEmpty(_heldVisualItemId);
+        bool holdingHotbarItem = !string.IsNullOrEmpty(_heldVisualItemId) ||
+            _heldItemThrowTimer > 0f;
         bool isHeldUpperArm = holdingHotbarItem &&
             ReferenceEquals(parts, _rightArmParts);
         bool isHeldForearm = holdingHotbarItem &&
@@ -1095,7 +1096,7 @@ public bool IsMounted =>
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
-            float throwLift = isHeldUpperArm ? 0.25f : 0.15f;
+            float throwLift = isHeldUpperArm ? 0.75f : 0.45f;
             // Positive pitch sends the throwing arm outward instead of folding it inward.
             pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend;
 
