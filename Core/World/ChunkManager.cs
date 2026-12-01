@@ -44,59 +44,6 @@ public partial class ChunkManager : Node3D
     [Export] public int CaveMaxY = 150;    // caves won't generate above this Y
     [Export] public float CaveThreshold = 0.12f; // tunnel width - higher = fatter tunnels, lower = thinner. Keep this modest for a beta-accurate look; big values start looking like open caverns instead of worm tunnels.
 
-    // ---- ORE SETTINGS ----
-    // Ores are no longer their own block type. Each one is a Feature tag
-    // ("ore:coal", "ore:iron", etc.) that gets stamped onto whatever solid
-    // block generation already picked for that spot (stone, rock, dirt,
-    // gravel, or now any geology-layer block...). BlockRegistry/Chunk.cs
-    // render the ore as a transparent overlay texture on top of the host
-    // block's normal texture, and breaking the block drops BOTH the host
-    // block and the ore item.
-    //
-    // Ore placement works like actual Minecraft: each chunk rolls a small
-    // number of "vein attempts" per ore. Each attempt picks a random spot
-    // in that ore's Y range and grows a connected blob of roughly VeinSize
-    // blocks outward from it via a short random walk - so ore always shows
-    // up as a compact pocket, never as scattered single blocks, and it's
-    // bounded/predictable by construction (no noise curve to miscalibrate).
-    //
-    // Ores is a plain list now (see OreVeinDef.cs) instead of one block of
-    // four [Export] fields per ore - add/remove/reorder ores straight in
-    // the Inspector, no code changes needed. List order = claim priority
-    // when two ores' Y ranges overlap (first in the list wins that spot),
-    // so rarer ores are listed first by default, same as before.
-    [ExportGroup("Ore Generation")]
-    [Export] public Godot.Collections.Array<OreVeinDef> Ores = new Godot.Collections.Array<OreVeinDef>
-    {
-        new OreVeinDef { OreId = "mithril", StartY = 10,  Depth = 5,   VeinSize = 4,  VeinsPerChunk = 0.06f }, // rarest/deepest - lives right down near bedrock, rarer than diamond
-        new OreVeinDef { OreId = "diamond", StartY = 16,  Depth = 11,  VeinSize = 6,  VeinsPerChunk = 0.25f },
-        new OreVeinDef { OreId = "gold",    StartY = 32,  Depth = 27,  VeinSize = 7,  VeinsPerChunk = 0.8f },
-        new OreVeinDef { OreId = "copper",  StartY = 110, Depth = 90,  VeinSize = 8,  VeinsPerChunk = 2.5f }, // paired with Tin for early bronze-age crafting
-        new OreVeinDef { OreId = "tin",     StartY = 110, Depth = 90,  VeinSize = 8,  VeinsPerChunk = 2.5f },
-        new OreVeinDef { OreId = "iron",    StartY = 64,  Depth = 59,  VeinSize = 9,  VeinsPerChunk = 3f },
-        new OreVeinDef { OreId = "coal",    StartY = 128, Depth = 123, VeinSize = 16, VeinsPerChunk = 5f },
-    };
-
-    // Obsidian stays a normal standalone block (not an overlay ore) - keeps
-    // its original noise-threshold placement, untouched by the rework above.
-    [Export] public int ObsidianMinY = 5;  // kept just above the bedrock layer (Y0-3), which is handled separately and never rolls for ore - that's why it wasn't showing up before
-    [Export] public int ObsidianMaxY = 20;
-    [Export] public float ObsidianRarity = 0.42f;
-
-    [Export] public float RockPatchRarity = 0.52f; // "rock" (cobblestone-style) patches - higher = rarer/smaller patches
-    [Export] public float DirtPatchRarity = 0.60f; // rare underground dirt patches - higher = rarer/smaller patches
-    [Export] public float ClayPatchRarity = 0.58f; // underground clay patches (separate from beach clay) - higher = rarer/smaller patches
-    private FastNoiseLite _clayPatchNoise = new FastNoiseLite();
-
-    // ---- ORE HINT ROCKS ----
-    // Small non-block pebbles that can spawn on the grass surface, hinting
-    // that a matching vein exists somewhere underneath. Only "natural" ores
-    // get a hint rock (coal/iron/tin/copper + flint for gravel) - gold,
-    // diamond, and mithril stay hidden, no surface tell.
-    [ExportGroup("Ore Hint Rocks")]
-    [Export] public float RockSpawnChance = 0.01f; // rolled per grass column, per matching vein found below it
-    [Export] public int RockProbeDepth = 24;        // how far below the surface to check for a vein before giving up on that column
-
     public bool IsInitialLoadComplete { get; private set; } = false;
     public int InitialLoadTargetCount { get; private set; }
     public int InitialLoadedChunkCount => Mathf.Max(0, InitialLoadTargetCount - _initialChunksPending.Count);
@@ -175,11 +122,6 @@ public partial class ChunkManager : Node3D
     private FastNoiseLite _caveNoiseA = new FastNoiseLite();
     private FastNoiseLite _caveNoiseB = new FastNoiseLite();
     private FastNoiseLite _caveRadiusNoise = new FastNoiseLite(); // makes tunnel width drift wider/narrower along their length, like a worm's radius changing as it burrows
-
-    private FastNoiseLite _obsidianNoise = new FastNoiseLite();
-    private FastNoiseLite _rockPatchNoise = new FastNoiseLite();
-    private FastNoiseLite _dirtPatchNoise = new FastNoiseLite();
-    private RandomNumberGenerator _oreVeinRng = new RandomNumberGenerator(); // deterministic per-chunk RNG that rolls and places ore veins
 
     // ---- TOPSOIL (SOIL LEVELS) ----
     // How thick the dirt layer is under grass/sand before it turns to
@@ -365,26 +307,6 @@ public partial class ChunkManager : Node3D
         _caveRadiusNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _caveRadiusNoise.Frequency = 0.01f;
         _caveRadiusNoise.Seed = Seed + 12;
-
-        // Ore veins are placed with plain RNG (GenerateOreVeins), not
-        // noise, so they're bounded/predictable by construction - see the
-        // Ore Generation export group for the tunable knobs.
-
-        _obsidianNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
-        _obsidianNoise.Frequency = 0.12f;
-        _obsidianNoise.Seed = Seed + 24;
-
-        _rockPatchNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
-        _rockPatchNoise.Frequency = 0.08f;
-        _rockPatchNoise.Seed = Seed + 25;
-
-        _dirtPatchNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
-        _dirtPatchNoise.Frequency = 0.055f;
-        _dirtPatchNoise.Seed = Seed + 26;
-
-        _clayPatchNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
-        _clayPatchNoise.Frequency = 0.055f;
-        _clayPatchNoise.Seed = Seed + 30;
 
         // Low frequency so the dirt layer thickness drifts gently over a
         // wide area instead of flickering block-to-block between columns.
@@ -2387,96 +2309,6 @@ public Vector3 GetWorldSpawnPosition()
         return layer.BlockOptions[count - 1]; // float rounding safety net
     }
 
-    // Rolls and places every ore's veins for this chunk, rarest first (so a
-    // rare vein isn't silently skipped just because a common one already
-    // claimed that spot). Called once per chunk, after the chunk's blocks
-    // are already filled in.
-    private void GenerateOreVeins(Chunk chunk, Vector3I chunkPos)
-    {
-        _oreVeinRng.Seed = (ulong)(chunkPos.X * 92821 ^ chunkPos.Z * 68917 ^ chunkPos.Y * 50331653 ^ 0x0FE571);
-
-        // Loops over whatever's in the Ores list now - add/remove/reorder
-        // ores in the Inspector, nothing here needs to change. List order
-        // = claim priority (see OreVeinDef.cs).
-        foreach (var ore in Ores)
-        {
-            if (ore == null || string.IsNullOrEmpty(ore.OreId)) continue;
-            TryPlaceVeinsForOre(chunk, chunkPos, ore.OreId, ore.StartY, ore.Depth, ore.VeinSize, ore.VeinsPerChunk);
-        }
-    }
-
-    // Works out how many vein attempts this ore gets in this chunk (0 if
-    // the chunk's Y slice doesn't even overlap the ore's Y range), then
-    // fires off that many attempts at random spots within the overlap.
-    private void TryPlaceVeinsForOre(Chunk chunk, Vector3I chunkPos, string oreId, int startY, int depth, int veinSize, float veinsPerChunk)
-    {
-        int oreYMin = startY - depth;
-        int oreYMax = startY;
-        int chunkYMin = chunkPos.Y * Chunk.HEIGHT;
-        int chunkYMax = chunkYMin + Chunk.HEIGHT - 1;
-
-        int overlapMin = Mathf.Max(oreYMin, chunkYMin);
-        int overlapMax = Mathf.Min(oreYMax, chunkYMax);
-        if (overlapMin > overlapMax) return; // this chunk doesn't reach this ore's Y range at all
-
-        // veinsPerChunk can be fractional (e.g. 0.25 = roughly one vein
-        // attempt every 4 chunks) - the whole part always fires, the
-        // fractional part is a weighted coin flip.
-        int wholeAttempts = (int)veinsPerChunk;
-        float fraction = veinsPerChunk - wholeAttempts;
-        int attempts = wholeAttempts + (_oreVeinRng.Randf() < fraction ? 1 : 0);
-
-        for (int i = 0; i < attempts; i++)
-        {
-            int worldX = chunkPos.X * Chunk.SIZE + _oreVeinRng.RandiRange(0, Chunk.SIZE - 1);
-            int worldZ = chunkPos.Z * Chunk.SIZE + _oreVeinRng.RandiRange(0, Chunk.SIZE - 1);
-            int worldY = _oreVeinRng.RandiRange(overlapMin, overlapMax);
-            PlaceOreVein(chunk, chunkPos, oreId, new Vector3I(worldX, worldY, worldZ), veinSize);
-        }
-    }
-
-    // Grows one vein: a short random walk of veinSize steps starting at
-    // origin, stamping an "ore:<id>" Feature onto any eligible host block
-    // (stone/rock/dirt/gravel, and not already carrying an ore) it lands
-    // on. Steps that wander outside this chunk are simply skipped - a vein
-    // centered near a chunk edge just doesn't fully continue into the
-    // neighboring chunk, same as it works in actual Minecraft.
-    private void PlaceOreVein(Chunk chunk, Vector3I chunkPos, string oreId, Vector3I origin, int veinSize)
-    {
-        Vector3I pos = origin;
-        for (int i = 0; i < veinSize; i++)
-        {
-            int lx = pos.X - chunkPos.X * Chunk.SIZE;
-            int ly = pos.Y - chunkPos.Y * Chunk.HEIGHT;
-            int lz = pos.Z - chunkPos.Z * Chunk.SIZE;
-
-            if (lx >= 0 && lx < Chunk.SIZE && ly >= 0 && ly < Chunk.HEIGHT && lz >= 0 && lz < Chunk.SIZE)
-            {
-                BlockState existing = chunk.GetBlock(lx, ly, lz);
-                // Was an explicit allow-list of "stone"/"rock"/"dirt"/
-                // "gravel" - now that Geology Layers can put arbitrary
-                // BlockIds underground (sand/clay/silt/whatever you add),
-                // an allow-list would need updating every time you add a
-                // new layer block. Deny-list instead: anything solid that
-                // isn't bedrock/obsidian/water/grass can host ore. Grass
-                // is excluded on purpose - ore popping out of the grass
-                // block right at the surface looked wrong; dirt just
-                // below it is still fair game.
-                bool eligibleHost = !existing.IsAir() && existing.BlockId is not ("bedrock" or "obsidian" or "water" or "grass_block");
-                bool alreadyOre = existing.Features != null && existing.Features.Length > 0;
-                if (eligibleHost && !alreadyOre)
-                {
-                    existing.AddFeature("ore:" + oreId);
-                    chunk.SetBlockInternal(lx, ly, lz, existing);
-                }
-            }
-
-            // Random walk step, biased to stay compact/connected rather
-            // than wandering off in a straight line.
-            pos += new Vector3I(_oreVeinRng.RandiRange(-1, 1), _oreVeinRng.RandiRange(-1, 1), _oreVeinRng.RandiRange(-1, 1));
-        }
-    }
-
     private RandomNumberGenerator _treeRng = new RandomNumberGenerator();
     private RandomNumberGenerator _decorRng = new RandomNumberGenerator();
 
@@ -2579,16 +2411,6 @@ public Vector3 GetWorldSpawnPosition()
         }
     }
 
-    private RandomNumberGenerator _rockHintRng = new RandomNumberGenerator();
-
-    // Scatters small hint pebbles ("Rocks") on the grass surface, tied to
-    // whatever's actually underneath that column - flint over a gravel
-    // pocket, a coal/iron/tin/copper bit over that ore's vein. Gold,
-    // diamond, and mithril deliberately don't get a hint rock - those stay
-    // a surprise. These are placed as ordinary flat-ground blocks
-    // (BlockRegistry.IsFlatGround), the same mechanism clover/flowers use,
-    // so they're also player-placeable through the normal block-placement
-    // path for free.
     private void GenerateTrees(Chunk chunk, Vector3I chunkPos)
     {
         _treeRng.Seed = (ulong)(chunkPos.X * 73856093 ^ chunkPos.Z * 19349663 ^ chunkPos.Y * 83492791);
