@@ -1589,7 +1589,7 @@ public Vector2? LoadPlayerLook()
         // themselves get taller.
         float mountainAreaSample = columnNoise.MountainAreaSample;
         bool isBetaMountainsArea = mountainAreaSample > 0.2f;
-        const float betaMountainsBonus = 32f; // ~2 chunks, per request
+        const float betaMountainsBonus = 36f; // Slightly stronger regional mountain amplification.
         float areaBonus = isBetaMountainsArea ? betaMountainsBonus * mountainT : 0f;
         heightCenter += areaBonus;
 
@@ -1631,13 +1631,13 @@ public Vector2? LoadPlayerLook()
         // punchy (still gets real amplification from the taper/cliff logic
         // below) while leaving the raised baseline actually dry in
         // typical/flat areas instead of getting undercut by local noise.
-        const float shapeAmplitude = 75f;
+        const float shapeAmplitude = 80f; // Small boost to the Beta-style low/high terrain blend for more pronounced ridges.
 
         float distanceAboveCenter = worldY - heightCenter;
         if (distanceAboveCenter < 0f)
             distanceAboveCenter *= 4f; // flatten below the height center - calm oceans/lowlands, steep peaks above
 
-        const float heightStretch = 0.42f; // how fast density falls off away from the height center
+        const float heightStretch = 0.38f; // Slightly less vertical compression: lets hills and mountains rise higher.
         float calmness = distanceAboveCenter * heightStretch;
 
         // Fixed 1.5 (the old best-case chaos value) instead of dividing
