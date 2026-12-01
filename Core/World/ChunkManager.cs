@@ -411,7 +411,7 @@ public partial class ChunkManager : Node3D
             // origin, then has to throw that queue away and start again at
             // the saved location after the loading screen restores the player.
             Vector3? savedPosition = LoadPlayerPosition();
-            _player.GlobalPosition = WorldType == WorldGenType.ChunkTest
+            _player.GlobalPosition = (WorldType == WorldGenType.ChunkTest || WorldType == WorldGenType.ChunkTest3x3)
                 ? new Vector3(8, 120, 8)
                 : savedPosition ?? new Vector3(8, 120, 8);
         }
@@ -960,6 +960,7 @@ public Vector2? LoadPlayerLook()
             : Vector3I.Zero;
 
         _lastPlayerChunk = playerChunk;
+        bool isChunkInspectionWorld = WorldType == WorldGenType.ChunkTest || WorldType == WorldGenType.ChunkTest3x3;
 
         // Keep the requested vertical window inside the finite world even
         // if a saved player position is temporarily below bedrock or above
@@ -997,7 +998,6 @@ public Vector2? LoadPlayerLook()
 
         InitialLoadTargetCount = 0;
 
-        bool isChunkInspectionWorld = WorldType == WorldGenType.ChunkTest || WorldType == WorldGenType.ChunkTest3x3;
         int minY = isChunkInspectionWorld ? 0 : Mathf.Max(0, centerChunkY - VerticalRenderDistance);
         int maxY = isChunkInspectionWorld ? 17 : Mathf.Min(17, centerChunkY + VerticalRenderDistance);
         int minOffsetX = WorldType == WorldGenType.ChunkTest ? -playerChunk.X :
