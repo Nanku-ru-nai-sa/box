@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 
-public enum WorldGenType { Normal, Flat, SkyIslands, OneBlock }
+public enum WorldGenType { Normal, Flat, SkyIslands, OneBlock, ChunkTest }
 public enum WorldGenTheme { Normal, OnlyForest, OnlyDesert }
 
 public partial class ChunkManager : Node3D
@@ -41,7 +41,7 @@ public partial class ChunkManager : Node3D
     [ExportGroup("Caves")]
     [Export] public int CaveMinY = 5;      // caves won't generate below this Y (keeps a solid floor near bedrock)
     [Export] public int CaveMaxY = 150;    // caves won't generate above this Y
-    [Export] public float CaveThreshold = 0.12f; // tunnel width - higher = fatter tunnels, lower = thinner. Keep this modest for a beta-accurate look; big values start looking like open caverns instead of worm tunnels.
+    [Export] public float CaveThreshold = 0.16f; // tunnel width - higher = fatter tunnels, lower = thinner. Keep this modest for a beta-accurate look; big values start looking like open caverns instead of worm tunnels.
 
     // ---- ORE SETTINGS ----
     // Ores are no longer their own block type. Each one is a Feature tag
@@ -218,14 +218,10 @@ public partial class ChunkManager : Node3D
     [ExportGroup("Geology Layers")]
     [Export] public Godot.Collections.Array<GeologyLayerDef> Layers = new Godot.Collections.Array<GeologyLayerDef>
     {
-        new GeologyLayerDef { LayerName = "Ancient Crust",     BlockOptions = new string[] { "basalt", "granite", "magma" },        BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Layer 1",           BlockOptions = new string[] { "basalt", "gabbro", "sub_bedrock" },   BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Deep Crust",        BlockOptions = new string[] { "gabbro", "diorite", "deep_rock" },    BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Crystalline Crust", BlockOptions = new string[] { "diorite", "granite", "basalt" },      BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Transitional Rock", BlockOptions = new string[] { "slate", "denser_rock", "limestone" }, BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Sedimentary Rock",  BlockOptions = new string[] { "limestone", "shale", "stone" },       BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Soft Sediment",     BlockOptions = new string[] { "silt", "stone", "mudstone" },         BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Loose Earth",       BlockOptions = new string[] { "silt", "soft_rock", "chalk" },        BlockWeights = new float[] { 33f, 33f, 33f } },
+        new GeologyLayerDef { LayerName = "Deepstone",     BlockOptions = new string[] { "deep_stone" } },
+        new GeologyLayerDef { LayerName = "Denser Stone", BlockOptions = new string[] { "denser_stone" } },
+        new GeologyLayerDef { LayerName = "Stone",       BlockOptions = new string[] { "stone" } },
+        new GeologyLayerDef { LayerName = "Soft Stone",  BlockOptions = new string[] { "soft_stone" } },
     };
     private FastNoiseLite _geologyPatchNoise = new FastNoiseLite(); // shared across all layers; each layer's own PatchScale + a per-layer coordinate offset keep them from all patching in lockstep
 
@@ -424,7 +420,9 @@ public partial class ChunkManager : Node3D
             // origin, then has to throw that queue away and start again at
             // the saved location after the loading screen restores the player.
             Vector3? savedPosition = LoadPlayerPosition();
-            _player.GlobalPosition = savedPosition ?? new Vector3(8, 120, 8);
+            _player.GlobalPosition = WorldType == WorldGenType.ChunkTest
+                ? new Vector3(8, 120, 8)
+                : savedPosition ?? new Vector3(8, 120, 8);
         }
 
         if (_player == null)
@@ -457,6 +455,7 @@ public partial class ChunkManager : Node3D
         "Flat" => WorldGenType.Flat,
         "Sky Islands" => WorldGenType.SkyIslands,
         "One Block" => WorldGenType.OneBlock,
+        "Chunk Test" => WorldGenType.ChunkTest,
         _ => WorldGenType.Normal
     };
 
@@ -987,7 +986,7 @@ public Vector2? LoadPlayerLook()
             Vector3I activePos = _activeChunkGeneration.Position;
             if (Mathf.Abs(activePos.X - playerChunk.X) > RenderDistance + 1 ||
                 Mathf.Abs(activePos.Z - playerChunk.Z) > RenderDistance + 1 ||
-                Mathf.Abs(activePos.Y - playerChunk.Y) > VerticalRenderDistance + 1)
+                (WorldType != WorldGenType.ChunkTest && Mathf.Abs(activePos.Y - playerChunk.Y) > VerticalRenderDistance + 1))
             {
                 _activeChunkGeneration.Steps.Dispose();
                 _activeChunkGeneration.Chunk.QueueFree();
@@ -1004,12 +1003,16 @@ public Vector2? LoadPlayerLook()
 
         InitialLoadTargetCount = 0;
 
-        int minY = Mathf.Max(0, centerChunkY - VerticalRenderDistance);
-        int maxY = Mathf.Min(17, centerChunkY + VerticalRenderDistance);
+        int minY = WorldType == WorldGenType.ChunkTest ? 0 : Mathf.Max(0, centerChunkY - VerticalRenderDistance);
+        int maxY = WorldType == WorldGenType.ChunkTest ? 17 : Mathf.Min(17, centerChunkY + VerticalRenderDistance);
+        int minOffsetX = WorldType == WorldGenType.ChunkTest ? -playerChunk.X : -RenderDistance;
+        int maxOffsetX = WorldType == WorldGenType.ChunkTest ? -playerChunk.X : RenderDistance;
+        int minOffsetZ = WorldType == WorldGenType.ChunkTest ? -playerChunk.Z : -RenderDistance;
+        int maxOffsetZ = WorldType == WorldGenType.ChunkTest ? -playerChunk.Z : RenderDistance;
 
-        for (int x = -RenderDistance; x <= RenderDistance; x++)
+        for (int x = minOffsetX; x <= maxOffsetX; x++)
         {
-            for (int z = -RenderDistance; z <= RenderDistance; z++)
+            for (int z = minOffsetZ; z <= maxOffsetZ; z++)
             {
                 int targetChunkX = playerChunk.X + x;
                 int targetChunkZ = playerChunk.Z + z;
@@ -1033,7 +1036,7 @@ public Vector2? LoadPlayerLook()
                         horizontalDistanceSquared / (horizontalRadius * horizontalRadius) +
                         (dy * dy) / (verticalRadius * verticalRadius);
 
-                    if (normalizedDistance > 1f)
+                    if (WorldType != WorldGenType.ChunkTest && normalizedDistance > 1f)
                         continue;
 
                     Vector3I chunkPos = new Vector3I(
@@ -1042,10 +1045,10 @@ public Vector2? LoadPlayerLook()
                         playerChunk.Z + z
                     );
 
-                    bool isInitialCore =
-                        Mathf.Abs(x) <= InitialLoadHorizontalRadius &&
-                        Mathf.Abs(z) <= InitialLoadHorizontalRadius &&
-                        Mathf.Abs(dy) <= InitialLoadVerticalRadius;
+                    bool isInitialCore = WorldType == WorldGenType.ChunkTest ||
+                        (Mathf.Abs(x) <= InitialLoadHorizontalRadius &&
+                         Mathf.Abs(z) <= InitialLoadHorizontalRadius &&
+                         Mathf.Abs(dy) <= InitialLoadVerticalRadius);
 
                     if (isInitialCore)
                         InitialLoadTargetCount++;
@@ -1073,6 +1076,7 @@ public Vector2? LoadPlayerLook()
             }
         }
 
+        if (WorldType != WorldGenType.ChunkTest)
         _knownEmptyChunks.RemoveWhere(pos =>
             Mathf.Abs(pos.X - playerChunk.X) > RenderDistance + 2 ||
             Mathf.Abs(pos.Z - playerChunk.Z) > RenderDistance + 2 ||
@@ -1083,14 +1087,14 @@ public Vector2? LoadPlayerLook()
             Vector3I da = a - loadCenterChunk;
             Vector3I db = b - loadCenterChunk;
 
-            bool aIsCore =
-                Mathf.Abs(da.X) <= InitialLoadHorizontalRadius &&
-                Mathf.Abs(da.Z) <= InitialLoadHorizontalRadius &&
-                Mathf.Abs(da.Y) <= InitialLoadVerticalRadius;
-            bool bIsCore =
-                Mathf.Abs(db.X) <= InitialLoadHorizontalRadius &&
-                Mathf.Abs(db.Z) <= InitialLoadHorizontalRadius &&
-                Mathf.Abs(db.Y) <= InitialLoadVerticalRadius;
+            bool aIsCore = WorldType == WorldGenType.ChunkTest ||
+                (Mathf.Abs(da.X) <= InitialLoadHorizontalRadius &&
+                 Mathf.Abs(da.Z) <= InitialLoadHorizontalRadius &&
+                 Mathf.Abs(da.Y) <= InitialLoadVerticalRadius);
+            bool bIsCore = WorldType == WorldGenType.ChunkTest ||
+                (Mathf.Abs(db.X) <= InitialLoadHorizontalRadius &&
+                 Mathf.Abs(db.Z) <= InitialLoadHorizontalRadius &&
+                 Mathf.Abs(db.Y) <= InitialLoadVerticalRadius);
 
             if (aIsCore != bIsCore)
                 return aIsCore ? -1 : 1;
@@ -1106,6 +1110,9 @@ public Vector2? LoadPlayerLook()
 
         foreach (var pos in _chunks.Keys)
         {
+            if (WorldType == WorldGenType.ChunkTest)
+                break;
+
             int dx = pos.X - playerChunk.X;
             int dz = pos.Z - playerChunk.Z;
             int dy = pos.Y - centerChunkY;
@@ -1224,6 +1231,9 @@ public Vector2? LoadPlayerLook()
     {
         // Normal terrain has a hard stop line at Y=208, and water ends far
         // below it, so chunk Y=13 and above are always air.
+        if (WorldType == WorldGenType.ChunkTest)
+            return chunkPos.X != 0 || chunkPos.Z != 0 || chunkPos.Y >= 13;
+
         if (WorldType == WorldGenType.Normal)
             return chunkPos.Y >= 13;
 
@@ -1381,7 +1391,7 @@ public Vector2? LoadPlayerLook()
 
     private Biome GetBiome(float temp, float humid, int surfaceY)
     {
-        if (surfaceY <= WaterLevel + 2 && surfaceY >= WaterLevel - 16) return Biome.Beach;
+        if (surfaceY < WaterLevel && surfaceY >= WaterLevel - 16) return Biome.Beach;
 
         if (WorldTheme == WorldGenTheme.OnlyForest) return Biome.Forest;
         if (WorldTheme == WorldGenTheme.OnlyDesert) return Biome.Desert;
@@ -1592,7 +1602,7 @@ public Vector2? LoadPlayerLook()
         // showing through instead of the lower plains swallowing them -
         // this and the dip-strength/curve-exponent knobs above are what
         // to retune if you want more or less water later.
-        const float landBiasAboveWater = 3f;
+        const float landBiasAboveWater = 0f;
         float heightCenter = WaterLevel + landBiasAboveWater + depth * heightCenterSwing;
 
         // ---- Plains buffer between beach and mountains ----
@@ -1618,14 +1628,14 @@ public Vector2? LoadPlayerLook()
         // distance-to-coast pass, which is a bigger change - this gets
         // the requested feel without that complexity.
         float flatBaseline = WaterLevel + landBiasAboveWater;
-        float mountainGateStart = flatBaseline + 6f;
-        float mountainGateEnd = flatBaseline + 20f;
+        float mountainGateStart = flatBaseline + 1f;
+        float mountainGateEnd = flatBaseline + 14f;
         float mountainT = Mathf.Clamp((heightCenter - mountainGateStart) / (mountainGateEnd - mountainGateStart), 0f, 1f);
         mountainT = mountainT * mountainT * (3f - 2f * mountainT); // smoothstep
         // Plains areas still get a SMALL amount of shape variance (15%)
         // for gentle, natural-looking undulation - not perfectly
         // billiard-table flat - just nowhere near full mountain force.
-        float mountainFactor = Mathf.Lerp(0.15f, 1f, mountainT);
+        float mountainFactor = Mathf.Lerp(0.45f, 1f, mountainT);
 
         // ---- Alpha Mountains vs Beta Mountains areas ----
         // "Area" here instead of "biome" - a large, slow-moving region
@@ -1719,8 +1729,8 @@ public Vector2? LoadPlayerLook()
         // still show up. Also gated by mountainFactor - no cliffs cutting
         // through the plains buffer zone right next to the beach.
         float cliff = _cliffNoise.GetNoise3D(worldX, worldY * 0.3f, worldZ);
-        if (Mathf.Abs(cliff) > 0.72f)
-            density += cliff * shapeAmplitude * 0.22f * mountainFactor;
+        if (Mathf.Abs(cliff) > 0.68f)
+            density += cliff * shapeAmplitude * 0.30f * mountainFactor;
 
         // Overhangs trimmed further (24f -> 20f) for the extra smoothness
         // pass requested here, but deliberately NOT removed or gutted -
@@ -1734,8 +1744,8 @@ public Vector2? LoadPlayerLook()
         // dead flat there.
         float overhang = _overhangNoise.GetNoise3D(worldX, worldY, worldZ);
         float surfaceCloseness = Mathf.Clamp(1f - Mathf.Abs(density) / 70f, 0f, 1f);
-        float overhangFactor = Mathf.Lerp(0.3f, 1f, mountainT);
-        density += overhang * 20f * surfaceCloseness * overhangFactor;
+        float overhangFactor = Mathf.Lerp(0.5f, 1f, mountainT);
+        density += overhang * 32f * surfaceCloseness * overhangFactor;
 
         const int seaFloorLimit = WaterLevel - MaxOceanDepthBelowSeaLevel;
         if (worldY < seaFloorLimit)
@@ -1869,7 +1879,7 @@ public Vector2? LoadPlayerLook()
         // the empty 208-287 band for every world column was wasted noise
         // work. Sky-island worlds retain the full search range.
         int effectiveSearchTop = searchTop;
-        if (cacheable && WorldType == WorldGenType.Normal)
+        if (cacheable && (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest))
             effectiveSearchTop = 208;
 
         int result = searchBottom;
@@ -1924,7 +1934,7 @@ public Vector2? LoadPlayerLook()
             yield break;
         }
 
-        int searchTop = WorldType == WorldGenType.Normal ? 208 : 288;
+        int searchTop = (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest) ? 208 : 288;
         int result = 0;
         for (int y = searchTop; y >= 0; y--)
         {
@@ -2039,14 +2049,14 @@ public Vector3 GetWorldSpawnPosition()
                 int worldX = chunkPos.X * Chunk.SIZE + x;
                 int worldZ = chunkPos.Z * Chunk.SIZE + z;
 
-                NormalColumnNoise columnNoise = WorldType == WorldGenType.Normal
+                NormalColumnNoise columnNoise = (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest)
                     ? GetNormalColumnNoise(worldX, worldZ)
                     : default;
 
-                float temp = WorldType == WorldGenType.Normal
+                float temp = (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest)
                     ? columnNoise.BiomeTemp
                     : _biomeTemp.GetNoise2D(worldX, worldZ);
-                float humid = WorldType == WorldGenType.Normal
+                float humid = (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest)
                     ? columnNoise.BiomeHumidity
                     : _biomeHumid.GetNoise2D(worldX, worldZ);
 
@@ -2131,7 +2141,7 @@ public Vector3 GetWorldSpawnPosition()
                         // pockets. They use the same source block as player-placed
                         // springs, so both behave identically in the liquid system.
                         bool naturalSpring =
-                            WorldType == WorldGenType.Normal &&
+                            (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest) &&
                             worldY >= CaveMinY &&
                             worldY < waterFloor &&
                             IsNaturalSpringSpot(worldX, worldY, worldZ);
@@ -2360,7 +2370,12 @@ public Vector3 GetWorldSpawnPosition()
     {
         if (Layers == null || Layers.Count == 0) return "stone";
 
-        int layerIndex = Mathf.Min(worldY / Chunk.HEIGHT, Layers.Count - 1);
+        // Divide the playable underground (Y4 through the waterline) into
+        // four equal-depth bands. Layers are ordered bottom-to-top, so
+        // deepstone sits above bedrock and soft stone sits just below soil.
+        const int bedrockTop = 4;
+        int bandDepth = Mathf.Max(1, Mathf.CeilToInt((WaterLevel - bedrockTop) / (float)Layers.Count));
+        int layerIndex = Mathf.Clamp((worldY - bedrockTop) / bandDepth, 0, Layers.Count - 1);
         var layer = Layers[layerIndex];
         if (layer == null || layer.BlockOptions == null || layer.BlockOptions.Length == 0)
             return "stone";
