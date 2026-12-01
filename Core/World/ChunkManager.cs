@@ -2381,6 +2381,11 @@ public Vector3 GetWorldSpawnPosition()
             }
         }
 
+        // Natural forage plants grow in their own small, same-species
+        // patches. Both prefer ordinary grassy land and avoid beaches/deserts.
+        SpawnForagePlantPatches(chunk, chunkPos, "beefalo_grass", 0.32f, 4, 8);
+        SpawnForagePlantPatches(chunk, chunkPos, "alfalfa", 0.24f, 3, 7);
+
         // On top of the patches above, also scatter occasional lone
         // flowers anywhere on grass, each rolling its own type - this
         // brings back the old "random flower here and there" feel
@@ -2412,6 +2417,73 @@ public Vector3 GetWorldSpawnPosition()
 
                 chunk.SetBlockInternal(x, localSurfaceY + 1, z,
                     new BlockState { BlockId = decorId, BitMask = 0xFF });
+            }
+        }
+    }
+
+    private void SpawnForagePlantPatches(
+        Chunk chunk,
+        Vector3I chunkPos,
+        string plantId,
+        float patchChance,
+        int minClusterSize,
+        int maxClusterSize)
+    {
+        // A few independent attempts keep the plants naturally scattered
+        // across chunks without carpeting every grassland.
+        const int patchAttempts = 2;
+
+        for (int p = 0; p < patchAttempts; p++)
+        {
+            if (_decorRng.Randf() > patchChance) continue;
+
+            int centerX = _decorRng.RandiRange(2, Chunk.SIZE - 3);
+            int centerZ = _decorRng.RandiRange(2, Chunk.SIZE - 3);
+            int centerWorldX = chunkPos.X * Chunk.SIZE + centerX;
+            int centerWorldZ = chunkPos.Z * Chunk.SIZE + centerZ;
+            int centerSurfaceY = GetSurfaceHeight(centerWorldX, centerWorldZ);
+            int centerLocalY = centerSurfaceY - chunkPos.Y * Chunk.HEIGHT;
+
+            if (centerLocalY < 0 || centerLocalY >= Chunk.HEIGHT - 1) continue;
+            if (centerSurfaceY <= WaterLevel) continue;
+
+            float centerTemp = _biomeTemp.GetNoise2D(centerWorldX, centerWorldZ);
+            float centerHumidity = _biomeHumid.GetNoise2D(centerWorldX, centerWorldZ);
+            Biome centerBiome = GetBiome(centerTemp, centerHumidity, centerSurfaceY);
+            if (centerBiome == Biome.Desert || centerBiome == Biome.Beach) continue;
+
+            if (chunk.GetBlock(centerX, centerLocalY, centerZ).BlockId != "grass_block")
+                continue;
+
+            int clusterSize = _decorRng.RandiRange(minClusterSize, maxClusterSize);
+            int placed = 0;
+            int attempts = 0;
+
+            while (placed < clusterSize && attempts < clusterSize * 5)
+            {
+                attempts++;
+                int x = centerX + _decorRng.RandiRange(-3, 3);
+                int z = centerZ + _decorRng.RandiRange(-3, 3);
+                if (x < 0 || x >= Chunk.SIZE || z < 0 || z >= Chunk.SIZE) continue;
+
+                int worldX = chunkPos.X * Chunk.SIZE + x;
+                int worldZ = chunkPos.Z * Chunk.SIZE + z;
+                int surfaceY = GetSurfaceHeight(worldX, worldZ);
+                int localY = surfaceY - chunkPos.Y * Chunk.HEIGHT;
+                if (localY < 0 || localY >= Chunk.HEIGHT - 1) continue;
+                if (surfaceY <= WaterLevel) continue;
+
+                float temp = _biomeTemp.GetNoise2D(worldX, worldZ);
+                float humidity = _biomeHumid.GetNoise2D(worldX, worldZ);
+                Biome biome = GetBiome(temp, humidity, surfaceY);
+                if (biome == Biome.Desert || biome == Biome.Beach) continue;
+
+                if (chunk.GetBlock(x, localY, z).BlockId != "grass_block") continue;
+                if (!chunk.GetBlock(x, localY + 1, z).IsAir()) continue;
+
+                chunk.SetBlockInternal(x, localY + 1, z,
+                    new BlockState { BlockId = plantId, BitMask = 0xFF });
+                placed++;
             }
         }
     }
