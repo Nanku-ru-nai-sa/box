@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 
-public enum WorldGenType { Normal, Flat, SkyIslands, OneBlock, ChunkTest3x3 }
+public enum WorldGenType { Normal, Flat, SkyIslands, OneBlock, ChunkTest9x9 }
 public enum WorldGenTheme { Normal, OnlyForest, OnlyDesert }
 
 public partial class ChunkManager : Node3D
@@ -19,7 +19,7 @@ public partial class ChunkManager : Node3D
     public WorldGenTheme WorldTheme { get; set; } = WorldGenTheme.Normal;
     private TreeGrowth _treeGrowth;
     private LiquidManager _liquidManager;
-    private bool IsNormalTerrainWorld => WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest3x3;
+    private bool IsNormalTerrainWorld => WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest9x9;
 
     // ---- FLAT WORLD SETTINGS ----
     [ExportGroup("Flat World")]
@@ -87,6 +87,7 @@ public partial class ChunkManager : Node3D
     private Vector3I _lastPlayerChunk = new Vector3I(999, 999, 999);
     private Node3D _player;
 
+    private const int ChunkTestHorizontalRadius = 4; // radius 4 = a fixed 9x9 chunk test area
     private const int InitialLoadHorizontalRadius = 2;
     private const int InitialLoadVerticalRadius = 1;
     private const int SimulationHorizontalRadius = 4;
@@ -343,7 +344,7 @@ public partial class ChunkManager : Node3D
             // origin, then has to throw that queue away and start again at
             // the saved location after the loading screen restores the player.
             Vector3? savedPosition = LoadPlayerPosition();
-            _player.GlobalPosition = WorldType == WorldGenType.ChunkTest3x3
+            _player.GlobalPosition = WorldType == WorldGenType.ChunkTest9x9
                 ? new Vector3(8, 120, 8)
                 : savedPosition ?? new Vector3(8, 120, 8);
         }
@@ -378,7 +379,8 @@ public partial class ChunkManager : Node3D
         "Flat" => WorldGenType.Flat,
         "Sky Islands" => WorldGenType.SkyIslands,
         "One Block" => WorldGenType.OneBlock,
-        "Chunk Test 3x3" => WorldGenType.ChunkTest3x3,
+        "Chunk Test 9x9" => WorldGenType.ChunkTest9x9,
+        "Chunk Test 3x3" => WorldGenType.ChunkTest9x9, // Existing 3x3 test saves now load the expanded 9x9 area.
         _ => WorldGenType.Normal
     };
 
@@ -404,7 +406,7 @@ public partial class ChunkManager : Node3D
         // prioritized by distance, so the player can keep moving while the
         // outer world streams in behind them.
         Vector3I currentPlayerChunk = WorldToChunk(_player.GlobalPosition);
-        if (WorldType != WorldGenType.ChunkTest3x3 && currentPlayerChunk != _lastPlayerChunk)
+        if (WorldType != WorldGenType.ChunkTest9x9 && currentPlayerChunk != _lastPlayerChunk)
             UpdateChunks();
 
         double msBudget = IsInitialLoadComplete ? ChunkMsBudgetStreaming : ChunkMsBudgetInitial;
@@ -890,14 +892,14 @@ public Vector2? LoadPlayerLook()
             ? WorldToChunk(_player.GlobalPosition)
             : Vector3I.Zero;
 
-        bool isChunkTest = WorldType == WorldGenType.ChunkTest3x3;
+        bool isChunkTest = WorldType == WorldGenType.ChunkTest9x9;
         // The test slab is fixed at the world origin: it must never slide
         // with the player and accidentally generate a fourth chunk row.
         if (isChunkTest)
             playerChunk = new Vector3I(0, playerChunk.Y, 0);
 
         _lastPlayerChunk = playerChunk;
-        int horizontalLoadRadius = isChunkTest ? 1 : RenderDistance;
+        int horizontalLoadRadius = isChunkTest ? ChunkTestHorizontalRadius : RenderDistance;
 
         // The geology test always loads all vertical slices from bedrock
         // through the terrain ceiling, independent of player height.
@@ -1044,7 +1046,7 @@ public Vector2? LoadPlayerLook()
 
             if (isChunkTest)
             {
-                if (Mathf.Abs(dx) > 1 || Mathf.Abs(dz) > 1 || pos.Y < 0 || pos.Y >= 13)
+                if (Mathf.Abs(dx) > ChunkTestHorizontalRadius || Mathf.Abs(dz) > ChunkTestHorizontalRadius || pos.Y < 0 || pos.Y >= 13)
                     toUnload.Add(pos);
                 continue;
             }
@@ -1163,9 +1165,9 @@ public Vector2? LoadPlayerLook()
     {
         // Normal terrain has a hard stop line at Y=208, and water ends far
         // below it, so chunk Y=13 and above are always air.
-        if (WorldType == WorldGenType.ChunkTest3x3)
-            return chunkPos.X < _lastPlayerChunk.X - 1 || chunkPos.X > _lastPlayerChunk.X + 1 ||
-                   chunkPos.Z < _lastPlayerChunk.Z - 1 || chunkPos.Z > _lastPlayerChunk.Z + 1 ||
+        if (WorldType == WorldGenType.ChunkTest9x9)
+            return chunkPos.X < _lastPlayerChunk.X - ChunkTestHorizontalRadius || chunkPos.X > _lastPlayerChunk.X + ChunkTestHorizontalRadius ||
+                   chunkPos.Z < _lastPlayerChunk.Z - ChunkTestHorizontalRadius || chunkPos.Z > _lastPlayerChunk.Z + ChunkTestHorizontalRadius ||
                    chunkPos.Y < 0 || chunkPos.Y >= 13;
 
         if (IsNormalTerrainWorld)
