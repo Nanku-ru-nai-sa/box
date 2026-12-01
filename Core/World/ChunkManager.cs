@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 
-public enum WorldGenType { Normal, Flat, SkyIslands, OneBlock, ChunkTest }
+public enum WorldGenType { Normal, Flat, SkyIslands, OneBlock, ChunkTest, ChunkTest3x3 }
 public enum WorldGenTheme { Normal, OnlyForest, OnlyDesert }
 
 public partial class ChunkManager : Node3D
@@ -447,6 +447,7 @@ public partial class ChunkManager : Node3D
         "Sky Islands" => WorldGenType.SkyIslands,
         "One Block" => WorldGenType.OneBlock,
         "Chunk Test" => WorldGenType.ChunkTest,
+        "Chunk Test 3x3" => WorldGenType.ChunkTest3x3,
         _ => WorldGenType.Normal
     };
 
@@ -975,9 +976,11 @@ public Vector2? LoadPlayerLook()
         if (_activeChunkGeneration != null)
         {
             Vector3I activePos = _activeChunkGeneration.Position;
-            if (Mathf.Abs(activePos.X - playerChunk.X) > RenderDistance + 1 ||
-                Mathf.Abs(activePos.Z - playerChunk.Z) > RenderDistance + 1 ||
-                (WorldType != WorldGenType.ChunkTest && Mathf.Abs(activePos.Y - playerChunk.Y) > VerticalRenderDistance + 1))
+            if ((WorldType == WorldGenType.ChunkTest && (activePos.X != playerChunk.X || activePos.Z != playerChunk.Z)) ||
+                (WorldType == WorldGenType.ChunkTest3x3 && (Mathf.Abs(activePos.X - playerChunk.X) > 1 || Mathf.Abs(activePos.Z - playerChunk.Z) > 1)) ||
+                (!isChunkInspectionWorld && (Mathf.Abs(activePos.X - playerChunk.X) > RenderDistance + 1 ||
+                 Mathf.Abs(activePos.Z - playerChunk.Z) > RenderDistance + 1 ||
+                 Mathf.Abs(activePos.Y - playerChunk.Y) > VerticalRenderDistance + 1)))
             {
                 _activeChunkGeneration.Steps.Dispose();
                 _activeChunkGeneration.Chunk.QueueFree();
@@ -994,12 +997,17 @@ public Vector2? LoadPlayerLook()
 
         InitialLoadTargetCount = 0;
 
-        int minY = WorldType == WorldGenType.ChunkTest ? 0 : Mathf.Max(0, centerChunkY - VerticalRenderDistance);
-        int maxY = WorldType == WorldGenType.ChunkTest ? 17 : Mathf.Min(17, centerChunkY + VerticalRenderDistance);
-        int minOffsetX = WorldType == WorldGenType.ChunkTest ? -playerChunk.X : -RenderDistance;
-        int maxOffsetX = WorldType == WorldGenType.ChunkTest ? -playerChunk.X : RenderDistance;
-        int minOffsetZ = WorldType == WorldGenType.ChunkTest ? -playerChunk.Z : -RenderDistance;
-        int maxOffsetZ = WorldType == WorldGenType.ChunkTest ? -playerChunk.Z : RenderDistance;
+        bool isChunkInspectionWorld = WorldType == WorldGenType.ChunkTest || WorldType == WorldGenType.ChunkTest3x3;
+        int minY = isChunkInspectionWorld ? 0 : Mathf.Max(0, centerChunkY - VerticalRenderDistance);
+        int maxY = isChunkInspectionWorld ? 17 : Mathf.Min(17, centerChunkY + VerticalRenderDistance);
+        int minOffsetX = WorldType == WorldGenType.ChunkTest ? -playerChunk.X :
+            WorldType == WorldGenType.ChunkTest3x3 ? -1 : -RenderDistance;
+        int maxOffsetX = WorldType == WorldGenType.ChunkTest ? -playerChunk.X :
+            WorldType == WorldGenType.ChunkTest3x3 ? 1 : RenderDistance;
+        int minOffsetZ = WorldType == WorldGenType.ChunkTest ? -playerChunk.Z :
+            WorldType == WorldGenType.ChunkTest3x3 ? -1 : -RenderDistance;
+        int maxOffsetZ = WorldType == WorldGenType.ChunkTest ? -playerChunk.Z :
+            WorldType == WorldGenType.ChunkTest3x3 ? 1 : RenderDistance;
 
         for (int x = minOffsetX; x <= maxOffsetX; x++)
         {
@@ -1027,7 +1035,7 @@ public Vector2? LoadPlayerLook()
                         horizontalDistanceSquared / (horizontalRadius * horizontalRadius) +
                         (dy * dy) / (verticalRadius * verticalRadius);
 
-                    if (WorldType != WorldGenType.ChunkTest && normalizedDistance > 1f)
+                    if (!isChunkInspectionWorld && normalizedDistance > 1f)
                         continue;
 
                     Vector3I chunkPos = new Vector3I(
@@ -1036,7 +1044,7 @@ public Vector2? LoadPlayerLook()
                         playerChunk.Z + z
                     );
 
-                    bool isInitialCore = WorldType == WorldGenType.ChunkTest ||
+                    bool isInitialCore = isChunkInspectionWorld ||
                         (Mathf.Abs(x) <= InitialLoadHorizontalRadius &&
                          Mathf.Abs(z) <= InitialLoadHorizontalRadius &&
                          Mathf.Abs(dy) <= InitialLoadVerticalRadius);
@@ -1067,7 +1075,7 @@ public Vector2? LoadPlayerLook()
             }
         }
 
-        if (WorldType != WorldGenType.ChunkTest)
+        if (!isChunkInspectionWorld)
         {
             _knownEmptyChunks.RemoveWhere(pos =>
                 Mathf.Abs(pos.X - playerChunk.X) > RenderDistance + 2 ||
@@ -1080,11 +1088,11 @@ public Vector2? LoadPlayerLook()
             Vector3I da = a - loadCenterChunk;
             Vector3I db = b - loadCenterChunk;
 
-            bool aIsCore = WorldType == WorldGenType.ChunkTest ||
+            bool aIsCore = isChunkInspectionWorld ||
                 (Mathf.Abs(da.X) <= InitialLoadHorizontalRadius &&
                  Mathf.Abs(da.Z) <= InitialLoadHorizontalRadius &&
                  Mathf.Abs(da.Y) <= InitialLoadVerticalRadius);
-            bool bIsCore = WorldType == WorldGenType.ChunkTest ||
+            bool bIsCore = isChunkInspectionWorld ||
                 (Mathf.Abs(db.X) <= InitialLoadHorizontalRadius &&
                  Mathf.Abs(db.Z) <= InitialLoadHorizontalRadius &&
                  Mathf.Abs(db.Y) <= InitialLoadVerticalRadius);
@@ -1101,7 +1109,7 @@ public Vector2? LoadPlayerLook()
         float unloadHorizontalRadius = RenderDistance + 1f;
         float unloadVerticalRadius = VerticalRenderDistance + 1f;
 
-        if (WorldType != WorldGenType.ChunkTest)
+        if (!isChunkInspectionWorld)
         {
             foreach (var pos in _chunks.Keys)
             {
@@ -1226,6 +1234,10 @@ public Vector2? LoadPlayerLook()
         // below it, so chunk Y=13 and above are always air.
         if (WorldType == WorldGenType.ChunkTest)
             return chunkPos.X != 0 || chunkPos.Z != 0 || chunkPos.Y >= 13;
+
+        if (WorldType == WorldGenType.ChunkTest3x3)
+            return Mathf.Abs(chunkPos.X - _lastPlayerChunk.X) > 1 ||
+                   Mathf.Abs(chunkPos.Z - _lastPlayerChunk.Z) > 1 || chunkPos.Y >= 13;
 
         if (WorldType == WorldGenType.Normal)
             return chunkPos.Y >= 13;
@@ -2088,9 +2100,12 @@ public Vector3 GetWorldSpawnPosition()
                         }
                         else
                         {
+                            // Keep the scattered bedrock pattern, but every
+                            // non-bedrock block in this bottom seal uses the
+                            // lowest geology material rather than plain stone.
                             block = bedrockNoise > 0f
                                 ? new BlockState { BlockId = "bedrock", BitMask = 0xFF }
-                                : new BlockState { BlockId = "stone", BitMask = 0xFF };
+                                : new BlockState { BlockId = "deep_stone", BitMask = 0xFF };
                         }
                     }
                     else if (!isSolid)
