@@ -404,7 +404,7 @@ public partial class ChunkManager : Node3D
         // prioritized by distance, so the player can keep moving while the
         // outer world streams in behind them.
         Vector3I currentPlayerChunk = WorldToChunk(_player.GlobalPosition);
-        if (currentPlayerChunk != _lastPlayerChunk)
+        if (WorldType != WorldGenType.ChunkTest3x3 && currentPlayerChunk != _lastPlayerChunk)
             UpdateChunks();
 
         double msBudget = IsInitialLoadComplete ? ChunkMsBudgetStreaming : ChunkMsBudgetInitial;
@@ -890,8 +890,13 @@ public Vector2? LoadPlayerLook()
             ? WorldToChunk(_player.GlobalPosition)
             : Vector3I.Zero;
 
-        _lastPlayerChunk = playerChunk;
         bool isChunkTest = WorldType == WorldGenType.ChunkTest3x3;
+        // The test slab is fixed at the world origin: it must never slide
+        // with the player and accidentally generate a fourth chunk row.
+        if (isChunkTest)
+            playerChunk = new Vector3I(0, playerChunk.Y, 0);
+
+        _lastPlayerChunk = playerChunk;
         int horizontalLoadRadius = isChunkTest ? 1 : RenderDistance;
 
         // The geology test always loads all vertical slices from bedrock
