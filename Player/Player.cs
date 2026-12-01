@@ -4266,6 +4266,19 @@ if (key.Keycode == Key.Escape)
 
         switch (cmd)
         {
+            case "seed":
+            {
+                ChunkManager chunks = ChunkManager.Instance;
+                if (chunks == null || !GodotObject.IsInstanceValid(chunks))
+                {
+                    ShowFeedback("World seed is not available.");
+                    return;
+                }
+
+                ShowFeedback($"World seed: {chunks.Seed}");
+                break;
+            }
+
             case "admin":
                 if (parts.Length < 2)
                 {
