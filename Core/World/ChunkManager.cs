@@ -191,20 +191,11 @@ public partial class ChunkManager : Node3D
     [Export] public int MaxTopsoilDepth = 5;
     private FastNoiseLite _topsoilNoise = new FastNoiseLite();
 
-    // ---- GEOLOGY LAYERS ("crust" bands) ----
-    // Everything below the topsoil that ISN'T caught by the ore/gravel/
-    // rock/dirt-patch systems (see GetUndergroundBlock) used to just fall
-    // back to plain "stone" no matter how deep you dug. This splits that
-    // fallback into bands instead, one per VERTICAL CHUNK ROW (16 blocks),
-    // so digging down actually feels like passing through different
-    // layers of earth. Bedrock (worldY 0-3) is untouched - this system
-    // only ever kicks in above it.
-    //
-    // Layers[0] is the band just above bedrock, Layers[1] is the chunk
-    // row above that, and so on going up. If the world reaches higher
-    // than you've defined layers for, the topmost defined entry just
-    // repeats - so you don't have to fill in every row all the way to the
-    // surface, just as many as you care to differentiate.
+    // ---- GEOLOGY LAYERS (four equal-depth underground bands) ----
+    // The default list is ordered bottom-to-top: deepstone, denser stone,
+    // stone, then soft stone. GetGeologyLayerBlockId divides the usable
+    // underground between the bedrock seal (Y0-3) and the waterline (Y100)
+    // into equal bands, independent of the 16-block chunk boundaries.
     //
     // Each entry (see GeologyLayerDef.cs) can list 1-3 BlockIds. With 2-3,
     // that band generates as big blobby PATCHES mixing them together
@@ -1077,10 +1068,12 @@ public Vector2? LoadPlayerLook()
         }
 
         if (WorldType != WorldGenType.ChunkTest)
-        _knownEmptyChunks.RemoveWhere(pos =>
-            Mathf.Abs(pos.X - playerChunk.X) > RenderDistance + 2 ||
-            Mathf.Abs(pos.Z - playerChunk.Z) > RenderDistance + 2 ||
-            Mathf.Abs(pos.Y - playerChunk.Y) > VerticalRenderDistance + 2);
+        {
+            _knownEmptyChunks.RemoveWhere(pos =>
+                Mathf.Abs(pos.X - playerChunk.X) > RenderDistance + 2 ||
+                Mathf.Abs(pos.Z - playerChunk.Z) > RenderDistance + 2 ||
+                Mathf.Abs(pos.Y - playerChunk.Y) > VerticalRenderDistance + 2);
+        }
 
         _chunksToLoad.Sort((a, b) =>
         {
@@ -1108,25 +1101,25 @@ public Vector2? LoadPlayerLook()
         float unloadHorizontalRadius = RenderDistance + 1f;
         float unloadVerticalRadius = VerticalRenderDistance + 1f;
 
-        foreach (var pos in _chunks.Keys)
+        if (WorldType != WorldGenType.ChunkTest)
         {
-            if (WorldType == WorldGenType.ChunkTest)
-                break;
+            foreach (var pos in _chunks.Keys)
+            {
+                int dx = pos.X - playerChunk.X;
+                int dz = pos.Z - playerChunk.Z;
+                int dy = pos.Y - centerChunkY;
 
-            int dx = pos.X - playerChunk.X;
-            int dz = pos.Z - playerChunk.Z;
-            int dy = pos.Y - centerChunkY;
+                float normalizedDistance =
+                    (dx * dx + dz * dz) / (unloadHorizontalRadius * unloadHorizontalRadius) +
+                    (dy * dy) / (unloadVerticalRadius * unloadVerticalRadius);
 
-            float normalizedDistance =
-                (dx * dx + dz * dz) / (unloadHorizontalRadius * unloadHorizontalRadius) +
-                (dy * dy) / (unloadVerticalRadius * unloadVerticalRadius);
+                if (normalizedDistance > 1f)
+                    toUnload.Add(pos);
+            }
 
-            if (normalizedDistance > 1f)
-                toUnload.Add(pos);
+            foreach (var pos in toUnload)
+                UnloadChunk(pos);
         }
-
-        foreach (var pos in toUnload)
-            UnloadChunk(pos);
 
         // Random block simulation is intentionally local. Distant chunks
         // remain rendered and editable, but do not spend CPU sampling grass.
@@ -1590,43 +1583,17 @@ public Vector2? LoadPlayerLook()
         float depth = depthShaped < 0f ? depthShaped * 0.55f : depthShaped;
         const float heightCenterSwing = 46f; // how many blocks the height center can rise/dip from the LAND baseline (below) - pushed up from beta's real ~12-below/4-above blocks for a bigger, "amplified" range
 
-        // Land bias: a positive baseline shift so typical/flat noise
-        // generates dry land instead of landing exactly at WaterLevel.
-        // Lowered again (8f -> 3f) per request - the plains/beach area
-        // should sit close to water level itself, not noticeably elevated
-        // above it, so the transition reads as water -> beach -> flat
-        // grass -> rising into hills, instead of a visible "step up" onto
-        // the plains. This also naturally makes it EASIER for a spot to
-        // dip below WaterLevel into a real lake/pond (less bias to
-        // overcome to cross below sea level), which is what keeps lakes
-        // showing through instead of the lower plains swallowing them -
-        // this and the dip-strength/curve-exponent knobs above are what
-        // to retune if you want more or less water later.
+        // Zero land bias puts the average Beta terrain height directly
+        // on the waterline: Y100 is the neutral ground/sea-level reference.
+        // The depth noise still raises and lowers broad regions naturally.
         const float landBiasAboveWater = 0f;
         float heightCenter = WaterLevel + landBiasAboveWater + depth * heightCenterSwing;
 
-        // ---- Plains buffer between beach and mountains ----
-        // Requested: a stretch of calm, flat, buildable land between the
-        // coastline and where real mountains start, instead of hills
-        // rising right up out of the sand. heightCenter itself already
-        // tells us "how elevated is this column's general area" (it's
-        // WaterLevel+landBias right at the coast, and rises the further
-        // inland/into hill-country the depth noise says a spot is) - so
-        // it doubles as a stand-in for "roughly how far this is from the
-        // coast" without needing a separate distance-to-coastline pass.
-        //
-        // mountainFactor blends from 0 (right at the flat coastal
-        // baseline - plains) to 1 (comfortably elevated - full mountains
-        // allowed), and gates shapeAmplitude/cliffs/overhangs below. The
-        // gate band (flatBaseline+6 to flatBaseline+20) is tuned to
-        // roughly approximate the requested ~2 chunks (32 blocks) of
-        // calm terrain near a typical coastline, though because this
-        // rides on a noise field rather than a true measured distance,
-        // it won't be an exact 32-block guarantee everywhere - some
-        // stretches of coast will get a bit more buffer, some a bit
-        // less. A precise, uniform distance would need a proper
-        // distance-to-coast pass, which is a bigger change - this gets
-        // the requested feel without that complexity.
+        // ---- Beta-style terrain roughness ramp ----
+        // Unlike the previous wide calm-plains buffer, terrain shape is
+        // allowed to build almost immediately above sea level. This keeps
+        // rolling hills, abrupt shoulders and occasional broken edges
+        // closer to the older Beta landscape instead of modern flat plains.
         float flatBaseline = WaterLevel + landBiasAboveWater;
         float mountainGateStart = flatBaseline + 1f;
         float mountainGateEnd = flatBaseline + 14f;
