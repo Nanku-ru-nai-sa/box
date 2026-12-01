@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 
-public enum WorldGenType { Normal, Flat, SkyIslands, OneBlock }
+public enum WorldGenType { Normal, Flat, SkyIslands, OneBlock, ChunkTest3x3 }
 public enum WorldGenTheme { Normal, OnlyForest, OnlyDesert }
 
 public partial class ChunkManager : Node3D
@@ -19,6 +19,7 @@ public partial class ChunkManager : Node3D
     public WorldGenTheme WorldTheme { get; set; } = WorldGenTheme.Normal;
     private TreeGrowth _treeGrowth;
     private LiquidManager _liquidManager;
+    private bool IsNormalTerrainWorld => WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest3x3;
 
     // ---- FLAT WORLD SETTINGS ----
     [ExportGroup("Flat World")]
@@ -218,14 +219,10 @@ public partial class ChunkManager : Node3D
     [ExportGroup("Geology Layers")]
     [Export] public Godot.Collections.Array<GeologyLayerDef> Layers = new Godot.Collections.Array<GeologyLayerDef>
     {
-        new GeologyLayerDef { LayerName = "Ancient Crust",     BlockOptions = new string[] { "basalt", "granite", "magma" },        BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Layer 1",           BlockOptions = new string[] { "basalt", "gabbro", "sub_bedrock" },   BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Deep Crust",        BlockOptions = new string[] { "gabbro", "diorite", "deep_rock" },    BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Crystalline Crust", BlockOptions = new string[] { "diorite", "granite", "basalt" },      BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Transitional Rock", BlockOptions = new string[] { "slate", "denser_rock", "limestone" }, BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Sedimentary Rock",  BlockOptions = new string[] { "limestone", "shale", "stone" },       BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Soft Sediment",     BlockOptions = new string[] { "silt", "stone", "mudstone" },         BlockWeights = new float[] { 33f, 33f, 33f } },
-        new GeologyLayerDef { LayerName = "Loose Earth",       BlockOptions = new string[] { "silt", "soft_rock", "chalk" },        BlockWeights = new float[] { 33f, 33f, 33f } },
+        new GeologyLayerDef { LayerName = "Deepstone",    BlockOptions = new string[] { "deep_stone" } },
+        new GeologyLayerDef { LayerName = "Denser Stone", BlockOptions = new string[] { "denser_stone" } },
+        new GeologyLayerDef { LayerName = "Stone",        BlockOptions = new string[] { "stone" } },
+        new GeologyLayerDef { LayerName = "Soft Stone",   BlockOptions = new string[] { "soft_stone" } },
     };
     private FastNoiseLite _geologyPatchNoise = new FastNoiseLite(); // shared across all layers; each layer's own PatchScale + a per-layer coordinate offset keep them from all patching in lockstep
 
@@ -424,7 +421,9 @@ public partial class ChunkManager : Node3D
             // origin, then has to throw that queue away and start again at
             // the saved location after the loading screen restores the player.
             Vector3? savedPosition = LoadPlayerPosition();
-            _player.GlobalPosition = savedPosition ?? new Vector3(8, 120, 8);
+            _player.GlobalPosition = WorldType == WorldGenType.ChunkTest3x3
+                ? new Vector3(8, 120, 8)
+                : savedPosition ?? new Vector3(8, 120, 8);
         }
 
         if (_player == null)
@@ -457,6 +456,7 @@ public partial class ChunkManager : Node3D
         "Flat" => WorldGenType.Flat,
         "Sky Islands" => WorldGenType.SkyIslands,
         "One Block" => WorldGenType.OneBlock,
+        "Chunk Test 3x3" => WorldGenType.ChunkTest3x3,
         _ => WorldGenType.Normal
     };
 
@@ -969,10 +969,11 @@ public Vector2? LoadPlayerLook()
             : Vector3I.Zero;
 
         _lastPlayerChunk = playerChunk;
+        bool isChunkTest = WorldType == WorldGenType.ChunkTest3x3;
+        int horizontalLoadRadius = isChunkTest ? 1 : RenderDistance;
 
-        // Keep the requested vertical window inside the finite world even
-        // if a saved player position is temporarily below bedrock or above
-        // the build-height cap.
+        // The geology test always loads all vertical slices from bedrock
+        // through the terrain ceiling, independent of player height.
         int centerChunkY = Mathf.Clamp(playerChunk.Y, 0, 17);
         Vector3I loadCenterChunk = new Vector3I(
             playerChunk.X,
@@ -985,9 +986,11 @@ public Vector2? LoadPlayerLook()
         if (_activeChunkGeneration != null)
         {
             Vector3I activePos = _activeChunkGeneration.Position;
-            if (Mathf.Abs(activePos.X - playerChunk.X) > RenderDistance + 1 ||
-                Mathf.Abs(activePos.Z - playerChunk.Z) > RenderDistance + 1 ||
-                Mathf.Abs(activePos.Y - playerChunk.Y) > VerticalRenderDistance + 1)
+            if (Mathf.Abs(activePos.X - playerChunk.X) > horizontalLoadRadius + 1 ||
+                Mathf.Abs(activePos.Z - playerChunk.Z) > horizontalLoadRadius + 1 ||
+                (isChunkTest
+                    ? activePos.Y < 0 || activePos.Y >= 13
+                    : Mathf.Abs(activePos.Y - playerChunk.Y) > VerticalRenderDistance + 1))
             {
                 _activeChunkGeneration.Steps.Dispose();
                 _activeChunkGeneration.Chunk.QueueFree();
@@ -1004,12 +1007,12 @@ public Vector2? LoadPlayerLook()
 
         InitialLoadTargetCount = 0;
 
-        int minY = Mathf.Max(0, centerChunkY - VerticalRenderDistance);
-        int maxY = Mathf.Min(17, centerChunkY + VerticalRenderDistance);
+        int minY = isChunkTest ? 0 : Mathf.Max(0, centerChunkY - VerticalRenderDistance);
+        int maxY = isChunkTest ? 12 : Mathf.Min(17, centerChunkY + VerticalRenderDistance);
 
-        for (int x = -RenderDistance; x <= RenderDistance; x++)
+        for (int x = -horizontalLoadRadius; x <= horizontalLoadRadius; x++)
         {
-            for (int z = -RenderDistance; z <= RenderDistance; z++)
+            for (int z = -horizontalLoadRadius; z <= horizontalLoadRadius; z++)
             {
                 int targetChunkX = playerChunk.X + x;
                 int targetChunkZ = playerChunk.Z + z;
@@ -1033,7 +1036,7 @@ public Vector2? LoadPlayerLook()
                         horizontalDistanceSquared / (horizontalRadius * horizontalRadius) +
                         (dy * dy) / (verticalRadius * verticalRadius);
 
-                    if (normalizedDistance > 1f)
+                    if (!isChunkTest && normalizedDistance > 1f)
                         continue;
 
                     Vector3I chunkPos = new Vector3I(
@@ -1042,10 +1045,10 @@ public Vector2? LoadPlayerLook()
                         playerChunk.Z + z
                     );
 
-                    bool isInitialCore =
-                        Mathf.Abs(x) <= InitialLoadHorizontalRadius &&
-                        Mathf.Abs(z) <= InitialLoadHorizontalRadius &&
-                        Mathf.Abs(dy) <= InitialLoadVerticalRadius;
+                    bool isInitialCore = isChunkTest ||
+                        (Mathf.Abs(x) <= InitialLoadHorizontalRadius &&
+                         Mathf.Abs(z) <= InitialLoadHorizontalRadius &&
+                         Mathf.Abs(dy) <= InitialLoadVerticalRadius);
 
                     if (isInitialCore)
                         InitialLoadTargetCount++;
@@ -1074,9 +1077,11 @@ public Vector2? LoadPlayerLook()
         }
 
         _knownEmptyChunks.RemoveWhere(pos =>
-            Mathf.Abs(pos.X - playerChunk.X) > RenderDistance + 2 ||
-            Mathf.Abs(pos.Z - playerChunk.Z) > RenderDistance + 2 ||
-            Mathf.Abs(pos.Y - playerChunk.Y) > VerticalRenderDistance + 2);
+            Mathf.Abs(pos.X - playerChunk.X) > horizontalLoadRadius + 2 ||
+            Mathf.Abs(pos.Z - playerChunk.Z) > horizontalLoadRadius + 2 ||
+            (isChunkTest
+                ? pos.Y < 0 || pos.Y >= 13
+                : Mathf.Abs(pos.Y - playerChunk.Y) > VerticalRenderDistance + 2));
 
         _chunksToLoad.Sort((a, b) =>
         {
@@ -1109,6 +1114,13 @@ public Vector2? LoadPlayerLook()
             int dx = pos.X - playerChunk.X;
             int dz = pos.Z - playerChunk.Z;
             int dy = pos.Y - centerChunkY;
+
+            if (isChunkTest)
+            {
+                if (Mathf.Abs(dx) > 1 || Mathf.Abs(dz) > 1 || pos.Y < 0 || pos.Y >= 13)
+                    toUnload.Add(pos);
+                continue;
+            }
 
             float normalizedDistance =
                 (dx * dx + dz * dz) / (unloadHorizontalRadius * unloadHorizontalRadius) +
@@ -1224,7 +1236,12 @@ public Vector2? LoadPlayerLook()
     {
         // Normal terrain has a hard stop line at Y=208, and water ends far
         // below it, so chunk Y=13 and above are always air.
-        if (WorldType == WorldGenType.Normal)
+        if (WorldType == WorldGenType.ChunkTest3x3)
+            return chunkPos.X < _lastPlayerChunk.X - 1 || chunkPos.X > _lastPlayerChunk.X + 1 ||
+                   chunkPos.Z < _lastPlayerChunk.Z - 1 || chunkPos.Z > _lastPlayerChunk.Z + 1 ||
+                   chunkPos.Y < 0 || chunkPos.Y >= 13;
+
+        if (IsNormalTerrainWorld)
             return chunkPos.Y >= 13;
 
         if (WorldType == WorldGenType.Flat)
@@ -1592,7 +1609,7 @@ public Vector2? LoadPlayerLook()
         // showing through instead of the lower plains swallowing them -
         // this and the dip-strength/curve-exponent knobs above are what
         // to retune if you want more or less water later.
-        const float landBiasAboveWater = 3f;
+        const float landBiasAboveWater = 0f;
         float heightCenter = WaterLevel + landBiasAboveWater + depth * heightCenterSwing;
 
         // ---- Plains buffer between beach and mountains ----
@@ -1869,7 +1886,7 @@ public Vector2? LoadPlayerLook()
         // the empty 208-287 band for every world column was wasted noise
         // work. Sky-island worlds retain the full search range.
         int effectiveSearchTop = searchTop;
-        if (cacheable && WorldType == WorldGenType.Normal)
+        if (cacheable && IsNormalTerrainWorld)
             effectiveSearchTop = 208;
 
         int result = searchBottom;
@@ -1924,7 +1941,7 @@ public Vector2? LoadPlayerLook()
             yield break;
         }
 
-        int searchTop = WorldType == WorldGenType.Normal ? 208 : 288;
+        int searchTop = IsNormalTerrainWorld ? 208 : 288;
         int result = 0;
         for (int y = searchTop; y >= 0; y--)
         {
@@ -2039,14 +2056,14 @@ public Vector3 GetWorldSpawnPosition()
                 int worldX = chunkPos.X * Chunk.SIZE + x;
                 int worldZ = chunkPos.Z * Chunk.SIZE + z;
 
-                NormalColumnNoise columnNoise = WorldType == WorldGenType.Normal
+                NormalColumnNoise columnNoise = IsNormalTerrainWorld
                     ? GetNormalColumnNoise(worldX, worldZ)
                     : default;
 
-                float temp = WorldType == WorldGenType.Normal
+                float temp = IsNormalTerrainWorld
                     ? columnNoise.BiomeTemp
                     : _biomeTemp.GetNoise2D(worldX, worldZ);
-                float humid = WorldType == WorldGenType.Normal
+                float humid = IsNormalTerrainWorld
                     ? columnNoise.BiomeHumidity
                     : _biomeHumid.GetNoise2D(worldX, worldZ);
 
@@ -2097,24 +2114,12 @@ public Vector3 GetWorldSpawnPosition()
                     }
                     else if (worldY < bedrockHeight && WorldType != WorldGenType.Flat)
                     {
-                        // Flat worlds skip this special low-Y bedrock/stone
-                        // zone entirely (even though worldY<bedrockHeight
-                        // is still true down here) so their single grass
-                        // layer - now sitting right at Y=1, directly above
-                        // the Y=0 bedrock - gets normal surface
-                        // classification (grass) instead of being caught
-                        // by this zone and turned into stone/bedrock.
+                        // Continuous bottom seal: Y0 is always bedrock.
+                        // Y1-3 mix bedrock only with the lowest stone layer.
                         float bedrockNoise = _oreNoise.GetNoise3D(worldX, worldY, worldZ);
-                        if (!isSolid)
-                        {
-                            block = BlockState.Air;
-                        }
-                        else
-                        {
-                            block = bedrockNoise > 0f
-                                ? new BlockState { BlockId = "bedrock", BitMask = 0xFF }
-                                : new BlockState { BlockId = "stone", BitMask = 0xFF };
-                        }
+                        block = worldY == 0 || bedrockNoise > 0f
+                            ? new BlockState { BlockId = "bedrock", BitMask = 0xFF }
+                            : new BlockState { BlockId = "deep_stone", BitMask = 0xFF };
                     }
                     else if (!isSolid)
                     {
@@ -2131,7 +2136,7 @@ public Vector3 GetWorldSpawnPosition()
                         // pockets. They use the same source block as player-placed
                         // springs, so both behave identically in the liquid system.
                         bool naturalSpring =
-                            WorldType == WorldGenType.Normal &&
+                            IsNormalTerrainWorld &&
                             worldY >= CaveMinY &&
                             worldY < waterFloor &&
                             IsNaturalSpringSpot(worldX, worldY, worldZ);
@@ -2263,27 +2268,15 @@ public Vector3 GetWorldSpawnPosition()
             }
         }
 
-        // Feature passes are separated too, so they cannot all pile onto
-        // the final voxel-generation frame.
-        if (WorldType != WorldGenType.Flat)
-        {
-            GenerateOreVeins(chunk, chunkPos);
-            yield return true;
-        }
-
+        // Keep the existing tree and surface-plant passes. Underground
+        // ores, extra rock pockets, ore hints, and melon spawning are disabled
+        // while the new terrain foundation is being established.
         GenerateTrees(chunk, chunkPos);
         yield return true;
 
-        // Flowers and melons are skipped on Flat and One Block worlds.
         if (WorldType != WorldGenType.Flat && WorldType != WorldGenType.OneBlock)
         {
-            SpawnMelons(chunk, chunkPos);
-            yield return true;
-
             SpawnDecorations(chunk, chunkPos);
-            yield return true;
-
-            SpawnOreHintRocks(chunk, chunkPos);
             yield return true;
         }
 
@@ -2317,39 +2310,16 @@ public Vector3 GetWorldSpawnPosition()
         new Vector3I(0, 0, 1), new Vector3I(0, 0, -1)
     };
 
-    // Deep underground block choice: gravel/rock/dirt patches, plain stone
-    // as the fallback, obsidian as its own separate standalone block. Ore
-    // is NOT decided here anymore - GenerateOreVeins stamps ore Features
-    // onto these blocks afterward, once the whole chunk is filled in.
+    // Underground generation is intentionally limited to the four planned
+    // geology bands. Deposits and ore features can be added after the terrain
+    // foundation is stable.
     private BlockState GetUndergroundBlock(int worldX, int worldY, int worldZ)
     {
-        if (worldY >= ObsidianMinY && worldY <= ObsidianMaxY &&
-            _obsidianNoise.GetNoise3D(worldX, worldY, worldZ) > ObsidianRarity)
-            return new BlockState { BlockId = "obsidian", BitMask = 0xFF };
-
-        float gravelVal = _outcropNoise.GetNoise3D(worldX, worldY * 2f, worldZ);
-        if (gravelVal > 0.45f)
-            return new BlockState { BlockId = "gravel", BitMask = 0xFF };
-
-        // Small, uncommon "rock" patches (your cobblestone-style block).
-        float rockVal = _rockPatchNoise.GetNoise3D(worldX, worldY * 2f, worldZ + 9000f);
-        if (rockVal > RockPatchRarity)
-            return new BlockState { BlockId = "rock", BitMask = 0xFF };
-
-        // Rare underground dirt patches, separate from the surface topsoil
-        // layer - most cave walls should still read as stone, this is just
-        // an occasional pocket to stumble across.
-        float dirtVal = _dirtPatchNoise.GetNoise3D(worldX + 4000f, worldY * 2f, worldZ);
-        if (dirtVal > DirtPatchRarity)
-            return new BlockState { BlockId = "dirt", BitMask = 0xFF };
-
-        // Underground clay patches - previously clay only showed up at
-        // beaches. Same style as the gravel/rock/dirt patches above.
-        float clayVal = _clayPatchNoise.GetNoise3D(worldX + 7000f, worldY * 2f, worldZ - 4000f);
-        if (clayVal > ClayPatchRarity)
-            return new BlockState { BlockId = "clay", BitMask = 0xFF };
-
-        return new BlockState { BlockId = GetGeologyLayerBlockId(worldX, worldY, worldZ), BitMask = 0xFF };
+        return new BlockState
+        {
+            BlockId = GetGeologyLayerBlockId(worldX, worldY, worldZ),
+            BitMask = 0xFF
+        };
     }
 
     // Picks which "crust" band worldY falls into (see the Geology Layers
@@ -2360,7 +2330,8 @@ public Vector3 GetWorldSpawnPosition()
     {
         if (Layers == null || Layers.Count == 0) return "stone";
 
-        int layerIndex = Mathf.Min(worldY / Chunk.HEIGHT, Layers.Count - 1);
+        // Four equal 24-block bands begin immediately above bedrock.
+        int layerIndex = Mathf.Clamp((worldY - 4) / 24, 0, Layers.Count - 1);
         var layer = Layers[layerIndex];
         if (layer == null || layer.BlockOptions == null || layer.BlockOptions.Length == 0)
             return "stone";
@@ -2506,63 +2477,7 @@ public Vector3 GetWorldSpawnPosition()
         }
     }
 
-    private void SpawnMelons(Chunk chunk, Vector3I chunkPos)
-    {
-        _melonRng.Seed = (ulong)(chunkPos.X * 23456789 ^ chunkPos.Z * 98765432 ^ chunkPos.Y * 11111111);
-
-        // Occasionally spawn a small cluster of melons together, in
-        // addition to the usual lone scattered melons below.
-        if (_melonRng.Randf() < 0.10f)
-        {
-            int centerX = _melonRng.RandiRange(2, Chunk.SIZE - 3);
-            int centerZ = _melonRng.RandiRange(2, Chunk.SIZE - 3);
-            int patchSize = _melonRng.RandiRange(2, 4);
-            int placed = 0;
-            int attempts = 0;
-
-            while (placed < patchSize && attempts < patchSize * 5)
-            {
-                attempts++;
-                int ox = centerX + _melonRng.RandiRange(-2, 2);
-                int oz = centerZ + _melonRng.RandiRange(-2, 2);
-                if (ox < 1 || ox >= Chunk.SIZE - 1 || oz < 1 || oz >= Chunk.SIZE - 1) continue;
-                if (TrySpawnMelonAt(chunk, chunkPos, ox, oz))
-                    placed++;
-            }
-        }
-
-        for (int x = 1; x < Chunk.SIZE - 1; x++)
-        {
-            for (int z = 1; z < Chunk.SIZE - 1; z++)
-            {
-                if (_melonRng.Randf() > 0.004f) continue;
-                TrySpawnMelonAt(chunk, chunkPos, x, z);
-            }
-        }
-    }
-
-    private bool TrySpawnMelonAt(Chunk chunk, Vector3I chunkPos, int x, int z)
-    {
-        int worldX = chunkPos.X * Chunk.SIZE + x;
-        int worldZ = chunkPos.Z * Chunk.SIZE + z;
-
-        int surfaceY = GetSurfaceHeight(worldX, worldZ);
-        int localSurfaceY = surfaceY - (chunkPos.Y * Chunk.HEIGHT);
-        if (localSurfaceY < 0 || localSurfaceY >= Chunk.HEIGHT) return false;
-
-        BlockState surfaceBlock = chunk.GetBlock(x, localSurfaceY, z);
-        if (surfaceBlock.BlockId != "grass_block" && surfaceBlock.BlockId != "dirt") return false;
-
-        float worldSurfaceY = chunkPos.Y * Chunk.HEIGHT + localSurfaceY + 1.5f;
-
-        var melon = new Melon();
-        GetParent().CallDeferred("add_child", melon);
-        melon.SetDeferred("global_position", new Vector3(worldX + 0.5f, worldSurfaceY, worldZ + 0.5f));
-        return true;
-    }
-
     private RandomNumberGenerator _treeRng = new RandomNumberGenerator();
-    private RandomNumberGenerator _melonRng = new RandomNumberGenerator();
     private RandomNumberGenerator _decorRng = new RandomNumberGenerator();
 
     private void SpawnDecorations(Chunk chunk, Vector3I chunkPos)
@@ -2674,73 +2589,6 @@ public Vector3 GetWorldSpawnPosition()
     // (BlockRegistry.IsFlatGround), the same mechanism clover/flowers use,
     // so they're also player-placeable through the normal block-placement
     // path for free.
-    private void SpawnOreHintRocks(Chunk chunk, Vector3I chunkPos)
-    {
-        _rockHintRng.Seed = (ulong)(chunkPos.X * 27182818 ^ chunkPos.Z * 16180339 ^ chunkPos.Y * 14142135);
-
-        for (int x = 0; x < Chunk.SIZE; x++)
-        {
-            for (int z = 0; z < Chunk.SIZE; z++)
-            {
-                if (_rockHintRng.Randf() > RockSpawnChance) continue;
-
-                int worldX = chunkPos.X * Chunk.SIZE + x;
-                int worldZ = chunkPos.Z * Chunk.SIZE + z;
-
-                int surfaceY = GetSurfaceHeight(worldX, worldZ);
-                int localSurfaceY = surfaceY - (chunkPos.Y * Chunk.HEIGHT);
-                if (localSurfaceY < 0 || localSurfaceY >= Chunk.HEIGHT - 1) continue;
-                if (surfaceY < WaterLevel) continue;
-
-                BlockState surfaceBlock = chunk.GetBlock(x, localSurfaceY, z);
-                if (surfaceBlock.BlockId != "grass_block") continue;
-
-                BlockState above = chunk.GetBlock(x, localSurfaceY + 1, z);
-                if (!above.IsAir()) continue;
-
-                // Probe straight down looking for the first thing worth
-                // hinting at - whichever hits first (closest to the
-                // surface) wins, so the rock reflects the nearest vein.
-                // Checks the actual placed blocks (GenerateOreVeins already
-                // ran for this chunk by the time this executes), not noise.
-                string hintRockId = null;
-                for (int depth = 1; depth <= RockProbeDepth; depth++)
-                {
-                    int probeY = surfaceY - depth;
-                    if (probeY < 1) break;
-                    int localProbeY = probeY - (chunkPos.Y * Chunk.HEIGHT);
-                    if (localProbeY < 0) break; // wandered below this chunk - can't see that far down from here
-
-                    BlockState probeBlock = chunk.GetBlock(x, localProbeY, z);
-
-                    if (probeBlock.BlockId == "gravel")
-                    {
-                        hintRockId = "rock_flint";
-                        break;
-                    }
-
-                    if (probeBlock.Features != null)
-                    {
-                        foreach (var feature in probeBlock.Features)
-                        {
-                            if (feature is "ore:coal" or "ore:iron" or "ore:tin" or "ore:copper")
-                            {
-                                hintRockId = "rock_" + feature.Substring(4);
-                                break;
-                            }
-                        }
-                    }
-                    if (hintRockId != null) break;
-                }
-
-                if (hintRockId == null) continue;
-
-                chunk.SetBlockInternal(x, localSurfaceY + 1, z,
-                    new BlockState { BlockId = hintRockId, BitMask = 0xFF });
-            }
-        }
-    }
-
     private void GenerateTrees(Chunk chunk, Vector3I chunkPos)
     {
         _treeRng.Seed = (ulong)(chunkPos.X * 73856093 ^ chunkPos.Z * 19349663 ^ chunkPos.Y * 83492791);
