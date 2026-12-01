@@ -2094,19 +2094,12 @@ public Vector3 GetWorldSpawnPosition()
                         // classification (grass) instead of being caught
                         // by this zone and turned into stone/bedrock.
                         float bedrockNoise = _oreNoise.GetNoise3D(worldX, worldY, worldZ);
-                        if (!isSolid)
-                        {
-                            block = BlockState.Air;
-                        }
-                        else
-                        {
-                            // Keep the scattered bedrock pattern, but every
-                            // non-bedrock block in this bottom seal uses the
-                            // lowest geology material rather than plain stone.
-                            block = bedrockNoise > 0f
-                                ? new BlockState { BlockId = "bedrock", BitMask = 0xFF }
-                                : new BlockState { BlockId = "deep_stone", BitMask = 0xFF };
-                        }
+                        // The bottom four blocks are a continuous seal:
+                        // scattered bedrock is mixed only with deepstone.
+                        // Do not leave noise-generated air gaps in this band.
+                        block = bedrockNoise > 0f
+                            ? new BlockState { BlockId = "bedrock", BitMask = 0xFF }
+                            : new BlockState { BlockId = "deep_stone", BitMask = 0xFF };
                     }
                     else if (!isSolid)
                     {
