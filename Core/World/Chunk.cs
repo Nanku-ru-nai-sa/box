@@ -39,6 +39,8 @@ public partial class Chunk : Node3D
 
     private ChunkManager _chunkManager;
     private bool _isDirty = false;
+    public bool HasPendingMeshRebuild => _isDirty && IsGenerated;
+    public bool IsMeshRebuildReady => _isDirty && IsGenerated && _meshRebuildCooldown <= 0f;
     private bool _lightsDirty = true;
     private bool _collisionDirty = true;
     private Dictionary<Vector3I, BlockState> _modifiedBlocks = new();
@@ -47,8 +49,11 @@ public partial class Chunk : Node3D
     // Grass spread is a background world simulation, not a per-frame
     // mechanic. A small number of samples at a slower interval prevents
     // every loaded chunk from doing hundreds of random block lookups/sec.
-    private const float RandomTickInterval = 0.1f;
-    private const int RandomTicksPerInterval = 1;
+    // Grass spread is slow background simulation. A few attempts once per
+    // second are enough; distant chunks are paused entirely by ChunkManager.
+    private const float RandomTickInterval = 1.0f;
+    private const int RandomTicksPerInterval = 3;
+    private bool _randomTicksEnabled = false;
 
     private float _meshRebuildCooldown = 0f;
     private const float MeshRebuildMinInterval = 0.1f;
@@ -109,6 +114,22 @@ public partial class Chunk : Node3D
             );
 
         _chunkManager = GetParent() as ChunkManager;
+    }
+
+    // Guaranteed-air chunks need no voxel fill, mesh, or collision build.
+    // They can still be materialized later if the player edits them.
+    public void MarkGeneratedEmpty()
+    {
+        IsGenerated = true;
+        _isDirty = false;
+        _meshInstance.Mesh = null;
+    }
+
+    public void SetRandomTicksEnabled(bool enabled)
+    {
+        _randomTicksEnabled = enabled;
+        if (!enabled)
+            _randomTickTimer = 0f;
     }
 
     public BlockState GetBlock(int x, int y, int z)
@@ -494,6 +515,7 @@ public partial class Chunk : Node3D
     public void RequestRebuild()
     {
         _isDirty = true;
+        _chunkManager?.QueueChunkMeshRebuild(this);
     }
 
     public override void _Process(double delta)
@@ -505,26 +527,28 @@ public partial class Chunk : Node3D
             IsGenerated &&
             _meshRebuildCooldown <= 0f)
         {
-            BuildMesh();
-            _isDirty = false;
-            _meshRebuildCooldown =
-                MeshRebuildMinInterval;
+            if (_chunkManager != null)
+                _chunkManager.QueueChunkMeshRebuild(this);
+            else
+            {
+                BuildMesh();
+                _isDirty = false;
+                _meshRebuildCooldown = MeshRebuildMinInterval;
+            }
         }
 
         if (!IsGenerated)
             return;
 
-        _randomTickTimer += (float)delta;
-
-        if (_randomTickTimer >= RandomTickInterval)
+        if (_randomTicksEnabled)
         {
-            // Preserve each chunk's phase offset without trying to catch up
-            // on every missed tick after a long frame.
-            _randomTickTimer %= RandomTickInterval;
+            _randomTickTimer += (float)delta;
 
-            if (_chunkManager == null ||
-                _chunkManager.IsChunkWithinSimulationDistance(ChunkPosition))
+            if (_randomTickTimer >= RandomTickInterval)
             {
+                // Preserve each chunk's phase offset without trying to catch up
+                // on every missed tick after a long frame.
+                _randomTickTimer %= RandomTickInterval;
                 RandomTick();
             }
         }

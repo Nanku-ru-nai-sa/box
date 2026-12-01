@@ -71,10 +71,14 @@ public partial class Player : CharacterBody3D
     private bool _isInWater = false;
     private float _placeTimer = 0f;
     private const float PlaceInterval = 0.15f;
+    private float _placeSwingTimer = 0f;
+    private const float PlaceSwingDuration = 0.28f;
     private bool _isBreaking = false;
 
     private float _breakTimer = 0f;
     private const float BreakInterval = 0.4f;
+    private float _breakSwingTimer = 0f;
+    private const float BreakSwingDuration = 0.36f;
     private bool _isDropping = false;
     private float _dropTimer = 0f;
     private const float DropInterval = 0.25f;
@@ -1061,6 +1065,30 @@ public bool IsMounted =>
         bool isHeldForearm = holdingHotbarItem &&
             ReferenceEquals(parts, _rightForearmParts);
         bool isHeldArmPart = isHeldUpperArm || isHeldForearm;
+
+        // Tool/block actions animate the right arm independently of the
+        // locomotion pose, so the same swing works while standing or walking.
+        float placeProgress = PlaceSwingDuration > 0f
+            ? 1f - _placeSwingTimer / PlaceSwingDuration
+            : 1f;
+        float breakProgress = BreakSwingDuration > 0f
+            ? 1f - _breakSwingTimer / BreakSwingDuration
+            : 1f;
+        float placeSwing = _placeSwingTimer > 0f
+            ? Mathf.Sin(Mathf.Clamp(placeProgress, 0f, 1f) * Mathf.Pi)
+            : 0f;
+        float breakSwing = _breakSwingTimer > 0f
+            ? Mathf.Sin(Mathf.Clamp(breakProgress, 0f, 1f) * Mathf.Pi)
+            : 0f;
+
+        if (ReferenceEquals(parts, _rightArmParts))
+            pitch += placeSwing * 0.82f + breakSwing * 1.20f;
+        else if (ReferenceEquals(parts, _rightForearmParts))
+            pitch += placeSwing * 0.32f + breakSwing * 0.52f;
+        bool isActionArmPart =
+            (ReferenceEquals(parts, _rightArmParts) ||
+             ReferenceEquals(parts, _rightForearmParts)) &&
+            (_placeSwingTimer > 0f || _breakSwingTimer > 0f);
         if (isHeldArmPart)
         {
             // While walking, retain the normal gait pose. As movement fades
@@ -1132,7 +1160,7 @@ public bool IsMounted =>
 
             // The held arm follows the full walk cycle while moving. At
             // idle, the blended holding pose takes over at full strength.
-            float poseBlend = isHeldArmPart
+            float poseBlend = isHeldArmPart || isActionArmPart
                 ? 1f
                 : _locomotionBlend;
             Vector3 target = part.RestRotation +
@@ -2324,6 +2352,8 @@ public bool IsMounted =>
     public override void _PhysicsProcess(double delta)
 {
     float dt = (float)delta;
+    _placeSwingTimer = Mathf.Max(0f, _placeSwingTimer - dt);
+    _breakSwingTimer = Mathf.Max(0f, _breakSwingTimer - dt);
 
     // The RayCast3D is a child of the active camera, so keep its local
     // direction exactly on the camera's -Z axis (the screen-centre crosshair).
