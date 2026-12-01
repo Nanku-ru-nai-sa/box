@@ -178,7 +178,7 @@ public partial class Player : CharacterBody3D
             // the end of the hand. Keep the same one-pixel front clearance.
             _heldItemRoot.Position = new Vector3(
                 _heldItemRoot.Position.X,
-                _heldItemAnchorY - PixelWorldSize * 4f,
+                _heldItemAnchorY - PixelWorldSize * 2f,
                 _heldItemFrontZ
             );
 
@@ -228,7 +228,7 @@ public partial class Player : CharacterBody3D
             // item PNG to its earlier upright, inward-facing orientation.
             RotationDegrees = isBlock
                 ? new Vector3(-45f, 0f, 0f)
-                : new Vector3(0f, 90f, 225f)
+                : new Vector3(0f, 270f, 405f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
