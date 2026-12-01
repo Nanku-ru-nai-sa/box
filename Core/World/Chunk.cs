@@ -3657,10 +3657,10 @@ private void AddQuadCropped(
         Vector2[] uvs =
         new Vector2[]
         {
-            new Vector2(0, 1),
             new Vector2(1, 1),
-            new Vector2(1, 0),
-            new Vector2(0, 0)
+            new Vector2(0, 1),
+            new Vector2(0, 0),
+            new Vector2(1, 0)
         };
 
         int turns = ((uvRotation % 4) + 4) % 4;
@@ -3698,10 +3698,10 @@ private void AddQuadUV(
 {
     Vector2[] uvs =
     {
-        new Vector2(uMin, vMax),
         new Vector2(uMax, vMax),
-        new Vector2(uMax, vMin),
-        new Vector2(uMin, vMin)
+        new Vector2(uMin, vMax),
+        new Vector2(uMin, vMin),
+        new Vector2(uMax, vMin)
     };
 
     surface.SetUV(uvs[0]);
