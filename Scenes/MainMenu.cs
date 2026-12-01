@@ -1634,25 +1634,111 @@ public partial class MainMenu : Control
         string itemName,
         Action onConfirmed)
     {
-        var dialog = new ConfirmationDialog();
+        // Use the same pixel-font controls as the rest of the menus.
+        // Godot's built-in ConfirmationDialog uses native labels/buttons,
+        // which bypass the player's Bitmap Font setting.
+        var overlay = new Control
+        {
+            Name = "BitmapFontDeleteConfirmation",
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        overlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        AddChild(overlay);
 
-        dialog.DialogText =
-            $"Delete '{itemName}'? This cannot be undone.";
+        var dim = new ColorRect
+        {
+            Color = new Color(0f, 0f, 0f, 0.72f),
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        dim.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        overlay.AddChild(dim);
 
-        dialog.OkButtonText = "Delete";
+        var center = new CenterContainer
+        {
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        overlay.AddChild(center);
 
-        AddChild(dialog);
+        var panel = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(480f, 176f),
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        var panelStyle = new StyleBoxFlat
+        {
+            BgColor = new Color(0.16f, 0.16f, 0.16f, 1f),
+            BorderColor = new Color(0.48f, 0.48f, 0.48f, 1f),
+            ContentMarginLeft = 18f,
+            ContentMarginRight = 18f,
+            ContentMarginTop = 16f,
+            ContentMarginBottom = 16f
+        };
+        panelStyle.SetBorderWidthAll(3);
+        panelStyle.SetCornerRadiusAll(2);
+        panel.AddThemeStyleboxOverride("panel", panelStyle);
+        center.AddChild(panel);
 
-        dialog.Confirmed += () =>
+        var layout = new VBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center
+        };
+        layout.AddThemeConstantOverride("separation", 14);
+        panel.AddChild(layout);
+
+        var prompt = new BitmapFontLabel
+        {
+            Text = $"DELETE '{itemName}'?",
+            PixelScale = 3,
+            FontColor = Colors.White,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            CustomMinimumSize = new Vector2(440f, 28f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        layout.AddChild(prompt);
+
+        var warning = new BitmapFontLabel
+        {
+            Text = "THIS CANNOT BE UNDONE.",
+            PixelScale = 2,
+            FontColor = new Color(1f, 0.78f, 0.58f),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            CustomMinimumSize = new Vector2(440f, 18f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        layout.AddChild(warning);
+
+        var buttons = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center
+        };
+        buttons.AddThemeConstantOverride("separation", 18);
+        layout.AddChild(buttons);
+
+        var cancelButton = new BitmapFontButton
+        {
+            Text = "CANCEL",
+            PixelScale = 3,
+            CustomMinimumSize = new Vector2(150f, 42f)
+        };
+        cancelButton.Pressed += () => overlay.QueueFree();
+        buttons.AddChild(cancelButton);
+
+        var deleteButton = new BitmapFontButton
+        {
+            Text = "DELETE",
+            PixelScale = 3,
+            CaptionColor = new Color(1f, 0.72f, 0.62f),
+            CustomMinimumSize = new Vector2(150f, 42f)
+        };
+        deleteButton.Pressed += () =>
         {
             onConfirmed();
-            dialog.QueueFree();
+            overlay.QueueFree();
         };
-
-        dialog.Canceled += () =>
-            dialog.QueueFree();
-
-        dialog.PopupCentered();
+        buttons.AddChild(deleteButton);
     }
 
     // ── Settings ─────────────────────────────────────────────────────────────
