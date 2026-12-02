@@ -852,13 +852,8 @@ public partial class MainMenu : Control
         };
         content.AddChild(status);
 
-        var progress = new ProgressBar();
-        progress.MinValue = 0;
-        progress.MaxValue = 100;
-        progress.Value = 100;
-        progress.Indeterminate = true;
-        progress.CustomMinimumSize = new Vector2(0f, 18f);
-        content.AddChild(progress);
+        // The actual chunk-loading screen owns the single progress bar.
+        // Keep this first-stage overlay text-only while the scene resource loads.
     }
 
     // Keeps the real LineEdit for keyboard input, but draws its visible
