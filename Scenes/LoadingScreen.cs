@@ -104,7 +104,7 @@ public partial class LoadingScreen : Node
             MaxValue = 100,
             Value = 0,
             ShowPercentage = false,
-            CustomMinimumSize = new Vector2(0f, 18f),
+            CustomMinimumSize = new Vector2(0f, 8f),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
         };
         content.AddChild(_progressBar);
