@@ -2167,7 +2167,7 @@ public Vector3 GetWorldSpawnPosition()
                                     case Biome.Beach:
                                         block = depthToAir <= 2
                                             ? new BlockState { BlockId = "sand", BitMask = 0xFF }
-                                            : new BlockState { BlockId = "stone", BitMask = 0xFF };
+                                            : new BlockState { BlockId = "dirt", BitMask = 0xFF };
                                         break;
                                     default:
                                         block = new BlockState { BlockId = "dirt", BitMask = 0xFF };
