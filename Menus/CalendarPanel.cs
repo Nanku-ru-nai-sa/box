@@ -62,7 +62,7 @@ public partial class CalendarPanel : Control
     {
         var label = new BitmapFontLabel
         {
-            HorizontalAlignment = HorizontalAlignment.Left,
+            HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
             FontColor = new Color(1f, 1f, 0.6f),
             PixelScale = 2,
