@@ -618,7 +618,7 @@ public partial class MainMenu : Control
                     new Vector3(0f, 1.35f, 0f);
 
         Vector3 cameraBack = _activeCharacterPreviewCamera.GlobalBasis.Z.Normalized();
-        Vector3 lookPlanePoint = headWorld - cameraBack * 2.0f;
+        Vector3 lookPlanePoint = headWorld - cameraBack * 5.0f;
         Vector3 rayOrigin = _activeCharacterPreviewCamera.ProjectRayOrigin(previewMouse);
         Vector3 rayDirection = _activeCharacterPreviewCamera.ProjectRayNormal(previewMouse);
         float denominator = rayDirection.Dot(cameraBack);
