@@ -283,7 +283,7 @@ public partial class EquipmentPanel : Control
                 : _previewPivot.GlobalPosition + new Vector3(0f, 1.35f, 0f);
 
         Vector3 cameraBack = _previewCamera.GlobalBasis.Z.Normalized();
-        Vector3 lookPlanePoint = headWorld - cameraBack * 2.0f;
+        Vector3 lookPlanePoint = headWorld - cameraBack * 5.0f;
         Vector3 rayOrigin = _previewCamera.ProjectRayOrigin(previewMouse);
         Vector3 rayDirection = _previewCamera.ProjectRayNormal(previewMouse);
         float denominator = rayDirection.Dot(cameraBack);
