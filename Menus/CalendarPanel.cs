@@ -188,7 +188,7 @@ public partial class CalendarPanel : Control
         _dayLabel.Text =
             $"Day {_seasonManager.CurrentDay}/{_seasonManager.DaysPerSeason}";
         _moonLabel.Text =
-            $"Moon: {_seasonManager.GetMoonPhaseName()}";
+            $" {_seasonManager.GetMoonPhaseName()}";
     }
 
     private void ClearDisplay()
