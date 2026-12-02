@@ -265,9 +265,8 @@ public partial class ChunkManager : Node3D
         _depthNoise.Frequency = 0.003f; // slow - big, gentle regions of "generally higher" or "generally lower" ground, like beta's Depth noise
         _depthNoise.Seed = Seed + 7;
 
-        // Broad continental shapes: much slower than the local terrain
-        // height noise, so coastlines form large connected landmasses
-        // instead of many small ponds scattered through continuous land.
+        // Broad continental shapes: much slower than local terrain noise,
+        // creating connected landmasses separated by wide ocean regions.
         _continentNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _continentNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
         _continentNoise.FractalOctaves = 3;
@@ -1555,18 +1554,16 @@ public Vector2? LoadPlayerLook()
         const float landBiasAboveWater = 0f;
         float heightCenter = WaterLevel + landBiasAboveWater + depth * heightCenterSwing;
 
-        // Continental shelf: a low-frequency field shifts entire regions
-        // toward ocean floor or broad dry land. The smooth transition keeps
-        // shorelines gradual instead of producing sharp circular water pits.
-        float continentSample = columnNoise.ContinentSample;
-        float continentT = Mathf.Clamp((continentSample + 0.08f) / 0.48f, 0f, 1f);
+        // Continental shelf: low-frequency noise shifts whole regions
+        // toward ocean floor or broad dry land, with a smooth coastline.
+        float continentT = Mathf.Clamp((columnNoise.ContinentSample + 0.08f) / 0.48f, 0f, 1f);
         continentT = continentT * continentT * (3f - 2f * continentT);
         heightCenter += Mathf.Lerp(-18f, 8f, continentT);
 
-        // Fresh-world spawn coast: create a small, deterministic shoreline
-        // at the origin. North of the spawn is shallow water; the origin
-        // and south side remain low sandy land for the washed-ashore start.
-        float spawnDistance = Mathf.Sqrt(worldX * worldX + worldZ * worldZ);
+        // A small deterministic coast at world origin gives new worlds a
+        // beach starting point: shallow water to the north, low sandy land
+        // at the origin and inland to the south.
+        float spawnDistance = Mathf.Sqrt(worldX * (float)worldX + worldZ * (float)worldZ);
         float spawnBlend = Mathf.Clamp(1f - spawnDistance / 24f, 0f, 1f);
         if (spawnBlend > 0f)
         {
@@ -1624,7 +1621,7 @@ public Vector2? LoadPlayerLook()
         // themselves get taller.
         float mountainAreaSample = columnNoise.MountainAreaSample;
         bool isBetaMountainsArea = mountainAreaSample > 0.2f;
-        const float betaMountainsBonus = 36f; // Slightly stronger regional mountain amplification.
+        const float betaMountainsBonus = 40f; // Doubled the previous amplification step (32 -> 36 -> 40).
         float areaBonus = isBetaMountainsArea ? betaMountainsBonus * mountainT : 0f;
         heightCenter += areaBonus;
 
@@ -1666,13 +1663,13 @@ public Vector2? LoadPlayerLook()
         // punchy (still gets real amplification from the taper/cliff logic
         // below) while leaving the raised baseline actually dry in
         // typical/flat areas instead of getting undercut by local noise.
-        const float shapeAmplitude = 80f; // Small boost to the Beta-style low/high terrain blend for more pronounced ridges.
+        const float shapeAmplitude = 85f; // Doubled the previous amplification step (75 -> 80 -> 85).
 
         float distanceAboveCenter = worldY - heightCenter;
         if (distanceAboveCenter < 0f)
             distanceAboveCenter *= 4f; // flatten below the height center - calm oceans/lowlands, steep peaks above
 
-        const float heightStretch = 0.38f; // Slightly less vertical compression: lets hills and mountains rise higher.
+        const float heightStretch = 0.34f; // Doubled the previous reduction in vertical compression (0.42 -> 0.38 -> 0.34).
         float calmness = distanceAboveCenter * heightStretch;
 
         // Fixed 1.5 (the old best-case chaos value) instead of dividing
@@ -2162,7 +2159,7 @@ public Vector3 GetWorldSpawnPosition()
                             // noise happens to land that column.
                             Biome biome = (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
                                 ? Biome.Plains
-                                : (worldX * worldX + worldZ * worldZ <= 24 * 24
+                                : (worldX * (float)worldX + worldZ * (float)worldZ <= 24f * 24f
                                     ? Biome.Beach
                                     : GetBiome(temp, humid, worldY));
 
