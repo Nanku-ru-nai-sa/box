@@ -8,7 +8,13 @@ public partial class CalendarPanel : Control
     private const int Margin = 14;
 
     private bool _isOpen = false;
-    private BitmapFontLabel _calendarText;
+
+    private BitmapFontLabel _yearLabel;
+    private BitmapFontLabel _seasonLabel;
+    private BitmapFontLabel _dayLabel;
+    private BitmapFontLabel _moonLabel;
+
+    private VBoxContainer _textStack;
 
     private SeasonManager _seasonManager;
     private DayNightCycle _dayNightCycle;
@@ -27,25 +33,44 @@ public partial class CalendarPanel : Control
         OffsetTop = Margin;
         OffsetBottom = Margin + CalendarHeight;
 
-        MouseFilter = MouseFilterEnum.Ignore;
+        MouseFilter = Control.MouseFilterEnum.Ignore;
 
-        // One plain bitmap-font text label, matching the style used by
-        // the small on-screen gamemode/command feedback messages.
-        _calendarText = new BitmapFontLabel
-        {
-            Text = "",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            FontColor = new Color(1f, 1f, 0.6f),
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        _calendarText.AddThemeFontSizeOverride("font_size", 10);
-        _calendarText.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(_calendarText);
+        // Plain text only: no panel, background, border, or padding.
+        // Match the bitmap-font color and scale of the gamemode feedback text.
+        _textStack = new VBoxContainer();
+        _textStack.AddThemeConstantOverride("separation", 2);
+        _textStack.MouseFilter = Control.MouseFilterEnum.Ignore;
+        _textStack.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        AddChild(_textStack);
+
+        _yearLabel = CreateTextLine();
+        _seasonLabel = CreateTextLine();
+        _dayLabel = CreateTextLine();
+        _moonLabel = CreateTextLine();
+
+        _textStack.AddChild(_yearLabel);
+        _textStack.AddChild(_seasonLabel);
+        _textStack.AddChild(_dayLabel);
+        _textStack.AddChild(_moonLabel);
 
         _isOpen = false;
         Visible = false;
         ClearDisplay();
+    }
+
+    private BitmapFontLabel CreateTextLine()
+    {
+        var label = new BitmapFontLabel
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            FontColor = new Color(1f, 1f, 0.6f),
+            PixelScale = 2,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+
+        return label;
     }
 
     public override void _Process(double delta)
@@ -158,16 +183,26 @@ public partial class CalendarPanel : Control
             return;
         }
 
-        _calendarText.Text =
-            $"Year {_seasonManager.CurrentYear}\n" +
-            $"{_seasonManager.GetSeasonName()}\n" +
-            $"Day {_seasonManager.CurrentDay}/{_seasonManager.DaysPerSeason}\n" +
+        _yearLabel.Text = $"Year {_seasonManager.CurrentYear}";
+        _seasonLabel.Text = _seasonManager.GetSeasonName();
+        _dayLabel.Text =
+            $"Day {_seasonManager.CurrentDay}/{_seasonManager.DaysPerSeason}";
+        _moonLabel.Text =
             $"Moon: {_seasonManager.GetMoonPhaseName()}";
     }
 
     private void ClearDisplay()
     {
-        if (_calendarText != null)
-            _calendarText.Text = "";
+        if (_yearLabel != null)
+            _yearLabel.Text = "";
+
+        if (_seasonLabel != null)
+            _seasonLabel.Text = "";
+
+        if (_dayLabel != null)
+            _dayLabel.Text = "";
+
+        if (_moonLabel != null)
+            _moonLabel.Text = "";
     }
 }
