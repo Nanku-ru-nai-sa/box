@@ -108,6 +108,7 @@ public partial class ChunkManager : Node3D
     private FastNoiseLite _highNoise = new FastNoiseLite();
     private FastNoiseLite _selectorNoise = new FastNoiseLite();
     private FastNoiseLite _depthNoise = new FastNoiseLite(); // beta-style per-column heightmap ("Depth" noise) - decides how much this column's general ground level rises/dips from WaterLevel
+    private FastNoiseLite _continentNoise = new FastNoiseLite(); // very-low-frequency landmass noise for broad continents and separated island chains
     private FastNoiseLite _mountainAreaNoise = new FastNoiseLite(); // large, slow-moving regions that decide Alpha Mountains (normal) vs Beta Mountains (amplified) areas
 
     private FastNoiseLite _biomeTemp = new FastNoiseLite();
@@ -262,6 +263,17 @@ public partial class ChunkManager : Node3D
         _depthNoise.FractalOctaves = 3;
         _depthNoise.Frequency = 0.003f; // slow - big, gentle regions of "generally higher" or "generally lower" ground, like beta's Depth noise
         _depthNoise.Seed = Seed + 7;
+
+        // Broad continental shapes: much slower than the local terrain
+        // height noise, so coastlines form large connected landmasses
+        // instead of many small ponds scattered through continuous land.
+        _continentNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _continentNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _continentNoise.FractalOctaves = 3;
+        _continentNoise.FractalLacunarity = 2.0f;
+        _continentNoise.FractalGain = 0.5f;
+        _continentNoise.Frequency = 0.00055f;
+        _continentNoise.Seed = Seed + 31;
 
         _mountainAreaNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _mountainAreaNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
@@ -1541,6 +1553,27 @@ public Vector2? LoadPlayerLook()
         const float landBiasAboveWater = 0f;
         float heightCenter = WaterLevel + landBiasAboveWater + depth * heightCenterSwing;
 
+        // Continental shelf: a low-frequency field shifts entire regions
+        // toward ocean floor or broad dry land. The smooth transition keeps
+        // shorelines gradual instead of producing sharp circular water pits.
+        float continentSample = _continentNoise.GetNoise2D(worldX, worldZ);
+        float continentT = Mathf.Clamp((continentSample + 0.08f) / 0.48f, 0f, 1f);
+        continentT = continentT * continentT * (3f - 2f * continentT);
+        heightCenter += Mathf.Lerp(-24f, 8f, continentT);
+
+        // Fresh-world spawn coast: create a small, deterministic shoreline
+        // at the origin. North of the spawn is shallow water; the origin
+        // and south side remain low sandy land for the washed-ashore start.
+        float spawnDistance = Mathf.Sqrt(worldX * worldX + worldZ * worldZ);
+        float spawnBlend = Mathf.Clamp(1f - spawnDistance / 24f, 0f, 1f);
+        if (spawnBlend > 0f)
+        {
+            float shore = Mathf.Clamp((worldZ + 8f) / 8f, 0f, 1f);
+            shore = shore * shore * (3f - 2f * shore);
+            float localCoastHeight = Mathf.Lerp(WaterLevel - 24f, WaterLevel + 1f, shore);
+            heightCenter = Mathf.Lerp(heightCenter, localCoastHeight, spawnBlend);
+        }
+
         // ---- Plains buffer between beach and mountains ----
         // Requested: a stretch of calm, flat, buildable land between the
         // coastline and where real mountains start, instead of hills
@@ -1589,7 +1622,7 @@ public Vector2? LoadPlayerLook()
         // themselves get taller.
         float mountainAreaSample = columnNoise.MountainAreaSample;
         bool isBetaMountainsArea = mountainAreaSample > 0.2f;
-        const float betaMountainsBonus = 40f; // Doubled the previous amplification step (32 -> 36 -> 40).
+        const float betaMountainsBonus = 36f; // Slightly stronger regional mountain amplification.
         float areaBonus = isBetaMountainsArea ? betaMountainsBonus * mountainT : 0f;
         heightCenter += areaBonus;
 
@@ -1631,13 +1664,13 @@ public Vector2? LoadPlayerLook()
         // punchy (still gets real amplification from the taper/cliff logic
         // below) while leaving the raised baseline actually dry in
         // typical/flat areas instead of getting undercut by local noise.
-        const float shapeAmplitude = 85f; // Doubled the previous amplification step (75 -> 80 -> 85).
+        const float shapeAmplitude = 80f; // Small boost to the Beta-style low/high terrain blend for more pronounced ridges.
 
         float distanceAboveCenter = worldY - heightCenter;
         if (distanceAboveCenter < 0f)
             distanceAboveCenter *= 4f; // flatten below the height center - calm oceans/lowlands, steep peaks above
 
-        const float heightStretch = 0.34f; // Doubled the previous reduction in vertical compression (0.42 -> 0.38 -> 0.34).
+        const float heightStretch = 0.38f; // Slightly less vertical compression: lets hills and mountains rise higher.
         float calmness = distanceAboveCenter * heightStretch;
 
         // Fixed 1.5 (the old best-case chaos value) instead of dividing
@@ -2127,7 +2160,9 @@ public Vector3 GetWorldSpawnPosition()
                             // noise happens to land that column.
                             Biome biome = (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
                                 ? Biome.Plains
-                                : GetBiome(temp, humid, worldY);
+                                : (worldX * worldX + worldZ * worldZ <= 24 * 24
+                                    ? Biome.Beach
+                                    : GetBiome(temp, humid, worldY));
 
                             if (depthToAir <= 1)
                             {
@@ -2165,7 +2200,7 @@ public Vector3 GetWorldSpawnPosition()
                                         block = new BlockState { BlockId = "sand", BitMask = 0xFF };
                                         break;
                                     case Biome.Beach:
-                                        block = depthToAir <= 3
+                                        block = depthToAir <= 1
                                             ? new BlockState { BlockId = "sand", BitMask = 0xFF }
                                             : new BlockState { BlockId = "stone", BitMask = 0xFF };
                                         break;
