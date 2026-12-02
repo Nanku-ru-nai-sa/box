@@ -574,8 +574,8 @@ public partial class MainMenu : Control
 
         var camera = new Camera3D();
         _activeCharacterPreviewCamera = camera;
-        camera.Fov = 38f;
-        camera.Position = new Vector3(0f, 0.12f, -3.75f);
+        camera.Fov = 31f;
+        camera.Position = new Vector3(0f, 0.12f, -4.75f);
         viewport.AddChild(camera);
         camera.LookAt(Vector3.Zero, Vector3.Up);
         camera.Current = true;
@@ -618,7 +618,7 @@ public partial class MainMenu : Control
                     new Vector3(0f, 1.35f, 0f);
 
         Vector3 cameraBack = _activeCharacterPreviewCamera.GlobalBasis.Z.Normalized();
-        Vector3 lookPlanePoint = headWorld - cameraBack * 5.0f;
+        Vector3 lookPlanePoint = headWorld + cameraBack * 2.0f;
         Vector3 rayOrigin = _activeCharacterPreviewCamera.ProjectRayOrigin(previewMouse);
         Vector3 rayDirection = _activeCharacterPreviewCamera.ProjectRayNormal(previewMouse);
         float denominator = rayDirection.Dot(cameraBack);
