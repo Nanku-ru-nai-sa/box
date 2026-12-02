@@ -188,6 +188,7 @@ public partial class ChunkManager : Node3D
     private struct NormalColumnNoise
     {
         public float DepthSample;
+        public float ContinentSample;
         public float MountainAreaSample;
         public float BiomeTemp;
         public float BiomeHumidity;
@@ -1467,6 +1468,7 @@ public Vector2? LoadPlayerLook()
         NormalColumnNoise values = new NormalColumnNoise
         {
             DepthSample = _depthNoise.GetNoise2D(worldX, worldZ),
+            ContinentSample = _continentNoise.GetNoise2D(worldX, worldZ),
             MountainAreaSample = _mountainAreaNoise.GetNoise2D(worldX, worldZ),
             BiomeTemp = _biomeTemp.GetNoise2D(worldX, worldZ),
             BiomeHumidity = _biomeHumid.GetNoise2D(worldX, worldZ)
@@ -1556,10 +1558,10 @@ public Vector2? LoadPlayerLook()
         // Continental shelf: a low-frequency field shifts entire regions
         // toward ocean floor or broad dry land. The smooth transition keeps
         // shorelines gradual instead of producing sharp circular water pits.
-        float continentSample = _continentNoise.GetNoise2D(worldX, worldZ);
+        float continentSample = columnNoise.ContinentSample;
         float continentT = Mathf.Clamp((continentSample + 0.08f) / 0.48f, 0f, 1f);
         continentT = continentT * continentT * (3f - 2f * continentT);
-        heightCenter += Mathf.Lerp(-24f, 8f, continentT);
+        heightCenter += Mathf.Lerp(-18f, 8f, continentT);
 
         // Fresh-world spawn coast: create a small, deterministic shoreline
         // at the origin. North of the spawn is shallow water; the origin
@@ -1570,7 +1572,7 @@ public Vector2? LoadPlayerLook()
         {
             float shore = Mathf.Clamp((worldZ + 8f) / 8f, 0f, 1f);
             shore = shore * shore * (3f - 2f * shore);
-            float localCoastHeight = Mathf.Lerp(WaterLevel - 24f, WaterLevel + 1f, shore);
+            float localCoastHeight = Mathf.Lerp(WaterLevel - 18f, WaterLevel + 1f, shore);
             heightCenter = Mathf.Lerp(heightCenter, localCoastHeight, spawnBlend);
         }
 
