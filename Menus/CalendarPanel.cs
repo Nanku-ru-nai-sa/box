@@ -7,7 +7,7 @@ public partial class CalendarPanel : PanelContainer
     // ============================================================
 
     private const int PanelWidth = 260;
-    private const int PanelHeight = 145;
+    private const int PanelHeight = 118;
     private const int Margin = 14;
 
     // Calendar starts CLOSED.
@@ -346,15 +346,16 @@ public partial class CalendarPanel : PanelContainer
         if (IsInstanceValid(_seasonManager))
         {
             _yearLabel.Text =
-                $"YEAR {_seasonManager.CurrentYear}";
+                $"Year {_seasonManager.CurrentYear}";
 
             _seasonLabel.Text =
-                $"{_seasonManager.GetSeasonName().ToUpper()}  " +
-                $"—  DAY {_seasonManager.CurrentDay}/" +
-                $"{_seasonManager.DaysPerSeason}";
+                _seasonManager.GetSeasonName();
+
+            _timeLabel.Text =
+                $"Day {_seasonManager.CurrentDay}/{_seasonManager.DaysPerSeason}";
 
             _moonLabel.Text =
-                $"☾  {_seasonManager.GetMoonPhaseName()}";
+                $"Moon: {_seasonManager.GetMoonPhaseName()}";
         }
         else
         {
@@ -369,12 +370,12 @@ public partial class CalendarPanel : PanelContainer
         if (IsInstanceValid(_dayNightCycle) &&
             _dayNightCycle.IsInsideTree())
         {
-            _timeLabel.Text =
-                _dayNightCycle.GetTimeString();
+            // The calendar popup focuses on the date and moon phase.
+            // Time remains available through the normal HUD/day-night display.
         }
         else
         {
-            _timeLabel.Text = "--:--";
+            _timeLabel.Text = $"Day {_seasonManager.CurrentDay}/{_seasonManager.DaysPerSeason}";
         }
     }
 
