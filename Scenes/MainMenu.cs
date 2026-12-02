@@ -852,13 +852,9 @@ public partial class MainMenu : Control
         };
         content.AddChild(status);
 
-        var progress = new ProgressBar();
-        progress.MinValue = 0;
-        progress.MaxValue = 100;
-        progress.Value = 100;
-        progress.Indeterminate = true;
-        progress.CustomMinimumSize = new Vector2(0f, 18f);
-        content.AddChild(progress);
+        // The in-world LoadingScreen owns the single progress bar.
+        // This menu transition overlay stays text-only to avoid showing
+        // a second, separate loading bar during the same world load.
     }
 
     // Keeps the real LineEdit for keyboard input, but draws its visible
