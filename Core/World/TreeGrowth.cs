@@ -588,11 +588,11 @@ public partial class TreeGrowth
 
         foreach (string feature in block.Features)
         {
-            if (feature == "root:root1" || feature == "root:birch:root1" || feature == "root:pine:root1")
+            if (feature == "root:root1" || feature == "root:oak:root1" || feature == "root:birch:root1" || feature == "root:pine:root1")
                 return 1;
-            if (feature == "root:root2" || feature == "root:birch:root2" || feature == "root:pine:root2")
+            if (feature == "root:root2" || feature == "root:oak:root2" || feature == "root:birch:root2" || feature == "root:pine:root2")
                 return 2;
-            if (feature == "root:root3" || feature == "root:birch:root3" || feature == "root:pine:root3")
+            if (feature == "root:root3" || feature == "root:oak:root3" || feature == "root:birch:root3" || feature == "root:pine:root3")
                 return 3;
         }
 
@@ -642,9 +642,7 @@ public partial class TreeGrowth
 
     private static string GetRootFeature(string species, int stage)
     {
-        return species == "oak"
-            ? "root:root" + stage
-            : "root:" + species + ":root" + stage;
+        return "root:" + species + ":root" + stage;
     }
 
     // ============================================================
