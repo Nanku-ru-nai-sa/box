@@ -1355,7 +1355,7 @@ private void AddCustomShapeFaces(
     }
 
     float shapeX = x + (1.0f - width) * 0.5f;
-    float shapeY = y + (1.0f - height) * 0.5f;
+    float shapeY = y + (resource.IsAxisOrientedLog ? (1.0f - height) * 0.5f : 0f);
     float shapeZ = z + (1.0f - depth) * 0.5f;
 
     Texture2D topTexture = resource.TextureTop;
