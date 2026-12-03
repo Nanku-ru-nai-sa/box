@@ -249,6 +249,11 @@ public partial class BlockRegistry : Node
             speciesLog.TextureTop = logTop;
             speciesLog.TextureSide = logSide;
             speciesLog.TextureBottom = logTop;
+            if (species == "birch" || species == "pine")
+            {
+                speciesLog.IsCustomShape = true;
+                speciesLog.CustomShapeSize = new Vector3(0.5f, 1f, 0.5f);
+            }
             // Placement aligns the end-grain axis with the face the player targets.
             speciesLog.IsAxisOrientedLog = true;
             speciesLog.Drops = new[] { species + "_log" };
@@ -264,9 +269,9 @@ public partial class BlockRegistry : Node
             speciesLeaves.TextureTop = leaves;
             speciesLeaves.TextureSide = leaves;
             speciesLeaves.TextureBottom = leaves;
-            if (species == "birch")
+            if (species == "birch" || species == "pine")
             {
-                // Birch foliage uses a half-height 16x8x16 voxel shape.
+                // Birch and pine foliage use half-height 16x8x16 shapes.
                 speciesLeaves.IsCustomShape = true;
                 speciesLeaves.CustomShapeSize = new Vector3(1f, 0.5f, 1f);
             }
@@ -500,6 +505,7 @@ root.Hardness = 1.0f;
 root.TextureTop = rootTex;
 root.TextureSide = rootTex;
 root.TextureBottom = rootTex;
+root.Drops = new[] { "root" };
 Register(root);
 
         // Legacy leaves ID remains an Oak alias for older world saves.
