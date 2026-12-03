@@ -687,7 +687,7 @@ public partial class TreeGrowth
                 else if (species == "pine")
                 {
                     int trunkHeight = GD.RandRange(6, 8);
-                    if (!HasRoomForStage(basePosition, nextStage, species, trunkHeight))
+                    if (!HasRoomForStage(basePosition, nextStage, species, trunkHeight + 1))
                         return false;
                     GrowToPineMatureTree(basePosition, trunkHeight);
                 }
@@ -937,6 +937,8 @@ public partial class TreeGrowth
             }
         }
 
+        // A single leaf at the tip finishes the pine's pointed crown.
+        SetTreeBlock(basePosition + Vector3I.Up * trunkHeight, leavesId);
         SetTreeBlock(basePosition + Vector3I.Down, "root");
     }
 
