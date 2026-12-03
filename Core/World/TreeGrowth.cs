@@ -754,8 +754,8 @@ public partial class TreeGrowth
 
         if (species == "birch")
         {
-            // Birch keeps a narrow 3x3 crown. Its leaf resource is a
-            // 16x8x16 half-height shape, preserving the slender silhouette.
+            // Birch keeps a narrow 3x3 crown. Generated foliage uses
+            // the bottom four chisel bits to preserve its half-height silhouette.
             for (int x = -1; x <= 1; x++)
             {
                 for (int z = -1; z <= 1; z++)
