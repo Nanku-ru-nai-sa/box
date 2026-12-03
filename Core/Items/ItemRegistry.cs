@@ -74,8 +74,12 @@ public partial class ItemRegistry : Node
             var item = new ItemResource();
             item.ItemId        = id;
             item.DisplayName   = PrettifyId(id);
-            item.Icon          = ResourceLoader.Load<Texture2D>($"res://Assets/Textures/Items/{id}.png")
-                ?? ResourceLoader.Load<Texture2D>($"res://Assets/Textures/Items/seeds/{id}.png");
+            string rootIconPath = $"res://Assets/Textures/Items/{id}.png";
+            string seedIconPath = $"res://Assets/Textures/Items/seeds/{id}.png";
+            if (ResourceLoader.Exists(rootIconPath))
+                item.Icon = ResourceLoader.Load<Texture2D>(rootIconPath);
+            else if (ResourceLoader.Exists(seedIconPath))
+                item.Icon = ResourceLoader.Load<Texture2D>(seedIconPath);
             item.IsStackable   = true;
             item.MaxStackSize  = 64;
             item.PlacesBlockId = ""; // no matching block - not placeable, just a held/crafting item
