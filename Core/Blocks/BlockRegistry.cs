@@ -269,12 +269,7 @@ public partial class BlockRegistry : Node
             speciesLeaves.TextureTop = leaves;
             speciesLeaves.TextureSide = leaves;
             speciesLeaves.TextureBottom = leaves;
-            if (species == "birch" || species == "pine")
-            {
-                // Birch and pine foliage use half-height 16x8x16 shapes.
-                speciesLeaves.IsCustomShape = true;
-                speciesLeaves.CustomShapeSize = new Vector3(1f, 0.5f, 1f);
-            }
+            // Birch/pine tree foliage is shaped per block with the chisel BitMask (0x0F), not a custom mesh.
             speciesLeaves.Drops = new[] { species + "_leaves" };
             Register(speciesLeaves);
 
