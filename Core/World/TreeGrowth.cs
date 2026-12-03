@@ -658,7 +658,8 @@ public partial class TreeGrowth
 
         int nextStage = currentStage + 1;
 
-        if (!HasRoomForStage(basePosition, nextStage, species))
+        if (!(nextStage == 5 && species is "birch" or "pine") &&
+            !HasRoomForStage(basePosition, nextStage, species))
             return false;
 
         if (!HasGrowthLight(basePosition))
@@ -677,11 +678,23 @@ public partial class TreeGrowth
                 return true;
             case 5:
                 if (species == "birch")
-                    GrowToBirchTallTree(basePosition);
+                {
+                    int extraHeight = GD.RandRange(0, 7);
+                    if (!HasRoomForStage(basePosition, nextStage, species, 5 + extraHeight))
+                        return false;
+                    GrowToBirchTallTree(basePosition, extraHeight);
+                }
                 else if (species == "pine")
-                    GrowToPineMatureTree(basePosition);
+                {
+                    int trunkHeight = GD.RandRange(6, 8);
+                    if (!HasRoomForStage(basePosition, nextStage, species, trunkHeight))
+                        return false;
+                    GrowToPineMatureTree(basePosition, trunkHeight);
+                }
                 else
+                {
                     GrowToMatureTree(basePosition, species);
+                }
                 return true;
         }
 
@@ -852,14 +865,10 @@ public partial class TreeGrowth
         SetTreeBlock(basePosition + Vector3I.Down, "root");
     }
 
-    private void GrowToBirchTallTree(Vector3I basePosition)
+    private void GrowToBirchTallTree(Vector3I basePosition, int extraHeight)
     {
         string leavesId = "birch_leaves";
         const string logId = "birch_log";
-
-        // Stage 5 is a one-time chance to extend the narrow birch trunk.
-        // Zero is a valid result: the tree still completes at this stage.
-        int extraHeight = GD.RandRange(0, 7);
 
         for (int y = 2; y <= 5; y++)
         {
@@ -889,7 +898,7 @@ public partial class TreeGrowth
         GD.Print($"[TreeGrowth] Birch at {basePosition} completed with {extraHeight} extra trunk blocks.");
     }
 
-    private void GrowToPineMatureTree(Vector3I basePosition)
+    private void GrowToPineMatureTree(Vector3I basePosition, int trunkHeight)
     {
         const string logId = "pine_log";
         const string leavesId = "pine_leaves";
@@ -907,7 +916,6 @@ public partial class TreeGrowth
             }
         }
 
-        int trunkHeight = GD.RandRange(6, 8);
         for (int y = 0; y < trunkHeight; y++)
             SetTreeBlock(basePosition + Vector3I.Up * y, logId);
 
@@ -1002,9 +1010,12 @@ public partial class TreeGrowth
     private bool HasRoomForStage(
         Vector3I basePosition,
         int targetStage,
-        string species)
+        string species,
+        int requiredHeightOverride = 0)
     {
-        int requiredHeight = GetRequiredHeight(targetStage, species);
+        int requiredHeight = requiredHeightOverride > 0
+            ? requiredHeightOverride
+            : GetRequiredHeight(targetStage, species);
         int radius = species == "pine" && targetStage >= 4 ? 2 : 1;
 
         if (requiredHeight <= 0)
