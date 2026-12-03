@@ -739,9 +739,9 @@ public partial class TreeGrowth
         {
             // Birch keeps a narrow 3x3 crown. Its leaf resource is a
             // 16x8x16 half-height shape, preserving the slender silhouette.
-            for (int x = -radius; x <= radius; x++)
+            for (int x = -1; x <= 1; x++)
             {
-                for (int z = -radius; z <= radius; z++)
+                for (int z = -1; z <= 1; z++)
                 {
                     if (x == 0 && z == 0) continue;
                     SetTreeBlock(new Vector3I(basePosition.X + x, basePosition.Y + 2, basePosition.Z + z), leavesId);
@@ -1011,9 +1011,9 @@ public partial class TreeGrowth
 
         for (int y = 0; y < requiredHeight; y++)
         {
-            for (int x = -1; x <= 1; x++)
+            for (int x = -radius; x <= radius; x++)
             {
-                for (int z = -1; z <= 1; z++)
+                for (int z = -radius; z <= radius; z++)
                 {
                     Vector3I checkPosition =
                         basePosition +
