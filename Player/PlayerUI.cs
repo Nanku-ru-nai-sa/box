@@ -5,6 +5,8 @@ using System.Collections.Generic;
 public partial class Player : CharacterBody3D
 {
     private const float WorkbenchPanelWidth = 271f;
+    // Two inventory rows including their five-pixel gaps (2 * (56 + 5)).
+    private const float InventoryVerticalShift = 122f;
     private int _hoveredInventorySlotIndex = -1;
     // =========================================================================
     // HOTBAR HUD
@@ -118,8 +120,8 @@ public partial class Player : CharacterBody3D
 
         _inventoryScreen.OffsetLeft   = -totalW / 2f;
         _inventoryScreen.OffsetRight  = totalW / 2f;
-        _inventoryScreen.OffsetTop    = -180f;
-        _inventoryScreen.OffsetBottom = -180f + totalH;
+        _inventoryScreen.OffsetTop    = -180f + InventoryVerticalShift;
+        _inventoryScreen.OffsetBottom = -180f + totalH + InventoryVerticalShift;
 
         _inventoryScreen.AddThemeStyleboxOverride(
             "panel",
@@ -384,9 +386,9 @@ else
     _containerPanel.OffsetRight = panelWidth / 2f;
 
     _containerPanel.OffsetTop =
-        -190f - panelHeight;
+        -190f - panelHeight + InventoryVerticalShift;
 
-    _containerPanel.OffsetBottom = -190f;
+    _containerPanel.OffsetBottom = -190f + InventoryVerticalShift;
 
     _containerPanel.AddThemeStyleboxOverride(
         "panel",
@@ -413,10 +415,10 @@ else
 
     // Match the Craft panel title position.
     _containerTitle.OffsetTop =
-        -190f - panelHeight - 24f;
+        -190f - panelHeight - 24f + InventoryVerticalShift;
 
     _containerTitle.OffsetBottom =
-        -190f - panelHeight;
+        -190f - panelHeight + InventoryVerticalShift;
 
     _containerTitle.HorizontalAlignment =
         HorizontalAlignment.Left;
@@ -700,10 +702,10 @@ private void OnSlotMouseEntered(int slotIndex)
             -invHalfW - 10f;
 
         _craftingPanel.OffsetTop =
-            -180f;
+            -180f + InventoryVerticalShift;
 
         _craftingPanel.OffsetBottom =
-            159f;
+            159f + InventoryVerticalShift;
 
         _craftingPanel.Visible = false;
 
@@ -761,10 +763,10 @@ private void OnSlotMouseEntered(int slotIndex)
             -invHalfW - 10f;
 
         _toolBenchPanel.OffsetTop =
-            -180f;
+            -180f + InventoryVerticalShift;
 
         _toolBenchPanel.OffsetBottom =
-            159f;
+            159f + InventoryVerticalShift;
 
         _toolBenchPanel.Visible = false;
 
@@ -798,8 +800,8 @@ private void OnSlotMouseEntered(int slotIndex)
         _kilnPanel.AnchorBottom = 0.5f;
         _kilnPanel.OffsetLeft = -invHalfW - 10f - WorkbenchPanelWidth;
         _kilnPanel.OffsetRight = -invHalfW - 10f;
-        _kilnPanel.OffsetTop = -180f;
-        _kilnPanel.OffsetBottom = 159f;
+        _kilnPanel.OffsetTop = -180f + InventoryVerticalShift;
+        _kilnPanel.OffsetBottom = 159f + InventoryVerticalShift;
         _kilnPanel.Visible = false;
         _craftingLayer.CallDeferred("add_child", _kilnPanel);
     }
@@ -824,8 +826,8 @@ private void OnSlotMouseEntered(int slotIndex)
 
         _stationTabBar.OffsetLeft = selectorLeft;
         _stationTabBar.OffsetRight = selectorLeft + selectorWidth;
-        _stationTabBar.OffsetTop = -180f - 82f;
-        _stationTabBar.OffsetBottom = -180f - 26f;
+        _stationTabBar.OffsetTop = -180f - 82f + InventoryVerticalShift;
+        _stationTabBar.OffsetBottom = -180f - 26f + InventoryVerticalShift;
         _stationTabBar.Visible = false;
 
         const float slotSize = 56f;
@@ -1199,10 +1201,10 @@ private void OnSlotMouseEntered(int slotIndex)
             invHalfW + 10f + WorkbenchPanelWidth;
 
         _equipmentPanel.OffsetTop =
-            -180f;
+            -180f + InventoryVerticalShift;
 
         _equipmentPanel.OffsetBottom =
-            159f;
+            159f + InventoryVerticalShift;
 
         _equipmentPanel.Visible = false;
 
@@ -1249,10 +1251,10 @@ private void OnSlotMouseEntered(int slotIndex)
         // Match the container layout: the item catalog sits directly above
         // the main inventory, leaving both side panels visible.
         _creativeMenu.OffsetTop =
-            -190f - h;
+            -190f - h + InventoryVerticalShift;
 
         _creativeMenu.OffsetBottom =
-            -190f;
+            -190f + InventoryVerticalShift;
 
         _creativeMenu.Visible = false;
 
