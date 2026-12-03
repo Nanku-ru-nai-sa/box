@@ -178,6 +178,15 @@ public partial class OverlayRegistry : Node
                 ItemId = "root",
                 DropCount = 3
             });
+            Register(new OverlayResource
+            {
+                // Terminal root marker reuses the root3 artwork and drop.
+                OverlayId = "root:" + species + ":root4",
+                DisplayName = species + " Roots",
+                OverlayTexture = root3Tex,
+                ItemId = "root",
+                DropCount = 3
+            });
         }
 
         GD.Print("Overlays registered.");
