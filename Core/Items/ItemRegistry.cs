@@ -53,6 +53,12 @@ public partial class ItemRegistry : Node
                 item.ItemId       = block.BlockId;
                 item.DisplayName  = block.DisplayName;
                 item.Icon         = block.TextureSide;
+                if (block.BlockId == "birch_sapling")
+                {
+                    const string birchSeedIconPath = "res://Assets/Textures/Items/seeds/birch_sapling.png";
+                    if (ResourceLoader.Exists(birchSeedIconPath))
+                        item.Icon = ResourceLoader.Load<Texture2D>(birchSeedIconPath);
+                }
                 item.IsStackable  = true;
                 item.MaxStackSize = 64;
                 item.PlacesBlockId = block.BlockId;
