@@ -23,6 +23,9 @@ public partial class BlockResource : Resource
     [Export] public bool IsLiquidSource { get; set; } = false;
     public bool IsLiquid => !string.IsNullOrEmpty(LiquidId);
     [Export] public bool CanRotate { get; set; } = false;
+    // Log blocks rotate their end-grain axis to match the face they are placed against.
+    // Rotation: 0 = vertical, 1 = X axis, 2 = Z axis.
+    [Export] public bool IsAxisOrientedLog { get; set; } = false;
     [Export] public bool CanHaveFeatures { get; set; } = true;
     [Export] public bool GrassCanGrow { get; set; } = true;
 
