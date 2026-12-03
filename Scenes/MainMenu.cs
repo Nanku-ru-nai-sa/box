@@ -59,6 +59,10 @@ public partial class MainMenu : Control
     private Node3D _activeCharacterPreviewPivot;
     private Node3D _activeCharacterHeadPivot;
     private bool _activeCharacterLookInitialized;
+    private Node3D _activeCharacterRightShoulderPivot;
+    private Node3D _activeCharacterRightElbowPivot;
+    private float _activeCharacterWaveTimer;
+    private const float ActiveCharacterWaveDuration = 1.5f;
 
     private ColorRect _worldLoadingOverlay;
     private bool _worldLoadStarted;
@@ -449,7 +453,8 @@ public partial class MainMenu : Control
     _activeCharacterPreviewContainer.CustomMinimumSize = new Vector2(140f, 220f);
     _activeCharacterPreviewContainer.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
     _activeCharacterPreviewContainer.Stretch = true;
-    _activeCharacterPreviewContainer.MouseFilter = Control.MouseFilterEnum.Ignore;
+    _activeCharacterPreviewContainer.MouseFilter = Control.MouseFilterEnum.Stop;
+    _activeCharacterPreviewContainer.GuiInput += OnActiveCharacterPreviewGuiInput;
     vbox.AddChild(_activeCharacterPreviewContainer);
 
         _activeCharacterName = new BitmapFontLabel();
@@ -528,6 +533,7 @@ public partial class MainMenu : Control
 
         if (playerParts != null)
         {
+            BuildActiveCharacterRightArmPivots(playerParts);
             Node3D headNode = playerParts.FindChild("head", true, false) as Node3D;
             if (headNode != null)
             {
@@ -586,6 +592,84 @@ public partial class MainMenu : Control
         viewport.AddChild(light);
     }
 
+
+    private void BuildActiveCharacterRightArmPivots(Node3D playerParts)
+    {
+        Node3D rightBicep = playerParts.FindChild("right bicep", true, false) as Node3D;
+        Node3D rightHand = playerParts.FindChild("right hand", true, false) as Node3D;
+        if (rightBicep == null || rightHand == null)
+            return;
+
+        _activeCharacterRightShoulderPivot = CreateActiveCharacterLimbPivot(
+            playerParts, null, "MenuPreviewRightShoulderPivot",
+            new Vector3(0.25f, 1.5f, 0f), rightBicep);
+        _activeCharacterRightElbowPivot = CreateActiveCharacterLimbPivot(
+            playerParts, _activeCharacterRightShoulderPivot, "MenuPreviewRightElbowPivot",
+            new Vector3(0.34375f, 1.125f, 0f), rightHand);
+    }
+
+    private Node3D CreateActiveCharacterLimbPivot(
+        Node3D playerParts,
+        Node3D parentPivot,
+        string pivotName,
+        Vector3 jointPosition,
+        Node3D mesh)
+    {
+        Node3D pivot = new Node3D { Name = pivotName };
+        Node3D pivotParent = parentPivot ?? playerParts;
+        pivotParent.AddChild(pivot);
+        Vector3 jointWorldPosition = playerParts.ToGlobal(jointPosition);
+        pivot.Position = pivotParent.ToLocal(jointWorldPosition);
+        mesh.Owner = null;
+        mesh.Reparent(pivot, true);
+        return pivot;
+    }
+
+    private void OnActiveCharacterPreviewGuiInput(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton mouseButton &&
+            mouseButton.ButtonIndex == MouseButton.Left &&
+            mouseButton.Pressed)
+        {
+            _activeCharacterWaveTimer = ActiveCharacterWaveDuration;
+            AcceptEvent();
+        }
+    }
+
+    private void UpdateActiveCharacterWave(float delta)
+    {
+        if (_activeCharacterRightShoulderPivot == null ||
+            _activeCharacterRightElbowPivot == null)
+            return;
+
+        if (_activeCharacterWaveTimer > 0f)
+            _activeCharacterWaveTimer = Mathf.Max(0f, _activeCharacterWaveTimer - delta);
+
+        float progress = 1f - _activeCharacterWaveTimer / ActiveCharacterWaveDuration;
+        float envelope = _activeCharacterWaveTimer > 0f
+            ? Mathf.Sin(progress * Mathf.Pi)
+            : 0f;
+        float wave = Mathf.Sin((float)Time.GetTicksMsec() * 0.018f);
+
+        Vector3 shoulderTarget = new Vector3(
+            0.18f * envelope,
+            0f,
+            1.72f * envelope);
+        Vector3 elbowTarget = new Vector3(
+            0.72f * envelope,
+            0f,
+            wave * 0.72f * envelope);
+
+        float weight = 1f - Mathf.Exp(-delta * 14f);
+        _activeCharacterRightShoulderPivot.Rotation = new Vector3(
+            Mathf.LerpAngle(_activeCharacterRightShoulderPivot.Rotation.X, shoulderTarget.X, weight),
+            Mathf.LerpAngle(_activeCharacterRightShoulderPivot.Rotation.Y, shoulderTarget.Y, weight),
+            Mathf.LerpAngle(_activeCharacterRightShoulderPivot.Rotation.Z, shoulderTarget.Z, weight));
+        _activeCharacterRightElbowPivot.Rotation = new Vector3(
+            Mathf.LerpAngle(_activeCharacterRightElbowPivot.Rotation.X, elbowTarget.X, weight),
+            Mathf.LerpAngle(_activeCharacterRightElbowPivot.Rotation.Y, elbowTarget.Y, weight),
+            Mathf.LerpAngle(_activeCharacterRightElbowPivot.Rotation.Z, elbowTarget.Z, weight));
+    }
 
     public override void _Process(double delta)
     {
@@ -667,6 +751,7 @@ public partial class MainMenu : Control
         }
 
         _activeCharacterLookInitialized = true;
+        UpdateActiveCharacterWave((float)delta);
     }
 
     private void RefreshCharacterPanel()
