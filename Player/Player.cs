@@ -1367,12 +1367,9 @@ public bool IsMounted =>
         }
 
         // Saplings use the Plants texture folder rather than Items.
-        if (tex == null && itemId == "sapling")
-        {
-            const string plantPath = "res://Assets/Textures/Plants/sapling.png";
-            if (ResourceLoader.Exists(plantPath))
-                tex = ResourceLoader.Load<Texture2D>(plantPath);
-        }
+        // Do not load the retired generic Plants/sapling.png here.
+        // Dedicated sapling item art is resolved by the recursive Items lookup
+        // above; if none exists, the normal item/unknown icon fallback applies.
 
         // Use a custom ItemResource icon only after dedicated item-art lookup.
         if (tex == null)
