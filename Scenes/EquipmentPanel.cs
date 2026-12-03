@@ -268,6 +268,7 @@ public partial class EquipmentPanel : Control
         pivotParent.AddChild(pivot);
         Vector3 jointWorldPosition = playerParts.ToGlobal(jointPosition);
         pivot.Position = pivotParent.ToLocal(jointWorldPosition);
+        mesh.Owner = null;
         mesh.Reparent(pivot, true);
         return pivot;
     }
