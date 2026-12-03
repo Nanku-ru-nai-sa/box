@@ -950,12 +950,23 @@ public bool IsMounted =>
             ApplyLimbRotation(_rightLegParts, 0.42f * jumpPoseMultiplier, -0.02f, 0.12f);
             ApplyLimbRotation(_leftLowerLegParts, -0.58f * jumpPoseMultiplier, 0f, 0.12f);
             ApplyLimbRotation(_rightLowerLegParts, -0.58f * jumpPoseMultiplier, 0f, -0.12f);
-            // A crouch jump doubles the outward arm spread as well as the leg tuck.
+            // As a fall gets longer, spread the arms wider and progressively
+            // lift them above shoulder height. The elbows bend so the hands
+            // come up with the arms instead of staying straight out.
+            float fallDistance = _fallDamageTracking
+                ? Mathf.Max(0f, _fallStartY - GlobalPosition.Y)
+                : 0f;
+            float fallProgress = Mathf.Clamp(fallDistance / 12f, 0f, 1f);
+            fallProgress = fallProgress * fallProgress *
+                           (3f - 2f * fallProgress);
             float jumpArmSpread = _isCrouchJumping ? 0.16f : 0.08f;
-            ApplyLimbRotation(_leftArmParts, 0.38f, 0f, -jumpArmSpread);
-            ApplyLimbRotation(_rightArmParts, 0.38f, 0f, jumpArmSpread);
-            ApplyLimbRotation(_leftForearmParts, 0.22f, 0f, 0f);
-            ApplyLimbRotation(_rightForearmParts, 0.22f, 0f, 0f);
+            float armLift = Mathf.Lerp(0.38f, 0.38f, fallProgress);
+            float armOutward = Mathf.Lerp(jumpArmSpread, 2.05f, fallProgress);
+            float elbowCurl = Mathf.Lerp(0.22f, -0.95f, fallProgress);
+            ApplyLimbRotation(_leftArmParts, armLift, 0f, -armOutward);
+            ApplyLimbRotation(_rightArmParts, armLift, 0f, armOutward);
+            ApplyLimbRotation(_leftForearmParts, elbowCurl, 0f, -0.08f * fallProgress);
+            ApplyLimbRotation(_rightForearmParts, elbowCurl, 0f, 0.08f * fallProgress);
             UpdateLocomotionBodyPose(0.035f, -0.035f, 0f, delta);
             return;
         }
@@ -1098,7 +1109,7 @@ public bool IsMounted =>
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
-            float throwLift = isHeldUpperArm ? 0.25f : 0.15f;
+            float throwLift = isHeldUpperArm ? 0.50f : 0.30f;
             // Positive pitch sends the throwing arm outward instead of folding it inward.
             pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend;
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
