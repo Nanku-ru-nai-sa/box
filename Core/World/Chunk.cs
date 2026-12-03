@@ -3000,98 +3000,76 @@ private void AddQuadCropped(
             if (topBit >= 8 ||
                 !block.IsBitActive(topBit))
             {
-                AddQuad(
-                    GetOrCreateSurface(
-                        surfaces,
-                        resource.TextureTop
-                    ),
-                    GetFaceVertices(
-                        bx,
-                        by,
-                        bz,
-                        FaceDirection.Top,
-                        s
-                    )
+                AddChiseledFace(
+                    surfaces, resource.TextureTop, bx, by, bz, s,
+                    FaceDirection.Top, x, y, z
                 );
             }
 
-            int bottomBit =
-                bit - 4;
-
-            if (bottomBit < 0 ||
-                !block.IsBitActive(bottomBit))
+            int bottomBit = bit - 4;
+            if (bottomBit < 0 || !block.IsBitActive(bottomBit))
             {
-                AddQuad(
-                    GetOrCreateSurface(
-                        surfaces,
-                        resource.TextureBottom
-                    ),
-                    GetFaceVertices(
-                        bx,
-                        by,
-                        bz,
-                        FaceDirection.Bottom,
-                        s
-                    )
+                AddChiseledFace(
+                    surfaces, resource.TextureBottom, bx, by, bz, s,
+                    FaceDirection.Bottom, x, y, z
                 );
             }
 
-            AddQuad(
-                GetOrCreateSurface(
-                    surfaces,
-                    resource.TextureSide
-                ),
-                GetFaceVertices(
-                    bx,
-                    by,
-                    bz,
-                    FaceDirection.North,
-                    s
-                )
-            );
-
-            AddQuad(
-                GetOrCreateSurface(
-                    surfaces,
-                    resource.TextureSide
-                ),
-                GetFaceVertices(
-                    bx,
-                    by,
-                    bz,
-                    FaceDirection.South,
-                    s
-                )
-            );
-
-            AddQuad(
-                GetOrCreateSurface(
-                    surfaces,
-                    resource.TextureSide
-                ),
-                GetFaceVertices(
-                    bx,
-                    by,
-                    bz,
-                    FaceDirection.West,
-                    s
-                )
-            );
-
-            AddQuad(
-                GetOrCreateSurface(
-                    surfaces,
-                    resource.TextureSide
-                ),
-                GetFaceVertices(
-                    bx,
-                    by,
-                    bz,
-                    FaceDirection.East,
-                    s
-                )
-            );
+            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+                FaceDirection.North, x, y, z);
+            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+                FaceDirection.South, x, y, z);
+            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+                FaceDirection.West, x, y, z);
+            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+                FaceDirection.East, x, y, z);
         }
+    }
+
+    // Chiseled sub-faces sample the matching part of the original block
+    // texture. A half-block therefore crops the atlas region instead of
+    // stretching/repeating the complete 16x16 texture on every half.
+    private void AddChiseledFace(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        Texture2D texture,
+        float bx, float by, float bz, float size,
+        FaceDirection face,
+        int blockX, int blockY, int blockZ)
+    {
+        Vector3[] vertices = GetFaceVertices(bx, by, bz, face, size);
+        Vector2[] uvs = new Vector2[4];
+
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            float lx = vertices[i].X - blockX;
+            float ly = vertices[i].Y - blockY;
+            float lz = vertices[i].Z - blockZ;
+
+            uvs[i] = face switch
+            {
+                FaceDirection.Top    => new Vector2(lx, 1f - lz),
+                FaceDirection.Bottom => new Vector2(lx, lz),
+                FaceDirection.North  => new Vector2(lx, 1f - ly),
+                FaceDirection.South  => new Vector2(1f - lx, 1f - ly),
+                FaceDirection.West   => new Vector2(1f - lz, 1f - ly),
+                FaceDirection.East   => new Vector2(lz, 1f - ly),
+                _ => Vector2.Zero
+            };
+        }
+
+        SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
+        surface.SetUV(uvs[0]);
+        surface.AddVertex(vertices[0]);
+        surface.SetUV(uvs[1]);
+        surface.AddVertex(vertices[1]);
+        surface.SetUV(uvs[2]);
+        surface.AddVertex(vertices[2]);
+        surface.SetUV(uvs[0]);
+        surface.AddVertex(vertices[0]);
+        surface.SetUV(uvs[2]);
+        surface.AddVertex(vertices[2]);
+        surface.SetUV(uvs[3]);
+        surface.AddVertex(vertices[3]);
     }
 
     private void AddLiquidFaces(
