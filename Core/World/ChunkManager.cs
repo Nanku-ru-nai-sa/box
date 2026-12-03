@@ -2559,17 +2559,48 @@ public Vector3 GetWorldSpawnPosition()
                 BlockState surface = chunk.GetBlock(x, localSurfaceY, z);
                 if (surface.BlockId != "grass_block") continue;
 
-                int trunkHeight = 4 + _treeRng.RandiRange(0, 2);
+                // Species are selected deterministically from the chunk seed.
+                // Cold regions favor Pine; forests contain a varied mix of
+                // Pine, Birch, and Oak; ordinary plains remain mostly Oak.
+                float speciesRoll = _treeRng.Randf();
+                string logId;
+                string leavesId;
+                bool isPine = temp < -0.28f ||
+                    (biome == Biome.Forest && speciesRoll < 0.25f);
+
+                if (isPine)
+                {
+                    logId = "pine_log";
+                    leavesId = "pine_leaves";
+                }
+                else if (biome == Biome.Forest && speciesRoll < 0.60f)
+                {
+                    logId = "birch_log";
+                    leavesId = "birch_leaves";
+                }
+                else
+                {
+                    logId = "oak_log";
+                    leavesId = "oak_leaves";
+                }
+
+                int trunkHeight = isPine
+                    ? 5 + _treeRng.RandiRange(0, 2)
+                    : 4 + _treeRng.RandiRange(0, 2);
 
                 for (int ty = 1; ty <= trunkHeight; ty++)
                 {
                     int y = localSurfaceY + ty;
                     if (y >= Chunk.HEIGHT) break;
-                    chunk.SetBlockInternal(x, y, z, new BlockState { BlockId = "log", BitMask = 0xFF });
+                    chunk.SetBlockInternal(x, y, z, new BlockState { BlockId = logId, BitMask = 0xFF });
                 }
 
+                // Pine uses a narrower, tapered crown; Oak and Birch retain
+                // the established rounded canopy profile.
+                int[] layerRadius = isPine
+                    ? new[] { 2, 1, 1, 0 }
+                    : new[] { 2, 2, 1, 1 };
                 int canopyBaseY = localSurfaceY + trunkHeight - 1;
-                int[] layerRadius = { 2, 2, 1, 1 };
 
                 for (int layer = 0; layer < layerRadius.Length; layer++)
                 {
@@ -2587,20 +2618,20 @@ public Vector3 GetWorldSpawnPosition()
                             if (Mathf.Abs(lx) == radius && Mathf.Abs(lz) == radius && radius > 1) continue;
 
                             if (lx == 0 && lz == 0)
-                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = "log", BitMask = 0xFF });
+                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = logId, BitMask = 0xFF });
                             else
-                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = "leaves", BitMask = 0xFF });
+                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = leavesId, BitMask = 0xFF });
                         }
                     }
                 }
 
                 int trunkTopY = localSurfaceY + trunkHeight + 2;
                 if (trunkTopY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState { BlockId = "leaves", BitMask = 0xFF });
+                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState { BlockId = leavesId, BitMask = 0xFF });
 
                 int topY = canopyBaseY + layerRadius.Length;
                 if (topY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = "leaves", BitMask = 0xFF });
+                    chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = 0xFF });
             }
         }
     }

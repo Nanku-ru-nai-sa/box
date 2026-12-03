@@ -659,7 +659,7 @@ public partial class TreeGrowth
 
         SetTreeBlock(
             basePosition + Vector3I.Up,
-            "leaves"
+            "oak_leaves"
         );
 
         SetRootOverlay(
@@ -706,7 +706,7 @@ public partial class TreeGrowth
             if (x == 0 && z == 0)
                 SetTreeBlock(position, "tiny_log");
             else
-                SetTreeBlock(position, "leaves");
+                SetTreeBlock(position, "oak_leaves");
         }
     }
 
@@ -718,27 +718,27 @@ public partial class TreeGrowth
 
     SetTreeBlock(
         new Vector3I(basePosition.X, topY, basePosition.Z),
-        "leaves"
+        "oak_leaves"
     );
 
     SetTreeBlock(
         new Vector3I(basePosition.X + 1, topY, basePosition.Z),
-        "leaves"
+        "oak_leaves"
     );
 
     SetTreeBlock(
         new Vector3I(basePosition.X - 1, topY, basePosition.Z),
-        "leaves"
+        "oak_leaves"
     );
 
     SetTreeBlock(
         new Vector3I(basePosition.X, topY, basePosition.Z + 1),
-        "leaves"
+        "oak_leaves"
     );
 
     SetTreeBlock(
         new Vector3I(basePosition.X, topY, basePosition.Z - 1),
-        "leaves"
+        "oak_leaves"
     );
 
     // ------------------------------------------------------------
@@ -793,7 +793,7 @@ public partial class TreeGrowth
             if (x == 0 && z == 0)
                 SetTreeBlock(position, "small_log");
             else
-                SetTreeBlock(position, "leaves");
+                SetTreeBlock(position, "oak_leaves");
         }
     }
 
@@ -817,7 +817,7 @@ public partial class TreeGrowth
             if (x == 0 && z == 0)
                 SetTreeBlock(position, "small_log");
             else
-                SetTreeBlock(position, "leaves");
+                SetTreeBlock(position, "oak_leaves");
         }
     }
 
@@ -829,27 +829,27 @@ int topY = basePosition.Y + 4;
 
 SetTreeBlock(
     new Vector3I(basePosition.X, topY, basePosition.Z),
-    "leaves"
+    "oak_leaves"
 );
 
 SetTreeBlock(
     new Vector3I(basePosition.X + 1, topY, basePosition.Z),
-    "leaves"
+    "oak_leaves"
 );
 
 SetTreeBlock(
     new Vector3I(basePosition.X - 1, topY, basePosition.Z),
-    "leaves"
+    "oak_leaves"
 );
 
 SetTreeBlock(
     new Vector3I(basePosition.X, topY, basePosition.Z + 1),
-    "leaves"
+    "oak_leaves"
 );
 
 SetTreeBlock(
     new Vector3I(basePosition.X, topY, basePosition.Z - 1),
-    "leaves"
+    "oak_leaves"
 );
 
     // ------------------------------------------------------------
@@ -881,7 +881,9 @@ SetTreeBlock(
                 BlockState block =
                     _chunkManager.GetBlockAtWorld(position);
 
-                if (block.BlockId == "leaves")
+                // Only clear the Oak leaves created by this sapling's
+                // earlier growth stages; don't erase a nearby Birch/Pine canopy.
+                if (block.BlockId == "oak_leaves" || block.BlockId == "leaves")
                 {
                     SetTreeBlock(position, "air");
                 }
@@ -900,7 +902,7 @@ SetTreeBlock(
     {
         SetTreeBlock(
             basePosition + Vector3I.Up * y,
-            "log"
+            "oak_log"
         );
     }
 
@@ -940,11 +942,11 @@ SetTreeBlock(
                 // The center remains part of the trunk.
                 if (x == 0 && z == 0)
                 {
-                    SetTreeBlock(position, "log");
+                    SetTreeBlock(position, "oak_log");
                 }
                 else
                 {
-                    SetTreeBlock(position, "leaves");
+                    SetTreeBlock(position, "oak_leaves");
                 }
             }
         }
@@ -957,7 +959,7 @@ SetTreeBlock(
             basePosition.Y + trunkHeight + 2,
             basePosition.Z
         ),
-        "leaves"
+        "oak_leaves"
     );
 
     // Extra leaf above the canopy.
@@ -969,7 +971,7 @@ SetTreeBlock(
             canopyTopY,
             basePosition.Z
         ),
-        "leaves"
+        "oak_leaves"
     );
 
     // Mature tree gets the final full root block.
@@ -1110,6 +1112,22 @@ SetTreeBlock(
         };
     }
 
+    private static bool IsTreeLeaves(string blockId)
+    {
+        return blockId == "leaves" ||
+               blockId == "oak_leaves" ||
+               blockId == "birch_leaves" ||
+               blockId == "pine_leaves";
+    }
+
+    private static bool IsTreeLog(string blockId)
+    {
+        return blockId == "log" ||
+               blockId == "oak_log" ||
+               blockId == "birch_log" ||
+               blockId == "pine_log";
+    }
+
     // ============================================================
     // GROWTH SPACE
     // ============================================================
@@ -1124,6 +1142,9 @@ SetTreeBlock(
         {
             "air" => true,
             "leaves" => true,
+            "oak_leaves" => true,
+            "birch_leaves" => true,
+            "pine_leaves" => true,
 
             "sapling" => true,
             "twig" => true,
@@ -1167,14 +1188,14 @@ SetTreeBlock(
             if (block.IsAir())
                 return true;
 
-            if (block.BlockId == "leaves")
+            if (IsTreeLeaves(block.BlockId))
                 continue;
 
             if (
                 block.BlockId == "twig" ||
                 block.BlockId == "tiny_log" ||
                 block.BlockId == "small_log" ||
-                block.BlockId == "log" ||
+                IsTreeLog(block.BlockId) ||
                 IsBambooSegment(block.BlockId))
             {
                 continue;

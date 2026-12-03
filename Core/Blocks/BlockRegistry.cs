@@ -7,6 +7,22 @@ public partial class BlockRegistry : Node
     private Dictionary<string, BlockResource> _blocks = new();
     private readonly Dictionary<string, int> _cropStageCounts = new();
 
+    // Structure textures are exposed for the upcoming door/barricade model
+    // work. They are loaded now, but their placement and interaction logic
+    // is intentionally not part of this texture-registration pass.
+    private Texture2D _oakDoorTexture;
+    private readonly Texture2D[] _barricadeTextures = new Texture2D[6];
+
+    public Texture2D OakDoorTexture => _oakDoorTexture;
+
+    public Texture2D GetBarricadeTexture(int variant)
+    {
+        if (_barricadeTextures.Length == 0)
+            return null;
+
+        return _barricadeTextures[Mathf.Clamp(variant, 0, _barricadeTextures.Length - 1)];
+    }
+
     public override void _Ready()
     {
         Instance = this;
@@ -41,9 +57,39 @@ public partial class BlockRegistry : Node
         var sandTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/sand.png");
         var wet_sand1Tex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/wet_sand1.png");
         var wet_sand2Tex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/wet_sand2.png");
-        var logTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/log_top.png");
-        var logSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/log.png");
-        var planksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/planks.png");
+        // Wood textures are now species-specific. The old generic variables
+        // below intentionally alias Oak so legacy block IDs and the small
+        // tree-growth stages continue to render correctly.
+        var oakLogTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/oak_log_top.png");
+        var oakLogSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/oak_log.png");
+        var oakLeavesTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/oak_leaves.png");
+        var oakPlanksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/oak_planks.png");
+
+        var birchLogTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_top.png");
+        var birchLogSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_log.png");
+        var birchLeavesTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_leaves.png");
+        var birchPlanksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_planks.png");
+
+        var pineLogTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/pine_log_top.png");
+        var pineLogSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/pine_log.png");
+        var pineLeavesTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/pine_leaves.png");
+        var pinePlanksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/pine_planks.png");
+
+        var bricksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/bricks.png");
+        var stoneBricksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/stone_bricks.png");
+
+        _oakDoorTexture = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/oak_door.png");
+        _barricadeTextures[0] = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/barricade.png");
+        for (int variant = 1; variant < _barricadeTextures.Length; variant++)
+        {
+            _barricadeTextures[variant] = ResourceLoader.Load<Texture2D>(
+                $"res://Assets/Textures/Blocks/barricade-{variant}.png");
+        }
+
+        // Legacy texture aliases.
+        var logTopTex = oakLogTopTex;
+        var logSideTex = oakLogSideTex;
+        var planksTex = oakPlanksTex;
         var crafterTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/crafter.png");
         var toolBenchTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/tool_bench.png");
         var crateTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/crate.png");
@@ -56,7 +102,7 @@ public partial class BlockRegistry : Node
         var kilnTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/kiln_top.png");
         var kilnBottomTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/kiln_bottom.png");
         var rootTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/root.png");
-        var leavesTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/leaves.png");
+        var leavesTex = oakLeavesTex;
         var waterTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/water.png");
         var gravelTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/gravel.png");
         var clayTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/clay.png");
@@ -169,13 +215,68 @@ public partial class BlockRegistry : Node
         Register(clay);
 
         // ============================================================
-        // FULL LOG
+        // SPECIES-SPECIFIC WOOD SETS
         // ============================================================
 
+        void RegisterWoodSet(
+            string species,
+            string displayName,
+            Texture2D logSide,
+            Texture2D logTop,
+            Texture2D leaves,
+            Texture2D planks)
+        {
+            var speciesLog = new BlockResource();
+            speciesLog.BlockId = species + "_log";
+            speciesLog.DisplayName = displayName + " Log";
+            speciesLog.IsSolid = true;
+            speciesLog.CanChisel = true;
+            speciesLog.Hardness = 1.0f;
+            speciesLog.IsFlammable = true;
+            speciesLog.TextureTop = logTop;
+            speciesLog.TextureSide = logSide;
+            speciesLog.TextureBottom = logTop;
+            speciesLog.Drops = new[] { species + "_log" };
+            Register(speciesLog);
+
+            var speciesLeaves = new BlockResource();
+            speciesLeaves.BlockId = species + "_leaves";
+            speciesLeaves.DisplayName = displayName + " Leaves";
+            speciesLeaves.IsSolid = true;
+            speciesLeaves.CanChisel = true;
+            speciesLeaves.Hardness = 0.2f;
+            speciesLeaves.IsTransparent = false;
+            speciesLeaves.TextureTop = leaves;
+            speciesLeaves.TextureSide = leaves;
+            speciesLeaves.TextureBottom = leaves;
+            speciesLeaves.Drops = new[] { species + "_leaves" };
+            Register(speciesLeaves);
+
+            var speciesPlanks = new BlockResource();
+            speciesPlanks.BlockId = species + "_planks";
+            speciesPlanks.DisplayName = displayName + " Planks";
+            speciesPlanks.IsSolid = true;
+            speciesPlanks.CanChisel = true;
+            speciesPlanks.Hardness = 1.0f;
+            speciesPlanks.IsFlammable = true;
+            speciesPlanks.TextureTop = planks;
+            speciesPlanks.TextureSide = planks;
+            speciesPlanks.TextureBottom = planks;
+            speciesPlanks.Drops = new[] { species + "_planks" };
+            Register(speciesPlanks);
+        }
+
+        RegisterWoodSet("oak", "Oak", oakLogSideTex, oakLogTopTex, oakLeavesTex, oakPlanksTex);
+        RegisterWoodSet("birch", "Birch", birchLogSideTex, birchLogTopTex, birchLeavesTex, birchPlanksTex);
+        RegisterWoodSet("pine", "Pine", pineLogSideTex, pineLogTopTex, pineLeavesTex, pinePlanksTex);
+
+        // Keep the old generic IDs registered as Oak aliases so existing
+        // world saves, recipes, and placed blocks remain readable.
         var log = new BlockResource();
-        log.BlockId = "log"; log.DisplayName = "Log";
+        log.BlockId = "log"; log.DisplayName = "Oak Log";
         log.IsSolid = true; log.CanChisel = true; log.Hardness = 1.0f; log.IsFlammable = true;
-        log.TextureTop = logTopTex; log.TextureSide = logSideTex; log.TextureBottom = logTopTex;
+        log.TextureTop = oakLogTopTex; log.TextureSide = oakLogSideTex; log.TextureBottom = oakLogTopTex;
+        log.Drops = new[] { "oak_log" };
         Register(log);
 
         // ============================================================
@@ -260,11 +361,27 @@ public partial class BlockRegistry : Node
         smallLog.TextureBottom = logTopTex;
         Register(smallLog);
 
+        // Legacy planks ID remains an Oak alias for existing saves/recipes.
         var planks = new BlockResource();
-        planks.BlockId = "planks"; planks.DisplayName = "Planks";
+        planks.BlockId = "planks"; planks.DisplayName = "Oak Planks";
         planks.IsSolid = true; planks.CanChisel = true; planks.Hardness = 1.0f; planks.IsFlammable = true;
-        planks.TextureTop = planksTex; planks.TextureSide = planksTex; planks.TextureBottom = planksTex;
+        planks.TextureTop = oakPlanksTex; planks.TextureSide = oakPlanksTex; planks.TextureBottom = oakPlanksTex;
+        planks.Drops = new[] { "oak_planks" };
         Register(planks);
+
+        var bricks = new BlockResource();
+        bricks.BlockId = "bricks"; bricks.DisplayName = "Bricks";
+        bricks.IsSolid = true; bricks.CanChisel = true; bricks.Hardness = 1.5f;
+        bricks.TextureTop = bricksTex; bricks.TextureSide = bricksTex; bricks.TextureBottom = bricksTex;
+        bricks.Drops = new[] { "bricks" };
+        Register(bricks);
+
+        var stoneBricks = new BlockResource();
+        stoneBricks.BlockId = "stone_bricks"; stoneBricks.DisplayName = "Stone Bricks";
+        stoneBricks.IsSolid = true; stoneBricks.CanChisel = true; stoneBricks.Hardness = 2.0f;
+        stoneBricks.TextureTop = stoneBricksTex; stoneBricks.TextureSide = stoneBricksTex; stoneBricks.TextureBottom = stoneBricksTex;
+        stoneBricks.Drops = new[] { "stone_bricks" };
+        Register(stoneBricks);
 
         var crafter = new BlockResource();
         crafter.BlockId = "crafter"; crafter.DisplayName = "Crafter";
@@ -332,10 +449,12 @@ root.TextureSide = rootTex;
 root.TextureBottom = rootTex;
 Register(root);
 
+        // Legacy leaves ID remains an Oak alias for older world saves.
         var leaves = new BlockResource();
-        leaves.BlockId = "leaves"; leaves.DisplayName = "Leaves";
+        leaves.BlockId = "leaves"; leaves.DisplayName = "Oak Leaves";
         leaves.IsSolid = true; leaves.CanChisel = true; leaves.Hardness = 0.2f; leaves.IsTransparent = false;
-        leaves.TextureTop = leavesTex; leaves.TextureSide = leavesTex; leaves.TextureBottom = leavesTex;
+        leaves.TextureTop = oakLeavesTex; leaves.TextureSide = oakLeavesTex; leaves.TextureBottom = oakLeavesTex;
+        leaves.Drops = new[] { "oak_leaves" };
         Register(leaves);
 
         var water = new BlockResource();
