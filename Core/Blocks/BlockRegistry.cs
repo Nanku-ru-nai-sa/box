@@ -119,10 +119,20 @@ public partial class BlockRegistry : Node
         var bambooBlockSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/bamboo_block.png");
         var bambooBlockTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/bamboo_block_top.png");
         var dragonTailsTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/dragon_tails.png");
-        var saplingTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/oak_sapling.png")
-            ?? ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/sapling.png");
-        var birchSaplingTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/birch_sapling.png");
-        var pineSaplingTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/pine_sapling.png");
+        // Some published asset sets use oak_sapling.png and no longer
+        // include the legacy generic sapling.png. Check paths before loading
+        // so a missing optional fallback does not emit a Godot resource error.
+        static Texture2D LoadOptionalTexture(string path)
+        {
+            return ResourceLoader.Exists(path)
+                ? ResourceLoader.Load<Texture2D>(path)
+                : null;
+        }
+
+        var saplingTex = LoadOptionalTexture("res://Assets/Textures/Plants/oak_sapling.png")
+            ?? LoadOptionalTexture("res://Assets/Textures/Plants/sapling.png");
+        var birchSaplingTex = LoadOptionalTexture("res://Assets/Textures/Plants/birch_sapling.png");
+        var pineSaplingTex = LoadOptionalTexture("res://Assets/Textures/Plants/pine_sapling.png");
         var roseTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/rose.png");
         var cloverTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/clover.png");
         var dandelionTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/dandelion.png");
