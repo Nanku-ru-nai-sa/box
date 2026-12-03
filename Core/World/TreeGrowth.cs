@@ -688,7 +688,7 @@ public partial class TreeGrowth
                 else if (species == "pine")
                 {
                     int extraHeight = GD.RandRange(0, 7);
-                    if (!HasRoomForStage(basePosition, nextStage, species, 6 + extraHeight))
+                    if (!HasRoomForStage(basePosition, nextStage, species, 7 + extraHeight))
                         return false;
                     GrowToPineMatureTree(basePosition, extraHeight);
                 }
@@ -1121,7 +1121,7 @@ public partial class TreeGrowth
     {
         if (stage == 2) return 2;
         if (stage == 3) return 4;
-        if (stage == 4) return species == "pine" ? 6 : 5;
+        if (stage == 4) return species == "pine" ? 7 : 5;
         if (stage == 5)
         {
             return species switch
