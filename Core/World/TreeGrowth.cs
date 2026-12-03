@@ -818,7 +818,8 @@ public partial class TreeGrowth
                 {
                     Vector3I position = basePosition + new Vector3I(x, y, z);
                     BlockState block = _chunkManager.GetBlockAtWorld(position);
-                    if (block.BlockId == leavesId)
+                    if (block.BlockId == leavesId ||
+                        (species == "oak" && block.BlockId == "leaves"))
                         SetTreeBlock(position, "air");
                 }
             }
