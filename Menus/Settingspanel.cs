@@ -184,6 +184,19 @@ public partial class SettingsPanel : Panel
                 1f);
 
         // ------------------------------------------------------------
+        // Chunk Distance
+        // ------------------------------------------------------------
+
+        var (chunkDistanceSlider, chunkDistanceValue) =
+            AddSlider(
+                vbox,
+                "Chunk Distance",
+                sm.RenderDistance,
+                4f,
+                20f,
+                1f);
+
+        // ------------------------------------------------------------
         // Master Volume
         // ------------------------------------------------------------
 
@@ -307,6 +320,12 @@ public partial class SettingsPanel : Panel
         {
             SettingsManager.Instance?.SetFov((float)v);
             fovValue.Text = ((int)v).ToString();
+        };
+
+        chunkDistanceSlider.ValueChanged += v =>
+        {
+            SettingsManager.Instance?.SetRenderDistance((int)v);
+            chunkDistanceValue.Text = ((int)v).ToString();
         };
 
         volSlider.ValueChanged += v =>
