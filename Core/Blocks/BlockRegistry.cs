@@ -119,7 +119,10 @@ public partial class BlockRegistry : Node
         var bambooBlockSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/bamboo_block.png");
         var bambooBlockTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/bamboo_block_top.png");
         var dragonTailsTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/dragon_tails.png");
-        var saplingTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/sapling.png");
+        var saplingTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/oak_sapling.png")
+            ?? ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/sapling.png");
+        var birchSaplingTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/birch_sapling.png");
+        var pineSaplingTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/pine_sapling.png");
         var roseTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/rose.png");
         var cloverTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/clover.png");
         var dandelionTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/dandelion.png");
@@ -236,6 +239,10 @@ public partial class BlockRegistry : Node
             speciesLog.TextureTop = logTop;
             speciesLog.TextureSide = logSide;
             speciesLog.TextureBottom = logTop;
+            // The end-grain face points toward the player on placement,
+            // while the top/bottom faces keep their normal log-cap texture.
+            speciesLog.TextureFront = logTop;
+            speciesLog.CanRotate = true;
             speciesLog.Drops = new[] { species + "_log" };
             Register(speciesLog);
 
@@ -249,6 +256,12 @@ public partial class BlockRegistry : Node
             speciesLeaves.TextureTop = leaves;
             speciesLeaves.TextureSide = leaves;
             speciesLeaves.TextureBottom = leaves;
+            if (species == "birch")
+            {
+                // Birch foliage uses a half-height 16x8x16 voxel shape.
+                speciesLeaves.IsCustomShape = true;
+                speciesLeaves.CustomShapeSize = new Vector3(1f, 0.5f, 1f);
+            }
             speciesLeaves.Drops = new[] { species + "_leaves" };
             Register(speciesLeaves);
 
@@ -270,12 +283,43 @@ public partial class BlockRegistry : Node
         RegisterWoodSet("birch", "Birch", birchLogSideTex, birchLogTopTex, birchLeavesTex, birchPlanksTex);
         RegisterWoodSet("pine", "Pine", pineLogSideTex, pineLogTopTex, pineLeavesTex, pinePlanksTex);
 
+        void RegisterTreeStageSet(string species, Texture2D side, Texture2D top)
+        {
+            void RegisterStage(string stage, float widthPixels)
+            {
+                var block = new BlockResource();
+                block.BlockId = species + "_" + stage;
+                block.DisplayName = species.Substring(0, 1).ToUpper() + species.Substring(1) + " " + stage.Replace("_", " ");
+                block.IsSolid = true;
+                block.CanChisel = false;
+                block.IsFlammable = true;
+                block.Hardness = 0.75f;
+                block.IsCustomShape = true;
+                block.CustomShapeSize = new Vector3(widthPixels / 16f, 1f, widthPixels / 16f);
+                block.TextureTop = top;
+                block.TextureSide = side;
+                block.TextureBottom = top;
+                block.TextureFront = top;
+                block.CanRotate = true;
+                block.Drops = new[] { species + "_log" };
+                Register(block);
+            }
+
+            RegisterStage("twig", 2f);
+            RegisterStage("tiny_log", 4f);
+            RegisterStage("small_log", 8f);
+        }
+
+        RegisterTreeStageSet("birch", birchLogSideTex, birchLogTopTex);
+        RegisterTreeStageSet("pine", pineLogSideTex, pineLogTopTex);
+
         // Keep the old generic IDs registered as Oak aliases so existing
         // world saves, recipes, and placed blocks remain readable.
         var log = new BlockResource();
         log.BlockId = "log"; log.DisplayName = "Oak Log";
         log.IsSolid = true; log.CanChisel = true; log.Hardness = 1.0f; log.IsFlammable = true;
         log.TextureTop = oakLogTopTex; log.TextureSide = oakLogSideTex; log.TextureBottom = oakLogTopTex;
+        log.TextureFront = oakLogTopTex; log.CanRotate = true;
         log.Drops = new[] { "oak_log" };
         Register(log);
 
@@ -519,6 +563,36 @@ Register(root);
         sapling.TextureSide = saplingTex;
         sapling.TextureBottom = saplingTex;
         Register(sapling);
+
+        var birchSapling = new BlockResource();
+        birchSapling.BlockId = "birch_sapling";
+        birchSapling.DisplayName = "Birch Sapling";
+        birchSapling.IsSolid = false;
+        birchSapling.CanChisel = false;
+        birchSapling.IsTransparent = true;
+        birchSapling.IsCross = true;
+        birchSapling.Hardness = 0f;
+        birchSapling.GrassCanGrow = false;
+        birchSapling.TextureTop = birchSaplingTex;
+        birchSapling.TextureSide = birchSaplingTex;
+        birchSapling.TextureBottom = birchSaplingTex;
+        birchSapling.Drops = new[] { "birch_sapling" };
+        Register(birchSapling);
+
+        var pineSapling = new BlockResource();
+        pineSapling.BlockId = "pine_sapling";
+        pineSapling.DisplayName = "Pine Sapling";
+        pineSapling.IsSolid = false;
+        pineSapling.CanChisel = false;
+        pineSapling.IsTransparent = true;
+        pineSapling.IsCross = true;
+        pineSapling.Hardness = 0f;
+        pineSapling.GrassCanGrow = false;
+        pineSapling.TextureTop = pineSaplingTex;
+        pineSapling.TextureSide = pineSaplingTex;
+        pineSapling.TextureBottom = pineSaplingTex;
+        pineSapling.Drops = new[] { "pine_sapling" };
+        Register(pineSapling);
 
         var rose = new BlockResource();
         rose.BlockId = "rose"; rose.DisplayName = "Rose";
