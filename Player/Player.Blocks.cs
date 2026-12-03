@@ -96,17 +96,43 @@ public partial class Player : CharacterBody3D
             SpawnItemDrop(itemId, count, dropPosition);
     }
 
-    private void RollLeafDrops(Vector3 dropPosition, bool toInventory)
+    private static bool IsTreeLeavesBlock(string blockId)
     {
-        var manager = BlockDropManager.Instance;
-        if (manager == null)
+        return blockId is "leaves" or "oak_leaves" or "birch_leaves" or "pine_leaves";
+    }
+
+    private void RollLeafDrops(string blockId, Vector3 dropPosition, bool toInventory)
+    {
+        if (blockId is "leaves" or "oak_leaves")
         {
-            GD.PrintErr("[Player] BlockDropManager unavailable for leaf drops.");
+            var manager = BlockDropManager.Instance;
+            if (manager == null)
+            {
+                GD.PrintErr("[Player] BlockDropManager unavailable for leaf drops.");
+                return;
+            }
+
+            foreach (var drop in manager.RollAllDrops("leaves", _dropRng))
+                GiveOrSpawnBonusDrop(drop.ItemId, drop.Count, dropPosition, toInventory);
             return;
         }
 
-        foreach (var drop in manager.RollAllDrops("leaves", _dropRng))
-            GiveOrSpawnBonusDrop(drop.ItemId, drop.Count, dropPosition, toInventory);
+        // Species-specific seed and cone drops. Saplings are the renewable
+        // planting drops; pinecones are an additional pine-only resource.
+        if (blockId == "birch_leaves")
+        {
+            if (_dropRng.Randf() < 0.05f)
+                GiveOrSpawnBonusDrop("birch_sapling", 1, dropPosition, toInventory);
+        }
+        else if (blockId == "pine_leaves")
+        {
+            if (_dropRng.Randf() < 0.05f)
+                GiveOrSpawnBonusDrop("pine_sapling", 1, dropPosition, toInventory);
+            if (_dropRng.Randf() < 0.12f)
+                GiveOrSpawnBonusDrop("pinecone", 1, dropPosition, toInventory);
+            if (_dropRng.Randf() < 0.02f)
+                GiveOrSpawnBonusDrop("big_pinecone", 1, dropPosition, toInventory);
+        }
     }
 
     private void RollBambooLeafBonus(
@@ -535,10 +561,10 @@ public partial class Player : CharacterBody3D
                 chunk.GlobalPosition +
                 new Vector3(bx + 0.5f, by + 0.5f, bz + 0.5f);
 
-            if (b.BlockId == "leaves")
+            if (IsTreeLeavesBlock(b.BlockId))
             {
-                // Leaves never drop themselves; each reward rolls independently.
-                RollLeafDrops(creativeDropPosition, true);
+                // Leaves never drop themselves; each species rolls its own rewards.
+                RollLeafDrops(b.BlockId, creativeDropPosition, true);
             }
             else
             {
@@ -654,7 +680,7 @@ else if (b.BlockId is "crate" or "barrel")
         if (shouldBreak)
         {
             var (drop, dropCount) =
-                b.BlockId == "leaves"
+                IsTreeLeavesBlock(b.BlockId)
                     ? ((string)null, 0)
                     : GetDrop(b.BlockId);
 
@@ -666,10 +692,10 @@ else if (b.BlockId is "crate" or "barrel")
                     bz + 0.5f
                 );
 
-            if (b.BlockId == "leaves")
+            if (IsTreeLeavesBlock(b.BlockId))
             {
-                // Leaves never drop themselves; each reward rolls independently.
-                RollLeafDrops(dropWorldPos, false);
+                // Leaves never drop themselves; each species rolls its own rewards.
+                RollLeafDrops(b.BlockId, dropWorldPos, false);
             }
             else if (!string.IsNullOrEmpty(drop) &&
                      dropCount > 0 &&
