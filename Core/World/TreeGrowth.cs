@@ -658,7 +658,7 @@ public partial class TreeGrowth
 
         int nextStage = currentStage + 1;
 
-        if (!(nextStage == 5 && species is "birch" or "pine") &&
+        if (!(nextStage == 5 && (species == "birch" || species == "pine")) &&
             !HasRoomForStage(basePosition, nextStage, species))
             return false;
 
