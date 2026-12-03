@@ -951,6 +951,9 @@ public partial class TreeGrowth
             }
         }
 
+        // One final leaf block sits above the narrow top log.
+        SetTreeBlock(basePosition + new Vector3I(0, 6 + extraHeight, 0), leavesId);
+
         SetTerminalRootOverlay(basePosition, "pine");
         GD.Print($"[TreeGrowth] Pine at {basePosition} grew {extraHeight} extra trunk blocks with its crown raised.");
     }
