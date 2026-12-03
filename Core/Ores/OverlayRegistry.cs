@@ -152,6 +152,34 @@ public partial class OverlayRegistry : Node
             DropCount = 3
         });
 
+        foreach (string species in new[] { "birch", "pine" })
+        {
+            Register(new OverlayResource
+            {
+                OverlayId = "root:" + species + ":root1",
+                DisplayName = species + " Roots",
+                OverlayTexture = root1Tex,
+                ItemId = "root",
+                DropCount = 1
+            });
+            Register(new OverlayResource
+            {
+                OverlayId = "root:" + species + ":root2",
+                DisplayName = species + " Roots",
+                OverlayTexture = root2Tex,
+                ItemId = "root",
+                DropCount = 2
+            });
+            Register(new OverlayResource
+            {
+                OverlayId = "root:" + species + ":root3",
+                DisplayName = species + " Roots",
+                OverlayTexture = root3Tex,
+                ItemId = "root",
+                DropCount = 3
+            });
+        }
+
         GD.Print("Overlays registered.");
     }
 
