@@ -909,6 +909,16 @@ public Vector2? LoadPlayerLook()
                 };
             }
 
+            // Older saves may contain birch/pine foliage written before
+            // tree leaves were switched to the lower-half chisel mask.
+            // Migrate only legacy full cubes; preserve any intentionally
+            // partial masks already stored by the player.
+            if ((state.BlockId == "birch_leaves" || state.BlockId == "pine_leaves") &&
+                state.BitMask == 0xFF)
+            {
+                state.BitMask = 0x0F;
+            }
+
             mods[new Vector3I(x, y, z)] = state;
         }
 
