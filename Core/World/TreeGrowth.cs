@@ -881,7 +881,9 @@ SetTreeBlock(
                 BlockState block =
                     _chunkManager.GetBlockAtWorld(position);
 
-                if (IsTreeLeaves(block.BlockId))
+                // Only clear the Oak leaves created by this sapling's
+                // earlier growth stages; don't erase a nearby Birch/Pine canopy.
+                if (block.BlockId == "oak_leaves" || block.BlockId == "leaves")
                 {
                     SetTreeBlock(position, "air");
                 }
