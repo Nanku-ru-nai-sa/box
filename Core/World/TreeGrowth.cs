@@ -902,7 +902,7 @@ public partial class TreeGrowth
         }
 
         SetTreeBlock(basePosition + Vector3I.Up * trunkHeight, leavesId);
-        SetMatureRoot(basePosition, "birch");
+        SetTerminalRootOverlay(basePosition, "birch");
         GD.Print($"[TreeGrowth] Birch at {basePosition} grew {extraHeight} extra trunk blocks with its crown raised.");
     }
 
@@ -912,7 +912,8 @@ public partial class TreeGrowth
         const string leavesId = "pine_leaves";
 
         // Clear the old stage-4 cone, then rebuild the whole crown higher.
-        for (int y = 2; y <= 5; y++)
+        // Include the extra lower foliage layer and the single top leaf.
+        for (int y = 1; y <= 6; y++)
         {
             for (int x = -2; x <= 2; x++)
             {
@@ -931,11 +932,13 @@ public partial class TreeGrowth
 
         // Preserve the young pine's tapered profile, but lift every foliage
         // layer by the same random extension as the trunk.
-        int[] radii = { 2, 1, 1, 0 };
+        // Add one thicker foliage layer at the bottom while keeping
+        // the tapered upper layers and a single leaf block at the very top.
+        int[] radii = { 2, 2, 1, 1, 0 };
         for (int layer = 0; layer < radii.Length; layer++)
         {
             int radius = radii[layer];
-            int y = 2 + extraHeight + layer;
+            int y = 1 + extraHeight + layer;
             for (int x = -radius; x <= radius; x++)
             {
                 for (int z = -radius; z <= radius; z++)
@@ -948,8 +951,17 @@ public partial class TreeGrowth
             }
         }
 
-        SetMatureRoot(basePosition, "pine");
+        SetTerminalRootOverlay(basePosition, "pine");
         GD.Print($"[TreeGrowth] Pine at {basePosition} grew {extraHeight} extra trunk blocks with its crown raised.");
+    }
+
+    private void SetTerminalRootOverlay(Vector3I basePosition, string species)
+    {
+        // Birch and pine finish with a fourth root marker. It reuses the
+        // third root texture, but is deliberately not a growth stage:
+        // GetRootStage ignores root4, so this tree will never be processed
+        // for another daily growth update or converted into a root block.
+        SetRootOverlay(basePosition + Vector3I.Down, GetRootFeature(species, 4));
     }
 
     private void SetMatureRoot(Vector3I basePosition, string species)
