@@ -239,10 +239,8 @@ public partial class BlockRegistry : Node
             speciesLog.TextureTop = logTop;
             speciesLog.TextureSide = logSide;
             speciesLog.TextureBottom = logTop;
-            // The end-grain face points toward the player on placement,
-            // while the top/bottom faces keep their normal log-cap texture.
-            speciesLog.TextureFront = logTop;
-            speciesLog.CanRotate = true;
+            // Placement aligns the end-grain axis with the face the player targets.
+            speciesLog.IsAxisOrientedLog = true;
             speciesLog.Drops = new[] { species + "_log" };
             Register(speciesLog);
 
@@ -299,8 +297,6 @@ public partial class BlockRegistry : Node
                 block.TextureTop = top;
                 block.TextureSide = side;
                 block.TextureBottom = top;
-                block.TextureFront = top;
-                block.CanRotate = true;
                 block.Drops = new[] { species + "_log" };
                 Register(block);
             }
@@ -319,7 +315,7 @@ public partial class BlockRegistry : Node
         log.BlockId = "log"; log.DisplayName = "Oak Log";
         log.IsSolid = true; log.CanChisel = true; log.Hardness = 1.0f; log.IsFlammable = true;
         log.TextureTop = oakLogTopTex; log.TextureSide = oakLogSideTex; log.TextureBottom = oakLogTopTex;
-        log.TextureFront = oakLogTopTex; log.CanRotate = true;
+        log.IsAxisOrientedLog = true;
         log.Drops = new[] { "oak_log" };
         Register(log);
 
@@ -343,8 +339,7 @@ public partial class BlockRegistry : Node
         twig.TextureTop = logTopTex;
         twig.TextureSide = logSideTex;
         twig.TextureBottom = logTopTex;
-        twig.TextureFront = logTopTex;
-        twig.CanRotate = true;
+
         Register(twig);
 
         // Torch: matches the new Blockbench model's 2x12x2 geometry
@@ -389,8 +384,7 @@ public partial class BlockRegistry : Node
         tinyLog.TextureTop = logTopTex;
         tinyLog.TextureSide = logSideTex;
         tinyLog.TextureBottom = logTopTex;
-        tinyLog.TextureFront = logTopTex;
-        tinyLog.CanRotate = true;
+
         Register(tinyLog);
 
         // Small Log - 6x16x6 pixels
@@ -407,8 +401,7 @@ public partial class BlockRegistry : Node
         smallLog.TextureTop = logTopTex;
         smallLog.TextureSide = logSideTex;
         smallLog.TextureBottom = logTopTex;
-        smallLog.TextureFront = logTopTex;
-        smallLog.CanRotate = true;
+
         Register(smallLog);
 
         // Legacy planks ID remains an Oak alias for existing saves/recipes.
