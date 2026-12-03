@@ -59,7 +59,8 @@ public partial class Player : CharacterBody3D
         float frontZ = found ? min.Z - PixelWorldSize : -0.08f;
 
         _heldItemAnchorY = bottomY + PixelWorldSize;
-        _heldItemFrontZ = frontZ;
+        // Push held models 1.5 texture pixels farther outward into the hand.
+        _heldItemFrontZ = frontZ - PixelWorldSize * 1.5f;
         // Always derive the hand position from the arm anchor. Never add
         // offsets to the previous item's position, or item switches drift.
         _heldItemRoot.Position = new Vector3(
