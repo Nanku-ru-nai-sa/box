@@ -1049,7 +1049,24 @@ else if (b.BlockId is "crate" or "barrel")
 
         byte placementRotation = 0;
 
-        if (placedResource != null && placedResource.TextureFront != null)
+        if (placedResource != null && placedResource.IsAxisOrientedLog)
+        {
+            // Align the log's end-grain axis with the face normal, just like
+            // Minecraft logs: floor/ceiling placements are vertical, wall
+            // placements point their cut ends toward the player.
+            Vector3 normal = _rayCast.GetCollisionNormal();
+            float absX = Mathf.Abs(normal.X);
+            float absY = Mathf.Abs(normal.Y);
+            float absZ = Mathf.Abs(normal.Z);
+
+            if (absY >= absX && absY >= absZ)
+                placementRotation = 0; // Y axis
+            else if (absX >= absZ)
+                placementRotation = 1; // X axis
+            else
+                placementRotation = 2; // Z axis
+        }
+        else if (placedResource != null && placedResource.TextureFront != null)
         {
             Vector3 towardPlayer = GlobalTransform.Basis.Z;
             if (Mathf.Abs(towardPlayer.X) > Mathf.Abs(towardPlayer.Z))
