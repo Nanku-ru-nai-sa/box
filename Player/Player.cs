@@ -3939,6 +3939,32 @@ if (key.Keycode == Key.Escape)
 
     public bool AreChunkBordersVisible => _showChunkBorders;
 
+    public string GetDebugLookAtBlockDescription()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return "None";
+
+        Vector3 targetPoint =
+            _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.5f;
+
+        Vector3I blockPosition = new Vector3I(
+            Mathf.FloorToInt(targetPoint.X),
+            Mathf.FloorToInt(targetPoint.Y),
+            Mathf.FloorToInt(targetPoint.Z)
+        );
+
+        ChunkManager chunks = ChunkManager.Instance;
+        if (chunks == null || !GodotObject.IsInstanceValid(chunks))
+            return $"Unknown @ {blockPosition}";
+
+        BlockState block = chunks.GetBlockAtWorld(blockPosition);
+        if (block.IsAir())
+            return $"Air / unloaded @ {blockPosition}";
+
+        return $"{block.BlockId} @ {blockPosition}";
+    }
+
     public void SetChunkBordersFromDebugMenu(bool visible)
     {
         _showChunkBorders = visible;
