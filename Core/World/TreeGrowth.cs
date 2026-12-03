@@ -727,16 +727,19 @@ public partial class TreeGrowth
             for (int z = -1; z <= 1; z++)
             {
                 Vector3I position = new Vector3I(basePosition.X + x, canopyY, basePosition.Z + z);
-                SetTreeBlock(position, x == 0 && z == 0 ? tinyLogId : leavesId);
+                if (x == 0 && z == 0)
+                    SetTreeBlock(position, tinyLogId);
+                else
+                    SetTreeLeafBlock(position, leavesId);
             }
         }
 
         int topY = basePosition.Y + 3;
-        SetTreeBlock(new Vector3I(basePosition.X, topY, basePosition.Z), leavesId);
-        SetTreeBlock(new Vector3I(basePosition.X + 1, topY, basePosition.Z), leavesId);
-        SetTreeBlock(new Vector3I(basePosition.X - 1, topY, basePosition.Z), leavesId);
-        SetTreeBlock(new Vector3I(basePosition.X, topY, basePosition.Z + 1), leavesId);
-        SetTreeBlock(new Vector3I(basePosition.X, topY, basePosition.Z - 1), leavesId);
+        SetTreeLeafBlock(new Vector3I(basePosition.X, topY, basePosition.Z), leavesId);
+        SetTreeLeafBlock(new Vector3I(basePosition.X + 1, topY, basePosition.Z), leavesId);
+        SetTreeLeafBlock(new Vector3I(basePosition.X - 1, topY, basePosition.Z), leavesId);
+        SetTreeLeafBlock(new Vector3I(basePosition.X, topY, basePosition.Z + 1), leavesId);
+        SetTreeLeafBlock(new Vector3I(basePosition.X, topY, basePosition.Z - 1), leavesId);
 
         SetRootOverlay(basePosition + Vector3I.Down, GetRootFeature(species, 2));
     }
@@ -758,12 +761,12 @@ public partial class TreeGrowth
                 for (int z = -1; z <= 1; z++)
                 {
                     if (x == 0 && z == 0) continue;
-                    SetTreeBlock(new Vector3I(basePosition.X + x, basePosition.Y + 2, basePosition.Z + z), leavesId);
+                    SetTreeLeafBlock(new Vector3I(basePosition.X + x, basePosition.Y + 2, basePosition.Z + z), leavesId);
                     if (Mathf.Abs(x) + Mathf.Abs(z) == 1)
-                        SetTreeBlock(new Vector3I(basePosition.X + x, basePosition.Y + 3, basePosition.Z + z), leavesId);
+                        SetTreeLeafBlock(new Vector3I(basePosition.X + x, basePosition.Y + 3, basePosition.Z + z), leavesId);
                 }
             }
-            SetTreeBlock(basePosition + Vector3I.Up * 4, leavesId);
+            SetTreeLeafBlock(basePosition + Vector3I.Up * 4, leavesId);
         }
         else if (species == "pine")
         {
@@ -780,10 +783,16 @@ public partial class TreeGrowth
                         if (radius > 1 && Mathf.Abs(x) == radius && Mathf.Abs(z) == radius)
                             continue;
                         Vector3I position = new Vector3I(basePosition.X + x, y, basePosition.Z + z);
-                        SetTreeBlock(position, x == 0 && z == 0 ? smallLogId : leavesId);
+                        if (x == 0 && z == 0)
+                            SetTreeBlock(position, smallLogId);
+                        else
+                            SetTreeLeafBlock(position, leavesId);
                     }
                 }
             }
+
+            // Keep one leaf block above the stage-4 pine's top log.
+            SetTreeLeafBlock(basePosition + Vector3I.Up * 6, leavesId);
         }
         else
         {
@@ -794,7 +803,10 @@ public partial class TreeGrowth
                 {
                     if (Mathf.Abs(x) == 2 && Mathf.Abs(z) == 2) continue;
                     Vector3I position = new Vector3I(basePosition.X + x, basePosition.Y + 2, basePosition.Z + z);
-                    SetTreeBlock(position, x == 0 && z == 0 ? smallLogId : leavesId);
+                    if (x == 0 && z == 0)
+                            SetTreeBlock(position, smallLogId);
+                        else
+                            SetTreeLeafBlock(position, leavesId);
                 }
             }
 
@@ -803,16 +815,19 @@ public partial class TreeGrowth
                 for (int z = -1; z <= 1; z++)
                 {
                     Vector3I position = new Vector3I(basePosition.X + x, basePosition.Y + 3, basePosition.Z + z);
-                    SetTreeBlock(position, x == 0 && z == 0 ? smallLogId : leavesId);
+                    if (x == 0 && z == 0)
+                            SetTreeBlock(position, smallLogId);
+                        else
+                            SetTreeLeafBlock(position, leavesId);
                 }
             }
 
             int topY = basePosition.Y + 4;
-            SetTreeBlock(new Vector3I(basePosition.X, topY, basePosition.Z), leavesId);
-            SetTreeBlock(new Vector3I(basePosition.X + 1, topY, basePosition.Z), leavesId);
-            SetTreeBlock(new Vector3I(basePosition.X - 1, topY, basePosition.Z), leavesId);
-            SetTreeBlock(new Vector3I(basePosition.X, topY, basePosition.Z + 1), leavesId);
-            SetTreeBlock(new Vector3I(basePosition.X, topY, basePosition.Z - 1), leavesId);
+            SetTreeLeafBlock(new Vector3I(basePosition.X, topY, basePosition.Z), leavesId);
+            SetTreeLeafBlock(new Vector3I(basePosition.X + 1, topY, basePosition.Z), leavesId);
+            SetTreeLeafBlock(new Vector3I(basePosition.X - 1, topY, basePosition.Z), leavesId);
+            SetTreeLeafBlock(new Vector3I(basePosition.X, topY, basePosition.Z + 1), leavesId);
+            SetTreeLeafBlock(new Vector3I(basePosition.X, topY, basePosition.Z - 1), leavesId);
         }
 
         SetRootOverlay(basePosition + Vector3I.Down, GetRootFeature(species, 3));
@@ -856,13 +871,16 @@ public partial class TreeGrowth
                     if (radius > 1 && Mathf.Abs(x) == radius && Mathf.Abs(z) == radius)
                         continue;
                     Vector3I position = new Vector3I(basePosition.X + x, y, basePosition.Z + z);
-                    SetTreeBlock(position, x == 0 && z == 0 ? logId : leavesId);
+                    if (x == 0 && z == 0)
+                        SetTreeBlock(position, logId);
+                    else
+                        SetTreeLeafBlock(position, leavesId);
                 }
             }
         }
 
-        SetTreeBlock(new Vector3I(basePosition.X, basePosition.Y + trunkHeight + 2, basePosition.Z), leavesId);
-        SetTreeBlock(new Vector3I(basePosition.X, canopyBaseY + canopyRadii.Length, basePosition.Z), leavesId);
+        SetTreeLeafBlock(new Vector3I(basePosition.X, basePosition.Y + trunkHeight + 2, basePosition.Z), leavesId);
+        SetTreeLeafBlock(new Vector3I(basePosition.X, canopyBaseY + canopyRadii.Length, basePosition.Z), leavesId);
         SetMatureRoot(basePosition, species);
     }
 
@@ -895,13 +913,13 @@ public partial class TreeGrowth
             for (int z = -1; z <= 1; z++)
             {
                 if (x == 0 && z == 0) continue;
-                SetTreeBlock(basePosition + new Vector3I(x, crownBaseY, z), leavesId);
+                SetTreeLeafBlock(basePosition + new Vector3I(x, crownBaseY, z), leavesId);
                 if (Mathf.Abs(x) + Mathf.Abs(z) == 1)
-                    SetTreeBlock(basePosition + new Vector3I(x, crownBaseY + 1, z), leavesId);
+                    SetTreeLeafBlock(basePosition + new Vector3I(x, crownBaseY + 1, z), leavesId);
             }
         }
 
-        SetTreeBlock(basePosition + Vector3I.Up * trunkHeight, leavesId);
+        SetTreeLeafBlock(basePosition + Vector3I.Up * trunkHeight, leavesId);
         SetTerminalRootOverlay(basePosition, "birch");
         GD.Print($"[TreeGrowth] Birch at {basePosition} grew {extraHeight} extra trunk blocks with its crown raised.");
     }
@@ -946,13 +964,16 @@ public partial class TreeGrowth
                     if (radius > 1 && Mathf.Abs(x) == radius && Mathf.Abs(z) == radius)
                         continue;
                     Vector3I position = basePosition + new Vector3I(x, y, z);
-                    SetTreeBlock(position, x == 0 && z == 0 ? logId : leavesId);
+                    if (x == 0 && z == 0)
+                        SetTreeBlock(position, logId);
+                    else
+                        SetTreeLeafBlock(position, leavesId);
                 }
             }
         }
 
         // One final leaf block sits above the narrow top log.
-        SetTreeBlock(basePosition + new Vector3I(0, 6 + extraHeight, 0), leavesId);
+        SetTreeLeafBlock(basePosition + new Vector3I(0, 6 + extraHeight, 0), leavesId);
 
         SetTerminalRootOverlay(basePosition, "pine");
         GD.Print($"[TreeGrowth] Pine at {basePosition} grew {extraHeight} extra trunk blocks with its crown raised.");
@@ -1218,6 +1239,28 @@ public partial class TreeGrowth
         }
 
         return true;
+    }
+
+    // Tree foliage uses the existing 2x2x2 chisel mask instead of a
+    // special custom mesh. Birch and pine keep their exact lower-half
+    // silhouette with only the bottom four sub-blocks enabled.
+    private void SetTreeLeafBlock(Vector3I worldPosition, string blockId)
+    {
+        if (worldPosition.Y < 0 || worldPosition.Y >= WorldMaxY)
+            return;
+
+        byte mask = blockId == "birch_leaves" || blockId == "pine_leaves"
+            ? (byte)0x0F
+            : (byte)0xFF;
+
+        _chunkManager.SetBlockAtWorld(
+            worldPosition,
+            new BlockState
+            {
+                BlockId = blockId,
+                BitMask = mask
+            }
+        );
     }
 
     // ============================================================
