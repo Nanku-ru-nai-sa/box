@@ -152,7 +152,7 @@ public partial class OverlayRegistry : Node
             DropCount = 3
         });
 
-        foreach (string species in new[] { "birch", "pine" })
+        foreach (string species in new[] { "oak", "birch", "pine" })
         {
             Register(new OverlayResource
             {
