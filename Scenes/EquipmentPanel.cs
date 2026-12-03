@@ -123,7 +123,10 @@ public partial class EquipmentPanel : Control
         // held items and the operating-system mouse cursor remain on top.
         _previewContainer.ZIndex = 4096;
         _previewContainer.ZAsRelative = false;
+        _previewContainer.ShowBehindParent = false;
         AddChild(_previewContainer);
+        // Keep the 3D character above every equipment slot and label.
+        _previewContainer.MoveToFront();
 
         var viewport = new SubViewport();
         _previewViewport = viewport;
