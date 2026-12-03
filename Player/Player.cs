@@ -1116,6 +1116,21 @@ public bool IsMounted =>
             roll = Mathf.Lerp(roll, 0f, idleBlend);
         }
 
+        // Even with an item equipped, let the throwing arm join the airborne
+        // balance pose so both shoulders spread as the fall gets longer.
+        if (holdingHotbarItem && _fallDamageTracking && !IsOnFloor() &&
+            !_isWallRunning && !_isInWater && !_isFlying && !IsMounted)
+        {
+            float heldFallProgress = Mathf.Clamp(
+                Mathf.Max(0f, _fallStartY - GlobalPosition.Y) / 12f, 0f, 1f);
+            heldFallProgress = heldFallProgress * heldFallProgress *
+                               (3f - 2f * heldFallProgress);
+            if (isHeldUpperArm)
+                roll += 2.05f * heldFallProgress;
+            else if (isHeldForearm)
+                pitch -= 0.95f * heldFallProgress;
+        }
+
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
         // drawn slightly inward. These are joint rotations, never mesh scaling.
         if (_sneakBlend > 0f && !_isSliding &&
