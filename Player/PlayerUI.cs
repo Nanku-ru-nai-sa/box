@@ -585,7 +585,7 @@ private void OnSlotMouseEntered(int slotIndex)
     private void BuildCursorPanel()
     {
         _cursorLayer = new CanvasLayer();
-        _cursorLayer.Layer = 20;
+        _cursorLayer.Layer = 21;
 
         GetTree().Root.CallDeferred(
             "add_child",
