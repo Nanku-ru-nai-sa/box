@@ -2586,6 +2586,10 @@ public Vector3 GetWorldSpawnPosition()
                     leavesId = "oak_leaves";
                 }
 
+                // Birch and pine foliage uses the lower four bits of the
+                // 2x2x2 chisel mask (a half-height slab). Oak keeps full cubes.
+                byte leafMask = (isBirch || isPine) ? (byte)0x0F : (byte)0xFF;
+
                 int trunkHeight = isPine
                     ? 5 + _treeRng.RandiRange(0, 2)
                     : 4 + _treeRng.RandiRange(0, 2);
@@ -2624,18 +2628,18 @@ public Vector3 GetWorldSpawnPosition()
                             if (lx == 0 && lz == 0)
                                 chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = logId, BitMask = 0xFF });
                             else
-                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = leavesId, BitMask = 0xFF });
+                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = leavesId, BitMask = leafMask });
                         }
                     }
                 }
 
                 int trunkTopY = localSurfaceY + trunkHeight + 2;
                 if (trunkTopY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState { BlockId = leavesId, BitMask = 0xFF });
+                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
 
                 int topY = canopyBaseY + layerRadius.Length;
                 if (topY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = 0xFF });
+                    chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
             }
         }
     }
