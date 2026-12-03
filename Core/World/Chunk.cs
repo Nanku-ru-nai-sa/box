@@ -2688,6 +2688,39 @@ private void AddQuadCropped(
         return resource.TextureSide;
     }
 
+    private static Texture2D GetBlockFaceTexture(
+        BlockResource resource,
+        BlockState block,
+        FaceDirection face)
+    {
+        if (!resource.IsAxisOrientedLog)
+        {
+            return face switch
+            {
+                FaceDirection.Top => resource.TextureTop,
+                FaceDirection.Bottom => resource.TextureBottom,
+                _ => GetHorizontalFaceTexture(resource, block, face)
+            };
+        }
+
+        // Logs use a three-axis orientation: vertical, X, or Z.
+        // The two end faces show end-grain; every other face shows bark.
+        int axis = block.Rotation % 3;
+        bool isEndFace = axis switch
+        {
+            0 => face == FaceDirection.Top || face == FaceDirection.Bottom,
+            1 => face == FaceDirection.East || face == FaceDirection.West,
+            _ => face == FaceDirection.North || face == FaceDirection.South
+        };
+
+        if (!isEndFace)
+            return resource.TextureSide;
+
+        return face == FaceDirection.Bottom
+            ? resource.TextureBottom
+            : resource.TextureTop;
+    }
+
     private void AddFullBlockFaces(
         Dictionary<Texture2D, SurfaceTool> surfaces,
         BlockState block,
@@ -2705,7 +2738,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    resource.TextureTop
+                    GetBlockFaceTexture(resource, block, FaceDirection.Top)
                 ),
                 GetFaceVertices(
                     x,
@@ -2735,7 +2768,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    resource.TextureBottom
+                    GetBlockFaceTexture(resource, block, FaceDirection.Bottom)
                 ),
                 GetFaceVertices(
                     x,
@@ -2756,7 +2789,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetHorizontalFaceTexture(resource, block, FaceDirection.North)
+                    GetBlockFaceTexture(resource, block, FaceDirection.North)
                 ),
                 GetFaceVertices(
                     x,
@@ -2777,7 +2810,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetHorizontalFaceTexture(resource, block, FaceDirection.South)
+                    GetBlockFaceTexture(resource, block, FaceDirection.South)
                 ),
                 GetFaceVertices(
                     x,
@@ -2798,7 +2831,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetHorizontalFaceTexture(resource, block, FaceDirection.West)
+                    GetBlockFaceTexture(resource, block, FaceDirection.West)
                 ),
                 GetFaceVertices(
                     x,
@@ -2819,7 +2852,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetHorizontalFaceTexture(resource, block, FaceDirection.East)
+                    GetBlockFaceTexture(resource, block, FaceDirection.East)
                 ),
                 GetFaceVertices(
                     x,
