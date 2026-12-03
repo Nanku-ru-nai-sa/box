@@ -1115,6 +1115,7 @@ public partial class Chunk : Node3D
                         // solidOnlyMesh for normal world collision.
                         AddCustomShapeFaces(
                             surfaces,
+                            block,
                             resource,
                             x,
                             y,
@@ -1329,45 +1330,37 @@ public partial class Chunk : Node3D
 
 private void AddCustomShapeFaces(
     Dictionary<Texture2D, SurfaceTool> surfaces,
+    BlockState block,
     BlockResource resource,
     int x,
     int y,
     int z)
 {
     Vector3 size = resource.CustomShapeSize;
+    int logAxis = resource.IsAxisOrientedLog ? block.Rotation % 3 : 0;
 
-    float width =
-        Mathf.Clamp(size.X, 0.001f, 1.0f);
+    float width = Mathf.Clamp(size.X, 0.001f, 1.0f);
+    float height = Mathf.Clamp(size.Y, 0.001f, 1.0f);
+    float depth = Mathf.Clamp(size.Z, 0.001f, 1.0f);
 
-    float height =
-        Mathf.Clamp(size.Y, 0.001f, 1.0f);
+    if (resource.IsAxisOrientedLog && logAxis == 1)
+    {
+        width = size.Y;
+        height = size.X;
+    }
+    else if (resource.IsAxisOrientedLog && logAxis == 2)
+    {
+        height = size.Z;
+        depth = size.Y;
+    }
 
-    float depth =
-        Mathf.Clamp(size.Z, 0.001f, 1.0f);
+    float shapeX = x + (1.0f - width) * 0.5f;
+    float shapeY = y + (1.0f - height) * 0.5f;
+    float shapeZ = z + (1.0f - depth) * 0.5f;
 
-    float offsetX =
-        (1.0f - width) * 0.5f;
-
-    float offsetZ =
-        (1.0f - depth) * 0.5f;
-
-    float shapeX =
-        x + offsetX;
-
-    float shapeY =
-        y;
-
-    float shapeZ =
-        z + offsetZ;
-
-    Texture2D topTexture =
-        resource.TextureTop;
-
-    Texture2D bottomTexture =
-        resource.TextureBottom;
-
-    Texture2D sideTexture =
-        resource.TextureSide;
+    Texture2D topTexture = resource.TextureTop;
+    Texture2D bottomTexture = resource.TextureBottom;
+    Texture2D sideTexture = resource.TextureSide;
 
 
     // ============================================================
@@ -1430,171 +1423,44 @@ private void AddCustomShapeFaces(
         : new Vector4(uMin, vMin, uMax, vMax);
 
 
-    // ============================================================
-    // TOP
-    //
-    // Top is a square texture crop.
-    // ============================================================
+    bool topIsEnd = !resource.IsAxisOrientedLog || logAxis == 0;
+    bool bottomIsEnd = topIsEnd;
+    bool northIsEnd = resource.IsAxisOrientedLog && logAxis == 2;
+    bool southIsEnd = northIsEnd;
+    bool eastIsEnd = resource.IsAxisOrientedLog && logAxis == 1;
+    bool westIsEnd = eastIsEnd;
+    const float endMin = 0.25f;
+    const float endMax = 0.75f;
 
-    if (topTexture != null)
+    void AddCustomFace(FaceDirection face, bool isEnd, bool positiveEnd)
     {
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                topTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.Top
-            ),
-            topUV.X,
-            topUV.Z,
-            topUV.Y,
-            topUV.W
-        );
+        Texture2D texture = isEnd
+            ? (positiveEnd ? topTexture : bottomTexture)
+            : sideTexture;
+        if (texture == null)
+            return;
+
+        Vector3[] vertices = GetCustomShapeFaceVertices(
+            shapeX, shapeY, shapeZ, width, height, depth, face);
+
+        if (isEnd)
+        {
+            AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                endMin, endMax, endMin, endMax);
+        }
+        else
+        {
+            AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                sideUMin, sideUMax, sideVMin, sideVMax);
+        }
     }
 
-
-    // ============================================================
-    // BOTTOM
-    //
-    // Bottom is also a square texture crop.
-    // ============================================================
-
-    if (bottomTexture != null)
-    {
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                bottomTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.Bottom
-            ),
-            bottomUV.X,
-            bottomUV.Z,
-            bottomUV.Y,
-            bottomUV.W
-        );
-    }
-
-
-    // ============================================================
-    // SIDES
-    //
-    // IMPORTANT:
-    // U is cropped to the center of the texture.
-    //
-    // V stays FULL HEIGHT.
-    //
-    // This means:
-    //
-    // Twig:
-    //   center 2 pixels wide
-    //   full 16 pixels tall
-    //
-    // Tiny Log:
-    //   center 4 pixels wide
-    //   full 16 pixels tall
-    //
-    // Small Log:
-    //   center 8 pixels wide
-    //   full 16 pixels tall
-    // ============================================================
-
-    if (sideTexture != null)
-    {
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                sideTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.North
-            ),
-            sideUMin,
-            sideUMax,
-            sideVMin,
-            sideVMax
-        );
-
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                sideTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.South
-            ),
-            sideUMin,
-            sideUMax,
-            sideVMin,
-            sideVMax
-        );
-
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                sideTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.West
-            ),
-            sideUMin,
-            sideUMax,
-            sideVMin,
-            sideVMax
-        );
-
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                sideTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.East
-            ),
-            sideUMin,
-            sideUMax,
-            sideVMin,
-            sideVMax
-        );
-    }
+    AddCustomFace(FaceDirection.Top, topIsEnd, true);
+    AddCustomFace(FaceDirection.Bottom, bottomIsEnd, false);
+    AddCustomFace(FaceDirection.North, northIsEnd, false);
+    AddCustomFace(FaceDirection.South, southIsEnd, true);
+    AddCustomFace(FaceDirection.East, eastIsEnd, true);
+    AddCustomFace(FaceDirection.West, westIsEnd, false);
 }
 private void AddQuadCropped(
     SurfaceTool surface,
