@@ -250,6 +250,11 @@ public partial class LoadingScreen : Node
             "LoadingScreen: No saved look direction, using default."
         );
     }
+
+    // The saved position is authoritative. Rebuild/re-prioritize the chunk
+    // queue immediately around it so re-entering a world cannot leave the
+    // initial terrain bubble centered on an earlier/default position.
+    cm.RefreshChunksAroundPlayer();
 }
     private void FreezePlayer(bool freeze)
     {
