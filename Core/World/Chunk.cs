@@ -1445,8 +1445,17 @@ private void AddCustomShapeFaces(
 
         if (isEnd)
         {
-            AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
-                endMin, endMax, endMin, endMax);
+            if (resource.IsAxisOrientedLog)
+            {
+                AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                    endMin, endMax, endMin, endMax);
+            }
+            else
+            {
+                Vector4 uv = positiveEnd ? topUV : bottomUV;
+                AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                    uv.X, uv.Z, uv.Y, uv.W);
+            }
         }
         else
         {
