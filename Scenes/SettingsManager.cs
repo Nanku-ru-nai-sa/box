@@ -16,6 +16,9 @@ public partial class SettingsManager : Node
 
     public float Fov { get; private set; } = 75f;
 
+    // Horizontal view distance, measured in 16-block chunks.
+    public int RenderDistance { get; private set; } = 12;
+
     public float MasterVolume { get; private set; } = 1.0f; // 0.0 - 1.0
 
     public bool Fullscreen { get; private set; } = false;
@@ -53,6 +56,14 @@ public partial class SettingsManager : Node
     {
         MouseSensitivity = Mathf.Clamp(value, 0f, 100f);
 
+        Save();
+        OnSettingsChanged?.Invoke();
+    }
+
+    public void SetRenderDistance(int value)
+    {
+        RenderDistance = Mathf.Clamp(value, 4, 20);
+        ApplyRenderDistance();
         Save();
         OnSettingsChanged?.Invoke();
     }
@@ -132,8 +143,15 @@ public partial class SettingsManager : Node
     private void ApplyAll()
     {
         ApplyFov();
+        ApplyRenderDistance();
         ApplyVolume();
         ApplyFullscreen();
+    }
+
+    private void ApplyRenderDistance()
+    {
+        // If a world is already running, update its chunk window immediately.
+        ChunkManager.Instance?.SetRenderDistance(RenderDistance);
     }
 
     private void ApplyFov()
@@ -171,6 +189,7 @@ public partial class SettingsManager : Node
         {
             ["mouse_sensitivity"] = MouseSensitivity,
             ["fov"]               = Fov,
+            ["render_distance"]   = RenderDistance,
             ["master_volume"]     = MasterVolume,
             ["fullscreen"]        = Fullscreen,
             ["show_player_stats"] = ShowPlayerStats,
@@ -215,6 +234,10 @@ public partial class SettingsManager : Node
 
         if (parsed.ContainsKey("fov"))
             Fov = (float)parsed["fov"];
+
+        // Older settings files default to the new 12-chunk view distance.
+        if (parsed.ContainsKey("render_distance"))
+            RenderDistance = Mathf.Clamp((int)parsed["render_distance"], 4, 20);
 
         if (parsed.ContainsKey("master_volume"))
             MasterVolume = (float)parsed["master_volume"];
