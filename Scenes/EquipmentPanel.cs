@@ -71,6 +71,7 @@ public partial class EquipmentPanel : Control
     private BitmapFontLabel _staminaLabel;
     private BitmapFontLabel _manaLabel;
 
+    private CanvasLayer _previewLayer;
     private SubViewportContainer _previewContainer;
     private SubViewport _previewViewport;
     private Camera3D _previewCamera;
@@ -112,6 +113,13 @@ public partial class EquipmentPanel : Control
 
     private void BuildPlayerPreview()
     {
+        // Render the 3D preview on its own canvas layer above the equipment
+        // slots. A SubViewportContainer's ZIndex alone was not consistently
+        // winning against the slot controls during the arm-wave animation.
+        _previewLayer = new CanvasLayer();
+        _previewLayer.Layer = 20;
+        GetTree().Root.AddChild(_previewLayer);
+
         _previewContainer = new SubViewportContainer();
         _previewContainer.Position = new Vector2(70f, 28f);
         _previewContainer.Size = new Vector2(131f, 239f);
@@ -121,12 +129,10 @@ public partial class EquipmentPanel : Control
         // Draw the player preview at the front of the equipment UI.
         // The equipment CanvasLayer sits below the cursor-item layer, so
         // held items and the operating-system mouse cursor remain on top.
-        _previewContainer.ZIndex = 4096;
+        _previewContainer.ZIndex = 0;
         _previewContainer.ZAsRelative = false;
         _previewContainer.ShowBehindParent = false;
-        AddChild(_previewContainer);
-        // Keep the 3D character above every equipment slot and label.
-        _previewContainer.MoveToFront();
+        _previewLayer.AddChild(_previewContainer);
 
         var viewport = new SubViewport();
         _previewViewport = viewport;
@@ -342,7 +348,20 @@ public partial class EquipmentPanel : Control
 
     public override void _Process(double delta)
     {
-        if (_previewPivot == null || !Visible || _previewContainer == null)
+        if (_previewContainer == null || _previewLayer == null)
+            return;
+
+        // The preview now lives on its own CanvasLayer, so keep its screen
+        // position aligned with this panel while the inventory moves/scales.
+        bool previewVisible = IsVisibleInTree();
+        _previewLayer.Visible = previewVisible;
+        if (!previewVisible)
+            return;
+
+        _previewContainer.Position =
+            GetGlobalTransformWithCanvas() * new Vector2(70f, 28f);
+
+        if (_previewPivot == null)
             return;
 
         // Use the main game viewport, not this small equipment panel, so the
