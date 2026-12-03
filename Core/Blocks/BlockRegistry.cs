@@ -343,6 +343,8 @@ public partial class BlockRegistry : Node
         twig.TextureTop = logTopTex;
         twig.TextureSide = logSideTex;
         twig.TextureBottom = logTopTex;
+        twig.TextureFront = logTopTex;
+        twig.CanRotate = true;
         Register(twig);
 
         // Torch: matches the new Blockbench model's 2x12x2 geometry
@@ -387,6 +389,8 @@ public partial class BlockRegistry : Node
         tinyLog.TextureTop = logTopTex;
         tinyLog.TextureSide = logSideTex;
         tinyLog.TextureBottom = logTopTex;
+        tinyLog.TextureFront = logTopTex;
+        tinyLog.CanRotate = true;
         Register(tinyLog);
 
         // Small Log - 6x16x6 pixels
@@ -403,6 +407,8 @@ public partial class BlockRegistry : Node
         smallLog.TextureTop = logTopTex;
         smallLog.TextureSide = logSideTex;
         smallLog.TextureBottom = logTopTex;
+        smallLog.TextureFront = logTopTex;
+        smallLog.CanRotate = true;
         Register(smallLog);
 
         // Legacy planks ID remains an Oak alias for existing saves/recipes.
