@@ -950,23 +950,36 @@ public bool IsMounted =>
             ApplyLimbRotation(_rightLegParts, 0.42f * jumpPoseMultiplier, -0.02f, 0.12f);
             ApplyLimbRotation(_leftLowerLegParts, -0.58f * jumpPoseMultiplier, 0f, 0.12f);
             ApplyLimbRotation(_rightLowerLegParts, -0.58f * jumpPoseMultiplier, 0f, -0.12f);
-            // As a fall gets longer, spread the arms wider and progressively
-            // lift them above shoulder height. The elbows bend so the hands
-            // come up with the arms instead of staying straight out.
+            // Falling pose is deliberately staged:
+            // 1) spread into a level T-pose,
+            // 2) hold briefly,
+            // 3) rotate both complete arms upward from the shoulders.
+            // The forearms keep a small forward bend throughout, so they
+            // follow the upper arms instead of flopping independently.
             float fallDistance = _fallDamageTracking
                 ? Mathf.Max(0f, _fallStartY - GlobalPosition.Y)
                 : 0f;
-            float fallProgress = Mathf.Clamp(fallDistance / 12f, 0f, 1f);
-            fallProgress = fallProgress * fallProgress *
-                           (3f - 2f * fallProgress);
+
+            float spreadBlend = Mathf.Clamp(fallDistance / 4.5f, 0f, 1f);
+            spreadBlend = spreadBlend * spreadBlend *
+                          (3f - 2f * spreadBlend);
+
+            // No raising occurs between 4.5 and 7 blocks: this is the short
+            // held T-pose before the shoulders begin rotating overhead.
+            float raiseBlend = Mathf.Clamp((fallDistance - 7f) / 7f, 0f, 1f);
+            raiseBlend = raiseBlend * raiseBlend *
+                         (3f - 2f * raiseBlend);
+
             float jumpArmSpread = _isCrouchJumping ? 0.16f : 0.08f;
-            float armLift = 0.38f + 0.18f * fallProgress;
-            float armOutward = Mathf.Lerp(jumpArmSpread, 2.05f, fallProgress);
-            float elbowCurl = Mathf.Lerp(0.22f, -0.95f, fallProgress);
-            ApplyLimbRotation(_leftArmParts, armLift, 0f, -armOutward);
-            ApplyLimbRotation(_rightArmParts, armLift, 0f, armOutward);
-            ApplyLimbRotation(_leftForearmParts, elbowCurl, 0f, -0.08f * fallProgress);
-            ApplyLimbRotation(_rightForearmParts, elbowCurl, 0f, 0.08f * fallProgress);
+            float shoulderRoll = Mathf.Lerp(jumpArmSpread, 1.57f, spreadBlend);
+            shoulderRoll = Mathf.Lerp(shoulderRoll, 2.95f, raiseBlend);
+            const float shoulderPitch = 0.08f;
+            const float forearmForwardPitch = 0.24f;
+
+            ApplyLimbRotation(_leftArmParts, shoulderPitch, 0f, -shoulderRoll);
+            ApplyLimbRotation(_rightArmParts, shoulderPitch, 0f, shoulderRoll);
+            ApplyLimbRotation(_leftForearmParts, forearmForwardPitch, 0f, 0f);
+            ApplyLimbRotation(_rightForearmParts, forearmForwardPitch, 0f, 0f);
             UpdateLocomotionBodyPose(0.035f, -0.035f, 0f, delta);
             return;
         }
@@ -1116,19 +1129,31 @@ public bool IsMounted =>
             roll = Mathf.Lerp(roll, 0f, idleBlend);
         }
 
-        // Even with an item equipped, let the throwing arm join the airborne
-        // balance pose so both shoulders spread as the fall gets longer.
+        // When carrying an item, override the normal held pose while falling
+        // so the right arm mirrors the left instead of twisting away from it.
         if (holdingHotbarItem && _fallDamageTracking && !IsOnFloor() &&
             !_isWallRunning && !_isInWater && !_isFlying && !IsMounted)
         {
-            float heldFallProgress = Mathf.Clamp(
-                Mathf.Max(0f, _fallStartY - GlobalPosition.Y) / 12f, 0f, 1f);
-            heldFallProgress = heldFallProgress * heldFallProgress *
-                               (3f - 2f * heldFallProgress);
+            float fallDistance = Mathf.Max(0f, _fallStartY - GlobalPosition.Y);
+            float spreadBlend = Mathf.Clamp(fallDistance / 4.5f, 0f, 1f);
+            spreadBlend = spreadBlend * spreadBlend *
+                          (3f - 2f * spreadBlend);
+            float raiseBlend = Mathf.Clamp((fallDistance - 7f) / 7f, 0f, 1f);
+            raiseBlend = raiseBlend * raiseBlend *
+                         (3f - 2f * raiseBlend);
+            float shoulderRoll = Mathf.Lerp(0.08f, 1.57f, spreadBlend);
+            shoulderRoll = Mathf.Lerp(shoulderRoll, 2.95f, raiseBlend);
+
             if (isHeldUpperArm)
-                roll += 2.05f * heldFallProgress;
+            {
+                pitch = 0.08f;
+                roll = shoulderRoll;
+            }
             else if (isHeldForearm)
-                pitch -= 0.95f * heldFallProgress;
+            {
+                pitch = 0.24f;
+                roll = 0f;
+            }
         }
 
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
