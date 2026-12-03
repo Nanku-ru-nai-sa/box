@@ -52,6 +52,7 @@ public partial class ItemRegistry : Node
                 var item = new ItemResource();
                 item.ItemId       = block.BlockId;
                 item.DisplayName  = block.DisplayName;
+                item.Icon         = block.TextureSide;
                 item.IsStackable  = true;
                 item.MaxStackSize = 64;
                 item.PlacesBlockId = block.BlockId;
@@ -73,6 +74,8 @@ public partial class ItemRegistry : Node
             var item = new ItemResource();
             item.ItemId        = id;
             item.DisplayName   = PrettifyId(id);
+            item.Icon          = ResourceLoader.Load<Texture2D>($"res://Assets/Textures/Items/{id}.png")
+                ?? ResourceLoader.Load<Texture2D>($"res://Assets/Textures/Items/seeds/{id}.png");
             item.IsStackable   = true;
             item.MaxStackSize  = 64;
             item.PlacesBlockId = ""; // no matching block - not placeable, just a held/crafting item
