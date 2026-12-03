@@ -960,7 +960,7 @@ public bool IsMounted =>
             fallProgress = fallProgress * fallProgress *
                            (3f - 2f * fallProgress);
             float jumpArmSpread = _isCrouchJumping ? 0.16f : 0.08f;
-            float armLift = Mathf.Lerp(0.38f, 0.38f, fallProgress);
+            float armLift = 0.38f + 0.18f * fallProgress;
             float armOutward = Mathf.Lerp(jumpArmSpread, 2.05f, fallProgress);
             float elbowCurl = Mathf.Lerp(0.22f, -0.95f, fallProgress);
             ApplyLimbRotation(_leftArmParts, armLift, 0f, -armOutward);
