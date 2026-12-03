@@ -2567,13 +2567,15 @@ public Vector3 GetWorldSpawnPosition()
                 string leavesId;
                 bool isPine = temp < -0.28f ||
                     (biome == Biome.Forest && speciesRoll < 0.25f);
+                bool isBirch = !isPine &&
+                    biome == Biome.Forest && speciesRoll < 0.60f;
 
                 if (isPine)
                 {
                     logId = "pine_log";
                     leavesId = "pine_leaves";
                 }
-                else if (biome == Biome.Forest && speciesRoll < 0.60f)
+                else if (isBirch)
                 {
                     logId = "birch_log";
                     leavesId = "birch_leaves";
@@ -2598,8 +2600,10 @@ public Vector3 GetWorldSpawnPosition()
                 // Pine uses a narrower, tapered crown; Oak and Birch retain
                 // the established rounded canopy profile.
                 int[] layerRadius = isPine
-                    ? new[] { 2, 1, 1, 0 }
-                    : new[] { 2, 2, 1, 1 };
+                    ? new[] { 2, 2, 1, 1, 0 }
+                    : isBirch
+                        ? new[] { 1, 1, 0 }
+                        : new[] { 2, 2, 1, 1 };
                 int canopyBaseY = localSurfaceY + trunkHeight - 1;
 
                 for (int layer = 0; layer < layerRadius.Length; layer++)
