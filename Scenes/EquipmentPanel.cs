@@ -80,6 +80,10 @@ public partial class EquipmentPanel : Control
     private float _previewTargetHeadYaw;
     private float _previewTargetPitch;
     private bool _previewLookInitialized;
+    private Node3D _previewRightShoulderPivot;
+    private Node3D _previewRightElbowPivot;
+    private float _previewWaveTimer;
+    private const float PreviewWaveDuration = 1.5f;
 
     // Called by Player before this node enters the tree (same pattern as
     // CraftingPanel.Init) — stores the reference; _Ready() reads it once
@@ -112,7 +116,8 @@ public partial class EquipmentPanel : Control
         _previewContainer.Position = new Vector2(70f, 28f);
         _previewContainer.Size = new Vector2(131f, 239f);
         _previewContainer.Stretch = true;
-        _previewContainer.MouseFilter = MouseFilterEnum.Ignore;
+        _previewContainer.MouseFilter = MouseFilterEnum.Stop;
+        _previewContainer.GuiInput += OnPreviewGuiInput;
         // Draw the player preview at the front of the equipment UI.
         // The equipment CanvasLayer sits below the cursor-item layer, so
         // held items and the operating-system mouse cursor remain on top.
@@ -168,6 +173,7 @@ public partial class EquipmentPanel : Control
         {
             SetPreviewMeshesVisible(playerParts, true);
             BuildHeadPreviewPivot(model, playerParts);
+            BuildRightArmPreviewPivots(playerParts);
         }
 
         var camera = new Camera3D();
@@ -232,6 +238,84 @@ public partial class EquipmentPanel : Control
             if (facePart != null && IsInstanceValid(facePart))
                 facePart.Reparent(_previewHeadPivot, true);
         }
+    }
+
+    private void BuildRightArmPreviewPivots(Node3D playerParts)
+    {
+        Node3D rightBicep = playerParts.FindChild("right bicep", true, false) as Node3D;
+        Node3D rightHand = playerParts.FindChild("right hand", true, false) as Node3D;
+        if (rightBicep == null || rightHand == null)
+            return;
+
+        _previewRightShoulderPivot = CreatePreviewLimbPivot(
+            playerParts, null, "PreviewRightShoulderPivot",
+            new Vector3(0.25f, 1.5f, 0f), rightBicep);
+
+        _previewRightElbowPivot = CreatePreviewLimbPivot(
+            playerParts, _previewRightShoulderPivot, "PreviewRightElbowPivot",
+            new Vector3(0.34375f, 1.125f, 0f), rightHand);
+    }
+
+    private Node3D CreatePreviewLimbPivot(
+        Node3D playerParts,
+        Node3D parentPivot,
+        string pivotName,
+        Vector3 jointPosition,
+        Node3D mesh)
+    {
+        Node3D pivot = new Node3D { Name = pivotName };
+        Node3D pivotParent = parentPivot ?? playerParts;
+        pivotParent.AddChild(pivot);
+        Vector3 jointWorldPosition = playerParts.ToGlobal(jointPosition);
+        pivot.Position = pivotParent.ToLocal(jointWorldPosition);
+        mesh.Reparent(pivot, true);
+        return pivot;
+    }
+
+    private void OnPreviewGuiInput(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton mouseButton &&
+            mouseButton.ButtonIndex == MouseButton.Left &&
+            mouseButton.Pressed)
+        {
+            _previewWaveTimer = PreviewWaveDuration;
+            AcceptEvent();
+        }
+    }
+
+    private void UpdatePreviewWave(float delta)
+    {
+        if (_previewRightShoulderPivot == null ||
+            _previewRightElbowPivot == null)
+            return;
+
+        if (_previewWaveTimer > 0f)
+            _previewWaveTimer = Mathf.Max(0f, _previewWaveTimer - delta);
+
+        float progress = 1f - _previewWaveTimer / PreviewWaveDuration;
+        float envelope = _previewWaveTimer > 0f
+            ? Mathf.Sin(progress * Mathf.Pi)
+            : 0f;
+        float wave = Mathf.Sin((float)Time.GetTicksMsec() * 0.018f);
+
+        Vector3 shoulderTarget = new Vector3(
+            0.18f * envelope,
+            0f,
+            1.72f * envelope);
+        Vector3 elbowTarget = new Vector3(
+            0.72f * envelope,
+            0f,
+            wave * 0.72f * envelope);
+
+        float weight = 1f - Mathf.Exp(-delta * 14f);
+        _previewRightShoulderPivot.Rotation = new Vector3(
+            Mathf.LerpAngle(_previewRightShoulderPivot.Rotation.X, shoulderTarget.X, weight),
+            Mathf.LerpAngle(_previewRightShoulderPivot.Rotation.Y, shoulderTarget.Y, weight),
+            Mathf.LerpAngle(_previewRightShoulderPivot.Rotation.Z, shoulderTarget.Z, weight));
+        _previewRightElbowPivot.Rotation = new Vector3(
+            Mathf.LerpAngle(_previewRightElbowPivot.Rotation.X, elbowTarget.X, weight),
+            Mathf.LerpAngle(_previewRightElbowPivot.Rotation.Y, elbowTarget.Y, weight),
+            Mathf.LerpAngle(_previewRightElbowPivot.Rotation.Z, elbowTarget.Z, weight));
     }
 
     private void SetPreviewMeshesVisible(Node parent, bool visible)
@@ -342,6 +426,7 @@ public partial class EquipmentPanel : Control
         }
 
         _previewLookInitialized = true;
+        UpdatePreviewWave((float)delta);
     }
 
     private void BuildBackground()
