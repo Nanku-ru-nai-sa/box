@@ -345,7 +345,8 @@ public partial class TreeGrowth
                         treeData.BasePosition
                     );
 
-                if (currentBlock.BlockId != "sapling")
+                if (!IsTreeSapling(currentBlock.BlockId) ||
+                    GetTreeSpeciesFromSapling(currentBlock.BlockId) != treeData.Species)
                     continue;
             }
             else
