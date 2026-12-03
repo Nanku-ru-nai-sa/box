@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b54pj0x00vta4"
-path="res://.godot/imported/planks.png-e6a07c717e6069989449bcab5a3e0f03.ctex"
+uid="uid://ccifkfxruops4"
+path="res://.godot/imported/denser_rock.png-8bed0b898dfc37df2623fb38c59fe5a2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Blocks/planks.png"
-dest_files=["res://.godot/imported/planks.png-e6a07c717e6069989449bcab5a3e0f03.ctex"]
+source_file="res://Assets/Textures/Items/block item/denser_rock.png"
+dest_files=["res://.godot/imported/denser_rock.png-8bed0b898dfc37df2623fb38c59fe5a2.ctex"]
 
 [params]
 

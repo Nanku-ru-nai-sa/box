@@ -950,12 +950,36 @@ public bool IsMounted =>
             ApplyLimbRotation(_rightLegParts, 0.42f * jumpPoseMultiplier, -0.02f, 0.12f);
             ApplyLimbRotation(_leftLowerLegParts, -0.58f * jumpPoseMultiplier, 0f, 0.12f);
             ApplyLimbRotation(_rightLowerLegParts, -0.58f * jumpPoseMultiplier, 0f, -0.12f);
-            // A crouch jump doubles the outward arm spread as well as the leg tuck.
+            // Falling pose is deliberately staged:
+            // 1) spread into a level T-pose,
+            // 2) hold briefly,
+            // 3) rotate both complete arms upward from the shoulders.
+            // The forearms keep a small forward bend throughout, so they
+            // follow the upper arms instead of flopping independently.
+            float fallDistance = _fallDamageTracking
+                ? Mathf.Max(0f, _fallStartY - GlobalPosition.Y)
+                : 0f;
+
+            float spreadBlend = Mathf.Clamp(fallDistance / 4.5f, 0f, 1f);
+            spreadBlend = spreadBlend * spreadBlend *
+                          (3f - 2f * spreadBlend);
+
+            // No raising occurs between 4.5 and 7 blocks: this is the short
+            // held T-pose before the shoulders begin rotating overhead.
+            float raiseBlend = Mathf.Clamp((fallDistance - 7f) / 7f, 0f, 1f);
+            raiseBlend = raiseBlend * raiseBlend *
+                         (3f - 2f * raiseBlend);
+
             float jumpArmSpread = _isCrouchJumping ? 0.16f : 0.08f;
-            ApplyLimbRotation(_leftArmParts, 0.38f, 0f, -jumpArmSpread);
-            ApplyLimbRotation(_rightArmParts, 0.38f, 0f, jumpArmSpread);
-            ApplyLimbRotation(_leftForearmParts, 0.22f, 0f, 0f);
-            ApplyLimbRotation(_rightForearmParts, 0.22f, 0f, 0f);
+            float shoulderRoll = Mathf.Lerp(jumpArmSpread, 1.57f, spreadBlend);
+            shoulderRoll = Mathf.Lerp(shoulderRoll, 2.95f, raiseBlend);
+            const float shoulderPitch = 0.08f;
+            const float forearmForwardPitch = 0.24f;
+
+            ApplyLimbRotation(_leftArmParts, shoulderPitch, 0f, -shoulderRoll);
+            ApplyLimbRotation(_rightArmParts, shoulderPitch, 0f, shoulderRoll);
+            ApplyLimbRotation(_leftForearmParts, forearmForwardPitch, 0f, 0f);
+            ApplyLimbRotation(_rightForearmParts, forearmForwardPitch, 0f, 0f);
             UpdateLocomotionBodyPose(0.035f, -0.035f, 0f, delta);
             return;
         }
@@ -1098,11 +1122,38 @@ public bool IsMounted =>
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
-            float throwLift = isHeldUpperArm ? 0.25f : 0.15f;
+            float throwLift = isHeldUpperArm ? 0.50f : 0.30f;
             // Positive pitch sends the throwing arm outward instead of folding it inward.
             pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend;
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
+        }
+
+        // When carrying an item, override the normal held pose while falling
+        // so the right arm mirrors the left instead of twisting away from it.
+        if (holdingHotbarItem && _fallDamageTracking && !IsOnFloor() &&
+            !_isWallRunning && !_isInWater && !_isFlying && !IsMounted)
+        {
+            float fallDistance = Mathf.Max(0f, _fallStartY - GlobalPosition.Y);
+            float spreadBlend = Mathf.Clamp(fallDistance / 4.5f, 0f, 1f);
+            spreadBlend = spreadBlend * spreadBlend *
+                          (3f - 2f * spreadBlend);
+            float raiseBlend = Mathf.Clamp((fallDistance - 7f) / 7f, 0f, 1f);
+            raiseBlend = raiseBlend * raiseBlend *
+                         (3f - 2f * raiseBlend);
+            float shoulderRoll = Mathf.Lerp(0.08f, 1.57f, spreadBlend);
+            shoulderRoll = Mathf.Lerp(shoulderRoll, 2.95f, raiseBlend);
+
+            if (isHeldUpperArm)
+            {
+                pitch = 0.08f;
+                roll = shoulderRoll;
+            }
+            else if (isHeldForearm)
+            {
+                pitch = 0.24f;
+                roll = 0f;
+            }
         }
 
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
@@ -3887,6 +3938,32 @@ if (key.Keycode == Key.Escape)
     // =========================================================================
 
     public bool AreChunkBordersVisible => _showChunkBorders;
+
+    public string GetDebugLookAtBlockDescription()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return "None";
+
+        Vector3 targetPoint =
+            _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.5f;
+
+        Vector3I blockPosition = new Vector3I(
+            Mathf.FloorToInt(targetPoint.X),
+            Mathf.FloorToInt(targetPoint.Y),
+            Mathf.FloorToInt(targetPoint.Z)
+        );
+
+        ChunkManager chunks = ChunkManager.Instance;
+        if (chunks == null || !GodotObject.IsInstanceValid(chunks))
+            return $"Unknown @ {blockPosition}";
+
+        BlockState block = chunks.GetBlockAtWorld(blockPosition);
+        if (block.IsAir())
+            return $"Air / unloaded @ {blockPosition}";
+
+        return $"{block.BlockId} @ {blockPosition}";
+    }
 
     public void SetChunkBordersFromDebugMenu(bool visible)
     {

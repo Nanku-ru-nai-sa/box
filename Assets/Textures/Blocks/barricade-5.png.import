@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://0coublfcdf1g"
-path="res://.godot/imported/leaves.png-0385fcb8341c77857dbdd75f89c0b60f.ctex"
+uid="uid://chr8fmhku5hel"
+path="res://.godot/imported/barricade-5.png-668ffc8e971d170b815d9828984ac1cb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Blocks/leaves.png"
-dest_files=["res://.godot/imported/leaves.png-0385fcb8341c77857dbdd75f89c0b60f.ctex"]
+source_file="res://Assets/Textures/Blocks/barricade-5.png"
+dest_files=["res://.godot/imported/barricade-5.png-668ffc8e971d170b815d9828984ac1cb.ctex"]
 
 [params]
 

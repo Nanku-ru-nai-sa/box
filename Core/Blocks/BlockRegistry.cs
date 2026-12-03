@@ -70,6 +70,9 @@ public partial class BlockRegistry : Node
         var bambooShootTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/bamboo_shoot.png");
         var bambooTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/bamboo.png");
         var bambooTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/bamboo_top.png");
+        var bambooBlockSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/bamboo_block.png");
+        var bambooBlockTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/bamboo_block_top.png");
+        var dragonTailsTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/dragon_tails.png");
         var saplingTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/sapling.png");
         var roseTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/rose.png");
         var cloverTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Plants/clover.png");
@@ -648,6 +651,33 @@ Register(root);
         bigBamboo.TextureBottom = bambooTopTex;
         bigBamboo.Drops = new[] { "big_bamboo" };
         Register(bigBamboo);
+
+        // Full-size decorative bamboo building blocks.
+        var bambooBlock = new BlockResource();
+        bambooBlock.BlockId = "bamboo_block";
+        bambooBlock.DisplayName = "Bamboo Block";
+        bambooBlock.IsSolid = true;
+        bambooBlock.CanChisel = true;
+        bambooBlock.IsFlammable = true;
+        bambooBlock.Hardness = 1.0f;
+        bambooBlock.TextureTop = bambooBlockTopTex;
+        bambooBlock.TextureSide = bambooBlockSideTex;
+        bambooBlock.TextureBottom = bambooBlockTopTex;
+        bambooBlock.Drops = new[] { "bamboo_block" };
+        Register(bambooBlock);
+
+        var carvedBambooBlock = new BlockResource();
+        carvedBambooBlock.BlockId = "carved_bamboo_block";
+        carvedBambooBlock.DisplayName = "Carved Bamboo Block";
+        carvedBambooBlock.IsSolid = true;
+        carvedBambooBlock.CanChisel = true;
+        carvedBambooBlock.IsFlammable = true;
+        carvedBambooBlock.Hardness = 1.0f;
+        carvedBambooBlock.TextureTop = bambooBlockTopTex;
+        carvedBambooBlock.TextureSide = dragonTailsTex;
+        carvedBambooBlock.TextureBottom = bambooBlockTopTex;
+        carvedBambooBlock.Drops = new[] { "carved_bamboo_block" };
+        Register(carvedBambooBlock);
 
 
         // ============================================================

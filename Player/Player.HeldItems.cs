@@ -176,8 +176,10 @@ public partial class Player : CharacterBody3D
             // Lower ordinary tools/items three additional pixels so the
             // model reaches the very end of the hand, and move it one pixel
             // farther forward, away from the forearm/body.
+            // Shift ordinary held items 1.5 pixels to the player's right.
+            // Keep their existing forward depth and vertical placement.
             _heldItemRoot.Position = new Vector3(
-                _heldItemRoot.Position.X,
+                0f,
                 _heldItemAnchorY - PixelWorldSize * 7f,
                 _heldItemFrontZ - PixelWorldSize
             );

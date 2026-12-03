@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbbphsoxla8q1"
-path="res://.godot/imported/log.png-8576b47552c634c6af70a71091b5c1b3.ctex"
+uid="uid://cpxrbfgqfu6md"
+path="res://.godot/imported/carved_bamboo_block.png-dc31f38a180fa59a4a9932de81ce9b26.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Blocks/log.png"
-dest_files=["res://.godot/imported/log.png-8576b47552c634c6af70a71091b5c1b3.ctex"]
+source_file="res://Assets/Textures/Items/block item/carved_bamboo_block.png"
+dest_files=["res://.godot/imported/carved_bamboo_block.png-dc31f38a180fa59a4a9932de81ce9b26.ctex"]
 
 [params]
 

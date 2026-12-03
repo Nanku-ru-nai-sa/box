@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dacmkn4mp5nty"
-path="res://.godot/imported/log_top.png-b2ed4f0ee53522d187158164c76e57c9.ctex"
+uid="uid://cq1nh5r8oumqb"
+path="res://.godot/imported/river_rock.png-3413ee94391baa3d296bf218b2c84489.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Blocks/log_top.png"
-dest_files=["res://.godot/imported/log_top.png-b2ed4f0ee53522d187158164c76e57c9.ctex"]
+source_file="res://Assets/Textures/Items/block item/river_rock.png"
+dest_files=["res://.godot/imported/river_rock.png-3413ee94391baa3d296bf218b2c84489.ctex"]
 
 [params]
 

@@ -197,6 +197,11 @@ public partial class ChunkManager : Node3D
     public override void _Ready()
     {
         Instance = this;
+
+        // Apply the player's saved graphics preference before the first
+        // chunk window is calculated. SettingsManager is an autoload.
+        if (SettingsManager.Instance != null)
+            RenderDistance = SettingsManager.Instance.RenderDistance;
         // Pull this world's settings from its save data before noise gets configured below.
         // Falls back to the [Export] defaults above if there's no active world (e.g. running
         // this scene directly instead of going through the main menu).
@@ -331,22 +336,20 @@ public partial class ChunkManager : Node3D
         // Resolve the player and restore the saved position before the
         // first chunk request. This ensures the initial playable bubble is
         // generated around the actual saved location, not a temporary origin.
-        if (_player == null)
-        {
-            var found = GetTree().Root.FindChild("player", true, false);
-            _player = found as Node3D;
-        }
+        // Resolve the actual Player node, not the imported lowercase
+        // "player" mesh nested inside PlayerModel. Selecting that mesh
+        // makes chunk streaming follow the model instead of the character.
+        _player = FindWorldPlayer();
 
         if (_player != null)
         {
-            // Restore the saved position BEFORE queuing the initial chunks.
-            // Otherwise the loader builds a full spawn bubble at the default
-            // origin, then has to throw that queue away and start again at
-            // the saved location after the loading screen restores the player.
+            // Restore the saved character position before the first chunk
+            // request. New worlds start directly above the generated surface
+            // instead of dropping the character from a fixed Y=120.
             Vector3? savedPosition = LoadPlayerPosition();
             _player.GlobalPosition = WorldType == WorldGenType.ChunkTest9x9
                 ? new Vector3(8, 120, 8)
-                : savedPosition ?? new Vector3(8, 120, 8);
+                : savedPosition ?? GetWorldSpawnPosition();
         }
 
         if (_player == null)
@@ -374,6 +377,48 @@ public partial class ChunkManager : Node3D
         SetProcess(true);
     }
 
+    private Node3D FindWorldPlayer()
+    {
+        // The player root joins this group in Player._Ready(). Prefer it
+        // over a recursive name lookup, which can accidentally select the
+        // imported model node also named "player".
+        Node grouped = GetTree().GetFirstNodeInGroup("player");
+        if (grouped is Node3D groupedPlayer)
+            return groupedPlayer;
+
+        Node namedPlayer = GetTree().Root.FindChild("Player", true, false);
+        if (namedPlayer is Player player)
+            return player;
+
+        // Last-resort type search for scenes whose root has a custom name.
+        foreach (Node node in GetTree().Root.FindChildren("*", "CharacterBody3D", true, false))
+        {
+            if (node is Player typedPlayer)
+                return typedPlayer;
+        }
+
+        return null;
+    }
+
+    public void RefreshChunksAroundPlayer()
+    {
+        if (_player == null || !GodotObject.IsInstanceValid(_player))
+            _player = FindWorldPlayer();
+
+        if (_player != null)
+            UpdateChunks();
+    }
+
+    public void SetRenderDistance(int distance)
+    {
+        int clampedDistance = Mathf.Clamp(distance, 4, 20);
+        if (RenderDistance == clampedDistance)
+            return;
+
+        RenderDistance = clampedDistance;
+        RefreshChunksAroundPlayer();
+    }
+
     private WorldGenType ParseWorldType(string type) => type switch
     {
         "Flat" => WorldGenType.Flat,
@@ -395,10 +440,9 @@ public partial class ChunkManager : Node3D
     {
         _liquidManager?.ProcessLiquidTick(delta);
 
-        if (_player == null)
+        if (_player == null || !GodotObject.IsInstanceValid(_player))
         {
-            var found = GetTree().Root.FindChild("player", true, false);
-            _player = found as Node3D;
+            _player = FindWorldPlayer();
             if (_player == null) return;
         }
 
@@ -904,6 +948,26 @@ public Vector2? LoadPlayerLook()
         // The geology test always loads all vertical slices from bedrock
         // through the terrain ceiling, independent of player height.
         int centerChunkY = Mathf.Clamp(playerChunk.Y, 0, 17);
+
+        // Normal worlds keep the full view distance above the player so
+        // distant terrain and sky features remain visible, but only keep a
+        // few vertical chunk rows loaded below the player. If the player is
+        // high above the surface, extend that lower range enough to include
+        // the surface. Deeper cave chunks stream in as the player descends.
+        int lowerChunkRadius = VerticalRenderDistance;
+        if (WorldType == WorldGenType.Normal)
+        {
+            int surfaceY = GetSurfaceHeight(
+                playerChunk.X * Chunk.SIZE + Chunk.SIZE / 2,
+                playerChunk.Z * Chunk.SIZE + Chunk.SIZE / 2);
+            int surfaceChunkY = Mathf.Clamp(
+                Mathf.FloorToInt((float)surfaceY / Chunk.HEIGHT), 0, 17);
+            lowerChunkRadius = Mathf.Clamp(
+                centerChunkY - surfaceChunkY + 3,
+                3,
+                VerticalRenderDistance);
+        }
+
         Vector3I loadCenterChunk = new Vector3I(
             playerChunk.X,
             centerChunkY,
@@ -919,7 +983,8 @@ public Vector2? LoadPlayerLook()
                 Mathf.Abs(activePos.Z - playerChunk.Z) > horizontalLoadRadius + 1 ||
                 (isChunkTest
                     ? activePos.Y < 0 || activePos.Y >= 13
-                    : Mathf.Abs(activePos.Y - playerChunk.Y) > VerticalRenderDistance + 1))
+                    : activePos.Y < centerChunkY - lowerChunkRadius - 1 ||
+                      activePos.Y > centerChunkY + VerticalRenderDistance + 1))
             {
                 _activeChunkGeneration.Steps.Dispose();
                 _activeChunkGeneration.Chunk.QueueFree();
@@ -936,7 +1001,7 @@ public Vector2? LoadPlayerLook()
 
         InitialLoadTargetCount = 0;
 
-        int minY = isChunkTest ? 0 : Mathf.Max(0, centerChunkY - VerticalRenderDistance);
+        int minY = isChunkTest ? 0 : Mathf.Max(0, centerChunkY - lowerChunkRadius);
         int maxY = isChunkTest ? 12 : Mathf.Min(17, centerChunkY + VerticalRenderDistance);
 
         for (int x = -horizontalLoadRadius; x <= horizontalLoadRadius; x++)
@@ -1010,7 +1075,8 @@ public Vector2? LoadPlayerLook()
             Mathf.Abs(pos.Z - playerChunk.Z) > horizontalLoadRadius + 2 ||
             (isChunkTest
                 ? pos.Y < 0 || pos.Y >= 13
-                : Mathf.Abs(pos.Y - playerChunk.Y) > VerticalRenderDistance + 2));
+                : pos.Y < centerChunkY - lowerChunkRadius - 2 ||
+                  pos.Y > centerChunkY + VerticalRenderDistance + 2));
 
         _chunksToLoad.Sort((a, b) =>
         {
@@ -1036,7 +1102,8 @@ public Vector2? LoadPlayerLook()
 
         var toUnload = new List<Vector3I>();
         float unloadHorizontalRadius = RenderDistance + 1f;
-        float unloadVerticalRadius = VerticalRenderDistance + 1f;
+        float unloadUpperVerticalRadius = VerticalRenderDistance + 1f;
+        float unloadLowerVerticalRadius = lowerChunkRadius + 1f;
 
         foreach (var pos in _chunks.Keys)
         {
@@ -1050,6 +1117,10 @@ public Vector2? LoadPlayerLook()
                     toUnload.Add(pos);
                 continue;
             }
+
+            float unloadVerticalRadius = dy < 0
+                ? unloadLowerVerticalRadius
+                : unloadUpperVerticalRadius;
 
             float normalizedDistance =
                 (dx * dx + dz * dz) / (unloadHorizontalRadius * unloadHorizontalRadius) +
@@ -1894,59 +1965,29 @@ public Vector3 GetWorldSpawnPosition()
     const int spawnX = 0;
     const int spawnZ = 0;
 
-    // ------------------------------------------------------------
-    // FIRST: Check the actual loaded world.
-    //
-    // This includes player-built and player-destroyed blocks,
-    // unlike GetSurfaceHeight(), which only looks at generated
-    // terrain density.
-    // ------------------------------------------------------------
+    // GetSurfaceHeight is the generated top surface for this column.
+    // Do not scan from Y=287 through GetBlockAtWorld(): unloaded vertical
+    // chunks report air, which made the scan stop at bedrock in chunk Y=0
+    // and place brand-new characters underground.
+    int generatedSurfaceY = GetSurfaceHeight(spawnX, spawnZ);
 
-    Vector3I chunkPos = WorldToChunk(
-        new Vector3I(spawnX, 0, spawnZ)
-    );
-
-    if (_chunks.TryGetValue(chunkPos, out Chunk chunk))
+    // If the surface chunk is already loaded, honor nearby edits to the
+    // ground (or a player-built platform) without mistaking unloaded
+    // vertical chunks for empty space.
+    int searchTop = Mathf.Min(287, generatedSurfaceY + Chunk.HEIGHT);
+    int searchBottom = Mathf.Max(0, generatedSurfaceY - Chunk.HEIGHT);
+    for (int worldY = searchTop; worldY >= searchBottom; worldY--)
     {
-        int localX = spawnX - chunkPos.X * Chunk.SIZE;
-        int localZ = spawnZ - chunkPos.Z * Chunk.SIZE;
+        Vector3I worldPos = new Vector3I(spawnX, worldY, spawnZ);
+        if (!_chunks.ContainsKey(WorldToChunk(worldPos)))
+            continue;
 
-        // Search from the top of the world downward.
-        for (int worldY = 287; worldY >= 0; worldY--)
-        {
-            Vector3I worldPos = new Vector3I(
-                spawnX,
-                worldY,
-                spawnZ
-            );
+        BlockState block = GetBlockAtWorld(worldPos);
+        if (block.IsAir() || block.BlockId == "water")
+            continue;
 
-            BlockState block = GetBlockAtWorld(worldPos);
-
-            if (block.IsAir())
-                continue;
-
-            // Water isn't a valid place to spawn.
-            if (block.BlockId == "water")
-                continue;
-
-            // Found the actual highest solid block.
-            return new Vector3(
-                spawnX + 0.5f,
-                worldY + 2.0f,
-                spawnZ + 0.5f
-            );
-        }
+        return new Vector3(spawnX + 0.5f, worldY + 2.0f, spawnZ + 0.5f);
     }
-
-    // ------------------------------------------------------------
-    // FALLBACK:
-    //
-    // If the chunk isn't loaded yet, use the generated terrain
-    // height so we still have a valid world spawn.
-    // ------------------------------------------------------------
-
-    int generatedSurfaceY =
-        GetSurfaceHeight(spawnX, spawnZ);
 
     return new Vector3(
         spawnX + 0.5f,

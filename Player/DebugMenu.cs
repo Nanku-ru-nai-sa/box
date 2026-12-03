@@ -317,6 +317,12 @@ public partial class DebugMenu : CanvasLayer
             $"Chunks: {(chunks != null ? chunks.LoadedChunkCount : 0)}",
             $"Queue: {(chunks != null ? chunks.PendingChunkCount : 0)}",
             $"Mobs: {mobs}",
+            " ",
+            "PLAYER",
+            player != null
+                ? $"XYZ: {player.GlobalPosition.X:0.00}, {player.GlobalPosition.Y:0.00}, {player.GlobalPosition.Z:0.00}"
+                : "XYZ: unavailable",
+            $"Looking at: {(player != null ? player.GetDebugLookAtBlockDescription() : "unavailable")}",
             $"Last chunk: {(chunks != null ? chunks.LastChunkLoadMilliseconds : 0f):0.0} ms",
             $"Average: {(chunks != null ? chunks.AverageChunkLoadMilliseconds : 0f):0.0} ms",
             " ",
