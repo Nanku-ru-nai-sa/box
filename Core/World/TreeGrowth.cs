@@ -878,7 +878,7 @@ public partial class TreeGrowth
         for (int y = 0; y < 4 + extraHeight; y++)
             SetTreeBlock(basePosition + Vector3I.Up * y, logId);
 
-        int crownY = basePosition.Y + 3 + extraHeight;
+        int crownY = basePosition.Y + 4 + extraHeight;
         SetTreeBlock(new Vector3I(basePosition.X, crownY, basePosition.Z), leavesId);
         SetTreeBlock(new Vector3I(basePosition.X + 1, crownY, basePosition.Z), leavesId);
         SetTreeBlock(new Vector3I(basePosition.X - 1, crownY, basePosition.Z), leavesId);
