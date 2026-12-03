@@ -900,7 +900,7 @@ SetTreeBlock(
     {
         SetTreeBlock(
             basePosition + Vector3I.Up * y,
-            "log"
+            "oak_log"
         );
     }
 
