@@ -73,6 +73,7 @@ public partial class EquipmentPanel : Control
 
     private CanvasLayer _previewLayer;
     private SubViewportContainer _previewContainer;
+    private Control _previewClickArea;
     private SubViewport _previewViewport;
     private Camera3D _previewCamera;
     private Node3D _previewPivot;
@@ -121,11 +122,13 @@ public partial class EquipmentPanel : Control
         GetTree().Root.AddChild(_previewLayer);
 
         _previewContainer = new SubViewportContainer();
-        _previewContainer.Position = new Vector2(70f, 28f);
-        _previewContainer.Size = new Vector2(131f, 239f);
+        // Give the viewport the full panel width. The old narrow viewport
+        // clipped the waving arm as soon as it swung across a slot; changing
+        // CanvasLayer order cannot show pixels clipped by the SubViewport.
+        _previewContainer.Position = new Vector2(0f, 28f);
+        _previewContainer.Size = new Vector2(PanelW, 239f);
         _previewContainer.Stretch = true;
-        _previewContainer.MouseFilter = MouseFilterEnum.Stop;
-        _previewContainer.GuiInput += OnPreviewGuiInput;
+        _previewContainer.MouseFilter = MouseFilterEnum.Ignore;
         // Draw the player preview at the front of the equipment UI.
         // The equipment CanvasLayer sits below the cursor-item layer, so
         // held items and the operating-system mouse cursor remain on top.
@@ -134,9 +137,18 @@ public partial class EquipmentPanel : Control
         _previewContainer.ShowBehindParent = false;
         _previewLayer.AddChild(_previewContainer);
 
+        // Keep click-to-wave limited to the character's original footprint.
+        // The wider transparent viewport must not steal clicks from gear slots.
+        _previewClickArea = new Control();
+        _previewClickArea.Position = new Vector2(70f, 28f);
+        _previewClickArea.Size = new Vector2(131f, 239f);
+        _previewClickArea.MouseFilter = MouseFilterEnum.Stop;
+        _previewClickArea.GuiInput += OnPreviewGuiInput;
+        _previewLayer.AddChild(_previewClickArea);
+
         var viewport = new SubViewport();
         _previewViewport = viewport;
-        viewport.Size = new Vector2I(262, 478);
+        viewport.Size = new Vector2I(542, 478);
         viewport.World3D = new World3D();
         viewport.TransparentBg = true;
         viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
@@ -359,7 +371,12 @@ public partial class EquipmentPanel : Control
             return;
 
         _previewContainer.Position =
-            GetGlobalTransformWithCanvas() * new Vector2(70f, 28f);
+            GetGlobalTransformWithCanvas() * new Vector2(0f, 28f);
+        if (_previewClickArea != null)
+        {
+            _previewClickArea.Position =
+                GetGlobalTransformWithCanvas() * new Vector2(70f, 28f);
+        }
 
         if (_previewPivot == null)
             return;
