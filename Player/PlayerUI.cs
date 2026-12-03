@@ -6,7 +6,7 @@ public partial class Player : CharacterBody3D
 {
     private const float WorkbenchPanelWidth = 271f;
     // Two inventory rows including their five-pixel gaps (2 * (56 + 5)).
-    private const float InventoryVerticalShift = 122f;
+    private const float InventoryVerticalShift = 61f;
     private int _hoveredInventorySlotIndex = -1;
     // =========================================================================
     // HOTBAR HUD
