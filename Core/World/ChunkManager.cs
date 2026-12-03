@@ -948,6 +948,26 @@ public Vector2? LoadPlayerLook()
         // The geology test always loads all vertical slices from bedrock
         // through the terrain ceiling, independent of player height.
         int centerChunkY = Mathf.Clamp(playerChunk.Y, 0, 17);
+
+        // Normal worlds keep the full view distance above the player so
+        // distant terrain and sky features remain visible, but only keep a
+        // few vertical chunk rows loaded below the player. If the player is
+        // high above the surface, extend that lower range enough to include
+        // the surface. Deeper cave chunks stream in as the player descends.
+        int lowerChunkRadius = VerticalRenderDistance;
+        if (WorldType == WorldGenType.Normal)
+        {
+            int surfaceY = GetSurfaceHeight(
+                playerChunk.X * Chunk.SIZE + Chunk.SIZE / 2,
+                playerChunk.Z * Chunk.SIZE + Chunk.SIZE / 2);
+            int surfaceChunkY = Mathf.Clamp(
+                Mathf.FloorToInt((float)surfaceY / Chunk.HEIGHT), 0, 17);
+            lowerChunkRadius = Mathf.Clamp(
+                centerChunkY - surfaceChunkY + 3,
+                3,
+                VerticalRenderDistance);
+        }
+
         Vector3I loadCenterChunk = new Vector3I(
             playerChunk.X,
             centerChunkY,
@@ -963,7 +983,8 @@ public Vector2? LoadPlayerLook()
                 Mathf.Abs(activePos.Z - playerChunk.Z) > horizontalLoadRadius + 1 ||
                 (isChunkTest
                     ? activePos.Y < 0 || activePos.Y >= 13
-                    : Mathf.Abs(activePos.Y - playerChunk.Y) > VerticalRenderDistance + 1))
+                    : activePos.Y < centerChunkY - lowerChunkRadius - 1 ||
+                      activePos.Y > centerChunkY + VerticalRenderDistance + 1))
             {
                 _activeChunkGeneration.Steps.Dispose();
                 _activeChunkGeneration.Chunk.QueueFree();
@@ -980,7 +1001,7 @@ public Vector2? LoadPlayerLook()
 
         InitialLoadTargetCount = 0;
 
-        int minY = isChunkTest ? 0 : Mathf.Max(0, centerChunkY - VerticalRenderDistance);
+        int minY = isChunkTest ? 0 : Mathf.Max(0, centerChunkY - lowerChunkRadius);
         int maxY = isChunkTest ? 12 : Mathf.Min(17, centerChunkY + VerticalRenderDistance);
 
         for (int x = -horizontalLoadRadius; x <= horizontalLoadRadius; x++)
@@ -1054,7 +1075,8 @@ public Vector2? LoadPlayerLook()
             Mathf.Abs(pos.Z - playerChunk.Z) > horizontalLoadRadius + 2 ||
             (isChunkTest
                 ? pos.Y < 0 || pos.Y >= 13
-                : Mathf.Abs(pos.Y - playerChunk.Y) > VerticalRenderDistance + 2));
+                : pos.Y < centerChunkY - lowerChunkRadius - 2 ||
+                  pos.Y > centerChunkY + VerticalRenderDistance + 2));
 
         _chunksToLoad.Sort((a, b) =>
         {
@@ -1080,7 +1102,8 @@ public Vector2? LoadPlayerLook()
 
         var toUnload = new List<Vector3I>();
         float unloadHorizontalRadius = RenderDistance + 1f;
-        float unloadVerticalRadius = VerticalRenderDistance + 1f;
+        float unloadUpperVerticalRadius = VerticalRenderDistance + 1f;
+        float unloadLowerVerticalRadius = lowerChunkRadius + 1f;
 
         foreach (var pos in _chunks.Keys)
         {
@@ -1094,6 +1117,10 @@ public Vector2? LoadPlayerLook()
                     toUnload.Add(pos);
                 continue;
             }
+
+            float unloadVerticalRadius = dy < 0
+                ? unloadLowerVerticalRadius
+                : unloadUpperVerticalRadius;
 
             float normalizedDistance =
                 (dx * dx + dz * dz) / (unloadHorizontalRadius * unloadHorizontalRadius) +
