@@ -1249,9 +1249,7 @@ public partial class TreeGrowth
         if (worldPosition.Y < 0 || worldPosition.Y >= WorldMaxY)
             return;
 
-        byte mask = blockId == "birch_leaves" || blockId == "pine_leaves"
-            ? (byte)0x0F
-            : (byte)0xFF;
+        byte mask = GetTreeLeafMask(blockId);
 
         _chunkManager.SetBlockAtWorld(
             worldPosition,
@@ -1283,8 +1281,26 @@ public partial class TreeGrowth
             new BlockState
             {
                 BlockId = blockId,
-                BitMask = 0xFF
+                // Keep this generic tree-write path safe too: early-stage
+                // sapling growth previously used it for foliage and silently
+                // created full birch/pine cubes.
+                BitMask = IsTreeLeafBlockId(blockId) ? GetTreeLeafMask(blockId) : (byte)0xFF
             }
         );
+    }
+
+    private static bool IsTreeLeafBlockId(string blockId)
+    {
+        return blockId == "birch_leaves" ||
+               blockId == "pine_leaves" ||
+               blockId == "oak_leaves" ||
+               blockId == "leaves";
+    }
+
+    private static byte GetTreeLeafMask(string blockId)
+    {
+        return blockId == "birch_leaves" || blockId == "pine_leaves"
+            ? (byte)0x0F
+            : (byte)0xFF;
     }
 }
