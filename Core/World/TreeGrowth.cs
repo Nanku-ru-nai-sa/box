@@ -606,10 +606,12 @@ public partial class TreeGrowth
 
         foreach (string feature in block.Features)
         {
-            if (feature != null && feature.StartsWith("root:birch:", StringComparison.Ordinal))
+            if (feature != null && (feature.StartsWith("root:birch:", StringComparison.Ordinal) || feature == "tree:root:birch"))
                 return "birch";
-            if (feature != null && feature.StartsWith("root:pine:", StringComparison.Ordinal))
+            if (feature != null && (feature.StartsWith("root:pine:", StringComparison.Ordinal) || feature == "tree:root:pine"))
                 return "pine";
+            if (feature != null && (feature.StartsWith("root:oak:", StringComparison.Ordinal) || feature == "tree:root:oak"))
+                return "oak";
         }
 
         return "oak";
@@ -657,6 +659,9 @@ public partial class TreeGrowth
         if (currentStage < 1 || currentStage > 4)
             return false;
 
+        if (species == "birch" && currentStage >= 4)
+            return false;
+
         int nextStage = currentStage + 1;
 
         if (!(nextStage == 5 && (species == "birch" || species == "pine")) &&
@@ -678,19 +683,12 @@ public partial class TreeGrowth
                 GrowToSmallLog(basePosition, species);
                 return true;
             case 5:
-                if (species == "birch")
+                if (species == "pine")
                 {
                     int extraHeight = GD.RandRange(0, 7);
-                    if (!HasRoomForStage(basePosition, nextStage, species, 5 + extraHeight))
+                    if (!HasRoomForStage(basePosition, nextStage, species, 6 + extraHeight))
                         return false;
-                    GrowToBirchTallTree(basePosition, extraHeight);
-                }
-                else if (species == "pine")
-                {
-                    int trunkHeight = GD.RandRange(6, 8);
-                    if (!HasRoomForStage(basePosition, nextStage, species, trunkHeight + 1))
-                        return false;
-                    GrowToPineMatureTree(basePosition, trunkHeight);
+                    GrowToPineMatureTree(basePosition, extraHeight);
                 }
                 else
                 {
@@ -863,84 +861,27 @@ public partial class TreeGrowth
 
         SetTreeBlock(new Vector3I(basePosition.X, basePosition.Y + trunkHeight + 2, basePosition.Z), leavesId);
         SetTreeBlock(new Vector3I(basePosition.X, canopyBaseY + canopyRadii.Length, basePosition.Z), leavesId);
-        SetTreeBlock(basePosition + Vector3I.Down, "root");
+        SetMatureRoot(basePosition, species);
     }
 
-    private void GrowToBirchTallTree(Vector3I basePosition, int extraHeight)
-    {
-        string leavesId = "birch_leaves";
-        const string logId = "birch_log";
-
-        for (int y = 2; y <= 5; y++)
-        {
-            for (int x = -1; x <= 1; x++)
-            {
-                for (int z = -1; z <= 1; z++)
-                {
-                    Vector3I position = basePosition + new Vector3I(x, y, z);
-                    if (_chunkManager.GetBlockAtWorld(position).BlockId == leavesId)
-                        SetTreeBlock(position, "air");
-                }
-            }
-        }
-
-        // Convert the four-block juvenile trunk to full birch logs.
-        for (int y = 0; y < 4 + extraHeight; y++)
-            SetTreeBlock(basePosition + Vector3I.Up * y, logId);
-
-        int crownY = basePosition.Y + 4 + extraHeight;
-        SetTreeBlock(new Vector3I(basePosition.X, crownY, basePosition.Z), leavesId);
-        SetTreeBlock(new Vector3I(basePosition.X + 1, crownY, basePosition.Z), leavesId);
-        SetTreeBlock(new Vector3I(basePosition.X - 1, crownY, basePosition.Z), leavesId);
-        SetTreeBlock(new Vector3I(basePosition.X, crownY, basePosition.Z + 1), leavesId);
-        SetTreeBlock(new Vector3I(basePosition.X, crownY, basePosition.Z - 1), leavesId);
-        SetTreeBlock(basePosition + Vector3I.Down, "root");
-
-        GD.Print($"[TreeGrowth] Birch at {basePosition} completed with {extraHeight} extra trunk blocks.");
-    }
-
-    private void GrowToPineMatureTree(Vector3I basePosition, int trunkHeight)
+    private void GrowToPineMatureTree(Vector3I basePosition, int extraHeight)
     {
         const string logId = "pine_log";
         const string leavesId = "pine_leaves";
 
-        for (int y = 2; y <= 7; y++)
-        {
-            for (int x = -3; x <= 3; x++)
-            {
-                for (int z = -3; z <= 3; z++)
-                {
-                    Vector3I position = basePosition + new Vector3I(x, y, z);
-                    if (_chunkManager.GetBlockAtWorld(position).BlockId == leavesId)
-                        SetTreeBlock(position, "air");
-                }
-            }
-        }
-
-        for (int y = 0; y < trunkHeight; y++)
+        for (int y = 6; y < 6 + extraHeight; y++)
             SetTreeBlock(basePosition + Vector3I.Up * y, logId);
 
-        int[] radii = { 2, 2, 1, 1, 0 };
-        int firstLayerY = basePosition.Y + trunkHeight - radii.Length;
-        for (int layer = 0; layer < radii.Length; layer++)
-        {
-            int radius = radii[layer];
-            int y = firstLayerY + layer;
-            for (int x = -radius; x <= radius; x++)
-            {
-                for (int z = -radius; z <= radius; z++)
-                {
-                    if (radius > 1 && Mathf.Abs(x) == radius && Mathf.Abs(z) == radius)
-                        continue;
-                    Vector3I position = new Vector3I(basePosition.X + x, y, basePosition.Z + z);
-                    SetTreeBlock(position, x == 0 && z == 0 ? logId : leavesId);
-                }
-            }
-        }
+        SetTreeBlock(basePosition + Vector3I.Up * (6 + extraHeight), leavesId);
+        SetMatureRoot(basePosition, "pine");
+        GD.Print($"[TreeGrowth] Pine at {basePosition} gained {extraHeight} extra vertical log blocks.");
+    }
 
-        // A single leaf at the tip finishes the pine's pointed crown.
-        SetTreeBlock(basePosition + Vector3I.Up * trunkHeight, leavesId);
-        SetTreeBlock(basePosition + Vector3I.Down, "root");
+    private void SetMatureRoot(Vector3I basePosition, string species)
+    {
+        BlockState root = new BlockState("root");
+        root.AddFeature("tree:root:" + species);
+        _chunkManager.SetBlockAtWorldNaturalGrowth(basePosition + Vector3I.Down, root);
     }
 
     // ============================================================
