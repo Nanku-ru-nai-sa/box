@@ -197,6 +197,11 @@ public partial class ChunkManager : Node3D
     public override void _Ready()
     {
         Instance = this;
+
+        // Apply the player's saved graphics preference before the first
+        // chunk window is calculated. SettingsManager is an autoload.
+        if (SettingsManager.Instance != null)
+            RenderDistance = SettingsManager.Instance.RenderDistance;
         // Pull this world's settings from its save data before noise gets configured below.
         // Falls back to the [Export] defaults above if there's no active world (e.g. running
         // this scene directly instead of going through the main menu).
@@ -402,6 +407,16 @@ public partial class ChunkManager : Node3D
 
         if (_player != null)
             UpdateChunks();
+    }
+
+    public void SetRenderDistance(int distance)
+    {
+        int clampedDistance = Mathf.Clamp(distance, 4, 20);
+        if (RenderDistance == clampedDistance)
+            return;
+
+        RenderDistance = clampedDistance;
+        RefreshChunksAroundPlayer();
     }
 
     private WorldGenType ParseWorldType(string type) => type switch
