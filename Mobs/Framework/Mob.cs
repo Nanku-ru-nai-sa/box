@@ -2831,7 +2831,9 @@ private void RollAppearance()
         float[] angles =
         {
             Mathf.Pi / 4f,
-            -Mathf.Pi / 4f
+            -Mathf.Pi / 4f,
+            Mathf.Pi / 2f,
+            -Mathf.Pi / 2f
         };
 
         Vector3 bestDirection = Vector3.Zero;
