@@ -2917,6 +2917,8 @@ private bool TryPlayerAutoStep(ref Vector3 velocity, float dt)
     const float maxStepHeight = 0.5f; // 8 pixels in a 16-pixel block
     const float stepIncrement = 0.05f;
 
+    // This runs immediately before MoveAndSlide, so the previous frame's
+    // floor state is the reliable grounded check for this movement tick.
     if (!IsOnFloor() || velocity.Y > 0f || _isFlying ||
         _isInWater || IsMounted || _isClimbing ||
         _isSliding || _playerCollision == null)
@@ -2926,10 +2928,10 @@ private bool TryPlayerAutoStep(ref Vector3 velocity, float dt)
     if (horizontalMotion.LengthSquared() < 0.0001f)
         return false;
 
+    // Only attempt a step when the normal horizontal sweep is actually blocked.
     if (!TestMove(GlobalTransform, horizontalMotion))
         return false;
 
-    // Try the smallest rise that clears the obstacle, up to half a block.
     for (float stepHeight = stepIncrement;
          stepHeight <= maxStepHeight + 0.0001f;
          stepHeight += stepIncrement)
@@ -2937,21 +2939,26 @@ private bool TryPlayerAutoStep(ref Vector3 velocity, float dt)
         Transform3D raised = GlobalTransform;
         raised.Origin += Vector3.Up * stepHeight;
 
+        // At this height, the player's full horizontal sweep must be clear.
         if (TestMove(raised, horizontalMotion))
             continue;
 
+        // Check that the destination has a walkable surface directly below it.
+        // This avoids stepping out over gaps or snapping onto a wall face.
         Transform3D destination = raised;
         destination.Origin += horizontalMotion;
 
         KinematicCollision3D floorCollision = new KinematicCollision3D();
-        float downProbe = stepHeight + 0.15f;
+        float downProbe = stepHeight + 0.2f;
         if (!TestMove(destination, Vector3.Down * downProbe, floorCollision))
             continue;
 
-        // Snap to the actual surface rather than leaving the player floating
-        // at the maximum test height.
-        destination.Origin += floorCollision.GetTravel();
-        GlobalPosition = destination.Origin;
+        if (floorCollision.GetNormal().Y < 0.6f)
+            continue;
+
+        // Lift only. MoveAndSlide below this method performs the horizontal
+        // movement once; applying destination here would move twice per frame.
+        GlobalPosition = raised.Origin;
         velocity.Y = 0f;
         return true;
     }
