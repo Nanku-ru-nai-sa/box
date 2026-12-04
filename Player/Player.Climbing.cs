@@ -100,7 +100,7 @@ public partial class Player
     private bool TryMantleOverClimb()
     {
         PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
-        if (space == null || _playerCapsule == null || _playerCollision == null)
+        if (space == null || _playerCylinder == null || _playerCollision == null)
             return false;
 
         Vector3 forward = -_climbWallNormal;
@@ -143,13 +143,13 @@ public partial class Player
         Vector3 targetBodyPosition = new Vector3(
             targetXZ.X, targetBodyY, targetXZ.Z);
 
-        // Check the full standing capsule at the landing point before moving.
+        // Check the full standing cylinder at the landing point before moving.
         Transform3D targetShapeTransform = _playerCollision.GlobalTransform;
         targetShapeTransform.Origin += targetBodyPosition - GlobalPosition;
 
-        var mantleCapsule = new CapsuleShape3D
+        var mantleCapsule = new CylinderShape3D
         {
-            Radius = _playerCapsule.Radius,
+            Radius = _playerCylinder.Radius,
             Height = _standingCapsuleHeight
         };
         var clearance = new PhysicsShapeQueryParameters3D

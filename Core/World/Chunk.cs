@@ -1115,6 +1115,7 @@ public partial class Chunk : Node3D
                         // solidOnlyMesh for normal world collision.
                         AddCustomShapeFaces(
                             surfaces,
+                            block,
                             resource,
                             x,
                             y,
@@ -1329,45 +1330,37 @@ public partial class Chunk : Node3D
 
 private void AddCustomShapeFaces(
     Dictionary<Texture2D, SurfaceTool> surfaces,
+    BlockState block,
     BlockResource resource,
     int x,
     int y,
     int z)
 {
     Vector3 size = resource.CustomShapeSize;
+    int logAxis = resource.IsAxisOrientedLog ? block.Rotation % 3 : 0;
 
-    float width =
-        Mathf.Clamp(size.X, 0.001f, 1.0f);
+    float width = Mathf.Clamp(size.X, 0.001f, 1.0f);
+    float height = Mathf.Clamp(size.Y, 0.001f, 1.0f);
+    float depth = Mathf.Clamp(size.Z, 0.001f, 1.0f);
 
-    float height =
-        Mathf.Clamp(size.Y, 0.001f, 1.0f);
+    if (resource.IsAxisOrientedLog && logAxis == 1)
+    {
+        width = size.Y;
+        height = size.X;
+    }
+    else if (resource.IsAxisOrientedLog && logAxis == 2)
+    {
+        height = size.Z;
+        depth = size.Y;
+    }
 
-    float depth =
-        Mathf.Clamp(size.Z, 0.001f, 1.0f);
+    float shapeX = x + (1.0f - width) * 0.5f;
+    float shapeY = y + (resource.IsAxisOrientedLog ? (1.0f - height) * 0.5f : 0f);
+    float shapeZ = z + (1.0f - depth) * 0.5f;
 
-    float offsetX =
-        (1.0f - width) * 0.5f;
-
-    float offsetZ =
-        (1.0f - depth) * 0.5f;
-
-    float shapeX =
-        x + offsetX;
-
-    float shapeY =
-        y;
-
-    float shapeZ =
-        z + offsetZ;
-
-    Texture2D topTexture =
-        resource.TextureTop;
-
-    Texture2D bottomTexture =
-        resource.TextureBottom;
-
-    Texture2D sideTexture =
-        resource.TextureSide;
+    Texture2D topTexture = resource.TextureTop;
+    Texture2D bottomTexture = resource.TextureBottom;
+    Texture2D sideTexture = resource.TextureSide;
 
 
     // ============================================================
@@ -1430,171 +1423,53 @@ private void AddCustomShapeFaces(
         : new Vector4(uMin, vMin, uMax, vMax);
 
 
-    // ============================================================
-    // TOP
-    //
-    // Top is a square texture crop.
-    // ============================================================
+    bool topIsEnd = !resource.IsAxisOrientedLog || logAxis == 0;
+    bool bottomIsEnd = topIsEnd;
+    bool northIsEnd = resource.IsAxisOrientedLog && logAxis == 2;
+    bool southIsEnd = northIsEnd;
+    bool eastIsEnd = resource.IsAxisOrientedLog && logAxis == 1;
+    bool westIsEnd = eastIsEnd;
+    const float endMin = 0.25f;
+    const float endMax = 0.75f;
 
-    if (topTexture != null)
+    void AddCustomFace(FaceDirection face, bool isEnd, bool positiveEnd)
     {
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                topTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.Top
-            ),
-            topUV.X,
-            topUV.Z,
-            topUV.Y,
-            topUV.W
-        );
+        Texture2D texture = isEnd
+            ? (positiveEnd ? topTexture : bottomTexture)
+            : sideTexture;
+        if (texture == null)
+            return;
+
+        Vector3[] vertices = GetCustomShapeFaceVertices(
+            shapeX, shapeY, shapeZ, width, height, depth, face);
+
+        if (isEnd)
+        {
+            if (resource.IsAxisOrientedLog)
+            {
+                AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                    endMin, endMax, endMin, endMax);
+            }
+            else
+            {
+                Vector4 uv = positiveEnd ? topUV : bottomUV;
+                AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                    uv.X, uv.Z, uv.Y, uv.W);
+            }
+        }
+        else
+        {
+            AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                sideUMin, sideUMax, sideVMin, sideVMax);
+        }
     }
 
-
-    // ============================================================
-    // BOTTOM
-    //
-    // Bottom is also a square texture crop.
-    // ============================================================
-
-    if (bottomTexture != null)
-    {
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                bottomTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.Bottom
-            ),
-            bottomUV.X,
-            bottomUV.Z,
-            bottomUV.Y,
-            bottomUV.W
-        );
-    }
-
-
-    // ============================================================
-    // SIDES
-    //
-    // IMPORTANT:
-    // U is cropped to the center of the texture.
-    //
-    // V stays FULL HEIGHT.
-    //
-    // This means:
-    //
-    // Twig:
-    //   center 2 pixels wide
-    //   full 16 pixels tall
-    //
-    // Tiny Log:
-    //   center 4 pixels wide
-    //   full 16 pixels tall
-    //
-    // Small Log:
-    //   center 8 pixels wide
-    //   full 16 pixels tall
-    // ============================================================
-
-    if (sideTexture != null)
-    {
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                sideTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.North
-            ),
-            sideUMin,
-            sideUMax,
-            sideVMin,
-            sideVMax
-        );
-
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                sideTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.South
-            ),
-            sideUMin,
-            sideUMax,
-            sideVMin,
-            sideVMax
-        );
-
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                sideTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.West
-            ),
-            sideUMin,
-            sideUMax,
-            sideVMin,
-            sideVMax
-        );
-
-        AddQuadUV(
-            GetOrCreateSurface(
-                surfaces,
-                sideTexture
-            ),
-            GetCustomShapeFaceVertices(
-                shapeX,
-                shapeY,
-                shapeZ,
-                width,
-                height,
-                depth,
-                FaceDirection.East
-            ),
-            sideUMin,
-            sideUMax,
-            sideVMin,
-            sideVMax
-        );
-    }
+    AddCustomFace(FaceDirection.Top, topIsEnd, true);
+    AddCustomFace(FaceDirection.Bottom, bottomIsEnd, false);
+    AddCustomFace(FaceDirection.North, northIsEnd, false);
+    AddCustomFace(FaceDirection.South, southIsEnd, true);
+    AddCustomFace(FaceDirection.East, eastIsEnd, true);
+    AddCustomFace(FaceDirection.West, westIsEnd, false);
 }
 private void AddQuadCropped(
     SurfaceTool surface,
@@ -2688,6 +2563,39 @@ private void AddQuadCropped(
         return resource.TextureSide;
     }
 
+    private static Texture2D GetBlockFaceTexture(
+        BlockResource resource,
+        BlockState block,
+        FaceDirection face)
+    {
+        if (!resource.IsAxisOrientedLog)
+        {
+            return face switch
+            {
+                FaceDirection.Top => resource.TextureTop,
+                FaceDirection.Bottom => resource.TextureBottom,
+                _ => GetHorizontalFaceTexture(resource, block, face)
+            };
+        }
+
+        // Logs use a three-axis orientation: vertical, X, or Z.
+        // The two end faces show end-grain; every other face shows bark.
+        int axis = block.Rotation % 3;
+        bool isEndFace = axis switch
+        {
+            0 => face == FaceDirection.Top || face == FaceDirection.Bottom,
+            1 => face == FaceDirection.East || face == FaceDirection.West,
+            _ => face == FaceDirection.North || face == FaceDirection.South
+        };
+
+        if (!isEndFace)
+            return resource.TextureSide;
+
+        return face == FaceDirection.Bottom
+            ? resource.TextureBottom
+            : resource.TextureTop;
+    }
+
     private void AddFullBlockFaces(
         Dictionary<Texture2D, SurfaceTool> surfaces,
         BlockState block,
@@ -2705,7 +2613,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    resource.TextureTop
+                    GetBlockFaceTexture(resource, block, FaceDirection.Top)
                 ),
                 GetFaceVertices(
                     x,
@@ -2735,7 +2643,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    resource.TextureBottom
+                    GetBlockFaceTexture(resource, block, FaceDirection.Bottom)
                 ),
                 GetFaceVertices(
                     x,
@@ -2756,7 +2664,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetHorizontalFaceTexture(resource, block, FaceDirection.North)
+                    GetBlockFaceTexture(resource, block, FaceDirection.North)
                 ),
                 GetFaceVertices(
                     x,
@@ -2777,7 +2685,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetHorizontalFaceTexture(resource, block, FaceDirection.South)
+                    GetBlockFaceTexture(resource, block, FaceDirection.South)
                 ),
                 GetFaceVertices(
                     x,
@@ -2798,7 +2706,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetHorizontalFaceTexture(resource, block, FaceDirection.West)
+                    GetBlockFaceTexture(resource, block, FaceDirection.West)
                 ),
                 GetFaceVertices(
                     x,
@@ -2819,7 +2727,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetHorizontalFaceTexture(resource, block, FaceDirection.East)
+                    GetBlockFaceTexture(resource, block, FaceDirection.East)
                 ),
                 GetFaceVertices(
                     x,
@@ -3092,98 +3000,76 @@ private void AddQuadCropped(
             if (topBit >= 8 ||
                 !block.IsBitActive(topBit))
             {
-                AddQuad(
-                    GetOrCreateSurface(
-                        surfaces,
-                        resource.TextureTop
-                    ),
-                    GetFaceVertices(
-                        bx,
-                        by,
-                        bz,
-                        FaceDirection.Top,
-                        s
-                    )
+                AddChiseledFace(
+                    surfaces, resource.TextureTop, bx, by, bz, s,
+                    FaceDirection.Top, x, y, z
                 );
             }
 
-            int bottomBit =
-                bit - 4;
-
-            if (bottomBit < 0 ||
-                !block.IsBitActive(bottomBit))
+            int bottomBit = bit - 4;
+            if (bottomBit < 0 || !block.IsBitActive(bottomBit))
             {
-                AddQuad(
-                    GetOrCreateSurface(
-                        surfaces,
-                        resource.TextureBottom
-                    ),
-                    GetFaceVertices(
-                        bx,
-                        by,
-                        bz,
-                        FaceDirection.Bottom,
-                        s
-                    )
+                AddChiseledFace(
+                    surfaces, resource.TextureBottom, bx, by, bz, s,
+                    FaceDirection.Bottom, x, y, z
                 );
             }
 
-            AddQuad(
-                GetOrCreateSurface(
-                    surfaces,
-                    resource.TextureSide
-                ),
-                GetFaceVertices(
-                    bx,
-                    by,
-                    bz,
-                    FaceDirection.North,
-                    s
-                )
-            );
-
-            AddQuad(
-                GetOrCreateSurface(
-                    surfaces,
-                    resource.TextureSide
-                ),
-                GetFaceVertices(
-                    bx,
-                    by,
-                    bz,
-                    FaceDirection.South,
-                    s
-                )
-            );
-
-            AddQuad(
-                GetOrCreateSurface(
-                    surfaces,
-                    resource.TextureSide
-                ),
-                GetFaceVertices(
-                    bx,
-                    by,
-                    bz,
-                    FaceDirection.West,
-                    s
-                )
-            );
-
-            AddQuad(
-                GetOrCreateSurface(
-                    surfaces,
-                    resource.TextureSide
-                ),
-                GetFaceVertices(
-                    bx,
-                    by,
-                    bz,
-                    FaceDirection.East,
-                    s
-                )
-            );
+            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+                FaceDirection.North, x, y, z);
+            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+                FaceDirection.South, x, y, z);
+            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+                FaceDirection.West, x, y, z);
+            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+                FaceDirection.East, x, y, z);
         }
+    }
+
+    // Chiseled sub-faces sample the matching part of the original block
+    // texture. A half-block therefore crops the atlas region instead of
+    // stretching/repeating the complete 16x16 texture on every half.
+    private void AddChiseledFace(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        Texture2D texture,
+        float bx, float by, float bz, float size,
+        FaceDirection face,
+        int blockX, int blockY, int blockZ)
+    {
+        Vector3[] vertices = GetFaceVertices(bx, by, bz, face, size);
+        Vector2[] uvs = new Vector2[4];
+
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            float lx = vertices[i].X - blockX;
+            float ly = vertices[i].Y - blockY;
+            float lz = vertices[i].Z - blockZ;
+
+            uvs[i] = face switch
+            {
+                FaceDirection.Top    => new Vector2(lx, 1f - lz),
+                FaceDirection.Bottom => new Vector2(lx, lz),
+                FaceDirection.North  => new Vector2(lx, 1f - ly),
+                FaceDirection.South  => new Vector2(1f - lx, 1f - ly),
+                FaceDirection.West   => new Vector2(1f - lz, 1f - ly),
+                FaceDirection.East   => new Vector2(lz, 1f - ly),
+                _ => Vector2.Zero
+            };
+        }
+
+        SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
+        surface.SetUV(uvs[0]);
+        surface.AddVertex(vertices[0]);
+        surface.SetUV(uvs[1]);
+        surface.AddVertex(vertices[1]);
+        surface.SetUV(uvs[2]);
+        surface.AddVertex(vertices[2]);
+        surface.SetUV(uvs[0]);
+        surface.AddVertex(vertices[0]);
+        surface.SetUV(uvs[2]);
+        surface.AddVertex(vertices[2]);
+        surface.SetUV(uvs[3]);
+        surface.AddVertex(vertices[3]);
     }
 
     private void AddLiquidFaces(

@@ -152,6 +152,43 @@ public partial class OverlayRegistry : Node
             DropCount = 3
         });
 
+        foreach (string species in new[] { "oak", "birch", "pine" })
+        {
+            Register(new OverlayResource
+            {
+                OverlayId = "root:" + species + ":root1",
+                DisplayName = species + " Roots",
+                OverlayTexture = root1Tex,
+                ItemId = "root",
+                DropCount = 1
+            });
+            Register(new OverlayResource
+            {
+                OverlayId = "root:" + species + ":root2",
+                DisplayName = species + " Roots",
+                OverlayTexture = root2Tex,
+                ItemId = "root",
+                DropCount = 2
+            });
+            Register(new OverlayResource
+            {
+                OverlayId = "root:" + species + ":root3",
+                DisplayName = species + " Roots",
+                OverlayTexture = root3Tex,
+                ItemId = "root",
+                DropCount = 3
+            });
+            Register(new OverlayResource
+            {
+                // Terminal root marker reuses the root3 artwork and drop.
+                OverlayId = "root:" + species + ":root4",
+                DisplayName = species + " Roots",
+                OverlayTexture = root3Tex,
+                ItemId = "root",
+                DropCount = 3
+            });
+        }
+
         GD.Print("Overlays registered.");
     }
 

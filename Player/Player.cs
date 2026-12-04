@@ -33,7 +33,7 @@ public partial class Player : CharacterBody3D
     private Vector3 _upperBodyBasePosition;
     private Vector3 _upperBodyBaseRotation;
     private float _sneakBlend = 0f;
-    private CapsuleShape3D _playerCapsule;
+    private CylinderShape3D _playerCylinder;
     private float _standingCapsuleHeight = 1.8f;
     private Vector3 _standingCollisionPosition = Vector3.Zero;
     private float _playerHeadHalfDepth = 0.25f;
@@ -125,7 +125,6 @@ public partial class Player : CharacterBody3D
     private int _dragOrigCount = 0;
     private int _dragLastSlot = -1;
     private CollisionShape3D _playerCollision;
-
     private Control _inventoryScreen;
     private bool _inventoryOpen = false;
     private bool _showChunkBorders = false;
@@ -220,10 +219,10 @@ public bool IsMounted =>
         _rayCast.AddException(this);
         _dropRng.Randomize();
         _playerCollision = GetNodeOrNull<CollisionShape3D>("CollisionShape3D");
-        _playerCapsule = _playerCollision?.Shape as CapsuleShape3D;
-        if (_playerCapsule != null)
+        _playerCylinder = _playerCollision?.Shape as CylinderShape3D;
+        if (_playerCylinder != null)
         {
-            _standingCapsuleHeight = _playerCapsule.Height;
+            _standingCapsuleHeight = _playerCylinder.Height;
             _standingCollisionPosition = _playerCollision.Position;
         }
 
@@ -1367,12 +1366,9 @@ public bool IsMounted =>
         }
 
         // Saplings use the Plants texture folder rather than Items.
-        if (tex == null && itemId == "sapling")
-        {
-            const string plantPath = "res://Assets/Textures/Plants/sapling.png";
-            if (ResourceLoader.Exists(plantPath))
-                tex = ResourceLoader.Load<Texture2D>(plantPath);
-        }
+        // Do not load the retired generic Plants/sapling.png here.
+        // Dedicated sapling item art is resolved by the recursive Items lookup
+        // above; if none exists, the normal item/unknown icon fallback applies.
 
         // Use a custom ItemResource icon only after dedicated item-art lookup.
         if (tex == null)
@@ -2378,20 +2374,20 @@ public bool IsMounted =>
 
     private void UpdateCrouchCollision()
     {
-        if (_playerCollision == null || _playerCapsule == null)
+        if (_playerCollision == null || _playerCylinder == null)
             return;
 
         if (_isCrouching)
         {
-            _playerCapsule.Height = Mathf.Max(
+            _playerCylinder.Height = Mathf.Max(
                 _standingCapsuleHeight - 0.5f,
-                _playerCapsule.Radius * 2f);
+                _playerCylinder.Radius * 2f);
             _playerCollision.Position = _standingCollisionPosition +
                                         new Vector3(0f, -0.25f, 0f);
         }
         else
         {
-            _playerCapsule.Height = _standingCapsuleHeight;
+            _playerCylinder.Height = _standingCapsuleHeight;
             _playerCollision.Position = _standingCollisionPosition;
         }
     }
@@ -2907,9 +2903,75 @@ if (_isBreaking)
         return;
     }
 
+    // Let the player walk naturally onto half-height voxel ledges.
+    TryWalkUpHalfBlock(ref velocity, dt);
+
     Velocity = velocity;
 
     MoveAndSlide();
+}
+
+private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
+{
+    // A Minecraft-like step is a collision adjustment, not a jump:
+    // find the actual ledge height (up to half a block), move the player
+    // vertically by exactly that amount, then let MoveAndSlide handle
+    // the horizontal movement once as usual.
+    const float maxStepHeight = 0.51f;
+    const float groundProbeDistance = 0.12f;
+
+    Vector3 horizontalVelocity = new Vector3(velocity.X, 0f, velocity.Z);
+    if (_isFlying || _isInWater || IsMounted || _isClimbing ||
+        _isSliding || _playerCollision == null ||
+        velocity.Y > 0.05f || horizontalVelocity.LengthSquared() < 0.0025f)
+        return false;
+
+    bool grounded = IsOnFloor();
+    if (!grounded)
+    {
+        KinematicCollision3D groundContact = new KinematicCollision3D();
+        grounded = TestMove(GlobalTransform, Vector3.Down * groundProbeDistance, groundContact) &&
+                   groundContact.GetNormal().Y >= 0.6f;
+    }
+    if (!grounded)
+        return false;
+
+    Vector3 direction = horizontalVelocity.Normalized();
+    float probeDistance = Mathf.Max(horizontalVelocity.Length() * dt + 0.06f, 0.12f);
+    Vector3 probeMotion = direction * probeDistance;
+
+    // Only engage when the player's current collision shape is blocked.
+    if (!TestMove(GlobalTransform, probeMotion))
+        return false;
+
+    Transform3D raised = GlobalTransform;
+    raised.Origin += Vector3.Up * maxStepHeight;
+
+    // If the raised shape still hits something, this is too tall or blocked
+    // overhead: leave the normal collision response untouched.
+    if (TestMove(raised, probeMotion))
+        return false;
+
+    Transform3D destination = raised;
+    destination.Origin += probeMotion;
+
+    KinematicCollision3D floorCollision = new KinematicCollision3D();
+    if (!TestMove(destination, Vector3.Down * (maxStepHeight + groundProbeDistance), floorCollision))
+        return false;
+
+    if (floorCollision.GetNormal().Y < 0.6f)
+        return false;
+
+    float downTravel = Mathf.Abs(floorCollision.GetTravel().Y);
+    float actualRise = maxStepHeight - downTravel;
+    if (actualRise < 0.04f || actualRise > maxStepHeight)
+        return false;
+
+    // Snap by only the measured obstacle height. No upward velocity is
+    // added, so this does not behave like a jump or launch the player.
+    GlobalPosition += Vector3.Up * actualRise;
+    velocity.Y = 0f;
+    return true;
 }
 
 private void UpdatePlayerFallAndVoidDamage(float dt)
@@ -2966,7 +3028,7 @@ private void UpdatePlayerFallAndVoidDamage(float dt)
 private void ApplySneakEdgeProtection(ref Vector3 velocity, float delta)
 {
     if (!_isCrouching || _isSliding || !IsOnFloor() || delta <= 0f ||
-        _playerCollision == null || _playerCapsule == null)
+        _playerCollision == null || _playerCylinder == null)
         return;
 
     Vector3 horizontalVelocity = new Vector3(velocity.X, 0f, velocity.Z);
@@ -3022,7 +3084,7 @@ private void ApplySneakEdgeProtection(ref Vector3 velocity, float delta)
 
 private bool HasSneakGroundSupport(Transform3D playerTransform)
 {
-    if (_playerCollision == null || _playerCapsule == null)
+    if (_playerCollision == null || _playerCylinder == null)
         return false;
 
     PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
@@ -3030,8 +3092,8 @@ private bool HasSneakGroundSupport(Transform3D playerTransform)
         return false;
 
     Vector3 capsuleCenter = playerTransform * _playerCollision.Position;
-    float footY = capsuleCenter.Y - (_playerCapsule.Height * 0.5f);
-    float sampleRadius = _playerCapsule.Radius * 0.78f;
+    float footY = capsuleCenter.Y - (_playerCylinder.Height * 0.5f);
+    float sampleRadius = _playerCylinder.Radius * 0.78f;
 
     // Nine downward rays cover the centre and the capsule's outer footprint.
     // Starting slightly above the feet also accommodates small floor steps.

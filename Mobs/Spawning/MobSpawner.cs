@@ -950,88 +950,76 @@ public partial class MobSpawner : Node3D
     private Vector3 FindSpawnPosition(
         MobDefinition definition)
     {
-        if (definition == null ||
-            definition.spawning == null)
-        {
+        if (definition == null || definition.spawning == null)
             return Vector3.Inf;
+
+        // The MobSpawner node is commonly at the world origin. In amplified
+        // worlds that can put its old ray start below the terrain (e.g. terrain
+        // around Y=100), so use the actual player as the spawn reference.
+        Node3D player = GetTree().GetFirstNodeInGroup("player") as Node3D;
+        Vector3 center = player != null && IsInstanceValid(player)
+            ? player.GlobalPosition
+            : GlobalPosition;
+
+        float minDistance = Mathf.Max(1f, definition.spawning.minSpawnDistance);
+        float maxDistance = Mathf.Max(minDistance, definition.spawning.maxSpawnDistance);
+
+        bool hostile = definition.behavior != null &&
+            string.Equals(definition.behavior.type, "hostile", StringComparison.OrdinalIgnoreCase);
+
+        // Each definition gets several ground probes. A single unlucky sample
+        // should not cancel an entire spawn tick in hilly terrain.
+        for (int attempt = 0; attempt < 12; attempt++)
+        {
+            float angle = _rng.RandfRange(0f, Mathf.Tau);
+            Vector3 direction = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+            float distance = _rng.RandfRange(minDistance, maxDistance);
+            Vector3 position = center + direction * distance;
+
+            Vector3 rayStart = new Vector3(position.X, center.Y + 256f, position.Z);
+            Vector3 rayEnd = new Vector3(position.X, center.Y - 256f, position.Z);
+
+            var query = PhysicsRayQueryParameters3D.Create(rayStart, rayEnd);
+            query.CollideWithAreas = false;
+            query.CollideWithBodies = true;
+
+            var result = GetWorld3D().DirectSpaceState.IntersectRay(query);
+            if (result.Count == 0 || !result.ContainsKey("position"))
+                continue;
+
+            Vector3 groundPosition = (Vector3)result["position"];
+            Vector3I groundBlockPosition = new Vector3I(
+                Mathf.FloorToInt(groundPosition.X),
+                Mathf.FloorToInt(groundPosition.Y - 0.05f),
+                Mathf.FloorToInt(groundPosition.Z));
+
+            ChunkManager world = ChunkManager.Instance;
+            if (world == null)
+                continue;
+
+            BlockState groundState = world.GetBlockAtWorld(groundBlockPosition);
+            if (groundState.IsAir())
+                continue;
+
+            BlockRegistry registry = BlockRegistry.Instance;
+            BlockResource groundResource = registry != null
+                ? registry.GetBlock(groundState.BlockId)
+                : null;
+
+            if (groundResource == null || !groundResource.IsSolid || groundResource.IsLiquid)
+                continue;
+
+            // Passive/neutral wildlife belongs on grass, not on stone, sand,
+            // cave floors, or the water surface. Hostiles can use any solid
+            // ground, but the definition picker only enables them at night.
+            if (!hostile && groundState.BlockId != "grass_block")
+                continue;
+
+            groundPosition.Y += 0.15f;
+            return groundPosition;
         }
 
-        float minDistance =
-            Mathf.Max(
-                1f,
-                definition.spawning.minSpawnDistance
-            );
-
-        float maxDistance =
-            Mathf.Max(
-                minDistance,
-                definition.spawning.maxSpawnDistance
-            );
-
-        float angle =
-            _rng.RandfRange(
-                0f,
-                Mathf.Tau
-            );
-
-        Vector3 direction =
-            new Vector3(
-                Mathf.Cos(angle),
-                0f,
-                Mathf.Sin(angle)
-            );
-
-        float distance =
-            _rng.RandfRange(
-                minDistance,
-                maxDistance
-            );
-
-        Vector3 position =
-            GlobalPosition +
-            direction * distance;
-
-        Vector3 rayStart =
-            position +
-            Vector3.Up * 32f;
-
-        Vector3 rayEnd =
-            position -
-            Vector3.Up * 32f;
-
-        var spaceState =
-            GetWorld3D().DirectSpaceState;
-
-        var query =
-            PhysicsRayQueryParameters3D.Create(
-                rayStart,
-                rayEnd
-            );
-
-        query.CollideWithAreas = false;
-        query.CollideWithBodies = true;
-
-        var result =
-            spaceState.IntersectRay(
-                query
-            );
-
-        if (result.Count == 0)
-            return Vector3.Inf;
-
-        if (!result.ContainsKey(
-            "position"))
-        {
-            return Vector3.Inf;
-        }
-
-        Vector3 groundPosition =
-            (Vector3)result["position"];
-
-        groundPosition.Y +=
-            0.15f;
-
-        return groundPosition;
+        return Vector3.Inf;
     }
 
     private bool IsDarkForHostileSpawn()

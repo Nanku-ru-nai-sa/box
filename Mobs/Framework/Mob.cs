@@ -208,6 +208,7 @@ public bool IsBig =>
     public float WallAvoidanceStrength = 1.5f;
 
     private float _stepCooldownTimer = 0f;
+    private readonly HashSet<Vector3I> _bambooOverlapCells = new();
 
     [Export]
 public float StepDuration = 0.3f;
@@ -2437,12 +2438,8 @@ private void RollAppearance()
         // CHECK WHETHER WE ARE ABOUT TO HIT A WALL
         // -----------------------------------------------------
 
-        if (IsMovementBlocked(direction))
+        if (IsMovementBlocked(direction, out bool bambooAhead))
         {
-            bool bambooAhead = IsBambooVoxelBlocking(
-                direction,
-                Mathf.Max(StepCheckDistance + 0.5f, 1.25f)
-            );
 
             // A player is a physical body. When the undead reaches
             // contact distance, stop pushing sideways around them and
@@ -2568,42 +2565,33 @@ private void RollAppearance()
     //
     // =========================================================
 
-    private bool IsMovementBlocked(
-        Vector3 direction)
+    private bool IsMovementBlocked(Vector3 direction)
     {
-        if (direction.LengthSquared() <
-            0.0001f)
-        {
+        return IsMovementBlocked(direction, out _);
+    }
+
+    private bool IsMovementBlocked(Vector3 direction, out bool bambooBlocked)
+    {
+        bambooBlocked = false;
+        if (direction.LengthSquared() < 0.0001f)
             return false;
-        }
 
         direction.Y = 0f;
         direction = direction.Normalized();
 
-        float checkDistance =
-            Mathf.Max(
-                StepCheckDistance,
-                0.15f
-            );
+        float checkDistance = Mathf.Max(StepCheckDistance, 0.15f);
+        Vector3 motion = direction * checkDistance;
 
-        // Bamboo's visible mesh is much narrower than its navigation
-        // footprint. Look a little farther ahead than the physical step test
-        // so mobs turn before they reach the stalk instead of pushing into it.
+        // Most movement is unobstructed. Test the actual collision first and
+        // only scan voxel data for bamboo when a physical obstacle is found.
+        // This avoids a multi-sample world lookup for every mob on every tick.
+        bool physicalBlocked = TestMove(GlobalTransform, motion);
+        if (!physicalBlocked)
+            return false;
+
         float bambooLookAhead = Mathf.Max(checkDistance + 0.5f, 1.25f);
-        if (IsBambooVoxelBlocking(direction, bambooLookAhead))
-            return true;
-
-        Transform3D testTransform =
-            GlobalTransform;
-
-        Vector3 motion =
-            direction *
-            checkDistance;
-
-        return TestMove(
-            testTransform,
-            motion
-        );
+        bambooBlocked = IsBambooVoxelBlocking(direction, bambooLookAhead);
+        return true;
     }
 
 
@@ -2663,7 +2651,8 @@ private void RollAppearance()
         // begins (for example, when bamboo grows beside or through them).
         // Remember those occupied cells so they can step OUT of them. Without
         // this escape allowance every possible direction can look blocked.
-        HashSet<Vector3I> alreadyOverlapping = new();
+        HashSet<Vector3I> alreadyOverlapping = _bambooOverlapCells;
+        alreadyOverlapping.Clear();
 
         for (int y = minY; y <= maxY; y++)
         {
@@ -2748,147 +2737,55 @@ private void RollAppearance()
     private bool TryStepUp(
         Vector3 direction)
     {
-        if (_stepCooldownTimer > 0f)
+        if (_stepCooldownTimer > 0f || !IsOnFloor() ||
+            !_collisionBuilt || _modelCollision == null ||
+            direction.LengthSquared() < 0.0001f)
             return false;
-
-        if (!IsOnFloor())
-            return false;
-
-        if (!_collisionBuilt ||
-            _modelCollision == null)
-        {
-            return false;
-        }
-
-        if (direction.LengthSquared() <
-            0.0001f)
-        {
-            return false;
-        }
 
         direction.Y = 0f;
         direction = direction.Normalized();
 
-        float step =
-            Mathf.Max(
-                0.1f,
-                StepHeight
-            );
+        float maxStep = Mathf.Clamp(StepHeight, 0.1f, 1.05f);
+        float forwardDistance = Mathf.Max(StepCheckDistance, 0.25f);
 
-        float forwardDistance =
-            Mathf.Max(
-                StepCheckDistance,
-                0.25f
-            );
-
-        // -----------------------------------------------------
-        // FIRST:
-        // Make sure the mob actually has an obstacle ahead.
-        // -----------------------------------------------------
-
-        if (!TestMove(
-                GlobalTransform,
-                direction * forwardDistance))
-        {
+        if (!TestMove(GlobalTransform, direction * forwardDistance))
             return false;
+
+        // Try the smallest rise first. The old code always lifted a full
+        // block, even for short obstacles, which caused awkward movement.
+        for (float step = 0.1f; step <= maxStep + 0.001f; step += 0.1f)
+        {
+            Transform3D raised = GlobalTransform;
+            raised.Origin += Vector3.Up * step;
+
+            if (TestMove(raised, direction * forwardDistance))
+                continue;
+
+            Transform3D destination = raised;
+            destination.Origin += direction * forwardDistance;
+
+            KinematicCollision3D floorCollision = new KinematicCollision3D();
+            if (!TestMove(destination, Vector3.Down * (step + 0.2f), floorCollision))
+                continue;
+
+            destination.Origin += floorCollision.GetTravel();
+
+            // Commit the validated step in one physics-safe move. The old
+            // vertical interpolation fought gravity/MoveAndSlide and could
+            // leave mobs scraping the obstacle they had already cleared.
+            _stepTimer = 0f;
+            _stepStartY = destination.Origin.Y;
+            _stepTargetY = destination.Origin.Y;
+            GlobalPosition = destination.Origin;
+
+            velocityAfterStep();
+            _stepCooldownTimer = StepCooldown;
+            _stuckCheckFailCount = 0;
+            _stuckCheckLastPosition = GlobalPosition;
+            return true;
         }
 
-        // -----------------------------------------------------
-        // SECOND:
-        // Raise the body by one block and move forward.
-        // -----------------------------------------------------
-
-        Transform3D raisedTransform =
-            GlobalTransform;
-
-        raisedTransform.Origin +=
-            Vector3.Up * step;
-
-        Vector3 raisedMotion =
-            direction *
-            forwardDistance;
-
-        KinematicCollision3D collision =
-            new KinematicCollision3D();
-
-        bool blockedAtRaisedPosition =
-            TestMove(
-                raisedTransform,
-                raisedMotion,
-                collision
-            );
-
-        if (blockedAtRaisedPosition)
-        {
-            // This is effectively a wall.
-            return false;
-        }
-
-        // -----------------------------------------------------
-        // THIRD:
-        // Make sure there is actually something underneath
-        // the raised position.
-        //
-        // We don't want a random vertical teleport.
-        // -----------------------------------------------------
-
-        Transform3D finalTransform =
-            raisedTransform;
-
-        finalTransform.Origin +=
-            direction *
-            forwardDistance;
-
-        KinematicCollision3D downwardCollision =
-            new KinematicCollision3D();
-
-        bool wouldCollideDownward =
-            TestMove(
-                finalTransform,
-                Vector3.Down * 0.25f,
-                downwardCollision
-            );
-
-        // A downward collision here is good: it means there
-        // is floor underneath the stepped position.
-        //
-        // If there isn't floor, allow normal movement/falling
-        // instead of creating an artificial step.
-        if (!wouldCollideDownward)
-        {
-            return false;
-        }
-
-        // -----------------------------------------------------
-        // APPLY THE STEP
-        // -----------------------------------------------------
-
-        _stepTimer = StepDuration;
-
-_stepStartY =
-    GlobalPosition.Y;
-
-_stepTargetY =
-    finalTransform.Origin.Y;
-
-GlobalPosition =
-    new Vector3(
-        finalTransform.Origin.X,
-        GlobalPosition.Y,
-        finalTransform.Origin.Z
-    );
-
-velocityAfterStep();
-
-_stepCooldownTimer =
-    StepCooldown;
-
-_stuckCheckFailCount = 0;
-
-_stuckCheckLastPosition =
-    GlobalPosition;
-
-return true;
+        return false;
     }
 
 
@@ -2923,51 +2820,47 @@ return true;
         Vector3 desired)
     {
         desired.Y = 0f;
-
-        if (desired.LengthSquared() <
-            0.0001f)
-        {
+        if (desired.LengthSquared() < 0.0001f)
             return Vector3.Zero;
-        }
 
-        desired =
-            desired.Normalized();
+        desired = desired.Normalized();
 
-        Vector3 left =
-            new Vector3(
-                -desired.Z,
+        // Two diagonal alternatives are enough for this lightweight
+        // steering system. The previous six-way fan multiplied physics and
+        // voxel checks every frame while a mob was blocked.
+        float[] angles =
+        {
+            Mathf.Pi / 4f,
+            -Mathf.Pi / 4f,
+            Mathf.Pi / 2f,
+            -Mathf.Pi / 2f
+        };
+
+        Vector3 bestDirection = Vector3.Zero;
+        float bestScore = float.NegativeInfinity;
+
+        foreach (float angle in angles)
+        {
+            float cosine = Mathf.Cos(angle);
+            float sine = Mathf.Sin(angle);
+            Vector3 candidate = new Vector3(
+                desired.X * cosine - desired.Z * sine,
                 0f,
-                desired.X
+                desired.X * sine + desired.Z * cosine
             ).Normalized();
 
-        Vector3 right =
-            -left;
+            if (!IsDirectionUsable(candidate))
+                continue;
 
-        // Try the side that gets us closer to the target.
-        float leftScore =
-            DirectionTargetScore(left);
-
-        float rightScore =
-            DirectionTargetScore(right);
-
-        if (leftScore >= rightScore)
-        {
-            if (IsDirectionUsable(left))
-                return left;
-
-            if (IsDirectionUsable(right))
-                return right;
-        }
-        else
-        {
-            if (IsDirectionUsable(right))
-                return right;
-
-            if (IsDirectionUsable(left))
-                return left;
+            float score = DirectionTargetScore(candidate);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestDirection = candidate;
+            }
         }
 
-        return Vector3.Zero;
+        return bestDirection;
     }
 
 
@@ -3015,78 +2908,17 @@ return true;
         direction.Y = 0f;
         direction = direction.Normalized();
 
-        if (!IsMovementBlocked(direction))
-            return true;
-
-        // A narrow bamboo mesh must still count as a full navigation obstacle.
-        if (IsBambooVoxelBlocking(
-                direction,
-                Mathf.Max(StepCheckDistance + 0.5f, 1.25f)))
-            return false;
-
-        return TryStepTestOnly(direction);
+        // Alternate routes are only used when their immediate corridor is
+        // clear. The direct route already gets the full one-block step test;
+        // repeating that multi-height test for every side direction caused
+        // many unnecessary physics queries.
+        return !IsMovementBlocked(direction);
     }
 
 
     // =========================================================
     // STEP TEST WITHOUT APPLYING
     // =========================================================
-
-    private bool TryStepTestOnly(
-        Vector3 direction)
-    {
-        if (!_collisionBuilt ||
-            !IsOnFloor())
-        {
-            return false;
-        }
-
-        float step =
-            Mathf.Max(
-                0.1f,
-                StepHeight
-            );
-
-        float distance =
-            Mathf.Max(
-                StepCheckDistance,
-                0.25f
-            );
-
-        Transform3D raised =
-            GlobalTransform;
-
-        raised.Origin +=
-            Vector3.Up * step;
-
-        KinematicCollision3D collision =
-            new KinematicCollision3D();
-
-        if (TestMove(
-                raised,
-                direction * distance,
-                collision))
-        {
-            return false;
-        }
-
-        Transform3D finalTransform =
-            raised;
-
-        finalTransform.Origin +=
-            direction *
-            distance;
-
-        KinematicCollision3D floorCollision =
-            new KinematicCollision3D();
-
-        return TestMove(
-            finalTransform,
-            Vector3.Down * 0.25f,
-            floorCollision
-        );
-    }
-
 
     // =========================================================
     // HIT FEEDBACK

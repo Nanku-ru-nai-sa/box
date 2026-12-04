@@ -2567,15 +2567,21 @@ public Vector3 GetWorldSpawnPosition()
                 string leavesId;
                 bool isPine = temp < -0.28f ||
                     (biome == Biome.Forest && speciesRoll < 0.25f);
+                bool isBirch = !isPine &&
+                    biome == Biome.Forest && speciesRoll < 0.60f;
 
                 if (isPine)
                 {
-                    logId = "pine_log";
+                    // Mature tree trunks use the dedicated 8x16x8 tree log.
+                    // The normal pine_log block remains a full 16x16x16 cube.
+                    logId = "pine_small_log";
                     leavesId = "pine_leaves";
                 }
-                else if (biome == Biome.Forest && speciesRoll < 0.60f)
+                else if (isBirch)
                 {
-                    logId = "birch_log";
+                    // Mature tree trunks use the dedicated 8x16x8 tree log.
+                    // The normal birch_log block remains a full 16x16x16 cube.
+                    logId = "birch_small_log";
                     leavesId = "birch_leaves";
                 }
                 else
@@ -2583,6 +2589,10 @@ public Vector3 GetWorldSpawnPosition()
                     logId = "oak_log";
                     leavesId = "oak_leaves";
                 }
+
+                // Birch and pine foliage uses the lower four bits of the
+                // 2x2x2 chisel mask (a half-height slab). Oak keeps full cubes.
+                byte leafMask = (isBirch || isPine) ? (byte)0x0F : (byte)0xFF;
 
                 int trunkHeight = isPine
                     ? 5 + _treeRng.RandiRange(0, 2)
@@ -2598,8 +2608,10 @@ public Vector3 GetWorldSpawnPosition()
                 // Pine uses a narrower, tapered crown; Oak and Birch retain
                 // the established rounded canopy profile.
                 int[] layerRadius = isPine
-                    ? new[] { 2, 1, 1, 0 }
-                    : new[] { 2, 2, 1, 1 };
+                    ? new[] { 2, 2, 1, 1, 0 }
+                    : isBirch
+                        ? new[] { 1, 1, 0 }
+                        : new[] { 2, 2, 1, 1 };
                 int canopyBaseY = localSurfaceY + trunkHeight - 1;
 
                 for (int layer = 0; layer < layerRadius.Length; layer++)
@@ -2620,18 +2632,18 @@ public Vector3 GetWorldSpawnPosition()
                             if (lx == 0 && lz == 0)
                                 chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = logId, BitMask = 0xFF });
                             else
-                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = leavesId, BitMask = 0xFF });
+                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = leavesId, BitMask = leafMask });
                         }
                     }
                 }
 
                 int trunkTopY = localSurfaceY + trunkHeight + 2;
                 if (trunkTopY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState { BlockId = leavesId, BitMask = 0xFF });
+                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
 
                 int topY = canopyBaseY + layerRadius.Length;
                 if (topY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = 0xFF });
+                    chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
             }
         }
     }

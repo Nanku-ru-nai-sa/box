@@ -4,7 +4,7 @@
 [ext_resource type="Script" uid="uid://c4ersv2a4gm7d" path="res://Player/PlayerCamera.cs" id="2_btcbx"]
 [ext_resource type="PackedScene" uid="uid://cqqtt3dkgru4r" path="res://Assets/Models/Player/player.gltf" id="3_player_model"]
 
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hvfyp"]
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_hvfyp"]
 radius = 0.4
 height = 1.8
 
@@ -33,7 +33,7 @@ collision_mask = 3
 target_position = Vector3(0, 0, -5)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=564389083]
-shape = SubResource("CapsuleShape3D_hvfyp")
+shape = SubResource("CylinderShape3D_hvfyp")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1907663862]
 visible = false
