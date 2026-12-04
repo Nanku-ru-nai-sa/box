@@ -2914,76 +2914,78 @@ if (_isBreaking)
 
 private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 {
-    // A tiny clearance margin is needed because the capsule's collision skin
-    // otherwise catches on the exact 0.5-unit top edge of an 8-pixel slab.
-    const float maxStepHeight = 0.55f;
-    const float stepIncrement = 0.025f;
+    // Tree/terrain half-slabs are 0.5 world units high. Keep a small
+    // clearance margin for the capsule's collision skin, but never step
+    // onto a full block.
+    const float maxStepHeight = 0.53f;
+    const float groundProbeDistance = 0.12f;
 
-    if (velocity.Y > 0f || _isFlying || _isInWater ||
+    if (velocity.Y > 0.01f || _isFlying || _isInWater ||
         IsMounted || _isClimbing || _isSliding || _playerCollision == null)
         return false;
 
-    // IsOnFloor can briefly be false on the physics tick where the capsule
-    // is still resting against the chunk mesh. Confirm contact with a short
-    // downward shape test so the half-step logic doesn't silently skip.
+    // Only step while supported by the ground. The short shape test covers
+    // the physics-frame gap where IsOnFloor() has not updated yet.
     bool grounded = IsOnFloor();
     if (!grounded)
     {
         KinematicCollision3D groundContact = new KinematicCollision3D();
-        grounded = TestMove(GlobalTransform, Vector3.Down * 0.08f, groundContact) &&
+        grounded = TestMove(GlobalTransform, Vector3.Down * groundProbeDistance, groundContact) &&
                    groundContact.GetNormal().Y >= 0.6f;
     }
     if (!grounded)
         return false;
 
     Vector3 horizontalMotion = new Vector3(velocity.X, 0f, velocity.Z) * dt;
-    if (horizontalMotion.LengthSquared() < 0.0001f)
+    float frameDistance = horizontalMotion.Length();
+    if (frameDistance < 0.0005f)
         return false;
 
-    // Probe slightly farther than this frame's travel. A CharacterBody can
-    // otherwise fail to report the ledge until its capsule is already pressed
-    // against the vertical face, leaving no useful movement margin.
-    Vector3 horizontalDirection = horizontalMotion.Normalized();
-    Vector3 stepProbeMotion = horizontalDirection *
-        Mathf.Max(horizontalMotion.Length() + 0.12f, 0.16f);
+    Vector3 direction = horizontalMotion / frameDistance;
 
-    // Leave ordinary unobstructed movement entirely to CharacterBody3D.
-    if (!TestMove(GlobalTransform, stepProbeMotion))
+    // Probe just beyond this frame's travel so the step is prepared before
+    // the capsule gets wedged against the vertical side. This works for
+    // forward, backward, strafing, and diagonal movement equally.
+    float probeDistance = Mathf.Max(frameDistance + 0.08f, 0.14f);
+    Vector3 probeMotion = direction * probeDistance;
+
+    if (!TestMove(GlobalTransform, probeMotion))
         return false;
 
-    // Find the smallest rise that clears the obstacle. Testing in small
-    // increments avoids lifting the player higher than the ledge requires.
-    for (float stepHeight = stepIncrement;
-         stepHeight <= maxStepHeight + 0.0001f;
-         stepHeight += stepIncrement)
-    {
-        Transform3D raised = GlobalTransform;
-        raised.Origin += Vector3.Up * stepHeight;
+    // A single half-height rise is more stable than repeatedly lifting the
+    // capsule in tiny increments. Validate clearance and a real landing
+    // surface before changing the player's position.
+    Transform3D raised = GlobalTransform;
+    raised.Origin += Vector3.Up * maxStepHeight;
 
-        if (TestMove(raised, stepProbeMotion))
-            continue;
+    if (TestMove(raised, probeMotion))
+        return false;
 
-        // Confirm there is a real, walkable floor at the destination rather
-        // than allowing the player to climb a wall or move out over a gap.
-        Transform3D destination = raised;
-        destination.Origin += stepProbeMotion;
+    Transform3D destination = raised;
+    destination.Origin += probeMotion;
 
-        KinematicCollision3D floorCollision = new KinematicCollision3D();
-        float downProbe = stepHeight + 0.2f;
-        if (!TestMove(destination, Vector3.Down * downProbe, floorCollision))
-            continue;
+    KinematicCollision3D floorCollision = new KinematicCollision3D();
+    float downDistance = maxStepHeight + 0.18f;
+    if (!TestMove(destination, Vector3.Down * downDistance, floorCollision))
+        return false;
 
-        if (floorCollision.GetNormal().Y < 0.6f)
-            continue;
+    Vector3 floorNormal = floorCollision.GetNormal();
+    if (floorNormal.Y < 0.6f)
+        return false;
 
-        // Raise just enough to clear the half-block. MoveAndSlide performs
-        // the forward movement once, preserving the normal walking controls.
-        GlobalPosition = raised.Origin;
-        velocity.Y = 0f;
-        return true;
-    }
+    // Do not allow this step probe to find ground substantially below the
+    // ledge we intended to climb.
+    float landingDrop = floorCollision.GetTravel().Length();
+    if (landingDrop > maxStepHeight + 0.12f)
+        return false;
 
-    return false;
+    // Lift only. CharacterBody3D performs the actual horizontal movement
+    // once in the normal MoveAndSlide() call below. A slight downward
+    // velocity engages floor snapping immediately after the lift, preventing
+    // the brief airborne state that made the player feel slippery.
+    GlobalPosition = raised.Origin;
+    velocity.Y = -1.0f;
+    return true;
 }
 
 private void UpdatePlayerFallAndVoidDamage(float dt)
