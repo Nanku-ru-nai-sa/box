@@ -190,7 +190,10 @@ public partial class MainMenu : Control
     private void SetMainScreenVisible(bool visible)
     {
         _buttonCol.Visible = visible;
-        _characterPanel.Visible = visible;
+
+        // Keep the live miniature character preview present while browsing
+        // Worlds, Adventures, and Settings. Only the main button column hides.
+        _characterPanel.Visible = true;
     }
 
     private void OnPlayPressed()
