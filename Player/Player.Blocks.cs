@@ -484,10 +484,18 @@ public partial class Player : CharacterBody3D
                             chunk.GlobalPosition +
                             new Vector3(bx + 0.5f, by + 0.5f, bz + 0.5f);
 
-                        var (chiselDropId, chiselDropCount) = GetDrop(b.BlockId);
-                        if (!string.IsNullOrEmpty(chiselDropId) && chiselDropCount > 0)
-                            SpawnItemDrop(chiselDropId, chiselDropCount, chiselDropPosition);
+                        if (IsTreeLeavesBlock(b.BlockId))
+                        {
+                            RollLeafDrops(b.BlockId, chiselDropPosition, false);
+                        }
+                        else
+                        {
+                            var (chiselDropId, chiselDropCount) = GetDrop(b.BlockId);
+                            if (!string.IsNullOrEmpty(chiselDropId) && chiselDropCount > 0)
+                                SpawnItemDrop(chiselDropId, chiselDropCount, chiselDropPosition);
+                        }
 
+                        RollBambooLeafBonus(b, chiselDropPosition, false);
                         chunk.SetBlock(bx, by, bz, BlockState.Air);
                     }
                     else
