@@ -112,6 +112,7 @@ public partial class ItemRegistry : Node
         ToolCrafting.LoadPersistedRecipes();
         RegisterBasicFlintTools();
         RegisterPilotHelmet();
+        RegisterChiselItem();
     }
 
     // Make the basic flint-and-stick versions available to the normal
@@ -148,6 +149,24 @@ public partial class ItemRegistry : Node
         helmet.GrantsWallClimb = true;
         helmet.GrantsDoubleJump = true;
         _items[helmet.ItemId] = helmet;
+    }
+
+    private void RegisterChiselItem()
+    {
+        var chisel = new ItemResource();
+        chisel.ItemId = "chisel";
+        chisel.DisplayName = "Chisel";
+        chisel.Description = "Removes one small section from a chiselable block.";
+        chisel.IsStackable = false;
+        chisel.MaxStackSize = 1;
+        chisel.IsChisel = true;
+        chisel.ToolType = "Chisel";
+
+        const string iconPath = "res://Assets/Textures/Items/chisel.png";
+        if (ResourceLoader.Exists(iconPath))
+            chisel.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
+        _items[chisel.ItemId] = chisel;
     }
 
     private void RegisterFarmingItem(string id, string name, bool stackable, string description)
