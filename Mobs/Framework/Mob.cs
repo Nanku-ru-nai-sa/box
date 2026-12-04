@@ -2781,14 +2781,13 @@ private void RollAppearance()
 
             destination.Origin += floorCollision.GetTravel();
 
-            _stepTimer = StepDuration;
-            _stepStartY = GlobalPosition.Y;
+            // Commit the validated step in one physics-safe move. The old
+            // vertical interpolation fought gravity/MoveAndSlide and could
+            // leave mobs scraping the obstacle they had already cleared.
+            _stepTimer = 0f;
+            _stepStartY = destination.Origin.Y;
             _stepTargetY = destination.Origin.Y;
-
-            GlobalPosition = new Vector3(
-                destination.Origin.X,
-                GlobalPosition.Y,
-                destination.Origin.Z);
+            GlobalPosition = destination.Origin;
 
             velocityAfterStep();
             _stepCooldownTimer = StepCooldown;
