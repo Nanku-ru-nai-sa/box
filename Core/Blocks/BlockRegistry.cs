@@ -249,11 +249,6 @@ public partial class BlockRegistry : Node
             speciesLog.TextureTop = logTop;
             speciesLog.TextureSide = logSide;
             speciesLog.TextureBottom = logTop;
-            if (species == "birch" || species == "pine")
-            {
-                speciesLog.IsCustomShape = true;
-                speciesLog.CustomShapeSize = new Vector3(0.5f, 1f, 0.5f);
-            }
             // Placement aligns the end-grain axis with the face the player targets.
             speciesLog.IsAxisOrientedLog = true;
             speciesLog.Drops = new[] { species + "_log" };
