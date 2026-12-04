@@ -2388,7 +2388,7 @@ public bool IsMounted =>
         }
         else
         {
-            _playerCapsule.Height = _standingCapsuleHeight;
+            _playerCylinder.Height = _standingCapsuleHeight;
             _playerCollision.Position = _standingCollisionPosition;
         }
     }
@@ -3029,7 +3029,7 @@ private void UpdatePlayerFallAndVoidDamage(float dt)
 private void ApplySneakEdgeProtection(ref Vector3 velocity, float delta)
 {
     if (!_isCrouching || _isSliding || !IsOnFloor() || delta <= 0f ||
-        _playerCollision == null || _playerCapsule == null)
+        _playerCollision == null || _playerCylinder == null)
         return;
 
     Vector3 horizontalVelocity = new Vector3(velocity.X, 0f, velocity.Z);
@@ -3085,7 +3085,7 @@ private void ApplySneakEdgeProtection(ref Vector3 velocity, float delta)
 
 private bool HasSneakGroundSupport(Transform3D playerTransform)
 {
-    if (_playerCollision == null || _playerCapsule == null)
+    if (_playerCollision == null || _playerCylinder == null)
         return false;
 
     PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
@@ -3093,8 +3093,8 @@ private bool HasSneakGroundSupport(Transform3D playerTransform)
         return false;
 
     Vector3 capsuleCenter = playerTransform * _playerCollision.Position;
-    float footY = capsuleCenter.Y - (_playerCapsule.Height * 0.5f);
-    float sampleRadius = _playerCapsule.Radius * 0.78f;
+    float footY = capsuleCenter.Y - (_playerCylinder.Height * 0.5f);
+    float sampleRadius = _playerCylinder.Radius * 0.78f;
 
     // Nine downward rays cover the centre and the capsule's outer footprint.
     // Starting slightly above the feet also accommodates small floor steps.
