@@ -633,7 +633,10 @@ public partial class TreeGrowth
     }
 
     private static string GetTreeLeavesId(string species) => species + "_leaves";
-    private static string GetTreeLogId(string species) => species + "_log";
+    private static string GetTreeLogId(string species) =>
+        species == "birch" || species == "pine"
+            ? species + "_small_log"
+            : species + "_log";
 
     private static string GetTreeStageBlockId(string species, string stage)
     {
@@ -886,7 +889,7 @@ public partial class TreeGrowth
 
     private void GrowToBirchMatureTree(Vector3I basePosition, int extraHeight)
     {
-        const string logId = "birch_log";
+        const string logId = "birch_small_log";
         const string leavesId = "birch_leaves";
 
         // Clear the stage-4 crown before rebuilding it at the selected height.
@@ -926,7 +929,7 @@ public partial class TreeGrowth
 
     private void GrowToPineMatureTree(Vector3I basePosition, int extraHeight)
     {
-        const string logId = "pine_log";
+        const string logId = "pine_small_log";
         const string leavesId = "pine_leaves";
 
         // Clear the old stage-4 cone, then rebuild the whole crown higher.
