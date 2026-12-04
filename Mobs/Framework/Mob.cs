@@ -2580,15 +2580,18 @@ private void RollAppearance()
         direction = direction.Normalized();
 
         float checkDistance = Mathf.Max(StepCheckDistance, 0.15f);
-        float bambooLookAhead = Mathf.Max(checkDistance + 0.5f, 1.25f);
-
-        // Run the expensive voxel scan once and return its result to the
-        // caller; previously the same corridor was scanned again immediately.
-        bambooBlocked = IsBambooVoxelBlocking(direction, bambooLookAhead);
-
         Vector3 motion = direction * checkDistance;
+
+        // Most movement is unobstructed. Test the actual collision first and
+        // only scan voxel data for bamboo when a physical obstacle is found.
+        // This avoids a multi-sample world lookup for every mob on every tick.
         bool physicalBlocked = TestMove(GlobalTransform, motion);
-        return bambooBlocked || physicalBlocked;
+        if (!physicalBlocked)
+            return false;
+
+        float bambooLookAhead = Mathf.Max(checkDistance + 0.5f, 1.25f);
+        bambooBlocked = IsBambooVoxelBlocking(direction, bambooLookAhead);
+        return true;
     }
 
 
