@@ -2904,9 +2904,59 @@ if (_isBreaking)
         return;
     }
 
+    // Automatically climb small voxel ledges without requiring a jump.
+    TryPlayerAutoStep(ref velocity, dt);
+
     Velocity = velocity;
 
     MoveAndSlide();
+}
+
+private bool TryPlayerAutoStep(ref Vector3 velocity, float dt)
+{
+    const float maxStepHeight = 0.5f; // 8 pixels in a 16-pixel block
+    const float stepIncrement = 0.05f;
+
+    if (!IsOnFloor() || velocity.Y > 0f || _isFlying ||
+        _isInWater || IsMounted || _isClimbing ||
+        _isSliding || _playerCollision == null)
+        return false;
+
+    Vector3 horizontalMotion = new Vector3(velocity.X, 0f, velocity.Z) * dt;
+    if (horizontalMotion.LengthSquared() < 0.0001f)
+        return false;
+
+    if (!TestMove(GlobalTransform, horizontalMotion))
+        return false;
+
+    // Try the smallest rise that clears the obstacle, up to half a block.
+    for (float stepHeight = stepIncrement;
+         stepHeight <= maxStepHeight + 0.0001f;
+         stepHeight += stepIncrement)
+    {
+        Transform3D raised = GlobalTransform;
+        raised.Origin += Vector3.Up * stepHeight;
+
+        if (TestMove(raised, horizontalMotion))
+            continue;
+
+        Transform3D destination = raised;
+        destination.Origin += horizontalMotion;
+
+        KinematicCollision3D floorCollision = new KinematicCollision3D();
+        float downProbe = stepHeight + 0.15f;
+        if (!TestMove(destination, Vector3.Down * downProbe, floorCollision))
+            continue;
+
+        // Snap to the actual surface rather than leaving the player floating
+        // at the maximum test height.
+        destination.Origin += floorCollision.GetTravel();
+        GlobalPosition = destination.Origin;
+        velocity.Y = 0f;
+        return true;
+    }
+
+    return false;
 }
 
 private void UpdatePlayerFallAndVoidDamage(float dt)
