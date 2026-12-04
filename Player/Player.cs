@@ -125,7 +125,6 @@ public partial class Player : CharacterBody3D
     private int _dragOrigCount = 0;
     private int _dragLastSlot = -1;
     private CollisionShape3D _playerCollision;
-    private float 
     private Control _inventoryScreen;
     private bool _inventoryOpen = false;
     private bool _showChunkBorders = false;
