@@ -208,6 +208,7 @@ public bool IsBig =>
     public float WallAvoidanceStrength = 1.5f;
 
     private float _stepCooldownTimer = 0f;
+    private readonly HashSet<Vector3I> _bambooOverlapCells = new();
 
     [Export]
 public float StepDuration = 0.3f;
@@ -2437,12 +2438,8 @@ private void RollAppearance()
         // CHECK WHETHER WE ARE ABOUT TO HIT A WALL
         // -----------------------------------------------------
 
-        if (IsMovementBlocked(direction))
+        if (IsMovementBlocked(direction, out bool bambooAhead))
         {
-            bool bambooAhead = IsBambooVoxelBlocking(
-                direction,
-                Mathf.Max(StepCheckDistance + 0.5f, 1.25f)
-            );
 
             // A player is a physical body. When the undead reaches
             // contact distance, stop pushing sideways around them and
@@ -2568,42 +2565,30 @@ private void RollAppearance()
     //
     // =========================================================
 
-    private bool IsMovementBlocked(
-        Vector3 direction)
+    private bool IsMovementBlocked(Vector3 direction)
     {
-        if (direction.LengthSquared() <
-            0.0001f)
-        {
+        return IsMovementBlocked(direction, out _);
+    }
+
+    private bool IsMovementBlocked(Vector3 direction, out bool bambooBlocked)
+    {
+        bambooBlocked = false;
+        if (direction.LengthSquared() < 0.0001f)
             return false;
-        }
 
         direction.Y = 0f;
         direction = direction.Normalized();
 
-        float checkDistance =
-            Mathf.Max(
-                StepCheckDistance,
-                0.15f
-            );
-
-        // Bamboo's visible mesh is much narrower than its navigation
-        // footprint. Look a little farther ahead than the physical step test
-        // so mobs turn before they reach the stalk instead of pushing into it.
+        float checkDistance = Mathf.Max(StepCheckDistance, 0.15f);
         float bambooLookAhead = Mathf.Max(checkDistance + 0.5f, 1.25f);
-        if (IsBambooVoxelBlocking(direction, bambooLookAhead))
-            return true;
 
-        Transform3D testTransform =
-            GlobalTransform;
+        // Run the expensive voxel scan once and return its result to the
+        // caller; previously the same corridor was scanned again immediately.
+        bambooBlocked = IsBambooVoxelBlocking(direction, bambooLookAhead);
 
-        Vector3 motion =
-            direction *
-            checkDistance;
-
-        return TestMove(
-            testTransform,
-            motion
-        );
+        Vector3 motion = direction * checkDistance;
+        bool physicalBlocked = TestMove(GlobalTransform, motion);
+        return bambooBlocked || physicalBlocked;
     }
 
 
@@ -2663,7 +2648,8 @@ private void RollAppearance()
         // begins (for example, when bamboo grows beside or through them).
         // Remember those occupied cells so they can step OUT of them. Without
         // this escape allowance every possible direction can look blocked.
-        HashSet<Vector3I> alreadyOverlapping = new();
+        HashSet<Vector3I> alreadyOverlapping = _bambooOverlapCells;
+        alreadyOverlapping.Clear();
 
         for (int y = minY; y <= maxY; y++)
         {
@@ -2836,17 +2822,13 @@ private void RollAppearance()
 
         desired = desired.Normalized();
 
-        // Check a wider fan of routes around obstacles, not only hard
-        // left/right turns. This makes cornering and uneven terrain less
-        // likely to trap mobs in a repeated side-to-side steering loop.
+        // Two diagonal alternatives are enough for this lightweight
+        // steering system. The previous six-way fan multiplied physics and
+        // voxel checks every frame while a mob was blocked.
         float[] angles =
         {
             Mathf.Pi / 4f,
-            -Mathf.Pi / 4f,
-            Mathf.Pi / 2f,
-            -Mathf.Pi / 2f,
-            3f * Mathf.Pi / 4f,
-            -3f * Mathf.Pi / 4f
+            -Mathf.Pi / 4f
         };
 
         Vector3 bestDirection = Vector3.Zero;
@@ -2921,56 +2903,17 @@ private void RollAppearance()
         direction.Y = 0f;
         direction = direction.Normalized();
 
-        if (!IsMovementBlocked(direction))
-            return true;
-
-        // A narrow bamboo mesh must still count as a full navigation obstacle.
-        if (IsBambooVoxelBlocking(
-                direction,
-                Mathf.Max(StepCheckDistance + 0.5f, 1.25f)))
-            return false;
-
-        return TryStepTestOnly(direction);
+        // Alternate routes are only used when their immediate corridor is
+        // clear. The direct route already gets the full one-block step test;
+        // repeating that multi-height test for every side direction caused
+        // many unnecessary physics queries.
+        return !IsMovementBlocked(direction);
     }
 
 
     // =========================================================
     // STEP TEST WITHOUT APPLYING
     // =========================================================
-
-    private bool TryStepTestOnly(
-        Vector3 direction)
-    {
-        if (!_collisionBuilt || !IsOnFloor())
-            return false;
-
-        direction.Y = 0f;
-        if (direction.LengthSquared() < 0.0001f)
-            return false;
-
-        direction = direction.Normalized();
-        float maxStep = Mathf.Clamp(StepHeight, 0.1f, 1.05f);
-        float distance = Mathf.Max(StepCheckDistance, 0.25f);
-
-        for (float step = 0.1f; step <= maxStep + 0.001f; step += 0.1f)
-        {
-            Transform3D raised = GlobalTransform;
-            raised.Origin += Vector3.Up * step;
-
-            if (TestMove(raised, direction * distance))
-                continue;
-
-            Transform3D destination = raised;
-            destination.Origin += direction * distance;
-
-            KinematicCollision3D floorCollision = new KinematicCollision3D();
-            if (TestMove(destination, Vector3.Down * (step + 0.2f), floorCollision))
-                return true;
-        }
-
-        return false;
-    }
-
 
     // =========================================================
     // HIT FEEDBACK
