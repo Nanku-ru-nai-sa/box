@@ -2748,147 +2748,56 @@ private void RollAppearance()
     private bool TryStepUp(
         Vector3 direction)
     {
-        if (_stepCooldownTimer > 0f)
+        if (_stepCooldownTimer > 0f || !IsOnFloor() ||
+            !_collisionBuilt || _modelCollision == null ||
+            direction.LengthSquared() < 0.0001f)
             return false;
-
-        if (!IsOnFloor())
-            return false;
-
-        if (!_collisionBuilt ||
-            _modelCollision == null)
-        {
-            return false;
-        }
-
-        if (direction.LengthSquared() <
-            0.0001f)
-        {
-            return false;
-        }
 
         direction.Y = 0f;
         direction = direction.Normalized();
 
-        float step =
-            Mathf.Max(
-                0.1f,
-                StepHeight
-            );
+        float maxStep = Mathf.Clamp(StepHeight, 0.1f, 1.05f);
+        float forwardDistance = Mathf.Max(StepCheckDistance, 0.25f);
 
-        float forwardDistance =
-            Mathf.Max(
-                StepCheckDistance,
-                0.25f
-            );
-
-        // -----------------------------------------------------
-        // FIRST:
-        // Make sure the mob actually has an obstacle ahead.
-        // -----------------------------------------------------
-
-        if (!TestMove(
-                GlobalTransform,
-                direction * forwardDistance))
-        {
+        if (!TestMove(GlobalTransform, direction * forwardDistance))
             return false;
+
+        // Try the smallest rise first. The old code always lifted a full
+        // block, even for short obstacles, which caused awkward movement.
+        for (float step = 0.1f; step <= maxStep + 0.001f; step += 0.1f)
+        {
+            Transform3D raised = GlobalTransform;
+            raised.Origin += Vector3.Up * step;
+
+            if (TestMove(raised, direction * forwardDistance))
+                continue;
+
+            Transform3D destination = raised;
+            destination.Origin += direction * forwardDistance;
+
+            KinematicCollision3D floorCollision = new KinematicCollision3D();
+            if (!TestMove(destination, Vector3.Down * (step + 0.2f), floorCollision))
+                continue;
+
+            destination.Origin += floorCollision.GetTravel();
+
+            _stepTimer = StepDuration;
+            _stepStartY = GlobalPosition.Y;
+            _stepTargetY = destination.Origin.Y;
+
+            GlobalPosition = new Vector3(
+                destination.Origin.X,
+                GlobalPosition.Y,
+                destination.Origin.Z);
+
+            velocityAfterStep();
+            _stepCooldownTimer = StepCooldown;
+            _stuckCheckFailCount = 0;
+            _stuckCheckLastPosition = GlobalPosition;
+            return true;
         }
 
-        // -----------------------------------------------------
-        // SECOND:
-        // Raise the body by one block and move forward.
-        // -----------------------------------------------------
-
-        Transform3D raisedTransform =
-            GlobalTransform;
-
-        raisedTransform.Origin +=
-            Vector3.Up * step;
-
-        Vector3 raisedMotion =
-            direction *
-            forwardDistance;
-
-        KinematicCollision3D collision =
-            new KinematicCollision3D();
-
-        bool blockedAtRaisedPosition =
-            TestMove(
-                raisedTransform,
-                raisedMotion,
-                collision
-            );
-
-        if (blockedAtRaisedPosition)
-        {
-            // This is effectively a wall.
-            return false;
-        }
-
-        // -----------------------------------------------------
-        // THIRD:
-        // Make sure there is actually something underneath
-        // the raised position.
-        //
-        // We don't want a random vertical teleport.
-        // -----------------------------------------------------
-
-        Transform3D finalTransform =
-            raisedTransform;
-
-        finalTransform.Origin +=
-            direction *
-            forwardDistance;
-
-        KinematicCollision3D downwardCollision =
-            new KinematicCollision3D();
-
-        bool wouldCollideDownward =
-            TestMove(
-                finalTransform,
-                Vector3.Down * 0.25f,
-                downwardCollision
-            );
-
-        // A downward collision here is good: it means there
-        // is floor underneath the stepped position.
-        //
-        // If there isn't floor, allow normal movement/falling
-        // instead of creating an artificial step.
-        if (!wouldCollideDownward)
-        {
-            return false;
-        }
-
-        // -----------------------------------------------------
-        // APPLY THE STEP
-        // -----------------------------------------------------
-
-        _stepTimer = StepDuration;
-
-_stepStartY =
-    GlobalPosition.Y;
-
-_stepTargetY =
-    finalTransform.Origin.Y;
-
-GlobalPosition =
-    new Vector3(
-        finalTransform.Origin.X,
-        GlobalPosition.Y,
-        finalTransform.Origin.Z
-    );
-
-velocityAfterStep();
-
-_stepCooldownTimer =
-    StepCooldown;
-
-_stuckCheckFailCount = 0;
-
-_stuckCheckLastPosition =
-    GlobalPosition;
-
-return true;
+        return false;
     }
 
 
@@ -2923,51 +2832,49 @@ return true;
         Vector3 desired)
     {
         desired.Y = 0f;
-
-        if (desired.LengthSquared() <
-            0.0001f)
-        {
+        if (desired.LengthSquared() < 0.0001f)
             return Vector3.Zero;
-        }
 
-        desired =
-            desired.Normalized();
+        desired = desired.Normalized();
 
-        Vector3 left =
-            new Vector3(
-                -desired.Z,
+        // Check a wider fan of routes around obstacles, not only hard
+        // left/right turns. This makes cornering and uneven terrain less
+        // likely to trap mobs in a repeated side-to-side steering loop.
+        float[] angles =
+        {
+            Mathf.Pi / 4f,
+            -Mathf.Pi / 4f,
+            Mathf.Pi / 2f,
+            -Mathf.Pi / 2f,
+            3f * Mathf.Pi / 4f,
+            -3f * Mathf.Pi / 4f
+        };
+
+        Vector3 bestDirection = Vector3.Zero;
+        float bestScore = float.NegativeInfinity;
+
+        foreach (float angle in angles)
+        {
+            float cosine = Mathf.Cos(angle);
+            float sine = Mathf.Sin(angle);
+            Vector3 candidate = new Vector3(
+                desired.X * cosine - desired.Z * sine,
                 0f,
-                desired.X
+                desired.X * sine + desired.Z * cosine
             ).Normalized();
 
-        Vector3 right =
-            -left;
+            if (!IsDirectionUsable(candidate))
+                continue;
 
-        // Try the side that gets us closer to the target.
-        float leftScore =
-            DirectionTargetScore(left);
-
-        float rightScore =
-            DirectionTargetScore(right);
-
-        if (leftScore >= rightScore)
-        {
-            if (IsDirectionUsable(left))
-                return left;
-
-            if (IsDirectionUsable(right))
-                return right;
-        }
-        else
-        {
-            if (IsDirectionUsable(right))
-                return right;
-
-            if (IsDirectionUsable(left))
-                return left;
+            float score = DirectionTargetScore(candidate);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestDirection = candidate;
+            }
         }
 
-        return Vector3.Zero;
+        return bestDirection;
     }
 
 
@@ -3035,56 +2942,34 @@ return true;
     private bool TryStepTestOnly(
         Vector3 direction)
     {
-        if (!_collisionBuilt ||
-            !IsOnFloor())
-        {
+        if (!_collisionBuilt || !IsOnFloor())
             return false;
+
+        direction.Y = 0f;
+        if (direction.LengthSquared() < 0.0001f)
+            return false;
+
+        direction = direction.Normalized();
+        float maxStep = Mathf.Clamp(StepHeight, 0.1f, 1.05f);
+        float distance = Mathf.Max(StepCheckDistance, 0.25f);
+
+        for (float step = 0.1f; step <= maxStep + 0.001f; step += 0.1f)
+        {
+            Transform3D raised = GlobalTransform;
+            raised.Origin += Vector3.Up * step;
+
+            if (TestMove(raised, direction * distance))
+                continue;
+
+            Transform3D destination = raised;
+            destination.Origin += direction * distance;
+
+            KinematicCollision3D floorCollision = new KinematicCollision3D();
+            if (TestMove(destination, Vector3.Down * (step + 0.2f), floorCollision))
+                return true;
         }
 
-        float step =
-            Mathf.Max(
-                0.1f,
-                StepHeight
-            );
-
-        float distance =
-            Mathf.Max(
-                StepCheckDistance,
-                0.25f
-            );
-
-        Transform3D raised =
-            GlobalTransform;
-
-        raised.Origin +=
-            Vector3.Up * step;
-
-        KinematicCollision3D collision =
-            new KinematicCollision3D();
-
-        if (TestMove(
-                raised,
-                direction * distance,
-                collision))
-        {
-            return false;
-        }
-
-        Transform3D finalTransform =
-            raised;
-
-        finalTransform.Origin +=
-            direction *
-            distance;
-
-        KinematicCollision3D floorCollision =
-            new KinematicCollision3D();
-
-        return TestMove(
-            finalTransform,
-            Vector3.Down * 0.25f,
-            floorCollision
-        );
+        return false;
     }
 
 
