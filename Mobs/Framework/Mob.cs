@@ -241,6 +241,16 @@ private float _stepTargetY = 0f;
     private bool _pausedForDistance = false;
     private uint _distanceLodOriginalCollisionLayer;
     private uint _distanceLodOriginalCollisionMask;
+
+    // Keep CharacterBody physics at the normal rate, but stagger expensive
+    // creature decisions and procedural visuals across the crowd.
+    private const float MobAiThinkInterval = 0.15f; // about 6-7 AI decisions/sec
+    private const float MobVisualUpdateInterval = 0.05f; // 20 visual updates/sec
+    private float _aiThinkTimer;
+    private float _aiAccumulatedDelta;
+    private float _visualUpdateTimer;
+    private float _visualAccumulatedDelta;
+
     private const float MobSimulationSleepDistanceSquared = 64f * 64f;
     private const float MobSimulationWakeDistanceSquared = 56f * 56f;
 
@@ -481,6 +491,12 @@ private float _stepTargetY = 0f;
         AddToGroup("mobs");
 
         _rng.Randomize();
+
+        // Desynchronize periodic work so a whole herd does not think,
+        // animate, or run distance checks on the same frame.
+        _aiThinkTimer = _rng.RandfRange(0f, MobAiThinkInterval);
+        _distanceLodTimer = _rng.RandfRange(0f, 0.5f);
+        _visualUpdateTimer = _rng.RandfRange(0f, MobVisualUpdateInterval);
 
         LoadDefinition();
         RollAppearance();
@@ -1979,6 +1995,30 @@ private void RollAppearance()
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+
+        // Physics and MoveAndSlide remain on the fixed physics tick for
+        // stable collisions. The heavier AI and visual work use staggered,
+        // accumulated intervals instead of running 60 times per second.
+        _aiThinkTimer -= dt;
+        _aiAccumulatedDelta += dt;
+        bool runAiThink = _aiThinkTimer <= 0f;
+        float aiDt = _aiAccumulatedDelta;
+        if (runAiThink)
+        {
+            _aiThinkTimer = MobAiThinkInterval;
+            _aiAccumulatedDelta = 0f;
+        }
+
+        _visualUpdateTimer -= dt;
+        _visualAccumulatedDelta += dt;
+        bool updateVisuals = _visualUpdateTimer <= 0f;
+        float visualDt = _visualAccumulatedDelta;
+        if (updateVisuals)
+        {
+            _visualUpdateTimer = MobVisualUpdateInterval;
+            _visualAccumulatedDelta = 0f;
+        }
+
         UpdateMobFallAndVoidDamage(dt);
 
         if (UpdateDayDespawn(dt))
@@ -2042,7 +2082,10 @@ private void RollAppearance()
             _breedCooldownTimer -= dt;
         }
 
-        if (_breedingReady &&
+        // Partner searches scan the nearby mob population. Run them at the
+        // staggered AI cadence instead of once per physics frame.
+        if (runAiThink &&
+            _breedingReady &&
             !_isBreeding &&
             !_isBaby &&
             _breedCooldownTimer <= 0f)
@@ -2180,21 +2223,24 @@ private void RollAppearance()
             velocity.X = 0f;
             velocity.Z = 0f;
 
-            if (_animation != null)
+            if (updateVisuals)
             {
-                Node3D lookTarget =
-                    _hostileTarget != null && IsInstanceValid(_hostileTarget)
-                        ? _hostileTarget
-                        : _player;
+                if (_animation != null)
+                {
+                    Node3D lookTarget =
+                        _hostileTarget != null && IsInstanceValid(_hostileTarget)
+                            ? _hostileTarget
+                            : _player;
 
-                _animation.SetLookTarget(lookTarget);
-                _animation.Update(
-                    dt,
-                    velocity
-                );
+                    _animation.SetLookTarget(lookTarget);
+                    _animation.Update(
+                        visualDt,
+                        velocity
+                    );
+                }
+
+                UpdateHealthBar();
             }
-
-            UpdateHealthBar();
 
             ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
@@ -2257,35 +2303,41 @@ private void RollAppearance()
             // AI
             // -------------------------------------------------
 
-            UpdateState(dt);
+            if (runAiThink)
+            {
+                UpdateState(aiDt);
 
-            RunState(dt);
+                RunState(aiDt);
 
-            ApplySimpleAIMovement(
-                dt,
-                ref velocity
-            );
+                ApplySimpleAIMovement(
+                    aiDt,
+                    ref velocity
+                );
+            }
         }
 
         // -----------------------------------------------------
         // VISUALS
         // -----------------------------------------------------
 
-        if (_animation != null)
+        if (updateVisuals)
         {
-            Node3D lookTarget =
-                _hostileTarget != null && IsInstanceValid(_hostileTarget)
-                    ? _hostileTarget
-                    : _player;
+            if (_animation != null)
+            {
+                Node3D lookTarget =
+                    _hostileTarget != null && IsInstanceValid(_hostileTarget)
+                        ? _hostileTarget
+                        : _player;
 
-            _animation.SetLookTarget(lookTarget);
-            _animation.Update(
-                dt,
-                velocity
-            );
+                _animation.SetLookTarget(lookTarget);
+                _animation.Update(
+                    visualDt,
+                    velocity
+                );
+            }
+
+            UpdateHealthBar();
         }
-
-        UpdateHealthBar();
 
         ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
