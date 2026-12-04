@@ -2919,9 +2919,21 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
     const float maxStepHeight = 0.55f;
     const float stepIncrement = 0.025f;
 
-    if (!IsOnFloor() || velocity.Y > 0f || _isFlying ||
-        _isInWater || IsMounted || _isClimbing ||
-        _isSliding || _playerCollision == null)
+    if (velocity.Y > 0f || _isFlying || _isInWater ||
+        IsMounted || _isClimbing || _isSliding || _playerCollision == null)
+        return false;
+
+    // IsOnFloor can briefly be false on the physics tick where the capsule
+    // is still resting against the chunk mesh. Confirm contact with a short
+    // downward shape test so the half-step logic doesn't silently skip.
+    bool grounded = IsOnFloor();
+    if (!grounded)
+    {
+        KinematicCollision3D groundContact = new KinematicCollision3D();
+        grounded = TestMove(GlobalTransform, Vector3.Down * 0.08f, groundContact) &&
+                   groundContact.GetNormal().Y >= 0.6f;
+    }
+    if (!grounded)
         return false;
 
     Vector3 horizontalMotion = new Vector3(velocity.X, 0f, velocity.Z) * dt;
