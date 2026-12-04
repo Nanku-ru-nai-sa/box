@@ -2572,12 +2572,16 @@ public Vector3 GetWorldSpawnPosition()
 
                 if (isPine)
                 {
-                    logId = "pine_log";
+                    // Mature tree trunks use the dedicated 8x16x8 tree log.
+                    // The normal pine_log block remains a full 16x16x16 cube.
+                    logId = "pine_small_log";
                     leavesId = "pine_leaves";
                 }
                 else if (isBirch)
                 {
-                    logId = "birch_log";
+                    // Mature tree trunks use the dedicated 8x16x8 tree log.
+                    // The normal birch_log block remains a full 16x16x16 cube.
+                    logId = "birch_small_log";
                     leavesId = "birch_leaves";
                 }
                 else
