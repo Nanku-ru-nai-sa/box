@@ -447,6 +447,65 @@ public partial class Player : CharacterBody3D
             return;
         }
 
+        // A held chisel removes exactly the 2x2x2 sub-block under the
+        // crosshair. The remaining bit mask is written through Chunk.SetBlock,
+        // so normal chunk persistence saves the sculpted state.
+        InventorySlot selectedSlot = _inventory.Slots[MainInvSize + _selectedSlot];
+        string heldItemId = selectedSlot.IsEmpty ? "" : selectedSlot.ItemId;
+        ItemResource heldItemResource =
+            string.IsNullOrEmpty(heldItemId)
+                ? null
+                : ItemRegistry.Instance?.GetItem(heldItemId);
+
+        if (heldItemResource != null && heldItemResource.IsChisel)
+        {
+            BlockResource targetResource =
+                BlockRegistry.Instance?.GetBlock(b.BlockId);
+
+            if (targetResource != null && targetResource.CanChisel)
+            {
+                Vector3 hitInsideBlock =
+                    _rayCast.GetCollisionPoint()
+                    - _rayCast.GetCollisionNormal() * 0.001f
+                    - chunk.GlobalPosition
+                    - new Vector3(bx, by, bz);
+
+                int halfX = hitInsideBlock.X >= 0.5f ? 1 : 0;
+                int halfY = hitInsideBlock.Y >= 0.5f ? 1 : 0;
+                int halfZ = hitInsideBlock.Z >= 0.5f ? 1 : 0;
+                int bitIndex = halfX + (halfZ * 2) + (halfY * 4);
+
+                if (b.IsBitActive(bitIndex))
+                {
+                    b.SetBit(bitIndex, false);
+                    if (b.BitMask == 0)
+                    {
+                        Vector3 chiselDropPosition =
+                            chunk.GlobalPosition +
+                            new Vector3(bx + 0.5f, by + 0.5f, bz + 0.5f);
+
+                        var (chiselDropId, chiselDropCount) = GetDrop(b.BlockId);
+                        if (!string.IsNullOrEmpty(chiselDropId) && chiselDropCount > 0)
+                            SpawnItemDrop(chiselDropId, chiselDropCount, chiselDropPosition);
+
+                        chunk.SetBlock(bx, by, bz, BlockState.Air);
+                    }
+                    else
+                    {
+                        chunk.SetBlock(bx, by, bz, b);
+                    }
+
+                    _breakOverlay?.ResetTarget();
+                    _breakHitCount = 0;
+                    _breakTargetBlockId = b.BlockId;
+                    DamageHeldToolDurability();
+                }
+
+                ResetBreak();
+                return;
+            }
+        }
+
         // Crops are harvested directly instead of using normal block mining.
         Vector3I cropWorldPosition = new Vector3I(
             chunk.ChunkPosition.X * Chunk.SIZE + bx,
