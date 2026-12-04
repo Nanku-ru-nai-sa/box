@@ -2904,21 +2904,21 @@ if (_isBreaking)
         return;
     }
 
-    // Automatically climb small voxel ledges without requiring a jump.
-    TryPlayerAutoStep(ref velocity, dt);
+    // Let the player walk naturally onto half-height voxel ledges.
+    TryWalkUpHalfBlock(ref velocity, dt);
 
     Velocity = velocity;
 
     MoveAndSlide();
 }
 
-private bool TryPlayerAutoStep(ref Vector3 velocity, float dt)
+private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 {
-    const float maxStepHeight = 0.5f; // 8 pixels in a 16-pixel block
-    const float stepIncrement = 0.05f;
+    // A tiny clearance margin is needed because the capsule's collision skin
+    // otherwise catches on the exact 0.5-unit top edge of an 8-pixel slab.
+    const float maxStepHeight = 0.55f;
+    const float stepIncrement = 0.025f;
 
-    // This runs immediately before MoveAndSlide, so the previous frame's
-    // floor state is the reliable grounded check for this movement tick.
     if (!IsOnFloor() || velocity.Y > 0f || _isFlying ||
         _isInWater || IsMounted || _isClimbing ||
         _isSliding || _playerCollision == null)
@@ -2928,10 +2928,12 @@ private bool TryPlayerAutoStep(ref Vector3 velocity, float dt)
     if (horizontalMotion.LengthSquared() < 0.0001f)
         return false;
 
-    // Only attempt a step when the normal horizontal sweep is actually blocked.
+    // Leave ordinary unobstructed movement entirely to CharacterBody3D.
     if (!TestMove(GlobalTransform, horizontalMotion))
         return false;
 
+    // Find the smallest rise that clears the obstacle. Testing in small
+    // increments avoids lifting the player higher than the ledge requires.
     for (float stepHeight = stepIncrement;
          stepHeight <= maxStepHeight + 0.0001f;
          stepHeight += stepIncrement)
@@ -2939,12 +2941,11 @@ private bool TryPlayerAutoStep(ref Vector3 velocity, float dt)
         Transform3D raised = GlobalTransform;
         raised.Origin += Vector3.Up * stepHeight;
 
-        // At this height, the player's full horizontal sweep must be clear.
         if (TestMove(raised, horizontalMotion))
             continue;
 
-        // Check that the destination has a walkable surface directly below it.
-        // This avoids stepping out over gaps or snapping onto a wall face.
+        // Confirm there is a real, walkable floor at the destination rather
+        // than allowing the player to climb a wall or move out over a gap.
         Transform3D destination = raised;
         destination.Origin += horizontalMotion;
 
@@ -2956,8 +2957,8 @@ private bool TryPlayerAutoStep(ref Vector3 velocity, float dt)
         if (floorCollision.GetNormal().Y < 0.6f)
             continue;
 
-        // Lift only. MoveAndSlide below this method performs the horizontal
-        // movement once; applying destination here would move twice per frame.
+        // Raise just enough to clear the half-block. MoveAndSlide performs
+        // the forward movement once, preserving the normal walking controls.
         GlobalPosition = raised.Origin;
         velocity.Y = 0f;
         return true;
