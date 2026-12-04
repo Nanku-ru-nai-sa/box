@@ -2940,8 +2940,15 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
     if (horizontalMotion.LengthSquared() < 0.0001f)
         return false;
 
+    // Probe slightly farther than this frame's travel. A CharacterBody can
+    // otherwise fail to report the ledge until its capsule is already pressed
+    // against the vertical face, leaving no useful movement margin.
+    Vector3 horizontalDirection = horizontalMotion.Normalized();
+    Vector3 stepProbeMotion = horizontalDirection *
+        Mathf.Max(horizontalMotion.Length() + 0.12f, 0.16f);
+
     // Leave ordinary unobstructed movement entirely to CharacterBody3D.
-    if (!TestMove(GlobalTransform, horizontalMotion))
+    if (!TestMove(GlobalTransform, stepProbeMotion))
         return false;
 
     // Find the smallest rise that clears the obstacle. Testing in small
@@ -2953,13 +2960,13 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
         Transform3D raised = GlobalTransform;
         raised.Origin += Vector3.Up * stepHeight;
 
-        if (TestMove(raised, horizontalMotion))
+        if (TestMove(raised, stepProbeMotion))
             continue;
 
         // Confirm there is a real, walkable floor at the destination rather
         // than allowing the player to climb a wall or move out over a gap.
         Transform3D destination = raised;
-        destination.Origin += horizontalMotion;
+        destination.Origin += stepProbeMotion;
 
         KinematicCollision3D floorCollision = new KinematicCollision3D();
         float downProbe = stepHeight + 0.2f;
