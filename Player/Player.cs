@@ -33,7 +33,7 @@ public partial class Player : CharacterBody3D
     private Vector3 _upperBodyBasePosition;
     private Vector3 _upperBodyBaseRotation;
     private float _sneakBlend = 0f;
-    private CapsuleShape3D _playerCapsule;
+    private CylinderShape3D _playerCylinder;
     private float _standingCapsuleHeight = 1.8f;
     private Vector3 _standingCollisionPosition = Vector3.Zero;
     private float _playerHeadHalfDepth = 0.25f;
@@ -125,8 +125,7 @@ public partial class Player : CharacterBody3D
     private int _dragOrigCount = 0;
     private int _dragLastSlot = -1;
     private CollisionShape3D _playerCollision;
-    private float _stepUpRemaining = 0f;
-
+    private float 
     private Control _inventoryScreen;
     private bool _inventoryOpen = false;
     private bool _showChunkBorders = false;
@@ -221,10 +220,10 @@ public bool IsMounted =>
         _rayCast.AddException(this);
         _dropRng.Randomize();
         _playerCollision = GetNodeOrNull<CollisionShape3D>("CollisionShape3D");
-        _playerCapsule = _playerCollision?.Shape as CapsuleShape3D;
-        if (_playerCapsule != null)
+        _playerCylinder = _playerCollision?.Shape as CylinderShape3D;
+        if (_playerCylinder != null)
         {
-            _standingCapsuleHeight = _playerCapsule.Height;
+            _standingCapsuleHeight = _playerCylinder.Height;
             _standingCollisionPosition = _playerCollision.Position;
         }
 
@@ -2376,14 +2375,14 @@ public bool IsMounted =>
 
     private void UpdateCrouchCollision()
     {
-        if (_playerCollision == null || _playerCapsule == null)
+        if (_playerCollision == null || _playerCylinder == null)
             return;
 
         if (_isCrouching)
         {
-            _playerCapsule.Height = Mathf.Max(
+            _playerCylinder.Height = Mathf.Max(
                 _standingCapsuleHeight - 0.5f,
-                _playerCapsule.Radius * 2f);
+                _playerCylinder.Radius * 2f);
             _playerCollision.Position = _standingCollisionPosition +
                                         new Vector3(0f, -0.25f, 0f);
         }
@@ -2915,34 +2914,18 @@ if (_isBreaking)
 
 private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 {
-    // Minecraft-style step assist: first verify a real landing surface,
-    // then ease the capsule upward over a few physics frames. Never add
-    // a jump impulse or snap the player the full half-block in one frame.
-    const float maxStepHeight = 0.53f;
-    const float stepRiseSpeed = 6.0f;
+    // A Minecraft-like step is a collision adjustment, not a jump:
+    // find the actual ledge height (up to half a block), move the player
+    // vertically by exactly that amount, then let MoveAndSlide handle
+    // the horizontal movement once as usual.
+    const float maxStepHeight = 0.51f;
     const float groundProbeDistance = 0.12f;
 
     Vector3 horizontalVelocity = new Vector3(velocity.X, 0f, velocity.Z);
     if (_isFlying || _isInWater || IsMounted || _isClimbing ||
         _isSliding || _playerCollision == null ||
         velocity.Y > 0.05f || horizontalVelocity.LengthSquared() < 0.0025f)
-    {
-        _stepUpRemaining = 0f;
         return false;
-    }
-
-    // Continue a previously validated step smoothly.
-    if (_stepUpRemaining > 0.001f)
-    {
-        float riseThisFrame = Mathf.Min(_stepUpRemaining, stepRiseSpeed * dt);
-        GlobalPosition += Vector3.Up * riseThisFrame;
-        _stepUpRemaining -= riseThisFrame;
-
-        // Keep gravity from pulling the capsule back into the ledge while
-        // the small, controlled rise is in progress.
-        velocity.Y = 0f;
-        return true;
-    }
 
     bool grounded = IsOnFloor();
     if (!grounded)
@@ -2955,17 +2938,18 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
         return false;
 
     Vector3 direction = horizontalVelocity.Normalized();
-    float probeDistance = Mathf.Max(horizontalVelocity.Length() * dt + 0.08f, 0.14f);
+    float probeDistance = Mathf.Max(horizontalVelocity.Length() * dt + 0.06f, 0.12f);
     Vector3 probeMotion = direction * probeDistance;
 
-    // No obstruction at the player's current height: normal walking.
+    // Only engage when the player's current collision shape is blocked.
     if (!TestMove(GlobalTransform, probeMotion))
         return false;
 
-    // Test the same horizontal path with the capsule raised by the maximum
-    // allowed step height. The downward test identifies the actual surface.
     Transform3D raised = GlobalTransform;
     raised.Origin += Vector3.Up * maxStepHeight;
+
+    // If the raised shape still hits something, this is too tall or blocked
+    // overhead: leave the normal collision response untouched.
     if (TestMove(raised, probeMotion))
         return false;
 
@@ -2973,26 +2957,20 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
     destination.Origin += probeMotion;
 
     KinematicCollision3D floorCollision = new KinematicCollision3D();
-    if (!TestMove(destination, Vector3.Down * (maxStepHeight + 0.18f), floorCollision))
+    if (!TestMove(destination, Vector3.Down * (maxStepHeight + groundProbeDistance), floorCollision))
         return false;
 
     if (floorCollision.GetNormal().Y < 0.6f)
         return false;
 
     float downTravel = Mathf.Abs(floorCollision.GetTravel().Y);
-    float requiredRise = maxStepHeight - downTravel;
-
-    // Ignore flat ground and reject anything higher than a half-block.
-    if (requiredRise < 0.04f || requiredRise > 0.51f)
+    float actualRise = maxStepHeight - downTravel;
+    if (actualRise < 0.04f || actualRise > maxStepHeight)
         return false;
 
-    _stepUpRemaining = requiredRise;
-
-    // Apply only the first small slice now. The rest is eased in subsequent
-    // physics frames while MoveAndSlide continues the normal walk movement.
-    float firstRise = Mathf.Min(_stepUpRemaining, stepRiseSpeed * dt);
-    GlobalPosition += Vector3.Up * firstRise;
-    _stepUpRemaining -= firstRise;
+    // Snap by only the measured obstacle height. No upward velocity is
+    // added, so this does not behave like a jump or launch the player.
+    GlobalPosition += Vector3.Up * actualRise;
     velocity.Y = 0f;
     return true;
 }
