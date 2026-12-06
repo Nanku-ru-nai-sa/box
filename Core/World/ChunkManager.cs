@@ -102,7 +102,7 @@ public partial class ChunkManager : Node3D
     private const double ChunkMsBudgetInitial   = 40.0;  // per frame during the initial load screen - higher because there's a loading screen covering it anyway
 
     private const int WaterLevel = 100;
-    private const int MaxOceanDepthBelowSeaLevel = 20;
+    private const int MaxOceanDepthBelowSeaLevel = 20; // keep deep caves dry instead of flooding them with ocean water
 
     // All playable world types share a 64x64 chunk torus (1024x1024 blocks).
     // Vertical world limits remain unchanged: bedrock below and the existing
@@ -111,7 +111,7 @@ public partial class ChunkManager : Node3D
     private const int WorldChunkCount = 64;
     private const int WorldBlockSize = WorldChunkCount * Chunk.SIZE;
     private const int WorldHalfBlockSize = WorldBlockSize / 2;
-    private const float WorldSeamBlendWidth = 64f; // how far below sea level natural water basins are allowed to go; anything carved out deeper than this (i.e. caves) stays dry instead of flooding
+    private const float WorldSeamBlendWidth = 64f; // blend terrain noise over the final four chunks before each horizontal seam
 
     private FastNoiseLite _lowNoise = new FastNoiseLite();
     private FastNoiseLite _highNoise = new FastNoiseLite();
@@ -1604,7 +1604,7 @@ public Vector2? LoadPlayerLook()
     }
 
     private enum Biome { Plains, Forest, Desert, Beach }
-    private enum BiomeVariant { VariantA, VariantB, VariantC }
+    public enum BiomeVariant { VariantA, VariantB, VariantC }
 
     private Biome GetBaseBiome(int worldX, int worldZ)
     {
@@ -1631,12 +1631,12 @@ public Vector2? LoadPlayerLook()
     // Returns one of three future micro-biome variants within the selected
     // major biome. Kept separate so we can add clearings, groves, dunes, etc.
     // without changing the world-scale 40/40/20 biome layout.
-    public int GetBiomeVariantAtWorld(int worldX, int worldZ)
+    public BiomeVariant GetBiomeVariantAtWorld(int worldX, int worldZ)
     {
         float variant = GetWrappedNoise2D(_biomeVariantNoise, worldX, worldZ);
-        return variant < -0.22f ? (int)BiomeVariant.VariantA
-             : variant > 0.22f ? (int)BiomeVariant.VariantC
-             : (int)BiomeVariant.VariantB;
+        return variant < -0.22f ? BiomeVariant.VariantA
+             : variant > 0.22f ? BiomeVariant.VariantC
+             : BiomeVariant.VariantB;
     }
 
     // Returns true if this exact block should be carved into a cave.
@@ -1670,6 +1670,9 @@ public Vector2? LoadPlayerLook()
 
     private bool IsNaturalSpringSpot(int worldX, int worldY, int worldZ)
     {
+        worldX = WrapWorldBlockCoordinate(worldX);
+        worldZ = WrapWorldBlockCoordinate(worldZ);
+
         // Roll the extremely rare coordinate hash FIRST. This method is
         // queried for every air voxel in the underground water band, but
         // only one in 65,536 positions can ever become a spring. Checking
