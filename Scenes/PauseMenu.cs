@@ -98,12 +98,7 @@ public partial class PauseMenu : Node
             return true;
         }
 
-        if (_statsPanel != null && _statsPanel.Visible)
-        {
-            _statsPanel.Visible = false;
-            _panel.Visible = true;
-        }
-        else if (_progressionPanel != null && _progressionPanel.Visible)
+        if (_progressionPanel != null && _progressionPanel.Visible)
         {
             _progressionPanel.Visible = false;
             _panel.Visible = true;
@@ -130,10 +125,19 @@ public partial class PauseMenu : Node
         !key.Echo &&
         key.Keycode == Key.Escape)
     {
-        if (_progressionPanel != null && _progressionPanel.Visible)
+        if (_statsPanel != null && _statsPanel.Visible)
+        {
+            _statsPanel.Visible = false;
+            _panel.Visible = true;
+        }
+        else if (_progressionPanel != null && _progressionPanel.Visible)
         {
             _progressionPanel.Visible = false;
             _panel.Visible = true;
+        }
+        else if (_settingsPanel != null && _settingsPanel.Visible)
+        {
+            HandleEscape();
         }
         else
         {
