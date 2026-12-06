@@ -47,6 +47,11 @@ public partial class PlayerWorldStats : Node
         if (crouching) CrouchSeconds += delta;
         if (crouching && !_wasCrouching) TimesCrouched++;
         _wasCrouching = crouching;
+        StatsChanged?.Invoke();
+    }
+
+    public override void _Process(double delta)
+    {
         TimePlayedSeconds += delta;
         _saveTimer += delta;
         _notifyTimer += delta;
