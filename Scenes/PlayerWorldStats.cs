@@ -57,13 +57,13 @@ public partial class PlayerWorldStats : Node
     public void RecordBlockBroken(long amount = 1)
     {
         if (amount <= 0) return;
-        BlocksBroken += amount; Save(); StatsChanged?.Invoke();
+        BlocksBroken += amount; StatsChanged?.Invoke();
     }
 
     public void RecordBlockPlaced(long amount = 1)
     {
         if (amount <= 0) return;
-        BlocksPlaced += amount; Save(); StatsChanged?.Invoke();
+        BlocksPlaced += amount; StatsChanged?.Invoke();
     }
 
     public void Save()
