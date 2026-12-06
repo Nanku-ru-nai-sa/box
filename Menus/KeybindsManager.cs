@@ -20,6 +20,7 @@ public partial class KeybindsManager : Node
         ("jump",                 "Jump"),
         ("sprint",               "Sprint"),
         ("crouch",               "Crouch"),
+        ("toggle_sneak",          "Toggle Sneak"),
         ("slide",                "Slide"),
 
         ("toggle_inventory",     "Inventory"),
@@ -50,6 +51,7 @@ public partial class KeybindsManager : Node
         ["jump"]                 = Key.Space,
         ["sprint"]               = Key.Z,
         ["crouch"]               = Key.Shift,
+        ["toggle_sneak"]          = Key.None,
         ["slide"]                = Key.C,
 
         ["toggle_inventory"]     = Key.Tab,
@@ -156,7 +158,8 @@ public partial class KeybindsManager : Node
         // Prevent duplicate keys between rebindable actions.
         foreach (var other in new List<string>(_current.Keys))
         {
-            if (other != action &&
+            if (key != Key.None &&
+                other != action &&
                 _current[other] == key)
             {
                 SetAction(other, Key.None);
