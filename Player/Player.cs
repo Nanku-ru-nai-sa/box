@@ -110,6 +110,9 @@ public partial class Player : CharacterBody3D
     private const int TotalSlots = MainInvSize + HotbarSize;
     private Inventory _inventory;
     private SurvivalProgression _survivalProgression;
+    private PlayerWorldStats _worldStats;
+    private Vector3 _lastWorldStatsPosition;
+    private bool _worldStatsPositionReady;
     private Panel[] _invSlotPanels = new Panel[MainInvSize];
     private ItemTooltip _invTooltip;
     private ItemTooltip _hotbarTooltip;
@@ -240,6 +243,13 @@ public bool IsMounted =>
         _survivalProgression.Name = "SurvivalProgression";
         AddChild(_survivalProgression);
         _survivalProgression.Init(_inventory);
+
+        _worldStats = new PlayerWorldStats();
+        _worldStats.Name = "PlayerWorldStats";
+        AddChild(_worldStats);
+        _worldStats.Init();
+        _lastWorldStatsPosition = GlobalPosition;
+        _worldStatsPositionReady = true;
 
 
         _crosshairLayer = new CanvasLayer();
@@ -2998,6 +3008,21 @@ if (_isBreaking)
     Velocity = velocity;
 
     MoveAndSlide();
+
+    if (_worldStats != null)
+    {
+        if (!_worldStatsPositionReady)
+        {
+            _lastWorldStatsPosition = GlobalPosition;
+            _worldStatsPositionReady = true;
+        }
+        double travelled = new Vector2(
+            GlobalPosition.X - _lastWorldStatsPosition.X,
+            GlobalPosition.Z - _lastWorldStatsPosition.Z
+        ).Length();
+        _worldStats.RecordMovement(travelled, _isCrouching, dt);
+        _lastWorldStatsPosition = GlobalPosition;
+    }
 }
 
 private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
@@ -4974,12 +4999,17 @@ if (key.Keycode == Key.Escape)
     public SurvivalProgression GetSurvivalProgression()
         => _survivalProgression;
 
+    public PlayerWorldStats GetWorldStats() => _worldStats;
+
+    public void SaveWorldStats() => _worldStats?.Save();
+
     public void SaveInventoryFromPauseMenu(
         ChunkManager cm)
     {
         cm.SaveInventory(_inventory);
         cm.SavePlayerUiState(_craftingPanel, _equipmentPanel);
         _survivalProgression?.SaveProgress();
+        _worldStats?.Save();
 
         cm.SavePlayerPosition(
             GlobalPosition,
