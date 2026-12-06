@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://defwgs2itl5ks"
-path="res://.godot/imported/Grid_Olive.png-ac5121ef6865142d0fc0f900643a0267.ctex"
+uid="uid://dx3o7wo6gmpy3"
+path="res://.godot/imported/apple.png-1456f346847dc8ee64c96861961af790.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/fruit/Grid_Olive.png"
-dest_files=["res://.godot/imported/Grid_Olive.png-ac5121ef6865142d0fc0f900643a0267.ctex"]
+source_file="res://Assets/Textures/Items/fruit/apple.png"
+dest_files=["res://.godot/imported/apple.png-1456f346847dc8ee64c96861961af790.ctex"]
 
 [params]
 

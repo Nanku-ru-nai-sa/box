@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b18bly0oqnfsx"
-path="res://.godot/imported/Grid_Onion_(Harvest).png-2e7bc17c9123d09435bc91372b3614a4.ctex"
+uid="uid://dmp7po2hyhj7p"
+path="res://.godot/imported/leaves.png-8d4459737f03559b8e843824c1536c50.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/veggys/Grid_Onion_(Harvest).png"
-dest_files=["res://.godot/imported/Grid_Onion_(Harvest).png-2e7bc17c9123d09435bc91372b3614a4.ctex"]
+source_file="res://Assets/Textures/Items/block item/leaves.png"
+dest_files=["res://.godot/imported/leaves.png-8d4459737f03559b8e843824c1536c50.ctex"]
 
 [params]
 

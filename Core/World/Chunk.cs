@@ -1460,7 +1460,7 @@ private void AddCustomShapeFaces(
         else
         {
             AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
-                sideUMin, sideUMax, sideVMin, sideVMax);
+                sideUMin, sideUMax, sideVMin, sideVMax, true);
         }
     }
 
@@ -2672,7 +2672,9 @@ private void AddQuadCropped(
                     z,
                     FaceDirection.North,
                     1.0f
-                )
+                ),
+                0,
+                true
             );
         }
 
@@ -2693,7 +2695,9 @@ private void AddQuadCropped(
                     z,
                     FaceDirection.South,
                     1.0f
-                )
+                ),
+                0,
+                true
             );
         }
 
@@ -2714,7 +2718,9 @@ private void AddQuadCropped(
                     z,
                     FaceDirection.West,
                     1.0f
-                )
+                ),
+                0,
+                true
             );
         }
 
@@ -2735,7 +2741,9 @@ private void AddQuadCropped(
                     z,
                     FaceDirection.East,
                     1.0f
-                )
+                ),
+                0,
+                true
             );
         }
     }
@@ -2875,7 +2883,9 @@ private void AddQuadCropped(
                         1.0f
                     ),
                     FaceDirection.North
-                )
+                ),
+                0,
+                true
             );
         }
 
@@ -2899,7 +2909,9 @@ private void AddQuadCropped(
                         1.0f
                     ),
                     FaceDirection.South
-                )
+                ),
+                0,
+                true
             );
         }
 
@@ -2923,7 +2935,9 @@ private void AddQuadCropped(
                         1.0f
                     ),
                     FaceDirection.West
-                )
+                ),
+                0,
+                true
             );
         }
 
@@ -2947,7 +2961,9 @@ private void AddQuadCropped(
                         1.0f
                     ),
                     FaceDirection.East
-                )
+                ),
+                0,
+                true
             );
         }
     }
@@ -3049,10 +3065,10 @@ private void AddQuadCropped(
             {
                 FaceDirection.Top    => new Vector2(lx, 1f - lz),
                 FaceDirection.Bottom => new Vector2(lx, lz),
-                FaceDirection.North  => new Vector2(lx, 1f - ly),
-                FaceDirection.South  => new Vector2(1f - lx, 1f - ly),
-                FaceDirection.West   => new Vector2(1f - lz, 1f - ly),
-                FaceDirection.East   => new Vector2(lz, 1f - ly),
+                FaceDirection.North  => new Vector2(1f - lx, 1f - ly),
+                FaceDirection.South  => new Vector2(lx, 1f - ly),
+                FaceDirection.West   => new Vector2(lz, 1f - ly),
+                FaceDirection.East   => new Vector2(1f - lz, 1f - ly),
                 _ => Vector2.Zero
             };
         }
@@ -3538,7 +3554,8 @@ private void AddQuadCropped(
     private void AddQuad(
         SurfaceTool surface,
         Vector3[] verts,
-        int uvRotation = 0)
+        int uvRotation = 0,
+        bool flipU = false)
     {
         Vector2[] uvs =
         new Vector2[]
@@ -3554,6 +3571,9 @@ private void AddQuadCropped(
         {
             for (int turn = 0; turn < turns; turn++)
                 uvs[i] = new Vector2(uvs[i].Y, 1f - uvs[i].X);
+
+            if (flipU)
+                uvs[i] = new Vector2(1f - uvs[i].X, uvs[i].Y);
         }
 
         surface.SetUV(uvs[0]);
@@ -3580,7 +3600,8 @@ private void AddQuadUV(
     float uMin,
     float uMax,
     float vMin,
-    float vMax)
+    float vMax,
+    bool flipU = false)
 {
     Vector2[] uvs =
     {
@@ -3589,6 +3610,12 @@ private void AddQuadUV(
         new Vector2(uMax, vMin),
         new Vector2(uMin, vMin)
     };
+
+    if (flipU)
+    {
+        for (int i = 0; i < uvs.Length; i++)
+            uvs[i] = new Vector2(uMin + uMax - uvs[i].X, uvs[i].Y);
+    }
 
     surface.SetUV(uvs[0]);
     surface.AddVertex(verts[0]);

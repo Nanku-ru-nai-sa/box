@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dj1dy31vtqviq"
-path="res://.godot/imported/Grid_Wintergreen_Berries.png-8b63f9a21f9850ba929736b86829f196.ctex"
+uid="uid://kgvo60bawhc6"
+path="res://.godot/imported/sinew.png-7f3f3df61bffb4adb9b6e7139f46703b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/fruit/Grid_Wintergreen_Berries.png"
-dest_files=["res://.godot/imported/Grid_Wintergreen_Berries.png-8b63f9a21f9850ba929736b86829f196.ctex"]
+source_file="res://Assets/Textures/Items/drop/sinew.png"
+dest_files=["res://.godot/imported/sinew.png-7f3f3df61bffb4adb9b6e7139f46703b.ctex"]
 
 [params]
 

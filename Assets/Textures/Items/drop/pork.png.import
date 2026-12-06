@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgmflddq112g3"
-path="res://.godot/imported/pear.png-c3dafc9a97db0b0082f41f455f44acd6.ctex"
+uid="uid://b21bai06rbe2k"
+path="res://.godot/imported/pork.png-c19aff5240a16ecf43b0d9775610f134.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/pear.png"
-dest_files=["res://.godot/imported/pear.png-c3dafc9a97db0b0082f41f455f44acd6.ctex"]
+source_file="res://Assets/Textures/Items/drop/pork.png"
+dest_files=["res://.godot/imported/pork.png-c19aff5240a16ecf43b0d9775610f134.ctex"]
 
 [params]
 

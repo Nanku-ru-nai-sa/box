@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://su73luq61xj7"
-path="res://.godot/imported/Grid_Bunchberries.png-cc04ff04c4e002497e7f4de3e5076756.ctex"
+uid="uid://cbron5fm2dmnr"
+path="res://.godot/imported/Beef.png-bb0b4f15230d27ecd5abe34e6957c794.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/fruit/Grid_Bunchberries.png"
-dest_files=["res://.godot/imported/Grid_Bunchberries.png-cc04ff04c4e002497e7f4de3e5076756.ctex"]
+source_file="res://Assets/Textures/Items/drop/Beef.png"
+dest_files=["res://.godot/imported/Beef.png-bb0b4f15230d27ecd5abe34e6957c794.ctex"]
 
 [params]
 

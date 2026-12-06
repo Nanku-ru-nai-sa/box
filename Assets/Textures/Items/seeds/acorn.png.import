@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://snwpk1v5hs2a"
-path="res://.godot/imported/Grid_Strawberries.png-1670f0fa3b44f9118ae3917a41a28cff.ctex"
+uid="uid://dld2q5kytut2s"
+path="res://.godot/imported/acorn.png-8b501d25e0dbf05f3fe33147fe78d5b2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/fruit/Grid_Strawberries.png"
-dest_files=["res://.godot/imported/Grid_Strawberries.png-1670f0fa3b44f9118ae3917a41a28cff.ctex"]
+source_file="res://Assets/Textures/Items/seeds/acorn.png"
+dest_files=["res://.godot/imported/acorn.png-8b501d25e0dbf05f3fe33147fe78d5b2.ctex"]
 
 [params]
 

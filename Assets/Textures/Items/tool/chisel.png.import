@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgsdnf1nwrtie"
-path="res://.godot/imported/Grid_Greenbean_(Harvest).png-2020bfe1cec2ab7a359d405da68588d0.ctex"
+uid="uid://k72040k2oa47"
+path="res://.godot/imported/chisel.png-6b8cfe084a6b8c8316d7a311bb038d89.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/veggys/Grid_Greenbean_(Harvest).png"
-dest_files=["res://.godot/imported/Grid_Greenbean_(Harvest).png-2020bfe1cec2ab7a359d405da68588d0.ctex"]
+source_file="res://Assets/Textures/Items/tool/chisel.png"
+dest_files=["res://.godot/imported/chisel.png-6b8cfe084a6b8c8316d7a311bb038d89.ctex"]
 
 [params]
 
