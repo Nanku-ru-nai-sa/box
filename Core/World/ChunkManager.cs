@@ -2576,10 +2576,12 @@ public Vector3 GetWorldSpawnPosition()
         // don't all patch in exactly the same shape directly above each
         // other.
         float offset = layerIndex * 10000f;
-        float n = _geologyPatchNoise.GetNoise3D(
+        float n = GetWrappedNoise3D(
+            _geologyPatchNoise,
             (worldX + offset) * layer.PatchScale,
             worldY * layer.PatchScale,
-            (worldZ - offset) * layer.PatchScale);
+            (worldZ - offset) * layer.PatchScale,
+            layer.PatchScale);
         float u = (n + 1f) * 0.5f; // remap roughly -1..1 to roughly 0..1
 
         return PickWeightedBlockOption(layer, u);
@@ -2861,7 +2863,6 @@ public Vector3 GetWorldSpawnPosition()
                 Biome biome = GetBiome(temp, humid, GetSurfaceHeight(worldX, worldZ), worldX, worldZ);
                 float treeChance = biome == Biome.Forest ? 0.04f : 0.02f;
                 if (_treeRng.Randf() > treeChance) continue;
-                int worldZ = chunkPos.Z * Chunk.SIZE + z;
 
                 int surfaceY = GetSurfaceHeight(worldX, worldZ);
 
