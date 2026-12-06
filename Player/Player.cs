@@ -2759,7 +2759,7 @@ if (_isBreaking)
     UpdateCrouchCollision();
 
     // Holding crouch briefly on the ground winds up a stronger jump.
-    if (_isCrouching && IsOnFloor())
+    if (Input.IsActionPressed("crouch") && IsOnFloor())
         _crouchChargeTime = Mathf.Min(
             _crouchChargeTime + dt,
             CrouchJumpChargeDuration
@@ -2812,7 +2812,8 @@ if (_isBreaking)
         // height when Sneak is released and there is enough headroom.
         if (!_isSliding)
         {
-            _isCrouching = Input.IsActionPressed("crouch");
+            _isCrouching =
+                Input.IsActionPressed("crouch") || _toggleSneakActive;
             if (!_isCrouching && !HasStandingClearance())
                 _isCrouching = true;
             UpdateCrouchCollision();
