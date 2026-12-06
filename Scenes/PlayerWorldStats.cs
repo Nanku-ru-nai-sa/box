@@ -6,6 +6,8 @@ public partial class PlayerWorldStats : Node
 {
     public double BlocksWalked { get; private set; }
     public double CrouchSeconds { get; private set; }
+    public long TimesCrouched { get; private set; }
+    private bool _wasCrouching;
     public long BlocksBroken { get; private set; }
     public long BlocksPlaced { get; private set; }
     public double TimePlayedSeconds { get; private set; }
@@ -18,6 +20,7 @@ public partial class PlayerWorldStats : Node
     {
         public double BlocksWalked { get; set; }
         public double CrouchSeconds { get; set; }
+        public long TimesCrouched { get; set; }
         public long BlocksBroken { get; set; }
         public long BlocksPlaced { get; set; }
         public double TimePlayedSeconds { get; set; }
@@ -42,6 +45,8 @@ public partial class PlayerWorldStats : Node
     {
         if (distance > 0.0001) BlocksWalked += distance;
         if (crouching) CrouchSeconds += delta;
+        if (crouching && !_wasCrouching) TimesCrouched++;
+        _wasCrouching = crouching;
         TimePlayedSeconds += delta;
         _saveTimer += delta;
         _notifyTimer += delta;
@@ -68,7 +73,7 @@ public partial class PlayerWorldStats : Node
         {
             var data = new StatsSave
             {
-                BlocksWalked = BlocksWalked, CrouchSeconds = CrouchSeconds,
+                BlocksWalked = BlocksWalked, CrouchSeconds = CrouchSeconds, TimesCrouched = TimesCrouched,
                 BlocksBroken = BlocksBroken, BlocksPlaced = BlocksPlaced,
                 TimePlayedSeconds = TimePlayedSeconds
             };
@@ -87,7 +92,7 @@ public partial class PlayerWorldStats : Node
             if (file == null) return;
             var data = JsonSerializer.Deserialize<StatsSave>(file.GetAsText());
             if (data == null) return;
-            BlocksWalked = data.BlocksWalked; CrouchSeconds = data.CrouchSeconds;
+            BlocksWalked = data.BlocksWalked; CrouchSeconds = data.CrouchSeconds; TimesCrouched = data.TimesCrouched;
             BlocksBroken = data.BlocksBroken; BlocksPlaced = data.BlocksPlaced;
             TimePlayedSeconds = data.TimePlayedSeconds;
         }
