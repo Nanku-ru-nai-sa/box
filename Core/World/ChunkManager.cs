@@ -2645,20 +2645,28 @@ public Vector3 GetWorldSpawnPosition()
                     }
                 }
 
-                int trunkTopY = localSurfaceY + trunkHeight + 2;
+                // Keep the centre trunk continuous. Pine's second-to-top
+                // position is a log, not an extra leaf; birch's plus crown is
+                // one level lower and wraps around its centre log.
+                int trunkTopY = isBirch
+                    ? canopyBaseY + 2
+                    : localSurfaceY + trunkHeight + 2;
                 if (trunkTopY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
+                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState
+                    {
+                        BlockId = (isPine || isBirch) ? logId : leavesId,
+                        BitMask = 0xFF
+                    });
 
-                int topY = canopyBaseY + layerRadius.Length;
+                int topY = isBirch
+                    ? canopyBaseY + 2
+                    : canopyBaseY + layerRadius.Length;
                 if (topY < Chunk.HEIGHT)
                 {
-                    // Birch crowns finish with a small plus-shaped cap.
-                    // Keep the centre and four cardinal leaves together so
-                    // the distinctive silhouette is not reduced to a lone tip.
-                    chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
-
                     if (isBirch)
                     {
+                        // Lower the plus by one block and retain the log in
+                        // its centre; only the four cardinal positions are leaves.
                         foreach (Vector2I offset in new[]
                         {
                             new Vector2I(1, 0),
@@ -2672,6 +2680,10 @@ public Vector3 GetWorldSpawnPosition()
                             if (bx >= 0 && bx < Chunk.SIZE && bz >= 0 && bz < Chunk.SIZE)
                                 chunk.SetBlockInternal(bx, topY, bz, new BlockState { BlockId = leavesId, BitMask = leafMask });
                         }
+                    }
+                    else
+                    {
+                        chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
                     }
                 }
             }
