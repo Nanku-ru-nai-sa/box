@@ -152,7 +152,7 @@ public partial class ItemTooltip : Control
         _cooldownRow.Visible = false;
         _damageRow.Visible = false;
         _durabilityRow.Visible = false;
-        _descriptionRow.Visible = true;
+        _descriptionRow.Visible = !string.IsNullOrEmpty(description);
         _descriptionRow.Text = description ?? "";
         Visible = true;
         CallDeferred(nameof(ResizeBackground));
