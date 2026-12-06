@@ -145,12 +145,9 @@ public partial class Player : CharacterBody3D
         if (item == null)
             return;
 
-        bool isBambooItem = itemId == "bamboo" ||
-                            itemId == "bamboo_stick" ||
-                            itemId == "big_bamboo";
-        bool isBlock = !isBambooItem &&
-                       !string.IsNullOrEmpty(item.PlacesBlockId) &&
-                       BlockRegistry.Instance?.BlockExists(item.PlacesBlockId) == true;
+        bool isBlock =
+            !string.IsNullOrEmpty(item.PlacesBlockId) &&
+            BlockRegistry.Instance?.BlockExists(item.PlacesBlockId) == true;
 
         Texture2D texture;
         Mesh mesh;
@@ -160,10 +157,20 @@ public partial class Player : CharacterBody3D
         {
             BlockResource block = BlockRegistry.Instance.GetBlock(item.PlacesBlockId);
             Texture2D source = block?.TextureSide ?? block?.TextureTop ?? GetItemIcon(itemId);
-            texture = CropHeldTextureCenter(source, HeldBlockPixels);
-            float size = HeldBlockPixels * PixelWorldSize; // exactly 2x2x2 pixels
-            mesh = BuildHeldUniformCube(size);
-            objectHeight = size;
+            bool useCustomShape = block != null && block.IsCustomShape;
+            texture = useCustomShape
+                ? source
+                : CropHeldTextureCenter(source, HeldBlockPixels);
+
+            Vector3 heldSize = useCustomShape
+                ? block.CustomShapeSize
+                : new Vector3(HeldBlockPixels, HeldBlockPixels, HeldBlockPixels) * PixelWorldSize;
+
+            // Reuse the block's registered dimensions so narrow bamboo,
+            // twig, tiny-log and small-log models keep their real silhouette
+            // in the player's hand instead of becoming generic 2px cubes.
+            mesh = BuildHeldBlockMesh(heldSize);
+            objectHeight = heldSize.Y;
             // Drop the block another half pixel so it sits more naturally
             // against the lower edge of the hand/forearm.
             _heldItemRoot.Position = new Vector3(
@@ -296,24 +303,25 @@ public partial class Player : CharacterBody3D
         return ImageTexture.CreateFromImage(cropped);
     }
 
-    private Mesh BuildHeldUniformCube(float size)
+    private Mesh BuildHeldBlockMesh(Vector3 size)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        float h = size * 0.5f;
 
-        AddHeldFace(st, new Vector3(h, 0, 0), Vector3.Right,
-            Vector3.Forward, Vector3.Up, size);
-        AddHeldFace(st, new Vector3(-h, 0, 0), Vector3.Left,
-            Vector3.Back, Vector3.Up, size);
-        AddHeldFace(st, new Vector3(0, h, 0), Vector3.Up,
-            Vector3.Right, Vector3.Forward, size);
-        AddHeldFace(st, new Vector3(0, -h, 0), Vector3.Down,
-            Vector3.Right, Vector3.Back, size);
-        AddHeldFace(st, new Vector3(0, 0, h), Vector3.Back,
-            Vector3.Right, Vector3.Up, size);
-        AddHeldFace(st, new Vector3(0, 0, -h), Vector3.Forward,
-            Vector3.Left, Vector3.Up, size);
+        Vector3 half = size * 0.5f;
+
+        AddHeldFace(st, new Vector3(half.X, 0, 0), Vector3.Right,
+            Vector3.Back, Vector3.Up, size.Z, size.Y);
+        AddHeldFace(st, new Vector3(-half.X, 0, 0), Vector3.Left,
+            Vector3.Forward, Vector3.Up, size.Z, size.Y);
+        AddHeldFace(st, new Vector3(0, half.Y, 0), Vector3.Up,
+            Vector3.Right, Vector3.Back, size.X, size.Z);
+        AddHeldFace(st, new Vector3(0, -half.Y, 0), Vector3.Down,
+            Vector3.Right, Vector3.Forward, size.X, size.Z);
+        AddHeldFace(st, new Vector3(0, 0, half.Z), Vector3.Back,
+            Vector3.Right, Vector3.Up, size.X, size.Y);
+        AddHeldFace(st, new Vector3(0, 0, -half.Z), Vector3.Forward,
+            Vector3.Left, Vector3.Up, size.X, size.Y);
 
         return st.Commit();
     }
@@ -440,10 +448,10 @@ public partial class Player : CharacterBody3D
 
     private void AddHeldFace(
         SurfaceTool st, Vector3 center, Vector3 normal,
-        Vector3 right, Vector3 up, float size)
+        Vector3 right, Vector3 up, float width, float height)
     {
-        Vector3 r = right * (size * 0.5f);
-        Vector3 u = up * (size * 0.5f);
+        Vector3 r = right * (width * 0.5f);
+        Vector3 u = up * (height * 0.5f);
         Vector3 p0 = center - r - u;
         Vector3 p1 = center + r - u;
         Vector3 p2 = center + r + u;
