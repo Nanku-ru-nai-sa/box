@@ -686,6 +686,7 @@ else if (b.BlockId is "crate" or "barrel")
                 bz,
                 BlockState.Air
             );
+            _worldStats?.RecordBlockBroken();
 
             ResetBreak();
             return;
@@ -814,6 +815,7 @@ else if (b.BlockId is "crate" or "barrel")
                 bz,
                 BlockState.Air
             );
+            _worldStats?.RecordBlockBroken();
 
             DamageHeldToolDurability();
 
@@ -1174,6 +1176,7 @@ else if (b.BlockId is "crate" or "barrel")
             Mathf.FloorToInt(localPosition.Z),
             placedBlock
         );
+        _worldStats?.RecordBlockPlaced();
 
         if (consume)
             _inventory.RemoveItem(_selectedBlockId, 1);
