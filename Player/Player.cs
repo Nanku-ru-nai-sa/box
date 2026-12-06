@@ -4510,6 +4510,26 @@ if (key.Keycode == Key.Escape)
 
         switch (cmd)
         {
+            case "progress":
+            case "progression":
+            {
+                if (parts.Length < 2 || !parts[1].Equals("reset", StringComparison.OrdinalIgnoreCase))
+                {
+                    ShowFeedback("Usage: /progress reset");
+                    return;
+                }
+
+                if (_survivalProgression == null)
+                {
+                    ShowFeedback("Progression is not available.");
+                    return;
+                }
+
+                _survivalProgression.ResetProgress();
+                ShowFeedback("Survival progress reset.");
+                break;
+            }
+
             case "seed":
             {
                 ChunkManager chunks = ChunkManager.Instance;
