@@ -1140,6 +1140,25 @@ public Vector2? LoadPlayerLook()
         }
     }
 
+    // Returns a currently loaded chunk using canonical wrapped coordinates.
+    // Callers can safely pass WorldToChunk() results or chunk coordinates that
+    // cross the 64x64 world's horizontal seam. Unloaded chunks return null.
+    public Chunk GetChunk(Vector3I chunkPosition)
+    {
+        if (WorldType != WorldGenType.ChunkTest9x9)
+        {
+            chunkPosition = new Vector3I(
+                WrapChunkCoordinate(chunkPosition.X),
+                chunkPosition.Y,
+                WrapChunkCoordinate(chunkPosition.Z)
+            );
+        }
+
+        return _chunks.TryGetValue(chunkPosition, out Chunk chunk)
+            ? chunk
+            : null;
+    }
+
     public Vector3I WorldToChunk(Vector3 worldPos)
     {
         int worldX = WrapWorldBlockCoordinate(Mathf.FloorToInt(worldPos.X));
