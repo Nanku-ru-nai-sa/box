@@ -2372,6 +2372,39 @@ public bool IsMounted =>
     }
 }
 
+    private bool HasStandingClearance()
+    {
+        if (_playerCollision == null || _playerCylinder == null)
+            return true;
+
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+        if (space == null)
+            return true;
+
+        var standingShape = new CylinderShape3D
+        {
+            Radius = _playerCylinder.Radius,
+            Height = _standingCapsuleHeight
+        };
+
+        // Crouching lowers the collision shape by 0.25 units while reducing
+        // its height by 0.5. Move the query back to the standing centre so
+        // the feet stay in the same place and only the headroom is tested.
+        Transform3D standingTransform = _playerCollision.GlobalTransform;
+        standingTransform.Origin += Vector3.Up * 0.25f;
+
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = standingShape,
+            Transform = standingTransform,
+            CollisionMask = CollisionMask,
+            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+            Margin = 0.01f
+        };
+
+        return space.IntersectShape(query, 8).Count == 0;
+    }
+
     private void UpdateCrouchCollision()
     {
         if (_playerCollision == null || _playerCylinder == null)
@@ -2689,8 +2722,14 @@ if (_isBreaking)
     // CROUCH / SPRINT
     // ---------------------------------------------------------
 
-    _isCrouching =
-        Input.IsActionPressed("crouch");
+    bool wantsCrouch = Input.IsActionPressed("crouch");
+
+    // Never expand the player's collision shape into a ceiling. Keep the
+    // crouched pose until a full standing cylinder fits at the current spot.
+    if (!wantsCrouch && _isCrouching && !HasStandingClearance())
+        wantsCrouch = true;
+
+    _isCrouching = wantsCrouch;
     UpdateCrouchCollision();
 
     // Holding crouch briefly on the ground winds up a stronger jump.
