@@ -29,6 +29,15 @@ public partial class SurvivalProgression : Node
         CheckInventory();
     }
 
+    public void ResetProgress()
+    {
+        GotWoodUnlocked = false;
+        CraftieUnlocked = false;
+        SaveProgress();
+        ProgressChanged?.Invoke();
+        GD.Print("[Progression] Progress reset.");
+    }
+
     public void CheckInventory()
     {
         if (GotWoodUnlocked || _inventory?.Slots == null)
