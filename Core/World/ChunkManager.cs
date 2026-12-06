@@ -2554,7 +2554,7 @@ public Vector3 GetWorldSpawnPosition()
                 if (surfaceY <= WaterLevel) continue;
 
                 int localSurfaceY = surfaceY - (chunkPos.Y * Chunk.HEIGHT);
-                if (localSurfaceY < 1 || localSurfaceY >= Chunk.HEIGHT - 8) continue;
+                if (localSurfaceY < 1 || localSurfaceY > Chunk.HEIGHT - 12) continue;
 
                 BlockState surface = chunk.GetBlock(x, localSurfaceY, z);
                 if (surface.BlockId != "grass_block") continue;
@@ -2643,7 +2643,29 @@ public Vector3 GetWorldSpawnPosition()
 
                 int topY = canopyBaseY + layerRadius.Length;
                 if (topY < Chunk.HEIGHT)
+                {
+                    // Birch crowns finish with a small plus-shaped cap.
+                    // Keep the centre and four cardinal leaves together so
+                    // the distinctive silhouette is not reduced to a lone tip.
                     chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
+
+                    if (isBirch)
+                    {
+                        foreach (Vector2I offset in new[]
+                        {
+                            new Vector2I(1, 0),
+                            new Vector2I(-1, 0),
+                            new Vector2I(0, 1),
+                            new Vector2I(0, -1)
+                        })
+                        {
+                            int bx = x + offset.X;
+                            int bz = z + offset.Y;
+                            if (bx >= 0 && bx < Chunk.SIZE && bz >= 0 && bz < Chunk.SIZE)
+                                chunk.SetBlockInternal(bx, topY, bz, new BlockState { BlockId = leavesId, BitMask = leafMask });
+                        }
+                    }
+                }
             }
         }
     }
