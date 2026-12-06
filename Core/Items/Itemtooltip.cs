@@ -58,6 +58,7 @@ public partial class ItemTooltip : Control
         _damageRow     = MakeRow(_vbox);
         _durabilityRow = MakeRow(_vbox);
         _descriptionRow = MakeRow(_vbox);
+        _descriptionRow.Visible = false;
     }
 
     private BitmapFontLabel MakeRow(VBoxContainer parent)
@@ -85,6 +86,7 @@ public partial class ItemTooltip : Control
         _anchor = anchor;
 
         _titleLabel.Text = item.DisplayName;
+        _descriptionRow.Visible = false;
 
         // Only tools show mining/cooldown/damage rows - a raw material
         // (like flint sitting in a socket) just shows its name.
