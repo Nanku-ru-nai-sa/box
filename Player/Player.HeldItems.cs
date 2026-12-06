@@ -53,7 +53,13 @@ public partial class Player : CharacterBody3D
         Vector3 min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
         Vector3 max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
 
-        CollectHeldArmBounds(forearmPivot, forearmPivot, ref found, ref min, ref max);
+        // Anchor from the actual hand mesh, not the full forearm. Using the
+        // forearm's lowest bound can put small plant sprites visually halfway
+        // up the arm when the imported hand mesh has a different origin.
+        if (_rightHand != null && GodotObject.IsInstanceValid(_rightHand))
+            CollectHeldArmBounds(_rightHand, forearmPivot, ref found, ref min, ref max);
+        else
+            CollectHeldArmBounds(forearmPivot, forearmPivot, ref found, ref min, ref max);
 
         float bottomY = found ? min.Y : -0.18f;
         float frontZ = found ? min.Z - PixelWorldSize : -0.08f;
@@ -212,11 +218,12 @@ public partial class Player : CharacterBody3D
             // in the player's hand instead of becoming generic 2px cubes.
             mesh = BuildHeldBlockMesh(heldSize);
             objectHeight = heldSize.Y;
-            // Drop the block another half pixel so it sits more naturally
-            // against the lower edge of the hand/forearm.
+            // Custom block models sit eight pixels farther down the lower
+            // arm so they are gripped at the hand instead of floating near
+            // the elbow. Standard 2px blocks keep their established offset.
             _heldItemRoot.Position = new Vector3(
                 useCustomShape ? 0f : _heldItemRoot.Position.X,
-                _heldItemAnchorY - PixelWorldSize * 0.5f,
+                _heldItemAnchorY - PixelWorldSize * (useCustomShape ? 8f : 0.5f),
                 _heldItemFrontZ);
         }
         else
@@ -277,7 +284,7 @@ public partial class Player : CharacterBody3D
             // Keep the block's existing held angle. Restore only the ordinary
             // item PNG to its earlier upright, inward-facing orientation.
             RotationDegrees = isCustomShapeHeld
-                ? new Vector3(-90f, 0f, 45f)
+                ? new Vector3(-90f, 90f, 45f)
                 : isBlock
                     ? new Vector3(45f, 0f, 0f)
                     : isPlantItem
