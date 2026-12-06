@@ -730,7 +730,13 @@ public bool IsMounted =>
         if (_cameraMode == 0)
         {
             float pitch = _playerCamera.GetPitch();
-            target = Mathf.Clamp((-pitch - 0.55f) / 0.55f, 0f, 1f);
+
+            // Start the body fade about three source-art pixels sooner as
+            // the camera looks down. Convert that vertical offset to its
+            // equivalent pitch change using the head-to-body view distance.
+            float threePixelPitch = Mathf.Atan((3f * PixelWorldSize) / 0.6f);
+            float fadeStartPitch = 0.55f - threePixelPitch;
+            target = Mathf.Clamp((-pitch - fadeStartPitch) / 0.55f, 0f, 1f);
         }
 
         // Smoothly ease both directions instead of snapping when the
