@@ -152,8 +152,10 @@ public partial class Player : CharacterBody3D
         // Cross plants (including all saplings), flat plants and thin ground
         // items use their regular inventory sprite in the hand, never their
         // planted/world block model.
-        bool isPlantItem = heldBlock != null &&
-            (heldBlock.IsCross || heldBlock.IsFlatGround || heldBlock.IsThinItem);
+        bool isBeefaloGrass = string.Equals(
+            itemId, "beefalo_grass", StringComparison.OrdinalIgnoreCase);
+        bool isPlantItem = isBeefaloGrass || (heldBlock != null &&
+            (heldBlock.IsCross || heldBlock.IsFlatGround || heldBlock.IsThinItem));
         bool isBlock = heldBlock != null && !isPlantItem;
 
         Texture2D texture;
@@ -227,7 +229,7 @@ public partial class Player : CharacterBody3D
             _heldItemRoot.Position = new Vector3(
                 0f,
                 _heldItemAnchorY - PixelWorldSize * 7f,
-                _heldItemFrontZ - PixelWorldSize
+                _heldItemFrontZ - PixelWorldSize * (isPlantItem ? 5f : 1f)
             );
 
             texture = FindHeldItemTexture(itemId) ?? GetItemIcon(itemId);
@@ -277,7 +279,7 @@ public partial class Player : CharacterBody3D
             RotationDegrees = isCustomShapeHeld
                 ? new Vector3(-90f, 0f, 45f)
                 : isBlock
-                    ? new Vector3(-45f, 0f, 0f)
+                    ? new Vector3(45f, 0f, 0f)
                     : isPlantItem
                         ? new Vector3(0f, 270f, 450f)
                         : new Vector3(0f, 270f, 405f)
