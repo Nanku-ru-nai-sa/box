@@ -869,26 +869,28 @@ public Vector2? LoadPlayerLook()
 
     private IEnumerable<string> GetChunkModificationPaths(Vector3I chunkPos)
     {
-        yield return $"{SaveDirectory}chunk_{chunkPos.X}_{chunkPos.Y}_{chunkPos.Z}.json";
-
-        if (WorldType == WorldGenType.ChunkTest9x9)
-            yield break;
-
-        // Older worlds were not bounded, and older flat worlds used a
-        // 100x100 chunk square. Check one neighboring 64-chunk image in each
-        // direction so existing edits are carried onto the wrapped map.
-        for (int offsetX = -1; offsetX <= 1; offsetX++)
+        if (WorldType != WorldGenType.ChunkTest9x9)
         {
-            for (int offsetZ = -1; offsetZ <= 1; offsetZ++)
+            // Older worlds were not bounded, and older flat worlds used a
+            // 100x100 chunk square. Check one neighboring 64-chunk image in
+            // each direction so existing edits carry onto the wrapped map.
+            for (int offsetX = -1; offsetX <= 1; offsetX++)
             {
-                if (offsetX == 0 && offsetZ == 0)
-                    continue;
+                for (int offsetZ = -1; offsetZ <= 1; offsetZ++)
+                {
+                    if (offsetX == 0 && offsetZ == 0)
+                        continue;
 
-                int oldX = chunkPos.X + offsetX * WorldChunkCount;
-                int oldZ = chunkPos.Z + offsetZ * WorldChunkCount;
-                yield return $"{SaveDirectory}chunk_{oldX}_{chunkPos.Y}_{oldZ}.json";
+                    int oldX = chunkPos.X + offsetX * WorldChunkCount;
+                    int oldZ = chunkPos.Z + offsetZ * WorldChunkCount;
+                    yield return $"{SaveDirectory}chunk_{oldX}_{chunkPos.Y}_{oldZ}.json";
+                }
             }
         }
+
+        // Current canonical data loads last and wins if legacy coordinates
+        // collide after folding onto the toroidal map.
+        yield return $"{SaveDirectory}chunk_{chunkPos.X}_{chunkPos.Y}_{chunkPos.Z}.json";
     }
 
     private bool HasSavedChunkModifications(Vector3I chunkPos)
@@ -980,7 +982,8 @@ public Vector2? LoadPlayerLook()
             }
         }
 
-        chunk.ApplyModifications(mods);
+        if (mods.Count > 0)
+            chunk.ApplyModifications(mods);
     }
 
     public Vector3I WorldToChunk(Vector3 worldPos)
