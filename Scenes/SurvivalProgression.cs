@@ -14,6 +14,8 @@ public partial class SurvivalProgression : Node
 
     private sealed class ProgressionSave
     {
+        public ProgressionSave() { }
+
         public bool GotWoodUnlocked { get; set; }
         public bool CraftieUnlocked { get; set; }
     }
@@ -47,7 +49,7 @@ public partial class SurvivalProgression : Node
 
     public void NotifyCrafted(string itemId)
     {
-        if (CraftieUnlocked || string.IsNullOrWhiteSpace(itemId))
+        if (!GotWoodUnlocked || CraftieUnlocked || string.IsNullOrWhiteSpace(itemId))
             return;
 
         string id = itemId.Trim().ToLowerInvariant();
