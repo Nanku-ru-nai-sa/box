@@ -109,6 +109,7 @@ public partial class Player : CharacterBody3D
     private const int MainInvSize = 48;
     private const int TotalSlots = MainInvSize + HotbarSize;
     private Inventory _inventory;
+    private SurvivalProgression _survivalProgression;
     private Panel[] _invSlotPanels = new Panel[MainInvSize];
     private ItemTooltip _invTooltip;
     private ItemTooltip _hotbarTooltip;
@@ -234,6 +235,11 @@ public bool IsMounted =>
         _inventory = new Inventory();
         _inventory.SlotCount = TotalSlots;
         AddChild(_inventory);
+
+        _survivalProgression = new SurvivalProgression();
+        _survivalProgression.Name = "SurvivalProgression";
+        AddChild(_survivalProgression);
+        _survivalProgression.Init(_inventory);
 
 
         _crosshairLayer = new CanvasLayer();
@@ -2149,6 +2155,8 @@ public bool IsMounted =>
                         out int rcount))
                     break;
 
+                _survivalProgression?.NotifyCrafted(rid);
+
                 int leftover =
                     AddItemToInventory(
                         rid,
@@ -2185,6 +2193,8 @@ public bool IsMounted =>
                     out string resultId,
                     out int resultCount))
             {
+                _survivalProgression?.NotifyCrafted(resultId);
+
                 if (_heldSlot.IsEmpty)
                 {
                     _heldSlot.ItemId = resultId;
@@ -2218,6 +2228,7 @@ public bool IsMounted =>
         string resultId,
         int resultCount)
     {
+        _survivalProgression?.NotifyCrafted(resultId);
         var resultItem = ItemRegistry.Instance?.GetItem(resultId);
         bool stackable = resultItem == null || resultItem.IsStackable;
         int durability = resultItem?.MaxDurability ?? 0;
@@ -4960,11 +4971,15 @@ if (key.Keycode == Key.Escape)
     public PlayerCamera GetPlayerCamera()
         => _playerCamera;
 
+    public SurvivalProgression GetSurvivalProgression()
+        => _survivalProgression;
+
     public void SaveInventoryFromPauseMenu(
         ChunkManager cm)
     {
         cm.SaveInventory(_inventory);
         cm.SavePlayerUiState(_craftingPanel, _equipmentPanel);
+        _survivalProgression?.SaveProgress();
 
         cm.SavePlayerPosition(
             GlobalPosition,
