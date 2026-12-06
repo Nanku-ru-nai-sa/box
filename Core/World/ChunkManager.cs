@@ -1615,8 +1615,8 @@ public Vector2? LoadPlayerLook()
         // and 20% Desert. The low-frequency field is separate from the
         // height/density fields, so biome tuning does not reshape terrain.
         float region = GetWrappedNoise2D(_biomeRegionNoise, worldX, worldZ);
-        if (region < -0.22f) return Biome.Desert;
-        if (region > 0.16f) return Biome.Forest;
+        if (region < -0.18f) return Biome.Desert;
+        if (region > 0.05f) return Biome.Forest;
         return Biome.Plains;
     }
 
@@ -2425,7 +2425,7 @@ public Vector3 GetWorldSpawnPosition()
                                         block = new BlockState { BlockId = "sand", BitMask = 0xFF };
                                         break;
                                     case Biome.Beach:
-                                        float clayNoise = GetWrappedNoise2D(_outcropNoise, worldX, worldZ, 3f);
+                                        float clayNoise = GetWrappedNoise2D(_outcropNoise, worldX * 3f, worldZ * 3f, 3f);
                                         block = clayNoise > 0.6f
                                             ? new BlockState { BlockId = "clay", BitMask = 0xFF }
                                             : new BlockState { BlockId = "sand", BitMask = 0xFF };
