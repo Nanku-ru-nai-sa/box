@@ -113,6 +113,12 @@ public partial class ChunkManager : Node3D
     private FastNoiseLite _biomeTemp = new FastNoiseLite();
     private FastNoiseLite _biomeHumid = new FastNoiseLite();
 
+    // Biome selection is intentionally independent from the terrain-shape
+    // noise. Region noise chooses Plains/Forest/Desert; variant noise reserves
+    // three future micro-biome zones inside each major biome.
+    private FastNoiseLite _biomeRegionNoise = new FastNoiseLite();
+    private FastNoiseLite _biomeVariantNoise = new FastNoiseLite();
+
     private FastNoiseLite _oreNoise = new FastNoiseLite();
     private FastNoiseLite _outcropNoise = new FastNoiseLite();
     private FastNoiseLite _cliffNoise = new FastNoiseLite();
@@ -280,7 +286,17 @@ public partial class ChunkManager : Node3D
 
         _biomeHumid.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _biomeHumid.Seed = 88888;
-        _biomeHumid.Frequency = 0.006f; // was 0.004f
+        _biomeHumid.Frequency = 0.006f; // legacy climate field retained for terrain character/species selection
+
+        _biomeRegionNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _biomeRegionNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _biomeRegionNoise.FractalOctaves = 2;
+        _biomeRegionNoise.Frequency = 0.0022f;
+        _biomeRegionNoise.Seed = Seed + 31;
+
+        _biomeVariantNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _biomeVariantNoise.Frequency = 0.008f;
+        _biomeVariantNoise.Seed = Seed + 32;
 
         // NOTE: despite the name, _oreNoise is used for bedrock roughness
         // below, not ore veins - left as-is, unrelated to the ore rework.
@@ -1395,17 +1411,39 @@ public Vector2? LoadPlayerLook()
     }
 
     private enum Biome { Plains, Forest, Desert, Beach }
+    private enum BiomeVariant { VariantA, VariantB, VariantC }
 
-    private Biome GetBiome(float temp, float humid, int surfaceY)
+    private Biome GetBaseBiome(int worldX, int worldZ)
     {
-        if (surfaceY <= WaterLevel + 2 && surfaceY >= WaterLevel - 16) return Biome.Beach;
-
         if (WorldTheme == WorldGenTheme.OnlyForest) return Biome.Forest;
         if (WorldTheme == WorldGenTheme.OnlyDesert) return Biome.Desert;
 
-        if (temp > 0.4f && humid < -0.1f) return Biome.Desert;
-        if (humid > 0.1f) return Biome.Forest;
+        // Weighted region thresholds target roughly 40% Plains, 40% Forest,
+        // and 20% Desert. The low-frequency field is separate from the
+        // height/density fields, so biome tuning does not reshape terrain.
+        float region = _biomeRegionNoise.GetNoise2D(worldX, worldZ);
+        if (region < -0.22f) return Biome.Desert;
+        if (region > 0.16f) return Biome.Forest;
         return Biome.Plains;
+    }
+
+    private Biome GetBiome(float temp, float humid, int surfaceY, int worldX = 0, int worldZ = 0)
+    {
+        if (surfaceY <= WaterLevel + 2 && surfaceY >= WaterLevel - 16)
+            return Biome.Beach;
+
+        return GetBaseBiome(worldX, worldZ);
+    }
+
+    // Returns one of three future micro-biome variants within the selected
+    // major biome. Kept separate so we can add clearings, groves, dunes, etc.
+    // without changing the world-scale 40/40/20 biome layout.
+    public int GetBiomeVariantAtWorld(int worldX, int worldZ)
+    {
+        float variant = _biomeVariantNoise.GetNoise2D(worldX, worldZ);
+        return variant < -0.22f ? (int)BiomeVariant.VariantA
+             : variant > 0.22f ? (int)BiomeVariant.VariantC
+             : (int)BiomeVariant.VariantB;
     }
 
     // Returns true if this exact block should be carved into a cave.
@@ -2168,7 +2206,7 @@ public Vector3 GetWorldSpawnPosition()
                             // noise happens to land that column.
                             Biome biome = (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
                                 ? Biome.Plains
-                                : GetBiome(temp, humid, worldY);
+                                : GetBiome(temp, humid, worldY, worldX, worldZ);
 
                             if (depthToAir <= 1)
                             {
@@ -2246,6 +2284,12 @@ public Vector3 GetWorldSpawnPosition()
 
         if (WorldType != WorldGenType.Flat && WorldType != WorldGenType.OneBlock)
         {
+            GenerateDesertBamboo(chunk, chunkPos);
+            yield return true;
+        }
+
+        if (WorldType != WorldGenType.Flat && WorldType != WorldGenType.OneBlock)
+        {
             SpawnDecorations(chunk, chunkPos);
             yield return true;
         }
@@ -2285,9 +2329,18 @@ public Vector3 GetWorldSpawnPosition()
     // foundation is stable.
     private BlockState GetUndergroundBlock(int worldX, int worldY, int worldZ)
     {
+        string blockId = GetGeologyLayerBlockId(worldX, worldY, worldZ);
+        if (GetBaseBiome(worldX, worldZ) == Biome.Desert)
+        {
+            if (blockId == "soft_stone")
+                blockId = "smooth_sandstone";
+            else if (blockId == "stone")
+                blockId = "sandstone";
+        }
+
         return new BlockState
         {
-            BlockId = GetGeologyLayerBlockId(worldX, worldY, worldZ),
+            BlockId = blockId,
             BitMask = 0xFF
         };
     }
@@ -2492,7 +2545,7 @@ public Vector3 GetWorldSpawnPosition()
 
             float centerTemp = _biomeTemp.GetNoise2D(centerWorldX, centerWorldZ);
             float centerHumidity = _biomeHumid.GetNoise2D(centerWorldX, centerWorldZ);
-            Biome centerBiome = GetBiome(centerTemp, centerHumidity, centerSurfaceY);
+            Biome centerBiome = GetBiome(centerTemp, centerHumidity, centerSurfaceY, centerWorldX, centerWorldZ);
             if (centerBiome == Biome.Desert || centerBiome == Biome.Beach) continue;
 
             if (chunk.GetBlock(centerX, centerLocalY, centerZ).BlockId != "grass_block")
@@ -2518,7 +2571,7 @@ public Vector3 GetWorldSpawnPosition()
 
                 float temp = _biomeTemp.GetNoise2D(worldX, worldZ);
                 float humidity = _biomeHumid.GetNoise2D(worldX, worldZ);
-                Biome biome = GetBiome(temp, humidity, surfaceY);
+                Biome biome = GetBiome(temp, humidity, surfaceY, worldX, worldZ);
                 if (biome == Biome.Desert || biome == Biome.Beach) continue;
 
                 if (chunk.GetBlock(x, localY, z).BlockId != "grass_block") continue;
@@ -2531,6 +2584,59 @@ public Vector3 GetWorldSpawnPosition()
         }
     }
 
+    private readonly RandomNumberGenerator _bambooRng = new RandomNumberGenerator();
+
+    private void GenerateDesertBamboo(Chunk chunk, Vector3I chunkPos)
+    {
+        _bambooRng.Seed = (ulong)(chunkPos.X * 92837111 ^ chunkPos.Z * 689287499 ^ chunkPos.Y * 283923481);
+
+        for (int x = 2; x < Chunk.SIZE - 2; x++)
+        {
+            for (int z = 2; z < Chunk.SIZE - 2; z++)
+            {
+                if (_bambooRng.Randf() > 0.012f)
+                    continue;
+
+                int worldX = chunkPos.X * Chunk.SIZE + x;
+                int worldZ = chunkPos.Z * Chunk.SIZE + z;
+                int surfaceY = GetSurfaceHeight(worldX, worldZ);
+                if (surfaceY <= WaterLevel ||
+                    GetBaseBiome(worldX, worldZ) != Biome.Desert)
+                    continue;
+
+                int localSurfaceY = surfaceY - chunkPos.Y * Chunk.HEIGHT;
+                if (localSurfaceY < 1 || localSurfaceY >= Chunk.HEIGHT - 5)
+                    continue;
+                if (chunk.GetBlock(x, localSurfaceY, z).BlockId != "sand")
+                    continue;
+
+                int stalkHeight = _bambooRng.RandiRange(2, 4);
+                bool clear = true;
+                for (int height = 1; height <= stalkHeight + 1; height++)
+                {
+                    if (!chunk.GetBlock(x, localSurfaceY + height, z).IsAir())
+                    {
+                        clear = false;
+                        break;
+                    }
+                }
+                if (!clear)
+                    continue;
+
+                for (int height = 1; height <= stalkHeight; height++)
+                {
+                    chunk.SetBlockInternal(
+                        x, localSurfaceY + height, z,
+                        new BlockState { BlockId = "bamboo_stick", BitMask = 0xFF });
+                }
+
+                chunk.SetBlockInternal(
+                    x, localSurfaceY + stalkHeight + 1, z,
+                    new BlockState { BlockId = "bamboo_shoot", BitMask = 0xFF });
+            }
+        }
+    }
+
     private void GenerateTrees(Chunk chunk, Vector3I chunkPos)
     {
         _treeRng.Seed = (ulong)(chunkPos.X * 73856093 ^ chunkPos.Z * 19349663 ^ chunkPos.Y * 83492791);
@@ -2539,16 +2645,20 @@ public Vector3 GetWorldSpawnPosition()
         {
             for (int z = 2; z < Chunk.SIZE - 2; z++)
             {
-                if (_treeRng.Randf() > 0.02f) continue;
-
                 int worldX = chunkPos.X * Chunk.SIZE + x;
+                int worldZ = chunkPos.Z * Chunk.SIZE + z;
+                float temp = _biomeTemp.GetNoise2D(worldX, worldZ);
+                float humid = _biomeHumid.GetNoise2D(worldX, worldZ);
+                Biome biome = GetBiome(temp, humid, GetSurfaceHeight(worldX, worldZ), worldX, worldZ);
+                float treeChance = biome == Biome.Forest ? 0.04f : 0.02f;
+                if (_treeRng.Randf() > treeChance) continue;
                 int worldZ = chunkPos.Z * Chunk.SIZE + z;
 
                 int surfaceY = GetSurfaceHeight(worldX, worldZ);
 
-                float temp = _biomeTemp.GetNoise2D(worldX, worldZ);
-                float humid = _biomeHumid.GetNoise2D(worldX, worldZ);
-                Biome biome = GetBiome(temp, humid, surfaceY);
+                temp = _biomeTemp.GetNoise2D(worldX, worldZ);
+                humid = _biomeHumid.GetNoise2D(worldX, worldZ);
+                biome = GetBiome(temp, humid, surfaceY, worldX, worldZ);
 
                 if (biome == Biome.Desert || biome == Biome.Beach) continue;
                 if (surfaceY <= WaterLevel) continue;
