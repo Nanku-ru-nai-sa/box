@@ -145,9 +145,16 @@ public partial class Player : CharacterBody3D
         if (item == null)
             return;
 
-        bool isBlock =
-            !string.IsNullOrEmpty(item.PlacesBlockId) &&
-            BlockRegistry.Instance?.BlockExists(item.PlacesBlockId) == true;
+        BlockResource heldBlock = !string.IsNullOrEmpty(item.PlacesBlockId)
+            ? BlockRegistry.Instance?.GetBlock(item.PlacesBlockId)
+            : null;
+
+        // Cross plants (including all saplings), flat plants and thin ground
+        // items use their regular inventory sprite in the hand, never their
+        // planted/world block model.
+        bool isPlantItem = heldBlock != null &&
+            (heldBlock.IsCross || heldBlock.IsFlatGround || heldBlock.IsThinItem);
+        bool isBlock = heldBlock != null && !isPlantItem;
 
         Texture2D texture;
         Mesh mesh;
@@ -155,12 +162,24 @@ public partial class Player : CharacterBody3D
 
         if (isBlock)
         {
-            BlockResource block = BlockRegistry.Instance.GetBlock(item.PlacesBlockId);
+            BlockResource block = heldBlock;
             Texture2D source = block?.TextureSide ?? block?.TextureTop ?? GetItemIcon(itemId);
             bool useCustomShape = block != null && block.IsCustomShape;
-            texture = useCustomShape
-                ? source
-                : CropHeldTextureCenter(source, HeldBlockPixels);
+
+            // World custom shapes crop the side texture to the model's actual
+            // width (2/4/8 pixels) instead of stretching the whole 16px face.
+            // Recreate that same centre crop for the held version.
+            if (useCustomShape)
+            {
+                int cropWidth = Mathf.Clamp(
+                    Mathf.RoundToInt(Mathf.Min(block.CustomShapeSize.X, block.CustomShapeSize.Z) * 16f),
+                    1, 16);
+                texture = CropHeldTextureCenter(source, cropWidth, 16);
+            }
+            else
+            {
+                texture = CropHeldTextureCenter(source, HeldBlockPixels, HeldBlockPixels);
+            }
 
             Vector3 heldSize = useCustomShape
                 ? block.CustomShapeSize
@@ -174,9 +193,9 @@ public partial class Player : CharacterBody3D
             // Drop the block another half pixel so it sits more naturally
             // against the lower edge of the hand/forearm.
             _heldItemRoot.Position = new Vector3(
-                _heldItemRoot.Position.X,
+                useCustomShape ? 0f : _heldItemRoot.Position.X,
                 _heldItemAnchorY - PixelWorldSize * 0.5f,
-                _heldItemRoot.Position.Z);
+                _heldItemFrontZ);
         }
         else
         {
@@ -290,13 +309,18 @@ public partial class Player : CharacterBody3D
 
     private Texture2D CropHeldTextureCenter(Texture2D source, int pixels)
     {
+        return CropHeldTextureCenter(source, pixels, pixels);
+    }
+
+    private Texture2D CropHeldTextureCenter(Texture2D source, int widthPixels, int heightPixels)
+    {
         if (source == null)
             return null;
 
         Image image = source.GetImage();
         image.Convert(Image.Format.Rgba8);
-        int width = Mathf.Min(pixels, image.GetWidth());
-        int height = Mathf.Min(pixels, image.GetHeight());
+        int width = Mathf.Min(widthPixels, image.GetWidth());
+        int height = Mathf.Min(heightPixels, image.GetHeight());
         int x = Mathf.Max(0, (image.GetWidth() - width) / 2);
         int y = Mathf.Max(0, (image.GetHeight() - height) / 2);
         Image cropped = image.GetRegion(new Rect2I(x, y, width, height));
