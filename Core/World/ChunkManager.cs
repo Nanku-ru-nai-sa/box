@@ -130,6 +130,11 @@ public partial class ChunkManager : Node3D
 
     private FastNoiseLite _oreNoise = new FastNoiseLite();
     private FastNoiseLite _outcropNoise = new FastNoiseLite();
+    // Broad, flattened 3D noise forms deterministic clay deposits across
+    // beaches and shallow ocean floors. Horizontal sampling is deliberately
+    // low-frequency so deposits can reach roughly twice vanilla Minecraft's
+    // typical patch footprint.
+    private FastNoiseLite _clayVeinNoise = new FastNoiseLite();
     private FastNoiseLite _cliffNoise = new FastNoiseLite();
     private FastNoiseLite _overhangNoise = new FastNoiseLite();
     private FastNoiseLite _skyIslandNoise = new FastNoiseLite();
@@ -316,6 +321,12 @@ public partial class ChunkManager : Node3D
         _outcropNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _outcropNoise.Seed = 54321;
         _outcropNoise.Frequency = 0.05f;
+
+        _clayVeinNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _clayVeinNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _clayVeinNoise.FractalOctaves = 2;
+        _clayVeinNoise.Frequency = 1.0f;
+        _clayVeinNoise.Seed = Seed + 41;
 
         // Caves: two independent fields, medium-low frequency + a couple
         // of octaves so tunnels bend and branch instead of running dead
@@ -2482,10 +2493,9 @@ public Vector3 GetWorldSpawnPosition()
                                         block = new BlockState { BlockId = "sand", BitMask = 0xFF };
                                         break;
                                     case Biome.Beach:
-                                        float clayNoise = GetWrappedNoise2D(_outcropNoise, worldX * 3f, worldZ * 3f, 3f);
-                                        block = clayNoise > 0.6f
-                                            ? new BlockState { BlockId = "clay", BitMask = 0xFF }
-                                            : new BlockState { BlockId = "sand", BitMask = 0xFF };
+                                        // Beaches remain sand. Clay is generated
+                                        // separately as larger, coherent veins below.
+                                        block = new BlockState { BlockId = "sand", BitMask = 0xFF };
                                         break;
                                     default:
                                         // Flat/One Block worlds force grass
@@ -2523,6 +2533,17 @@ public Vector3 GetWorldSpawnPosition()
                         else
                         {
                             block = GetUndergroundBlock(worldX, worldY, worldZ);
+                        }
+
+                        // Clay forms broad, flattened veins in beach soil and
+                        // submerged ocean-floor sediment. This runs after the
+                        // normal surface material is chosen, so it replaces
+                        // sand/dirt in-place without changing the coastline.
+                        if (ShouldGenerateClayVein(
+                                worldX, worldY, worldZ, trueSurfaceY,
+                                depthToAir, biome: GetBiome(temp, humid, worldY, worldX, worldZ)))
+                        {
+                            block = new BlockState { BlockId = "clay", BitMask = 0xFF };
                         }
                     }
 
@@ -2589,6 +2610,33 @@ public Vector3 GetWorldSpawnPosition()
         new Vector3I(0, 1, 0), new Vector3I(0, -1, 0),
         new Vector3I(0, 0, 1), new Vector3I(0, 0, -1)
     };
+
+    // Clay is restricted to the upper few blocks of beach soil or the
+    // exposed seabed. The horizontal noise scale yields irregular deposits
+    // commonly around 8-12 blocks across (up to about 2x vanilla patches),
+    // while compressed Y sampling keeps them vein-like rather than spherical.
+    private bool ShouldGenerateClayVein(
+        int worldX, int worldY, int worldZ, int trueSurfaceY,
+        int depthToAir, Biome biome)
+    {
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
+            return false;
+
+        bool beach = biome == Biome.Beach;
+        bool oceanFloor = trueSurfaceY < WaterLevel;
+        if (!beach && !oceanFloor)
+            return false;
+
+        if (depthToAir < 1 || depthToAir > 3 || worldY < trueSurfaceY - 2)
+            return false;
+
+        float vein = GetWrappedNoise3D(
+            _clayVeinNoise,
+            worldX * 0.14f,
+            worldY * 0.34f,
+            worldZ * 0.14f);
+        return vein > 0.48f;
+    }
 
     // Underground generation is intentionally limited to the four planned
     // geology bands. Deposits and ore features can be added after the terrain
