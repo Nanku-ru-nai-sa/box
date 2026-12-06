@@ -10,6 +10,7 @@ public partial class SurvivalProgressionPanel : Control
     private Panel _craftieSlot;
     private Line2D _connector;
     private ItemTooltip _tooltip;
+    private bool _detailShown = false;
     private const int SlotSize = 56;
     private const int SlotGap = 56;
 
@@ -94,8 +95,30 @@ public partial class SurvivalProgressionPanel : Control
         fallback.AddThemeFontSizeOverride("font_size", 20);
         fallback.Visible = icon.Texture == null;
         slot.AddChild(fallback);
-        slot.MouseEntered += () => _tooltip.ShowText(title, objective, slot);
-        slot.MouseExited += () => _tooltip.HideTooltip();
+        slot.MouseEntered += () =>
+        {
+            if (!_detailShown)
+                _tooltip.ShowText(title, "", slot);
+        };
+        slot.MouseExited += () =>
+        {
+            if (!_detailShown)
+                _tooltip.HideTooltip();
+        };
+        slot.GuiInput += (@event) =>
+        {
+            if (@event is InputEventMouseButton mouse &&
+                mouse.Pressed &&
+                mouse.ButtonIndex == MouseButton.Left)
+            {
+                _detailShown = !_detailShown;
+                if (_detailShown)
+                    _tooltip.ShowText(title, objective, slot);
+                else
+                    _tooltip.HideTooltip();
+                AcceptEvent();
+            }
+        };
         return slot;
     }
 
