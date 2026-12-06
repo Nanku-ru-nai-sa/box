@@ -11,6 +11,7 @@ public partial class PlayerWorldStats : Node
     public double TimePlayedSeconds { get; private set; }
     public event Action StatsChanged;
     private double _saveTimer;
+    private double _notifyTimer;
     private string _savePath = "";
 
     private sealed class StatsSave
@@ -43,8 +44,9 @@ public partial class PlayerWorldStats : Node
         if (crouching) CrouchSeconds += delta;
         TimePlayedSeconds += delta;
         _saveTimer += delta;
+        _notifyTimer += delta;
         if (_saveTimer >= 10.0) { _saveTimer = 0; Save(); }
-        StatsChanged?.Invoke();
+        if (_notifyTimer >= 1.0) { _notifyTimer = 0; StatsChanged?.Invoke(); }
     }
 
     public void RecordBlockBroken(long amount = 1)
