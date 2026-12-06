@@ -26,6 +26,8 @@ public partial class SurvivalProgressionPanel : Control
 
     public override void _Ready()
     {
+        AnchorRight = 1f;
+        AnchorBottom = 1f;
         MouseFilter = MouseFilterEnum.Stop;
         Build();
         if (_progression != null)
