@@ -159,12 +159,14 @@ public partial class Player : CharacterBody3D
         Texture2D texture;
         Mesh mesh;
         float objectHeight;
+        bool isCustomShapeHeld = false;
 
         if (isBlock)
         {
             BlockResource block = heldBlock;
             Texture2D source = block?.TextureSide ?? block?.TextureTop ?? GetItemIcon(itemId);
             bool useCustomShape = block != null && block.IsCustomShape;
+            isCustomShapeHeld = useCustomShape;
 
             // World custom shapes crop the side texture to the model's actual
             // width (2/4/8 pixels) instead of stretching the whole 16px face.
@@ -272,9 +274,13 @@ public partial class Player : CharacterBody3D
             // Pitch the held object 45 degrees upward/back toward the player.
             // Keep the block's existing held angle. Restore only the ordinary
             // item PNG to its earlier upright, inward-facing orientation.
-            RotationDegrees = isBlock
-                ? new Vector3(-45f, 0f, 0f)
-                : new Vector3(0f, 270f, 405f)
+            RotationDegrees = isCustomShapeHeld
+                ? new Vector3(-90f, 0f, 45f)
+                : isBlock
+                    ? new Vector3(-45f, 0f, 0f)
+                    : isPlantItem
+                        ? new Vector3(0f, 270f, 450f)
+                        : new Vector3(0f, 270f, 405f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
