@@ -10,6 +10,7 @@ public partial class SurvivalProgressionPanel : Control
     private Panel _craftieNode;
     private Panel _gotWoodSlot;
     private Panel _craftieSlot;
+    private Line2D _connectorLine;
     private TextureRect _gotWoodIcon;
     private TextureRect _craftieIcon;
     private BitmapFontLabel _gotWoodFallback;
@@ -47,7 +48,7 @@ public partial class SurvivalProgressionPanel : Control
         _time += (float)delta;
         AnimateNode(_gotWoodNode, 0f);
         AnimateNode(_craftieNode, 1.35f);
-        QueueRedraw();
+        UpdateConnector();
     }
 
     private void AnimateNode(Control node, float phase)
@@ -127,6 +128,15 @@ public partial class SurvivalProgressionPanel : Control
 
         _gotWoodNode = BuildNode("Got Wood", "Collect any wood or log", "oak_log", "W");
         _craftieNode = BuildNode("Craftie", "Craft a Crafter", "crafter", "C");
+
+        _connectorLine = new Line2D
+        {
+            Width = 2f,
+            DefaultColor = new Color(0.66f, 0.62f, 0.47f, 0.9f),
+            Antialiased = true
+        };
+        _board.AddChild(_connectorLine);
+
         _board.AddChild(_gotWoodNode);
         _board.AddChild(_craftieNode);
     }
@@ -135,6 +145,7 @@ public partial class SurvivalProgressionPanel : Control
     {
         var node = new Panel();
         node.CustomMinimumSize = new Vector2(220f, 132f);
+        node.Size = new Vector2(220f, 132f);
         var style = new StyleBoxFlat
         {
             BgColor = new Color(0.12f, 0.14f, 0.13f, 0.96f),
@@ -229,24 +240,23 @@ public partial class SurvivalProgressionPanel : Control
         _gotWoodNode.Position = new Vector2(centerX, _gotWoodBaseY);
     }
 
-    public override void _Draw()
+    private void UpdateConnector()
     {
-        if (_board == null || _gotWoodNode == null || _craftieNode == null)
+        if (_connectorLine == null || _gotWoodNode == null || _craftieNode == null)
             return;
 
-        Vector2 boardOffset = _board.Position;
-        Vector2 craftBottom = boardOffset + _craftieNode.Position + new Vector2(110f, 132f);
-        Vector2 woodTop = boardOffset + _gotWoodNode.Position + new Vector2(110f, 0f);
-        Vector2[] stringPoints = new Vector2[13];
-        for (int i = 0; i < stringPoints.Length; i++)
+        Vector2 craftBottom = _craftieNode.Position + new Vector2(110f, 132f);
+        Vector2 woodTop = _gotWoodNode.Position + new Vector2(110f, 0f);
+        Vector2[] points = new Vector2[13];
+        for (int i = 0; i < points.Length; i++)
         {
-            float t = i / (float)(stringPoints.Length - 1);
+            float t = i / (float)(points.Length - 1);
             float sag = Mathf.Sin(t * Mathf.Pi) * 9f;
-            stringPoints[i] = new Vector2(
+            points[i] = new Vector2(
                 Mathf.Lerp(craftBottom.X, woodTop.X, t) + Mathf.Sin(t * Mathf.Pi * 2f) * 2f,
                 Mathf.Lerp(craftBottom.Y, woodTop.Y, t) + sag);
         }
-        DrawPolyline(stringPoints, new Color(0.66f, 0.62f, 0.47f, 0.9f), 2f, true);
+        _connectorLine.Points = points;
     }
 
     private void RefreshProgress()
