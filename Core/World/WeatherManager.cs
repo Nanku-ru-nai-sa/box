@@ -191,6 +191,7 @@ public partial class WeatherManager : Node
     // triple the overall amount of cloud coverage.
     private readonly MultiMeshInstance3D[] _cloudLayers = new MultiMeshInstance3D[3];
     private Vector2I _lastCloudCenterCell = new Vector2I(int.MinValue, int.MinValue);
+    private Vector2I _lastCloudDriftCell = new Vector2I(int.MinValue, int.MinValue);
     private const float CloudCellSize = 16f;
     private const int CloudWorldSize = 1024;
     private const int CloudGridWidth = 64;
@@ -530,10 +531,19 @@ public partial class WeatherManager : Node
 
     private void UpdateCloudLayers(Vector3 playerPosition, float delta)
     {
-        // Restore the previous gentle diagonal drift.
+        // Drift the cloud pattern through a player-centered 1024-block field.
+        // The offset is split into whole cells and a fractional cell so the
+        // cloud instances recycle seamlessly instead of the whole field
+        // slowly drifting away from the player.
         _cloudDriftOffset += new Vector2(CloudDriftSpeedX, CloudDriftSpeedZ) * delta;
-        // Keep this offset continuous. Wrapping it at 1024 blocks teleports
-        // the entire cloud field away from the player when the drift loops.
+        _cloudDriftOffset.X = PositiveCloudModulo(_cloudDriftOffset.X, CloudWorldSize);
+        _cloudDriftOffset.Y = PositiveCloudModulo(_cloudDriftOffset.Y, CloudWorldSize);
+
+        int driftCellX = Mathf.FloorToInt(_cloudDriftOffset.X / CloudCellSize);
+        int driftCellZ = Mathf.FloorToInt(_cloudDriftOffset.Y / CloudCellSize);
+        float driftFractionX = _cloudDriftOffset.X - driftCellX * CloudCellSize;
+        float driftFractionZ = _cloudDriftOffset.Y - driftCellZ * CloudCellSize;
+        var driftCell = new Vector2I(driftCellX, driftCellZ);
 
         int centerX = Mathf.FloorToInt(playerPosition.X / CloudCellSize);
         int centerZ = Mathf.FloorToInt(playerPosition.Z / CloudCellSize);
@@ -545,20 +555,22 @@ public partial class WeatherManager : Node
             if (!IsInstanceValid(layer) || layer.Multimesh == null)
                 return;
 
+            // Keep the field centered on the player at all times.
             layer.GlobalPosition = new Vector3(
-                centerX * CloudCellSize + _cloudDriftOffset.X,
+                centerX * CloudCellSize,
                 CloudHeights[layerIndex],
-                centerZ * CloudCellSize + _cloudDriftOffset.Y);
+                centerZ * CloudCellSize);
         }
 
-        if (_lastCloudCenterCell == centerCell)
+        if (_lastCloudCenterCell == centerCell &&
+            _lastCloudDriftCell == driftCell)
             return;
 
         _lastCloudCenterCell = centerCell;
+        _lastCloudDriftCell = driftCell;
         int periodCells = Mathf.RoundToInt(CloudWorldSize / CloudCellSize);
 
-        // Preserve the current total cloud count: every occupied cell is
-        // assigned to exactly one of the three altitude bands.
+        // Preserve total density: each occupied cell belongs to one altitude band.
         for (int layerIndex = 0; layerIndex < _cloudLayers.Length; layerIndex++)
         {
             int instance = 0;
@@ -568,8 +580,8 @@ public partial class WeatherManager : Node
             {
                 for (int dx = -CloudGridRadius; dx < CloudGridRadius; dx++)
                 {
-                    int worldCellX = PositiveCloudModulo(centerX + dx, periodCells);
-                    int worldCellZ = PositiveCloudModulo(centerZ + dz, periodCells);
+                    int worldCellX = PositiveCloudModulo(centerX + dx - driftCellX, periodCells);
+                    int worldCellZ = PositiveCloudModulo(centerZ + dz - driftCellZ, periodCells);
 
                     float bank = CloudHash(worldCellX / 4, worldCellZ / 4, 3);
                     float detail = CloudHash(worldCellX, worldCellZ, 1);
@@ -584,7 +596,10 @@ public partial class WeatherManager : Node
                     float scale = occupied ? Mathf.Lerp(0.72f, 1.35f, sizeRoll) : 0.001f;
                     var basis = Basis.Identity.Scaled(
                         new Vector3(scale, occupied ? 1f : 0.001f, scale));
-                    var localPosition = new Vector3(dx * CloudCellSize, 0f, dz * CloudCellSize);
+                    var localPosition = new Vector3(
+                        dx * CloudCellSize + driftFractionX,
+                        0f,
+                        dz * CloudCellSize + driftFractionZ);
 
                     multiMesh.SetInstanceTransform(
                         instance,
