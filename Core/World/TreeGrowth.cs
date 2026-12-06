@@ -769,7 +769,14 @@ public partial class TreeGrowth
                         SetTreeLeafBlock(new Vector3I(basePosition.X + x, basePosition.Y + 3, basePosition.Z + z), leavesId);
                 }
             }
-            SetTreeLeafBlock(basePosition + Vector3I.Up * 4, leavesId);
+            // Finish the birch crown with the same small plus-shaped
+            // cap used by natural world-generation trees.
+            Vector3I birchCap = basePosition + Vector3I.Up * 4;
+            SetTreeLeafBlock(birchCap, leavesId);
+            SetTreeLeafBlock(birchCap + Vector3I.Right, leavesId);
+            SetTreeLeafBlock(birchCap + Vector3I.Left, leavesId);
+            SetTreeLeafBlock(birchCap + Vector3I.Forward, leavesId);
+            SetTreeLeafBlock(birchCap + Vector3I.Back, leavesId);
         }
         else if (species == "pine")
         {
@@ -922,7 +929,12 @@ public partial class TreeGrowth
             }
         }
 
-        SetTreeLeafBlock(basePosition + Vector3I.Up * trunkHeight, leavesId);
+        Vector3I birchCap = basePosition + Vector3I.Up * trunkHeight;
+        SetTreeLeafBlock(birchCap, leavesId);
+        SetTreeLeafBlock(birchCap + Vector3I.Right, leavesId);
+        SetTreeLeafBlock(birchCap + Vector3I.Left, leavesId);
+        SetTreeLeafBlock(birchCap + Vector3I.Forward, leavesId);
+        SetTreeLeafBlock(birchCap + Vector3I.Back, leavesId);
         SetTerminalRootOverlay(basePosition, "birch");
         GD.Print($"[TreeGrowth] Birch at {basePosition} grew {extraHeight} extra trunk blocks with its crown raised.");
     }
