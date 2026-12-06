@@ -557,9 +557,9 @@ public partial class WeatherManager : Node
 
             // Keep the field centered on the player at all times.
             layer.GlobalPosition = new Vector3(
-                centerX * CloudCellSize,
+                centerX * CloudCellSize + driftFractionX,
                 CloudHeights[layerIndex],
-                centerZ * CloudCellSize);
+                centerZ * CloudCellSize + driftFractionZ);
         }
 
         if (_lastCloudCenterCell == centerCell &&
@@ -597,9 +597,9 @@ public partial class WeatherManager : Node
                     var basis = Basis.Identity.Scaled(
                         new Vector3(scale, occupied ? 1f : 0.001f, scale));
                     var localPosition = new Vector3(
-                        dx * CloudCellSize + driftFractionX,
+                        dx * CloudCellSize,
                         0f,
-                        dz * CloudCellSize + driftFractionZ);
+                        dz * CloudCellSize);
 
                     multiMesh.SetInstanceTransform(
                         instance,
