@@ -62,6 +62,7 @@ public partial class Player : CharacterBody3D
     private RandomNumberGenerator _dropRng = new RandomNumberGenerator();
     private bool _isSprinting = false;
     private bool _isCrouching = false;
+    private bool _toggleSneakActive = false;
     private bool _isCrouchJumping = false;
     private float _crouchChargeTime = 0f;
     private const float CrouchJumpChargeDuration = 0.15f;
@@ -2389,10 +2390,14 @@ public bool IsMounted =>
         if (space == null)
             return true;
 
+        // Leave a small tolerance at both ends of the standing cylinder.
+        // Without this, the query's margin can report the supporting floor as
+        // an obstruction and trap the player in the crouched state.
+        const float clearanceTolerance = 0.06f;
         var standingShape = new CylinderShape3D
         {
             Radius = _playerCylinder.Radius,
-            Height = _standingCapsuleHeight
+            Height = Mathf.Max(0.1f, _standingCapsuleHeight - clearanceTolerance * 2f)
         };
 
         // Restore the standing centre from the current crouch/slide capsule.
@@ -2400,7 +2405,7 @@ public bool IsMounted =>
         Transform3D standingTransform = _playerCollision.GlobalTransform;
         float currentHeight = _playerCylinder.Height;
         standingTransform.Origin += Vector3.Up *
-            ((_standingCapsuleHeight - currentHeight) * 0.5f);
+            ((_standingCapsuleHeight - currentHeight) * 0.5f + clearanceTolerance);
 
         var query = new PhysicsShapeQueryParameters3D
         {
@@ -2408,7 +2413,7 @@ public bool IsMounted =>
             Transform = standingTransform,
             CollisionMask = CollisionMask,
             Exclude = new Godot.Collections.Array<Rid> { GetRid() },
-            Margin = 0.01f
+            Margin = 0f
         };
 
         return space.IntersectShape(query, 8).Count == 0;
@@ -2423,8 +2428,10 @@ public bool IsMounted =>
         {
             // A powerslide tucks the player into a one-block-tall capsule.
             // Ordinary sneak remains at its existing crouch height.
+            // Keep the slide just under one block (16 px) so the physics
+            // safe margin does not catch on a one-block-high opening.
             float crouchHeight = _isSliding
-                ? 1.0f
+                ? 0.95f
                 : _standingCapsuleHeight - 0.5f;
             crouchHeight = Mathf.Max(crouchHeight, _playerCylinder.Radius * 2f);
             _playerCylinder.Height = crouchHeight;
@@ -2446,6 +2453,9 @@ public bool IsMounted =>
     public override void _PhysicsProcess(double delta)
 {
     float dt = (float)delta;
+    if (Input.IsActionJustPressed("toggle_sneak"))
+        _toggleSneakActive = !_toggleSneakActive;
+
     _placeSwingTimer = Mathf.Max(0f, _placeSwingTimer - dt);
     _breakSwingTimer = Mathf.Max(0f, _breakSwingTimer - dt);
 
@@ -2521,7 +2531,8 @@ if (_isBreaking)
 // =========================================================
     if (IsMounted)
     {
-        if (Input.IsActionJustPressed("crouch"))
+        if (Input.IsActionJustPressed("crouch") ||
+            Input.IsActionJustPressed("toggle_sneak"))
         {
             Mob mob = _mountedMob;
 
@@ -2664,7 +2675,7 @@ if (_isBreaking)
             Input.IsActionPressed("sprint");
 
         _isCrouching =
-            Input.IsActionPressed("crouch");
+            Input.IsActionPressed("crouch") || _toggleSneakActive;
 
         HandleFlyMovement(
             dt,
@@ -2736,7 +2747,8 @@ if (_isBreaking)
     // CROUCH / SPRINT
     // ---------------------------------------------------------
 
-    bool wantsCrouch = Input.IsActionPressed("crouch");
+    bool wantsCrouch =
+        Input.IsActionPressed("crouch") || _toggleSneakActive;
 
     // Never expand the player's collision shape into a ceiling. Keep the
     // crouched pose until a full standing cylinder fits at the current spot.
