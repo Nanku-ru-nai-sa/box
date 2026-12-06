@@ -195,7 +195,8 @@ public partial class WeatherManager : Node
         new Vector2I(int.MinValue, int.MinValue),
         new Vector2I(int.MinValue, int.MinValue)
     };
-    private static readonly float[] CloudCellSizes = { 12f, 16f, 20f };
+    private static readonly float[] CloudCellSizes = { 8f, 16f, 32f };
+    private const int CloudWorldSize = 1024;
     private static readonly float[] CloudHeights = { 155f, 192f, 230f };
     private const int CloudGridRadius = 10;
     private const int CloudGridWidth = CloudGridRadius * 2 + 1;
@@ -557,8 +558,14 @@ public partial class WeatherManager : Node
             {
                 for (int dx = -CloudGridRadius; dx <= CloudGridRadius; dx++)
                 {
-                    int worldCellX = centerX + dx;
-                    int worldCellZ = centerZ + dz;
+                    // Cloud tile coordinates wrap with the 1024-block world,
+                    // so the cloud pattern itself does not jump at the world seam.
+                    int periodCells = Mathf.RoundToInt(CloudWorldSize / cellSize);
+                    int worldCellX = (centerX + dx) % periodCells;
+                    int worldCellZ = (centerZ + dz) % periodCells;
+                    if (worldCellX < 0) worldCellX += periodCells;
+                    if (worldCellZ < 0) worldCellZ += periodCells;
+
                     float densityRoll = CloudHash(worldCellX, worldCellZ, layerIndex);
                     float sizeRoll = CloudHash(worldCellX + 173, worldCellZ - 91, layerIndex + 7);
                     float alphaRoll = CloudHash(worldCellX - 47, worldCellZ + 211, layerIndex + 13);
