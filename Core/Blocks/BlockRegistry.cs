@@ -567,6 +567,7 @@ Register(root);
         sapling.TextureTop = saplingTex;
         sapling.TextureSide = saplingTex;
         sapling.TextureBottom = saplingTex;
+        sapling.Drops = new[] { "acorn" };
         Register(sapling);
 
         var birchSapling = new BlockResource();
