@@ -986,6 +986,160 @@ public Vector2? LoadPlayerLook()
             chunk.ApplyModifications(mods);
     }
 
+    private static int PositiveModulo(int value, int modulus)
+    {
+        int result = value % modulus;
+        return result < 0 ? result + modulus : result;
+    }
+
+    private static float PositiveModulo(float value, float modulus)
+    {
+        float result = value % modulus;
+        return result < 0f ? result + modulus : result;
+    }
+
+    private static int WrapWorldBlockCoordinate(int coordinate)
+    {
+        return PositiveModulo(coordinate + WorldHalfBlockSize, WorldBlockSize)
+               - WorldHalfBlockSize;
+    }
+
+    private static float WrapWorldCoordinate(float coordinate)
+    {
+        return PositiveModulo(coordinate + WorldHalfBlockSize, WorldBlockSize)
+               - WorldHalfBlockSize;
+    }
+
+    private static int WrapChunkCoordinate(int coordinate)
+    {
+        return PositiveModulo(coordinate + WorldChunkCount / 2, WorldChunkCount)
+               - WorldChunkCount / 2;
+    }
+
+    private static int WrappedChunkDelta(int target, int center)
+    {
+        int delta = target - center;
+        int half = WorldChunkCount / 2;
+        if (delta > half) delta -= WorldChunkCount;
+        else if (delta < -half) delta += WorldChunkCount;
+        return delta;
+    }
+
+    private static void GetWrappedNoiseAxis(
+        float coordinate,
+        float coordinateScale,
+        out float primary,
+        out float alternate,
+        out float blend)
+    {
+        float period = WorldBlockSize * coordinateScale;
+        float half = period * 0.5f;
+        primary = PositiveModulo(coordinate + half, period) - half;
+        alternate = primary;
+        blend = 0f;
+
+        float seamWidth = WorldSeamBlendWidth * coordinateScale;
+        float seamStart = half - seamWidth;
+        if (primary > seamStart)
+        {
+            float t = Mathf.Clamp((primary - seamStart) / seamWidth, 0f, 1f);
+            blend = t * t * (3f - 2f * t);
+            alternate = primary - period;
+        }
+    }
+
+    private static float GetWrappedNoise2D(
+        FastNoiseLite noise,
+        float worldX,
+        float worldZ,
+        float coordinateScale = 1f)
+    {
+        GetWrappedNoiseAxis(worldX, coordinateScale, out float x0, out float x1, out float tx);
+        GetWrappedNoiseAxis(worldZ, coordinateScale, out float z0, out float z1, out float tz);
+
+        float a = noise.GetNoise2D(x0, z0);
+        if (tx <= 0f && tz <= 0f) return a;
+
+        float b = tx > 0f ? noise.GetNoise2D(x1, z0) : a;
+        float c = tz > 0f ? noise.GetNoise2D(x0, z1) : a;
+        float d = tx > 0f && tz > 0f ? noise.GetNoise2D(x1, z1) : (tx > 0f ? b : c);
+        return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), tz);
+    }
+
+    private static float GetWrappedNoise3D(
+        FastNoiseLite noise,
+        float worldX,
+        float worldY,
+        float worldZ,
+        float coordinateScale = 1f)
+    {
+        GetWrappedNoiseAxis(worldX, coordinateScale, out float x0, out float x1, out float tx);
+        GetWrappedNoiseAxis(worldZ, coordinateScale, out float z0, out float z1, out float tz);
+
+        float a = noise.GetNoise3D(x0, worldY, z0);
+        if (tx <= 0f && tz <= 0f) return a;
+
+        float b = tx > 0f ? noise.GetNoise3D(x1, worldY, z0) : a;
+        float c = tz > 0f ? noise.GetNoise3D(x0, worldY, z1) : a;
+        float d = tx > 0f && tz > 0f ? noise.GetNoise3D(x1, worldY, z1) : (tx > 0f ? b : c);
+        return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), tz);
+    }
+
+    private void PositionChunkForPlayer(Chunk chunk, Vector3I logicalChunkPosition)
+    {
+        if (chunk == null || !GodotObject.IsInstanceValid(chunk))
+            return;
+
+        bool isChunkTest = WorldType == WorldGenType.ChunkTest9x9;
+        int displayChunkX = isChunkTest
+            ? logicalChunkPosition.X
+            : _lastPlayerChunk.X + WrappedChunkDelta(logicalChunkPosition.X, _lastPlayerChunk.X);
+        int displayChunkZ = isChunkTest
+            ? logicalChunkPosition.Z
+            : _lastPlayerChunk.Z + WrappedChunkDelta(logicalChunkPosition.Z, _lastPlayerChunk.Z);
+
+        chunk.Position = new Vector3(
+            displayChunkX * Chunk.SIZE,
+            logicalChunkPosition.Y * Chunk.HEIGHT,
+            displayChunkZ * Chunk.SIZE);
+    }
+
+    private void UpdateLoadedChunkDisplayPositions()
+    {
+        foreach (var pair in _chunks)
+            PositionChunkForPlayer(pair.Value, pair.Key);
+    }
+
+    private void WrapPlayerAndWorldScene()
+    {
+        if (_player == null || !GodotObject.IsInstanceValid(_player))
+            return;
+
+        Vector3 oldPosition = _player.GlobalPosition;
+        Vector3 wrappedPosition = new Vector3(
+            WrapWorldCoordinate(oldPosition.X),
+            oldPosition.Y,
+            WrapWorldCoordinate(oldPosition.Z));
+        Vector3 offset = wrappedPosition - oldPosition;
+        if (offset.LengthSquared() < 0.0001f)
+            return;
+
+        // Shift scene-owned entities together with the player, while keeping
+        // ChunkManager at its origin. Chunk nodes are repositioned to their
+        // nearest wrapped image when the streaming window updates.
+        Node3D sceneRoot = GetTree().CurrentScene as Node3D;
+        if (sceneRoot != null)
+        {
+            Vector3 managerGlobalPosition = GlobalPosition;
+            sceneRoot.GlobalPosition += offset;
+            GlobalPosition = managerGlobalPosition;
+        }
+        else
+        {
+            _player.GlobalPosition = wrappedPosition;
+        }
+    }
+
     public Vector3I WorldToChunk(Vector3 worldPos)
     {
         int worldX = WrapWorldBlockCoordinate(Mathf.FloorToInt(worldPos.X));
