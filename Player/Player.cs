@@ -802,14 +802,23 @@ public bool IsMounted =>
             : Mathf.MoveToward(
                 _sneakBlend, (_isCrouching || _isSliding) ? 1f : 0f, delta * 8f);
 
+        // Apply the sneak offset before sampling the face transform. This
+        // keeps first-person camera placement locked to the lowered head in
+        // the same frame, rather than trailing one frame behind the body.
+        if (_playerUpperBodyPivot != null &&
+            IsInstanceValid(_playerUpperBodyPivot))
+        {
+            _playerUpperBodyPivot.Position = _upperBodyBasePosition +
+                                             Vector3.Down * (0.5f * _sneakBlend);
+        }
+
         if (_playerCamera != null)
         {
             if (_cameraMode == 0 && _playerHeadPivot != null &&
                 _playerModelRoot != null)
             {
-                // First-person camera follows the face pivot every frame.
-                // Since the head belongs to the sneaking upper-body group,
-                // this keeps the view anchored just in front of the face.
+                // First-person camera follows the face pivot every frame,
+                // including the current-frame sneak displacement.
                 Vector3 faceFront = _playerHeadPivot.GlobalPosition +
                     _playerHeadPivot.GlobalBasis *
                     new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
@@ -823,13 +832,6 @@ public bool IsMounted =>
                 _playerCamera.Position = _playerCamera.Position.Lerp(
                     cameraTarget, Mathf.Clamp(delta * 10f, 0f, 1f));
             }
-        }
-
-        if (_playerUpperBodyPivot != null &&
-            IsInstanceValid(_playerUpperBodyPivot))
-        {
-            _playerUpperBodyPivot.Position = _upperBodyBasePosition +
-                                             Vector3.Down * (0.5f * _sneakBlend);
         }
 
         Vector3 worldVelocity = new Vector3(Velocity.X, 0f, Velocity.Z);
