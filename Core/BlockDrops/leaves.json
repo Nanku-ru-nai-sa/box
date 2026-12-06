@@ -3,6 +3,6 @@
   "drops": [
     { "item": "stick", "chance": 0.10 },
     { "item": "apple", "chance": 0.10 },
-    { "item": "sapling", "chance": 0.10 }
+    { "item": "acorn", "chance": 0.10 }
   ]
 }
