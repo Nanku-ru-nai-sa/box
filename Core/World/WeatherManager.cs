@@ -194,8 +194,9 @@ public partial class WeatherManager : Node
     private const int CloudGridWidth = 64;
     private const int CloudGridRadius = CloudGridWidth / 2;
     private const float CloudHeight = 145f;
-    private const float CloudDriftSpeedX = 0.55f;
-    private const float CloudDriftSpeedZ = 0.1625f;
+    // North-to-south drift at half the previous cloud speed.
+    private const float CloudDriftSpeedX = 0f;
+    private const float CloudDriftSpeedZ = 0.08125f;
     private Vector2 _cloudDriftOffset = Vector2.Zero;
 
     private GpuParticles3D _rainParticles;
@@ -488,7 +489,7 @@ public partial class WeatherManager : Node
         // horizontal world. Sparse placement leaves clear sky between clouds.
         var cloudMesh = new BoxMesh
         {
-            Size = new Vector3(CloudCellSize * 1.55f, 0.9f, CloudCellSize * 1.55f)
+            Size = new Vector3(15f, 0.9f, 15f)
         };
 
         var cloudMaterial = new StandardMaterial3D
@@ -559,12 +560,17 @@ public partial class WeatherManager : Node
                 float sizeRoll = CloudHash(worldCellX + 173, worldCellZ - 91, 7);
                 float alphaRoll = CloudHash(worldCellX - 47, worldCellZ + 211, 13);
                 float sparseRoll = CloudHash(worldCellX + 419, worldCellZ - 263, 19);
-                bool occupied = bank > 0.27f && detail > 0.34f && sparseRoll > 0.75f;
+                // Reduce the already-sparse cloud count by another 15%.
+                bool occupied = bank > 0.27f && detail > 0.34f && sparseRoll > 0.7875f;
 
-                float scale = occupied
-                    ? Mathf.Lerp(0.72f, 1.35f, sizeRoll)
+                // Vary cloud width and depth independently. The mesh is 15 units
+                // across on a 16-unit grid, and each axis stays below 1x scale,
+                // leaving a guaranteed gap between neighboring cloud puffs.
+                float scaleX = occupied ? Mathf.Lerp(0.28f, 0.94f, sizeRoll) : 0.001f;
+                float scaleZ = occupied
+                    ? Mathf.Lerp(0.28f, 0.94f, CloudHash(worldCellX - 307, worldCellZ + 157, 23))
                     : 0.001f;
-                var basis = Basis.Identity.Scaled(new Vector3(scale, occupied ? 1f : 0.001f, scale));
+                var basis = Basis.Identity.Scaled(new Vector3(scaleX, occupied ? 1f : 0.001f, scaleZ));
                 var localPosition = new Vector3(dx * CloudCellSize, 0f, dz * CloudCellSize);
                 _cloudLayer.Multimesh.SetInstanceTransform(
                     instance,
