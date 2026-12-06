@@ -45,10 +45,6 @@ public partial class SurvivalProgressionPanel : Control
             return;
 
         _time += (float)delta;
-        if (_gotWoodNode != null)
-            _gotWoodNode.Position = new Vector2(_gotWoodNode.Position.X, _gotWoodNode.Position.Y + 0.0f);
-        if (_craftieNode != null)
-            _craftieNode.Position = new Vector2(_craftieNode.Position.X, _craftieNode.Position.Y + 0.0f);
         AnimateNode(_gotWoodNode, 0f);
         AnimateNode(_craftieNode, 1.35f);
         QueueRedraw();
@@ -238,8 +234,9 @@ public partial class SurvivalProgressionPanel : Control
         if (_board == null || _gotWoodNode == null || _craftieNode == null)
             return;
 
-        Vector2 craftBottom = _craftieNode.Position + new Vector2(110f, 132f);
-        Vector2 woodTop = _gotWoodNode.Position + new Vector2(110f, 0f);
+        Vector2 boardOffset = _board.Position;
+        Vector2 craftBottom = boardOffset + _craftieNode.Position + new Vector2(110f, 132f);
+        Vector2 woodTop = boardOffset + _gotWoodNode.Position + new Vector2(110f, 0f);
         Vector2[] stringPoints = new Vector2[13];
         for (int i = 0; i < stringPoints.Length; i++)
         {
