@@ -867,243 +867,120 @@ public Vector2? LoadPlayerLook()
     return new Vector2(yaw, pitch);
 }
 
+    private IEnumerable<string> GetChunkModificationPaths(Vector3I chunkPos)
+    {
+        yield return $"{SaveDirectory}chunk_{chunkPos.X}_{chunkPos.Y}_{chunkPos.Z}.json";
+
+        if (WorldType == WorldGenType.ChunkTest9x9)
+            yield break;
+
+        // Older worlds were not bounded, and older flat worlds used a
+        // 100x100 chunk square. Check one neighboring 64-chunk image in each
+        // direction so existing edits are carried onto the wrapped map.
+        for (int offsetX = -1; offsetX <= 1; offsetX++)
+        {
+            for (int offsetZ = -1; offsetZ <= 1; offsetZ++)
+            {
+                if (offsetX == 0 && offsetZ == 0)
+                    continue;
+
+                int oldX = chunkPos.X + offsetX * WorldChunkCount;
+                int oldZ = chunkPos.Z + offsetZ * WorldChunkCount;
+                yield return $"{SaveDirectory}chunk_{oldX}_{chunkPos.Y}_{oldZ}.json";
+            }
+        }
+    }
+
+    private bool HasSavedChunkModifications(Vector3I chunkPos)
+    {
+        foreach (string path in GetChunkModificationPaths(chunkPos))
+        {
+            if (FileAccess.FileExists(path))
+                return true;
+        }
+
+        return false;
+    }
+
     public void LoadChunkModifications(Chunk chunk, Vector3I chunkPos)
     {
-        string fileName = $"{SaveDirectory}chunk_{chunkPos.X}_{chunkPos.Y}_{chunkPos.Z}.json";
-        if (!FileAccess.FileExists(fileName)) return;
-
-        using var file = FileAccess.Open(fileName, FileAccess.ModeFlags.Read);
-        string json = file.GetAsText();
-
-        var parsed = Json.ParseString(json).AsGodotDictionary();
         var mods = new Dictionary<Vector3I, BlockState>();
 
-        foreach (var key in parsed.Keys)
+        foreach (string fileName in GetChunkModificationPaths(chunkPos))
         {
-            string[] parts = ((string)key).Split(',');
-            int x = int.Parse(parts[0]);
-            int y = int.Parse(parts[1]);
-            int z = int.Parse(parts[2]);
+            if (!FileAccess.FileExists(fileName))
+                continue;
 
-            Variant savedValue = parsed[key];
-            BlockState state;
+            using var file = FileAccess.Open(fileName, FileAccess.ModeFlags.Read);
+            if (file == null)
+                continue;
 
-            // Backward compatibility: older world saves stored only the block ID string.
-            if (savedValue.VariantType == Variant.Type.String)
+            string json = file.GetAsText();
+            var parsed = Json.ParseString(json).AsGodotDictionary();
+
+            foreach (var key in parsed.Keys)
             {
-                state = new BlockState((string)savedValue);
+                string[] parts = ((string)key).Split(',');
+                int x = int.Parse(parts[0]);
+                int y = int.Parse(parts[1]);
+                int z = int.Parse(parts[2]);
 
-                // Old saves had no liquid metadata, so legacy water blocks
-                // become ordinary full source blocks.
-                if (state.BlockId == "water")
+                Variant savedValue = parsed[key];
+                BlockState state;
+
+                // Backward compatibility: older world saves stored only the block ID string.
+                if (savedValue.VariantType == Variant.Type.String)
                 {
-                    state.LiquidLevel = 16;
-                    state.LiquidSource = true;
+                    state = new BlockState((string)savedValue);
+
+                    // Old saves had no liquid metadata, so legacy water blocks
+                    // become ordinary full source blocks.
+                    if (state.BlockId == "water")
+                    {
+                        state.LiquidLevel = 16;
+                        state.LiquidSource = true;
+                    }
                 }
-            }
-            else
-            {
-                var blockData = savedValue.AsGodotDictionary();
-                string savedBlockId = blockData.ContainsKey("id") ? (string)blockData["id"] : "air";
-                bool hasLiquidLevel = blockData.ContainsKey("liquid_level");
-                bool hasLiquidSource = blockData.ContainsKey("liquid_source");
-
-                string[] features = System.Array.Empty<string>();
-                if (blockData.ContainsKey("features"))
+                else
                 {
-                    var savedFeatures = blockData["features"].AsGodotArray();
-                    var featureList = new List<string>();
+                    var blockData = savedValue.AsGodotDictionary();
+                    string savedBlockId = blockData.ContainsKey("id") ? (string)blockData["id"] : "air";
+                    bool hasLiquidLevel = blockData.ContainsKey("liquid_level");
+                    bool hasLiquidSource = blockData.ContainsKey("liquid_source");
 
-                    foreach (Variant feature in savedFeatures)
-                        featureList.Add((string)feature);
+                    string[] features = System.Array.Empty<string>();
+                    if (blockData.ContainsKey("features"))
+                    {
+                        var savedFeatures = blockData["features"].AsGodotArray();
+                        var featureList = new List<string>();
 
-                    features = featureList.ToArray();
+                        foreach (Variant feature in savedFeatures)
+                            featureList.Add((string)feature);
+
+                        features = featureList.ToArray();
+                    }
+
+                    state = new BlockState
+                    {
+                        BlockId = savedBlockId,
+                        BitMask = blockData.ContainsKey("mask") ? (byte)(int)blockData["mask"] : (byte)0xFF,
+                        Rotation = blockData.ContainsKey("rotation") ? (byte)(int)blockData["rotation"] : (byte)0,
+                        LiquidLevel = hasLiquidLevel
+                            ? (byte)(int)blockData["liquid_level"]
+                            : (savedBlockId == "water" ? (byte)16 : (byte)0),
+                        LiquidFalling = blockData.ContainsKey("liquid_falling") && (bool)blockData["liquid_falling"],
+                        LiquidSource = hasLiquidSource
+                            ? (bool)blockData["liquid_source"]
+                            : savedBlockId == "water",
+                        Features = features
+                    };
                 }
 
-                state = new BlockState
-                {
-                    BlockId = savedBlockId,
-                    BitMask = blockData.ContainsKey("mask") ? (byte)(int)blockData["mask"] : (byte)0xFF,
-                    Rotation = blockData.ContainsKey("rotation") ? (byte)(int)blockData["rotation"] : (byte)0,
-                    LiquidLevel = hasLiquidLevel
-                        ? (byte)(int)blockData["liquid_level"]
-                        : (savedBlockId == "water" ? (byte)16 : (byte)0),
-                    LiquidFalling = blockData.ContainsKey("liquid_falling") && (bool)blockData["liquid_falling"],
-                    LiquidSource = hasLiquidSource
-                        ? (bool)blockData["liquid_source"]
-                        : savedBlockId == "water",
-                    Features = features
-                };
+                mods[new Vector3I(x, y, z)] = state;
             }
-
-            mods[new Vector3I(x, y, z)] = state;
         }
 
         chunk.ApplyModifications(mods);
-    }
-
-    public Chunk GetChunk(Vector3I chunkPos)
-    {
-        if (WorldType != WorldGenType.ChunkTest9x9)
-            chunkPos = new Vector3I(WrapChunkCoordinate(chunkPos.X), chunkPos.Y, WrapChunkCoordinate(chunkPos.Z));
-        _chunks.TryGetValue(chunkPos, out Chunk chunk);
-        return chunk;
-    }
-
-    private static int PositiveModulo(int value, int modulus)
-    {
-        int result = value % modulus;
-        return result < 0 ? result + modulus : result;
-    }
-
-    private static float PositiveModulo(float value, float modulus)
-    {
-        float result = value % modulus;
-        return result < 0f ? result + modulus : result;
-    }
-
-    private static int WrapWorldBlockCoordinate(int coordinate)
-    {
-        return PositiveModulo(coordinate + WorldHalfBlockSize, WorldBlockSize)
-               - WorldHalfBlockSize;
-    }
-
-    private static float WrapWorldCoordinate(float coordinate)
-    {
-        return PositiveModulo(coordinate + WorldHalfBlockSize, WorldBlockSize)
-               - WorldHalfBlockSize;
-    }
-
-    private static int WrapChunkCoordinate(int coordinate)
-    {
-        return PositiveModulo(coordinate + WorldChunkCount / 2, WorldChunkCount)
-               - WorldChunkCount / 2;
-    }
-
-    // Signed shortest distance on the 64-chunk ring.
-    private static int WrappedChunkDelta(int target, int center)
-    {
-        int delta = target - center;
-        int half = WorldChunkCount / 2;
-        if (delta > half) delta -= WorldChunkCount;
-        else if (delta < -half) delta += WorldChunkCount;
-        return delta;
-    }
-
-    private static void GetWrappedNoiseAxis(
-        float coordinate,
-        float coordinateScale,
-        out float primary,
-        out float alternate,
-        out float blend)
-    {
-        float period = WorldBlockSize * coordinateScale;
-        float half = period * 0.5f;
-        primary = PositiveModulo(coordinate + half, period) - half;
-        alternate = primary;
-        blend = 0f;
-
-        float seamWidth = WorldSeamBlendWidth * coordinateScale;
-        float seamStart = half - seamWidth;
-        if (primary > seamStart)
-        {
-            float t = Mathf.Clamp((primary - seamStart) / seamWidth, 0f, 1f);
-            blend = t * t * (3f - 2f * t);
-            alternate = primary - period;
-        }
-    }
-
-    private static float GetWrappedNoise2D(
-        FastNoiseLite noise,
-        float worldX,
-        float worldZ,
-        float coordinateScale = 1f)
-    {
-        GetWrappedNoiseAxis(worldX, coordinateScale, out float x0, out float x1, out float tx);
-        GetWrappedNoiseAxis(worldZ, coordinateScale, out float z0, out float z1, out float tz);
-
-        float a = noise.GetNoise2D(x0, z0);
-        if (tx <= 0f && tz <= 0f) return a;
-
-        float b = tx > 0f ? noise.GetNoise2D(x1, z0) : a;
-        float c = tz > 0f ? noise.GetNoise2D(x0, z1) : a;
-        float d = tx > 0f && tz > 0f ? noise.GetNoise2D(x1, z1) : (tx > 0f ? b : c);
-        return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), tz);
-    }
-
-    private static float GetWrappedNoise3D(
-        FastNoiseLite noise,
-        float worldX,
-        float worldY,
-        float worldZ,
-        float coordinateScale = 1f)
-    {
-        GetWrappedNoiseAxis(worldX, coordinateScale, out float x0, out float x1, out float tx);
-        GetWrappedNoiseAxis(worldZ, coordinateScale, out float z0, out float z1, out float tz);
-
-        float a = noise.GetNoise3D(x0, worldY, z0);
-        if (tx <= 0f && tz <= 0f) return a;
-
-        float b = tx > 0f ? noise.GetNoise3D(x1, worldY, z0) : a;
-        float c = tz > 0f ? noise.GetNoise3D(x0, worldY, z1) : a;
-        float d = tx > 0f && tz > 0f ? noise.GetNoise3D(x1, worldY, z1) : (tx > 0f ? b : c);
-        return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), tz);
-    }
-
-    private void PositionChunkForPlayer(Chunk chunk, Vector3I logicalChunkPosition)
-    {
-        if (chunk == null || !GodotObject.IsInstanceValid(chunk))
-            return;
-
-        bool isChunkTest = WorldType == WorldGenType.ChunkTest9x9;
-        int displayChunkX = isChunkTest
-            ? logicalChunkPosition.X
-            : _lastPlayerChunk.X + WrappedChunkDelta(logicalChunkPosition.X, _lastPlayerChunk.X);
-        int displayChunkZ = isChunkTest
-            ? logicalChunkPosition.Z
-            : _lastPlayerChunk.Z + WrappedChunkDelta(logicalChunkPosition.Z, _lastPlayerChunk.Z);
-
-        chunk.Position = new Vector3(
-            displayChunkX * Chunk.SIZE,
-            logicalChunkPosition.Y * Chunk.HEIGHT,
-            displayChunkZ * Chunk.SIZE);
-    }
-
-    private void UpdateLoadedChunkDisplayPositions()
-    {
-        foreach (var pair in _chunks)
-            PositionChunkForPlayer(pair.Value, pair.Key);
-    }
-
-    private void WrapPlayerAndWorldScene()
-    {
-        if (_player == null || !GodotObject.IsInstanceValid(_player))
-            return;
-
-        Vector3 oldPosition = _player.GlobalPosition;
-        Vector3 wrappedPosition = new Vector3(
-            WrapWorldCoordinate(oldPosition.X),
-            oldPosition.Y,
-            WrapWorldCoordinate(oldPosition.Z));
-        Vector3 offset = wrappedPosition - oldPosition;
-        if (offset.LengthSquared() < 0.0001f)
-            return;
-
-        // Shift the active world scene with the player so nearby mobs, drops
-        // and other scene-owned objects cross the seam with them. Keep the
-        // ChunkManager at its world origin; its chunk nodes are re-positioned
-        // to the nearest wrapped image as the streaming window updates.
-        Node3D sceneRoot = GetTree().CurrentScene as Node3D;
-        if (sceneRoot != null)
-        {
-            Vector3 managerGlobalPosition = GlobalPosition;
-            sceneRoot.GlobalPosition += offset;
-            GlobalPosition = managerGlobalPosition;
-        }
-        else
-        {
-            _player.GlobalPosition = wrappedPosition;
-        }
     }
 
     public Vector3I WorldToChunk(Vector3 worldPos)
@@ -1489,10 +1366,11 @@ public Vector2? LoadPlayerLook()
         if (_chunks.ContainsKey(chunkPos)) return;
 
         bool guaranteedEmpty = IsChunkGuaranteedEmpty(chunkPos);
-        string savedChunkPath = $"{SaveDirectory}chunk_{chunkPos.X}_{chunkPos.Y}_{chunkPos.Z}.json";
 
-        // Saved edits take precedence over the empty-world shortcut.
-        if (guaranteedEmpty && !FileAccess.FileExists(savedChunkPath))
+        // Also recognize pre-wrap saves whose chunk coordinates were outside
+        // the new [-32,31] range. Those old edge chunks fold into their wrapped
+        // destination instead of silently disappearing from an existing world.
+        if (guaranteedEmpty && !HasSavedChunkModifications(chunkPos))
         {
             _knownEmptyChunks.Add(chunkPos);
             return;
