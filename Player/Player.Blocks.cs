@@ -195,6 +195,7 @@ public partial class Player : CharacterBody3D
             }
 
             chunkManager.SetBlockAtWorld(abovePosition, BlockState.Air);
+            _worldStats?.RecordBlockBroken();
             abovePosition += Vector3I.Up;
         }
     }
@@ -568,6 +569,7 @@ public partial class Player : CharacterBody3D
             }
 
             chunk.SetBlock(bx, by, bz, BlockState.Air);
+            _worldStats?.RecordBlockBroken();
             ResetBreak();
             return;
         }
@@ -903,6 +905,7 @@ else if (b.BlockId is "crate" or "barrel")
                         worldPos,
                         BlockState.Air
                     );
+                    _worldStats?.RecordBlockBroken();
                 }
             }
         }
@@ -1056,6 +1059,7 @@ else if (b.BlockId is "crate" or "barrel")
             if (CropManager.Instance != null &&
                 CropManager.Instance.TryPlant(_selectedBlockId, hitBlockPosition))
             {
+                _worldStats?.RecordBlockPlaced();
                 if (consume)
                     _inventory.RemoveItem(_selectedBlockId, 1);
             }
