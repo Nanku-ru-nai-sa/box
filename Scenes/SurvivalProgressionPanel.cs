@@ -73,11 +73,21 @@ public partial class SurvivalProgressionPanel : Control
     private Panel BuildSlot(string itemId, string title, string objective)
     {
         var slot = new Panel { Size = new Vector2(SlotSize,SlotSize), MouseFilter = MouseFilterEnum.Stop };
-        var style = new StyleBoxFlat { BgColor = new Color(0.055f,0.06f,0.06f,1), BorderColor = new Color(0.48f,0.5f,0.46f), BorderWidthTop = 2, BorderWidthBottom = 2, BorderWidthLeft = 2, BorderWidthRight = 2 };
-        slot.AddThemeStyleboxOverride("panel", style);
+        slot.AddThemeStyleboxOverride(
+            "panel",
+            MakeSlotStyle(
+                new Color(0.15f, 0.15f, 0.15f, 0.85f),
+                new Color(0.4f, 0.4f, 0.4f)
+            )
+        );
         var icon = new TextureRect
         {
-            Position = new Vector2(6,6), Size = new Vector2(44,44),
+            AnchorRight = 1f,
+            AnchorBottom = 1f,
+            OffsetLeft = 6f,
+            OffsetTop = 6f,
+            OffsetRight = -6f,
+            OffsetBottom = -6f,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
@@ -98,13 +108,13 @@ public partial class SurvivalProgressionPanel : Control
         slot.AddChild(fallback);
         slot.MouseEntered += () =>
         {
-            if (!_detailShown)
-                _tooltip.ShowText(title, "", slot);
+            _tooltip.ShowText(title, "", slot);
         };
         slot.MouseExited += () =>
         {
-            if (!_detailShown)
-                _tooltip.HideTooltip();
+            _detailShown = false;
+            _detailSlot = null;
+            _tooltip.HideTooltip();
         };
         slot.GuiInput += (@event) =>
         {
@@ -128,6 +138,23 @@ public partial class SurvivalProgressionPanel : Control
             }
         };
         return slot;
+    }
+
+    private StyleBoxFlat MakeSlotStyle(Color bg, Color border)
+    {
+        return new StyleBoxFlat
+        {
+            BgColor = bg,
+            BorderColor = border,
+            BorderWidthTop = 2,
+            BorderWidthBottom = 2,
+            BorderWidthLeft = 2,
+            BorderWidthRight = 2,
+            CornerRadiusTopLeft = 3,
+            CornerRadiusTopRight = 3,
+            CornerRadiusBottomLeft = 3,
+            CornerRadiusBottomRight = 3
+        };
     }
 
     private void LayoutSlots()
