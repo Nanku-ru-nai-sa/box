@@ -581,7 +581,7 @@ Register(root);
         birchSapling.TextureTop = birchSaplingTex;
         birchSapling.TextureSide = birchSaplingTex;
         birchSapling.TextureBottom = birchSaplingTex;
-        birchSapling.Drops = new[] { "birch_sapling" };
+        birchSapling.Drops = new[] { "birch_seed" };
         Register(birchSapling);
 
         var pineSapling = new BlockResource();
