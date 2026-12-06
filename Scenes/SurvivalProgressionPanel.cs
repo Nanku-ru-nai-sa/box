@@ -106,11 +106,17 @@ public partial class SurvivalProgressionPanel : Control
         float bottomY = _board.Size.Y - 100f - SlotSize;
         _woodSlot.Position = new Vector2(x,bottomY);
         _craftieSlot.Position = new Vector2(x,bottomY-SlotSize-SlotGap);
-        _connector.Points = new Vector2[]
+        Vector2 top = new Vector2(x + SlotSize * 0.5f, _craftieSlot.Position.Y + SlotSize);
+        Vector2 bottom = new Vector2(x + SlotSize * 0.5f, _woodSlot.Position.Y);
+        Vector2[] stringPoints = new Vector2[9];
+        for (int i = 0; i < stringPoints.Length; i++)
         {
-            new Vector2(x+SlotSize*0.5f,_craftieSlot.Position.Y+SlotSize),
-            new Vector2(x+SlotSize*0.5f,_woodSlot.Position.Y)
-        };
+            float t = i / (float)(stringPoints.Length - 1);
+            stringPoints[i] = new Vector2(
+                Mathf.Lerp(top.X, bottom.X, t) + Mathf.Sin(t * Mathf.Pi) * 3f,
+                Mathf.Lerp(top.Y, bottom.Y, t) + Mathf.Sin(t * Mathf.Pi) * 4f);
+        }
+        _connector.Points = stringPoints;
     }
 
     private void RefreshProgress()
