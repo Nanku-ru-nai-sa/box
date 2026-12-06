@@ -194,8 +194,8 @@ public partial class WeatherManager : Node
     private const int CloudGridWidth = 64;
     private const int CloudGridRadius = CloudGridWidth / 2;
     private const float CloudHeight = 145f;
-    private const float CloudDriftSpeedX = 2.2f;
-    private const float CloudDriftSpeedZ = 0.65f;
+    private const float CloudDriftSpeedX = 0.55f;
+    private const float CloudDriftSpeedZ = 0.1625f;
     private Vector2 _cloudDriftOffset = Vector2.Zero;
 
     private GpuParticles3D _rainParticles;
@@ -558,7 +558,8 @@ public partial class WeatherManager : Node
                 float detail = CloudHash(worldCellX, worldCellZ, 1);
                 float sizeRoll = CloudHash(worldCellX + 173, worldCellZ - 91, 7);
                 float alphaRoll = CloudHash(worldCellX - 47, worldCellZ + 211, 13);
-                bool occupied = bank > 0.27f && detail > 0.34f;
+                float sparseRoll = CloudHash(worldCellX + 419, worldCellZ - 263, 19);
+                bool occupied = bank > 0.27f && detail > 0.34f && sparseRoll > 0.75f;
 
                 float scale = occupied
                     ? Mathf.Lerp(0.72f, 1.35f, sizeRoll)
