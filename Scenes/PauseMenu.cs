@@ -190,7 +190,7 @@ public partial class PauseMenu : Node
         actionRow.AddThemeConstantOverride("separation", 8);
         var statsBtn = MakeButton("Stats");
         statsBtn.CustomMinimumSize = new Vector2(124f, 40f);
-        var progressionBtn = MakeButton("Progression");
+        var progressionBtn = MakeButton("Progress");
         progressionBtn.CustomMinimumSize = new Vector2(124f, 40f);
         var settingsBtn  = MakeButton("Settings");
         var saveQuitBtn  = MakeButton("Save & Quit to Menu");
