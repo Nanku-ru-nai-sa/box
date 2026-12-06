@@ -47,6 +47,7 @@ public partial class PlayerStatsPanel : Control
         if (_rows == null || _stats == null) return;
         foreach (Node child in _rows.GetChildren()) child.QueueFree();
         AddRow("Blocks walked", $"{_stats.BlocksWalked:0.0}");
+        AddRow("Times crouched", _stats.TimesCrouched.ToString("N0"));
         AddRow("Time crouched", FormatTime(_stats.CrouchSeconds));
         AddRow("Blocks broken", _stats.BlocksBroken.ToString("N0"));
         AddRow("Blocks placed", _stats.BlocksPlaced.ToString("N0"));
