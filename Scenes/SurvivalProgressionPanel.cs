@@ -11,6 +11,7 @@ public partial class SurvivalProgressionPanel : Control
     private Line2D _connector;
     private ItemTooltip _tooltip;
     private bool _detailShown = false;
+    private Control _detailSlot;
     private const int SlotSize = 56;
     private const int SlotGap = 56;
 
@@ -111,11 +112,18 @@ public partial class SurvivalProgressionPanel : Control
                 mouse.Pressed &&
                 mouse.ButtonIndex == MouseButton.Left)
             {
-                _detailShown = !_detailShown;
-                if (_detailShown)
-                    _tooltip.ShowText(title, objective, slot);
-                else
+                if (_detailShown && _detailSlot == slot)
+                {
+                    _detailShown = false;
+                    _detailSlot = null;
                     _tooltip.HideTooltip();
+                }
+                else
+                {
+                    _detailShown = true;
+                    _detailSlot = slot;
+                    _tooltip.ShowText(title, objective, slot);
+                }
                 AcceptEvent();
             }
         };
