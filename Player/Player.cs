@@ -4510,12 +4510,11 @@ if (key.Keycode == Key.Escape)
 
         switch (cmd)
         {
-            case "progress":
-            case "progression":
+            case "reset":
             {
-                if (parts.Length < 2 || !parts[1].Equals("reset", StringComparison.OrdinalIgnoreCase))
+                if (parts.Length < 2 || !parts[1].Equals("progress", StringComparison.OrdinalIgnoreCase))
                 {
-                    ShowFeedback("Usage: /progress reset");
+                    ShowFeedback("Usage: /reset progress");
                     return;
                 }
 
