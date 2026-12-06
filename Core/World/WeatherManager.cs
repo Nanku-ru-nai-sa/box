@@ -532,8 +532,8 @@ public partial class WeatherManager : Node
     {
         // Restore the previous gentle diagonal drift.
         _cloudDriftOffset += new Vector2(CloudDriftSpeedX, CloudDriftSpeedZ) * delta;
-        _cloudDriftOffset.X = PositiveCloudModulo(_cloudDriftOffset.X, CloudWorldSize);
-        _cloudDriftOffset.Y = PositiveCloudModulo(_cloudDriftOffset.Y, CloudWorldSize);
+        // Keep this offset continuous. Wrapping it at 1024 blocks teleports
+        // the entire cloud field away from the player when the drift loops.
 
         int centerX = Mathf.FloorToInt(playerPosition.X / CloudCellSize);
         int centerZ = Mathf.FloorToInt(playerPosition.Z / CloudCellSize);
