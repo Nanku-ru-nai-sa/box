@@ -111,8 +111,6 @@ public partial class Player : CharacterBody3D
     private Inventory _inventory;
     private SurvivalProgression _survivalProgression;
     private PlayerWorldStats _worldStats;
-    private Vector3 _lastWorldStatsPosition;
-    private bool _worldStatsPositionReady;
     private Panel[] _invSlotPanels = new Panel[MainInvSize];
     private ItemTooltip _invTooltip;
     private ItemTooltip _hotbarTooltip;
@@ -248,8 +246,6 @@ public bool IsMounted =>
         _worldStats.Name = "PlayerWorldStats";
         AddChild(_worldStats);
         _worldStats.Init();
-        _lastWorldStatsPosition = GlobalPosition;
-        _worldStatsPositionReady = true;
 
 
         _crosshairLayer = new CanvasLayer();
@@ -2476,6 +2472,7 @@ public bool IsMounted =>
     public override void _PhysicsProcess(double delta)
 {
     float dt = (float)delta;
+    Vector3 statsFrameStartPosition = GlobalPosition;
     if (Input.IsActionJustPressed("toggle_sneak"))
         _toggleSneakActive = !_toggleSneakActive;
 
@@ -3011,17 +3008,11 @@ if (_isBreaking)
 
     if (_worldStats != null)
     {
-        if (!_worldStatsPositionReady)
-        {
-            _lastWorldStatsPosition = GlobalPosition;
-            _worldStatsPositionReady = true;
-        }
         double travelled = new Vector2(
-            GlobalPosition.X - _lastWorldStatsPosition.X,
-            GlobalPosition.Z - _lastWorldStatsPosition.Z
+            GlobalPosition.X - statsFrameStartPosition.X,
+            GlobalPosition.Z - statsFrameStartPosition.Z
         ).Length();
         _worldStats.RecordMovement(travelled, _isCrouching, dt);
-        _lastWorldStatsPosition = GlobalPosition;
     }
 }
 
