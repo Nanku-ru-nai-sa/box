@@ -2858,16 +2858,13 @@ public Vector3 GetWorldSpawnPosition()
             {
                 int worldX = chunkPos.X * Chunk.SIZE + x;
                 int worldZ = chunkPos.Z * Chunk.SIZE + z;
-                float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
-                float humid = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
-                Biome biome = GetBiome(temp, humid, GetSurfaceHeight(worldX, worldZ), worldX, worldZ);
+                Biome biome = GetBaseBiome(worldX, worldZ);
                 float treeChance = biome == Biome.Forest ? 0.04f : 0.02f;
                 if (_treeRng.Randf() > treeChance) continue;
 
                 int surfaceY = GetSurfaceHeight(worldX, worldZ);
-
-                temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
-                humid = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
+                float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
+                float humid = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
                 biome = GetBiome(temp, humid, surfaceY, worldX, worldZ);
 
                 if (biome == Biome.Desert || biome == Biome.Beach) continue;
