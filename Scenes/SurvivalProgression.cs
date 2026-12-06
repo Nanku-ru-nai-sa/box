@@ -76,6 +76,16 @@ public partial class SurvivalProgression : Node
             return true;
 
         ItemResource item = ItemRegistry.Instance?.GetItem(itemId);
+        if (!string.IsNullOrWhiteSpace(item?.DisplayName) &&
+            (item.DisplayName.Contains("wood", StringComparison.OrdinalIgnoreCase) ||
+             item.DisplayName.Contains("log", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(item?.PlacesBlockId) &&
+            (item.PlacesBlockId.Contains("wood", StringComparison.OrdinalIgnoreCase) ||
+             item.PlacesBlockId.Contains("log", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
         return item?.Tags != null && item.Tags.Any(tag =>
             !string.IsNullOrWhiteSpace(tag) &&
             (tag.Equals("wood", StringComparison.OrdinalIgnoreCase) ||
