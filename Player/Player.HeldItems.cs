@@ -171,10 +171,28 @@ public partial class Player : CharacterBody3D
             // Recreate that same centre crop for the held version.
             if (useCustomShape)
             {
-                int cropWidth = Mathf.Clamp(
-                    Mathf.RoundToInt(Mathf.Min(block.CustomShapeSize.X, block.CustomShapeSize.Z) * 16f),
-                    1, 16);
-                texture = CropHeldTextureCenter(source, cropWidth, 16);
+                if (block.CustomShapeUseExplicitUVs)
+                {
+                    Vector4 sideUv = block.CustomShapeSideUV;
+                    texture = CropHeldTextureRegion(
+                        source, sideUv.X, sideUv.Y, sideUv.Z, sideUv.W);
+                }
+                else
+                {
+                    int cropWidth = block.CustomShapeUseFullSideTexture
+                        ? (source?.GetWidth() ?? 16)
+                        : Mathf.Clamp(
+                            Mathf.RoundToInt(Mathf.Min(block.CustomShapeSize.X, block.CustomShapeSize.Z) * 16f),
+                            1, 16);
+                    int cropHeight = Mathf.Clamp(
+                        Mathf.RoundToInt(block.CustomShapeSize.Y * 16f),
+                        1, 16);
+                    // Match world UVs: horizontal centre crop, with the
+                    // first model-height rows retained for vertical cropping.
+                    texture = CropHeldTextureRegion(
+                        source, 0.5f - cropWidth / 32f, 0f,
+                        0.5f + cropWidth / 32f, cropHeight / 16f);
+                }
             }
             else
             {
@@ -325,6 +343,24 @@ public partial class Player : CharacterBody3D
         int y = Mathf.Max(0, (image.GetHeight() - height) / 2);
         Image cropped = image.GetRegion(new Rect2I(x, y, width, height));
         return ImageTexture.CreateFromImage(cropped);
+    }
+
+    private Texture2D CropHeldTextureRegion(
+        Texture2D source, float uMin, float vMin, float uMax, float vMax)
+    {
+        if (source == null)
+            return null;
+
+        Image image = source.GetImage();
+        image.Convert(Image.Format.Rgba8);
+
+        int x = Mathf.Clamp(Mathf.RoundToInt(uMin * image.GetWidth()), 0, image.GetWidth() - 1);
+        int y = Mathf.Clamp(Mathf.RoundToInt(vMin * image.GetHeight()), 0, image.GetHeight() - 1);
+        int right = Mathf.Clamp(Mathf.RoundToInt(uMax * image.GetWidth()), x + 1, image.GetWidth());
+        int bottom = Mathf.Clamp(Mathf.RoundToInt(vMax * image.GetHeight()), y + 1, image.GetHeight());
+
+        return ImageTexture.CreateFromImage(
+            image.GetRegion(new Rect2I(x, y, right - x, bottom - y)));
     }
 
     private Mesh BuildHeldBlockMesh(Vector3 size)
