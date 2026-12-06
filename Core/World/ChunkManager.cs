@@ -2554,7 +2554,7 @@ public Vector3 GetWorldSpawnPosition()
                 if (surfaceY <= WaterLevel) continue;
 
                 int localSurfaceY = surfaceY - (chunkPos.Y * Chunk.HEIGHT);
-                if (localSurfaceY < 1 || localSurfaceY > Chunk.HEIGHT - 12) continue;
+                if (localSurfaceY < 1 || localSurfaceY >= Chunk.HEIGHT - 8) continue;
 
                 BlockState surface = chunk.GetBlock(x, localSurfaceY, z);
                 if (surface.BlockId != "grass_block") continue;
@@ -2594,9 +2594,17 @@ public Vector3 GetWorldSpawnPosition()
                 // 2x2x2 chisel mask (a half-height slab). Oak keeps full cubes.
                 byte leafMask = (isBirch || isPine) ? (byte)0x0F : (byte)0xFF;
 
-                int trunkHeight = isPine
+                int requestedTrunkHeight = isPine
                     ? 5 + _treeRng.RandiRange(0, 2)
                     : 4 + _treeRng.RandiRange(0, 2);
+
+                // The whole crown is generated inside this vertical chunk.
+                // Shorten only trees near its ceiling so the terminal leaf
+                // (especially the pine's single top leaf) is never clipped.
+                int topLeafOffset = isPine ? 4 : isBirch ? 2 : 3;
+                int maxTrunkHeight = Chunk.HEIGHT - 1 - localSurfaceY - topLeafOffset;
+                if (maxTrunkHeight < 1) continue;
+                int trunkHeight = Mathf.Min(requestedTrunkHeight, maxTrunkHeight);
 
                 for (int ty = 1; ty <= trunkHeight; ty++)
                 {
