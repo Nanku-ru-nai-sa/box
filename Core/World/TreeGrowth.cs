@@ -769,10 +769,10 @@ public partial class TreeGrowth
                         SetTreeLeafBlock(new Vector3I(basePosition.X + x, basePosition.Y + 3, basePosition.Z + z), leavesId);
                 }
             }
-            // Finish the birch crown with the same small plus-shaped
-            // cap used by natural world-generation trees.
-            Vector3I birchCap = basePosition + Vector3I.Up * 4;
-            SetTreeLeafBlock(birchCap, leavesId);
+            // Lower the birch plus crown by one block. The centre remains
+            // the top trunk log; the four cardinal positions are foliage.
+            Vector3I birchCap = basePosition + Vector3I.Up * 3;
+            SetTreeBlock(birchCap, smallLogId);
             SetTreeLeafBlock(birchCap + Vector3I.Right, leavesId);
             SetTreeLeafBlock(birchCap + Vector3I.Left, leavesId);
             SetTreeLeafBlock(birchCap + Vector3I.Forward, leavesId);
@@ -929,8 +929,9 @@ public partial class TreeGrowth
             }
         }
 
-        Vector3I birchCap = basePosition + Vector3I.Up * trunkHeight;
-        SetTreeLeafBlock(birchCap, leavesId);
+        // Drop the plus crown one block while keeping the centre trunk log.
+        Vector3I birchCap = basePosition + Vector3I.Up * (trunkHeight - 1);
+        SetTreeBlock(birchCap, logId);
         SetTreeLeafBlock(birchCap + Vector3I.Right, leavesId);
         SetTreeLeafBlock(birchCap + Vector3I.Left, leavesId);
         SetTreeLeafBlock(birchCap + Vector3I.Forward, leavesId);
