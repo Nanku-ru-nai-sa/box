@@ -20,6 +20,7 @@ public partial class ItemTooltip : Control
     private BitmapFontLabel _cooldownRow;
     private BitmapFontLabel _damageRow;
     private BitmapFontLabel _durabilityRow;
+    private BitmapFontLabel _descriptionRow;
 
     public override void _Ready()
     {
@@ -56,6 +57,7 @@ public partial class ItemTooltip : Control
         _cooldownRow   = MakeRow(_vbox);
         _damageRow     = MakeRow(_vbox);
         _durabilityRow = MakeRow(_vbox);
+        _descriptionRow = MakeRow(_vbox);
     }
 
     private BitmapFontLabel MakeRow(VBoxContainer parent)
@@ -138,6 +140,20 @@ public partial class ItemTooltip : Control
         x = Mathf.Clamp(x, 4f, Mathf.Max(4f, viewport.X - boxSize.X - 4f)); // keep it on-screen horizontally too
 
         GlobalPosition = new Vector2(x, y);
+    }
+
+    public void ShowText(string title, string description, Control anchor)
+    {
+        _anchor = anchor;
+        _titleLabel.Text = title ?? "";
+        _miningRow.Visible = false;
+        _cooldownRow.Visible = false;
+        _damageRow.Visible = false;
+        _durabilityRow.Visible = false;
+        _descriptionRow.Visible = true;
+        _descriptionRow.Text = description ?? "";
+        Visible = true;
+        CallDeferred(nameof(ResizeBackground));
     }
 
     public void HideTooltip() => Visible = false;
