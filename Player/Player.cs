@@ -1238,8 +1238,9 @@ public bool IsMounted =>
         if (_playerModelRoot == null || !IsInstanceValid(_playerModelRoot))
             return;
 
+        float slideBodyDrop = _isSliding ? 0.28f : 0f;
         Vector3 targetPosition = _locomotionBaseModelPosition +
-                                 new Vector3(0f, bob, 0f);
+                                 new Vector3(0f, bob - slideBodyDrop, 0f);
         _playerModelRoot.Position = _playerModelRoot.Position.Lerp(
             targetPosition, Mathf.Clamp(delta * 10f, 0f, 1f));
 
@@ -1248,8 +1249,9 @@ public bool IsMounted =>
         _playerModelRoot.Rotation = _locomotionBaseModelRotation;
         if (_playerUpperBodyPivot != null && IsInstanceValid(_playerUpperBodyPivot))
         {
+            float slideForwardBend = _isSliding ? -0.28f : 0f;
             Vector3 targetUpperRotation = _upperBodyBaseRotation +
-                new Vector3(-0.816f * _sneakBlend + forwardLean, 0f, sideLean);
+                new Vector3(-0.816f * _sneakBlend + forwardLean + slideForwardBend, 0f, sideLean);
             float blend = 1f - Mathf.Exp(-delta * 12f);
             _playerUpperBodyPivot.Rotation = new Vector3(
                 Mathf.LerpAngle(_playerUpperBodyPivot.Rotation.X, targetUpperRotation.X, blend),
@@ -2393,11 +2395,12 @@ public bool IsMounted =>
             Height = _standingCapsuleHeight
         };
 
-        // Crouching lowers the collision shape by 0.25 units while reducing
-        // its height by 0.5. Move the query back to the standing centre so
-        // the feet stay in the same place and only the headroom is tested.
+        // Restore the standing centre from the current crouch/slide capsule.
+        // This keeps the feet fixed while testing the full standing height.
         Transform3D standingTransform = _playerCollision.GlobalTransform;
-        standingTransform.Origin += Vector3.Up * 0.25f;
+        float currentHeight = _playerCylinder.Height;
+        standingTransform.Origin += Vector3.Up *
+            ((_standingCapsuleHeight - currentHeight) * 0.5f);
 
         var query = new PhysicsShapeQueryParameters3D
         {
@@ -2418,11 +2421,16 @@ public bool IsMounted =>
 
         if (_isCrouching)
         {
-            _playerCylinder.Height = Mathf.Max(
-                _standingCapsuleHeight - 0.5f,
-                _playerCylinder.Radius * 2f);
+            // A powerslide tucks the player into a one-block-tall capsule.
+            // Ordinary sneak remains at its existing crouch height.
+            float crouchHeight = _isSliding
+                ? 1.0f
+                : _standingCapsuleHeight - 0.5f;
+            crouchHeight = Mathf.Max(crouchHeight, _playerCylinder.Radius * 2f);
+            _playerCylinder.Height = crouchHeight;
+            float centerDrop = (_standingCapsuleHeight - crouchHeight) * 0.5f;
             _playerCollision.Position = _standingCollisionPosition +
-                                        new Vector3(0f, -0.25f, 0f);
+                                        Vector3.Down * centerDrop;
         }
         else
         {
@@ -2787,6 +2795,16 @@ if (_isBreaking)
         _isCrouching = true;
         UpdateCrouchCollision();
         ApplyPilotSlide(ref velocity, direction, dt);
+
+        // If the slide ended this frame, immediately restore standing
+        // height when Sneak is released and there is enough headroom.
+        if (!_isSliding)
+        {
+            _isCrouching = Input.IsActionPressed("crouch");
+            if (!_isCrouching && !HasStandingClearance())
+                _isCrouching = true;
+            UpdateCrouchCollision();
+        }
     }
     else
     {
