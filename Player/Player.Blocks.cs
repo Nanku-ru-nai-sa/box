@@ -120,12 +120,12 @@ public partial class Player : CharacterBody3D
             return;
         }
 
-        // Species-specific seed and cone drops. Saplings are the renewable
-        // planting drops; pinecones are an additional pine-only resource.
+        // Species-specific seed and cone drops. Seeds plant their matching
+        // sapling blocks; pinecones remain an additional pine-only resource.
         if (blockId == "birch_leaves")
         {
             if (_dropRng.Randf() < 0.05f)
-                GiveOrSpawnBonusDrop("birch_sapling", 1, dropPosition, toInventory);
+                GiveOrSpawnBonusDrop("birch_seed", 1, dropPosition, toInventory);
         }
         else if (blockId == "pine_leaves")
         {
@@ -1036,6 +1036,48 @@ else if (b.BlockId is "crate" or "barrel")
             if (CropManager.Instance != null &&
                 CropManager.Instance.TryUseScythe(hitBlockPosition))
                 ShowFeedback("Soil tilled");
+            return;
+        }
+
+        // Tree seeds place the matching sapling block while keeping the
+        // inventory item name separate from the planted world block.
+        string treeSeedBlockId = _selectedBlockId switch
+        {
+            "acorn" => "sapling",
+            "birch_seed" => "birch_sapling",
+            _ => ""
+        };
+
+        if (!string.IsNullOrEmpty(treeSeedBlockId))
+        {
+            if (consume && !_inventory.HasItem(_selectedBlockId, 1))
+                return;
+
+            Vector3 treeSeedTarget = _rayCast.GetCollisionPoint()
+                + _rayCast.GetCollisionNormal() * 0.5f;
+            Vector3 treeSeedCenter = new(
+                Mathf.Floor(treeSeedTarget.X) + 0.5f,
+                Mathf.Floor(treeSeedTarget.Y) + 0.5f,
+                Mathf.Floor(treeSeedTarget.Z) + 0.5f
+            );
+
+            if (treeSeedCenter.DistanceTo(GlobalPosition) < 0.9f)
+                return;
+
+            Chunk treeSeedChunk = cm.GetChunk(cm.WorldToChunk(treeSeedTarget));
+            if (treeSeedChunk == null)
+                return;
+
+            Vector3 treeSeedLocal = treeSeedTarget - treeSeedChunk.GlobalPosition;
+            treeSeedChunk.SetBlock(
+                Mathf.FloorToInt(treeSeedLocal.X),
+                Mathf.FloorToInt(treeSeedLocal.Y),
+                Mathf.FloorToInt(treeSeedLocal.Z),
+                new BlockState { BlockId = treeSeedBlockId, BitMask = 0xFF }
+            );
+
+            if (consume)
+                _inventory.RemoveItem(_selectedBlockId, 1);
             return;
         }
 
