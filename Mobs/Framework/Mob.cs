@@ -1947,8 +1947,23 @@ private void RollAppearance()
 
     public override void _Process(double delta)
     {
-        _chunkLoadCheckTimer -= (float)delta;
-        if (_chunkLoadCheckTimer <= 0f)
+        // Never freeze a creature in the void. If it falls below bedrock,
+        // keep physics active so the existing void-damage rule can finish it
+        // instead of leaving an invisible, permanently counted mob parked
+        // in an unloaded vertical chunk.
+        bool belowVoid = GlobalPosition.Y < 0f;
+        if (belowVoid && _pausedForChunk)
+        {
+            _pausedForChunk = false;
+            Visible = _chunkPauseOriginalVisible;
+            CollisionLayer = _chunkPauseOriginalCollisionLayer;
+            CollisionMask = _chunkPauseOriginalCollisionMask;
+            SetPhysicsProcess(!_pausedForDistance);
+        }
+
+        if (!belowVoid)
+            _chunkLoadCheckTimer -= (float)delta;
+        if (!belowVoid && _chunkLoadCheckTimer <= 0f)
         {
             _chunkLoadCheckTimer = 0.5f;
             ChunkManager chunkManager = ChunkManager.Instance;
