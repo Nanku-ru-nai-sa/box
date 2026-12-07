@@ -156,6 +156,56 @@ public partial class Player : CharacterBody3D
     // BREAK BLOCK
     // =========================================================================
 
+    // Right-click either half to toggle the entire door.
+    private bool TryToggleDoorAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk hitChunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager cm = hitChunk?.GetParent() as ChunkManager;
+        if (cm == null)
+            return false;
+
+        Vector3 hit = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.5f;
+        Vector3I pos = new Vector3I(
+            Mathf.FloorToInt(hit.X),
+            Mathf.FloorToInt(hit.Y),
+            Mathf.FloorToInt(hit.Z));
+
+        BlockState door = cm.GetBlockAtWorld(pos);
+        if (door.BlockId != "oak_door")
+            return false;
+
+        Vector3I bottomPos = door.HasFeature("door:upper") ? pos + Vector3I.Down : pos;
+        Vector3I topPos = bottomPos + Vector3I.Up;
+        BlockState lower = cm.GetBlockAtWorld(bottomPos);
+        BlockState upper = cm.GetBlockAtWorld(topPos);
+        if (lower.BlockId != "oak_door" || upper.BlockId != "oak_door")
+            return true;
+
+        bool opening = !lower.HasFeature("door:open");
+        if (opening)
+        {
+            lower.AddFeature("door:open");
+            upper.AddFeature("door:open");
+        }
+        else
+        {
+            lower.RemoveFeature("door:open");
+            upper.RemoveFeature("door:open");
+        }
+
+        cm.SetBlockAtWorld(bottomPos, lower);
+        cm.SetBlockAtWorld(topPos, upper);
+        return true;
+    }
+
     // Breaking either half of a door also removes its matching half.
     private static void RemoveDoorPartner(Vector3I brokenPosition, BlockState brokenBlock)
     {
@@ -1134,25 +1184,35 @@ else if (b.BlockId is "crate" or "barrel")
                 topCenter.DistanceTo(GlobalPosition) < 0.9f)
                 return;
 
-            Vector3 towardPlayer = GlobalTransform.Basis.Z;
+            // Choose the nearest side of the cell for the hinge. The panel
+            // is flush to that edge instead of floating in the middle.
+            Vector3 playerOffset = GlobalPosition - center;
+            string hingeEdge;
             byte doorRotation;
-            if (Mathf.Abs(towardPlayer.X) > Mathf.Abs(towardPlayer.Z))
-                doorRotation = towardPlayer.X >= 0f ? (byte)1 : (byte)3;
+            if (Mathf.Abs(playerOffset.X) > Mathf.Abs(playerOffset.Z))
+            {
+                hingeEdge = playerOffset.X < 0f ? "door:west" : "door:east";
+                doorRotation = 1;
+            }
             else
-                doorRotation = towardPlayer.Z >= 0f ? (byte)2 : (byte)0;
+            {
+                hingeEdge = playerOffset.Z < 0f ? "door:north" : "door:south";
+                doorRotation = 0;
+            }
 
             BlockState lowerDoor = new BlockState
             {
                 BlockId = "oak_door",
                 BitMask = 0xFF,
-                Rotation = doorRotation
+                Rotation = doorRotation,
+                Features = new[] { hingeEdge }
             };
             BlockState upperDoor = new BlockState
             {
                 BlockId = "oak_door",
                 BitMask = 0xFF,
                 Rotation = doorRotation,
-                Features = new[] { "door:upper" }
+                Features = new[] { hingeEdge, "door:upper" }
             };
 
             cm.SetBlockAtWorld(doorBottom, lowerDoor);
