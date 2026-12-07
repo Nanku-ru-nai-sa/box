@@ -96,10 +96,29 @@ public partial class EquipmentPanel : Control
         _stats = stats;
         if (_stats == null) return;
 
-        _stats.HealthChanged  += (cur, max) => UpdateStatLabel(_healthLabel,  "Health Points",  cur, max);
-        _stats.StaminaChanged += (cur, max) => UpdateStatLabel(_staminaLabel, "Stamina Points", cur, max);
-        _stats.ManaChanged    += (cur, max) => UpdateStatLabel(_manaLabel,    "Mana Points",    cur, max);
+        _stats.HealthChanged  += OnHealthChanged;
+        _stats.StaminaChanged += OnStaminaChanged;
+        _stats.ManaChanged    += OnManaChanged;
     }
+
+    public override void _ExitTree()
+    {
+        if (_stats != null)
+        {
+            _stats.HealthChanged  -= OnHealthChanged;
+            _stats.StaminaChanged -= OnStaminaChanged;
+            _stats.ManaChanged    -= OnManaChanged;
+        }
+
+        // The preview uses a separate root CanvasLayer, so explicitly clean
+        // it up when the equipment panel leaves the tree.
+        if (_previewLayer != null && GodotObject.IsInstanceValid(_previewLayer))
+            _previewLayer.QueueFree();
+    }
+
+    private void OnHealthChanged(float current, float max) => UpdateStatLabel(_healthLabel, "Health Points", current, max);
+    private void OnStaminaChanged(float current, float max) => UpdateStatLabel(_staminaLabel, "Stamina Points", current, max);
+    private void OnManaChanged(float current, float max) => UpdateStatLabel(_manaLabel, "Mana Points", current, max);
 
     public override void _Ready()
     {
