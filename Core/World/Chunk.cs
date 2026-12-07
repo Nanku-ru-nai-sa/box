@@ -1447,6 +1447,13 @@ private void AddCustomShapeFaces(
     float sideVMin = 0.0f;
     float sideVMax = height;
 
+    Vector4 topUV = resource.CustomShapeUseExplicitUVs
+        ? resource.CustomShapeTopUV
+        : new Vector4(uMin, vMin, uMax, vMax);
+    Vector4 bottomUV = resource.CustomShapeUseExplicitUVs
+        ? resource.CustomShapeBottomUV
+        : new Vector4(uMin, vMin, uMax, vMax);
+
     // Door sides use only the leftmost three source pixels. The two
     // horizontal end faces use the topmost and bottommost three rows.
     if (block.BlockId == "oak_door")
@@ -1466,13 +1473,6 @@ private void AddCustomShapeFaces(
         sideVMin = resource.CustomShapeSideUV.Y;
         sideVMax = resource.CustomShapeSideUV.W;
     }
-
-    Vector4 topUV = resource.CustomShapeUseExplicitUVs
-        ? resource.CustomShapeTopUV
-        : new Vector4(uMin, vMin, uMax, vMax);
-    Vector4 bottomUV = resource.CustomShapeUseExplicitUVs
-        ? resource.CustomShapeBottomUV
-        : new Vector4(uMin, vMin, uMax, vMax);
 
 
     bool topIsEnd = !resource.IsAxisOrientedLog || logAxis == 0;
