@@ -1366,36 +1366,72 @@ private void AddCustomShapeFaces(
     float shapeY = y + (resource.IsAxisOrientedLog ? (1.0f - height) * 0.5f : 0f);
     float shapeZ = z + (1.0f - depth) * 0.5f;
 
-    // Door panels sit flush against the side from which they were placed.
-    // When opened, the panel swings 90 degrees around that same edge.
+    // Door panels are offset 6.5 pixels toward the player from the
+    // placement face. Opening rotates the actual vertices around the
+    // selected corner hinge, keeping the texture attached to the panel.
+    bool doorOpen = false;
+    bool doorEdgeWest = false;
+    bool doorEdgeEast = false;
+    bool doorEdgeNorth = false;
+    bool doorEdgeSouth = false;
+    Vector3 doorHinge = Vector3.Zero;
+    float doorSwingAngle = 0f;
+
     if (block.BlockId == "oak_door")
     {
-        bool open = block.HasFeature("door:open");
-        bool edgeWest = block.HasFeature("door:west");
-        bool edgeEast = block.HasFeature("door:east");
-        bool edgeNorth = block.HasFeature("door:north");
-        bool edgeSouth = block.HasFeature("door:south");
+        doorOpen = block.HasFeature("door:open");
+        doorEdgeWest = block.HasFeature("door:west");
+        doorEdgeEast = block.HasFeature("door:east");
+        doorEdgeNorth = block.HasFeature("door:north");
+        doorEdgeSouth = block.HasFeature("door:south");
 
-        if (open)
+        const float towardPlayerOffset = 6.5f / 16f;
+
+        if (doorEdgeWest)
         {
-            float swap = width;
-            width = depth;
-            depth = swap;
+            shapeX = x - towardPlayerOffset;
+            shapeZ = z;
+            doorHinge = new Vector3(shapeX, y, z);
+            doorSwingAngle = Mathf.Pi * 0.5f;
         }
+        else if (doorEdgeEast)
+        {
+            shapeX = x + 1f + towardPlayerOffset - width;
+            shapeZ = z;
+            doorHinge = new Vector3(x + 1f + towardPlayerOffset, y, z + 1f);
+            doorSwingAngle = Mathf.Pi * 0.5f;
+        }
+        else if (doorEdgeNorth)
+        {
+            shapeX = x;
+            shapeZ = z - towardPlayerOffset;
+            doorHinge = new Vector3(x, y, shapeZ);
+            doorSwingAngle = -Mathf.Pi * 0.5f;
+        }
+        else if (doorEdgeSouth)
+        {
+            shapeX = x;
+            shapeZ = z + 1f + towardPlayerOffset - depth;
+            doorHinge = new Vector3(x + 1f, y, z + 1f + towardPlayerOffset);
+            doorSwingAngle = -Mathf.Pi * 0.5f;
+        }
+    }
 
-        if (edgeWest) shapeX = x;
-        else if (edgeEast) shapeX = x + 1f - width;
-        else if (edgeNorth || edgeSouth)
-            shapeX = open
-                ? (edgeNorth ? x : x + 1f - width)
-                : x;
+    Vector3 TransformDoorVertex(Vector3 vertex)
+    {
+        if (!doorOpen)
+            return vertex;
 
-        if (edgeNorth) shapeZ = z;
-        else if (edgeSouth) shapeZ = z + 1f - depth;
-        else if (edgeWest || edgeEast)
-            shapeZ = open
-                ? (edgeWest ? z : z + 1f - depth)
-                : z;
+        float dx = vertex.X - doorHinge.X;
+        float dz = vertex.Z - doorHinge.Z;
+        float cos = Mathf.Cos(doorSwingAngle);
+        float sin = Mathf.Sin(doorSwingAngle);
+
+        return new Vector3(
+            doorHinge.X + dx * cos + dz * sin,
+            vertex.Y,
+            doorHinge.Z - dx * sin + dz * cos
+        );
     }
 
     Texture2D topTexture = resource.TextureTop;
@@ -1495,6 +1531,12 @@ private void AddCustomShapeFaces(
         Vector3[] vertices = GetCustomShapeFaceVertices(
             shapeX, shapeY, shapeZ, width, height, depth, face);
 
+        if (doorOpen)
+        {
+            for (int i = 0; i < vertices.Length; i++)
+                vertices[i] = TransformDoorVertex(vertices[i]);
+        }
+
         if (isEnd)
         {
             if (resource.IsAxisOrientedLog)
@@ -1508,6 +1550,21 @@ private void AddCustomShapeFaces(
                 AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
                     uv.X, uv.Z, uv.Y, uv.W);
             }
+        }
+        else if (block.BlockId == "oak_door")
+        {
+            // The broad front/back faces use the complete door texture.
+            // Only the narrow 3-pixel thickness faces use the edge strip.
+            bool broadFace =
+                (depth < width &&
+                    (face == FaceDirection.North || face == FaceDirection.South)) ||
+                (width < depth &&
+                    (face == FaceDirection.East || face == FaceDirection.West));
+
+            AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                broadFace ? 0f : sideUMin,
+                broadFace ? 1f : sideUMax,
+                sideVMin, sideVMax, true);
         }
         else
         {
