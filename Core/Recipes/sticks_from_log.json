@@ -1,5 +1,7 @@
-{ "id": "sticks_from_planks",
-"result": "stick",
-"count": 16,
-"shaped": false,
-"ingredients": ["log", "log"] }
+{
+  "id": "oak_sticks_from_log",
+  "result": "stick",
+  "count": 16,
+  "shaped": false,
+  "ingredients": ["oak_log", "oak_log"]
+}
