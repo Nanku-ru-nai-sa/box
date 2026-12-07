@@ -1343,6 +1343,14 @@ private void AddCustomShapeFaces(
     float height = Mathf.Clamp(size.Y, 0.001f, 1.0f);
     float depth = Mathf.Clamp(size.Z, 0.001f, 1.0f);
 
+    // Door rotation turns its thin panel between the X and Z axes.
+    if (block.BlockId == "oak_door" && (block.Rotation & 1) != 0)
+    {
+        float swap = width;
+        width = depth;
+        depth = swap;
+    }
+
     if (resource.IsAxisOrientedLog && logAxis == 1)
     {
         width = size.Y;
@@ -1406,6 +1414,14 @@ private void AddCustomShapeFaces(
     // exactly 12 source rows (rather than a centred strip).
     float sideVMin = 0.0f;
     float sideVMax = height;
+
+    // The source door art is 16x32: the lower block displays its lower half
+    // and the upper block displays its upper half without stretching it.
+    if (block.BlockId == "oak_door")
+    {
+        sideVMin = block.HasFeature("door:upper") ? 0.5f : 0.0f;
+        sideVMax = block.HasFeature("door:upper") ? 1.0f : 0.5f;
+    }
 
     if (resource.CustomShapeUseExplicitUVs)
     {
