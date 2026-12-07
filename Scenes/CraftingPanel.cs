@@ -167,7 +167,7 @@ public partial class CraftingPanel : Control
     {
         _externalTitle = new BitmapFontLabel();
         _externalTitle.Text = _atTable ? "Crafter" : "Craft";
-        _externalTitle.Position = new Vector2(0f, -24f);
+        _externalTitle.Position = new Vector2(0f, -14f);
         _externalTitle.AddThemeFontSizeOverride("font_size", 10);
         _externalTitle.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
         _externalTitle.MouseFilter = MouseFilterEnum.Ignore;
