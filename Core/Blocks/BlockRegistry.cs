@@ -445,6 +445,20 @@ public partial class BlockRegistry : Node
         stoneBricks.Drops = new[] { "stone_bricks" };
         Register(stoneBricks);
 
+        // Oak door: a thin, two-block-tall structure. ItemRegistry automatically
+        // creates a placeable inventory item for every registered block.
+        var oakDoor = new BlockResource();
+        oakDoor.BlockId = "oak_door"; oakDoor.DisplayName = "Oak Door";
+        oakDoor.IsSolid = true; oakDoor.CanChisel = false; oakDoor.Hardness = 1.0f;
+        oakDoor.IsCustomShape = true;
+        oakDoor.CustomShapeSize = new Vector3(1f, 1f, 3f / 16f);
+        oakDoor.CustomShapeUseFullSideTexture = true;
+        oakDoor.TextureTop = _oakDoorTexture;
+        oakDoor.TextureSide = _oakDoorTexture;
+        oakDoor.TextureBottom = _oakDoorTexture;
+        oakDoor.Drops = new[] { "oak_door" };
+        Register(oakDoor);
+
         var crafter = new BlockResource();
         crafter.BlockId = "crafter"; crafter.DisplayName = "Crafter";
         crafter.IsSolid = true; crafter.CanChisel = false; crafter.Hardness = 1.0f;
