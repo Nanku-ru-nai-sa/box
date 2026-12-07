@@ -1366,6 +1366,38 @@ private void AddCustomShapeFaces(
     float shapeY = y + (resource.IsAxisOrientedLog ? (1.0f - height) * 0.5f : 0f);
     float shapeZ = z + (1.0f - depth) * 0.5f;
 
+    // Door panels sit flush against the side from which they were placed.
+    // When opened, the panel swings 90 degrees around that same edge.
+    if (block.BlockId == "oak_door")
+    {
+        bool open = block.HasFeature("door:open");
+        bool edgeWest = block.HasFeature("door:west");
+        bool edgeEast = block.HasFeature("door:east");
+        bool edgeNorth = block.HasFeature("door:north");
+        bool edgeSouth = block.HasFeature("door:south");
+
+        if (open)
+        {
+            float swap = width;
+            width = depth;
+            depth = swap;
+        }
+
+        if (edgeWest) shapeX = x;
+        else if (edgeEast) shapeX = x + 1f - width;
+        else if (edgeNorth || edgeSouth)
+            shapeX = open
+                ? (edgeNorth ? x : x + 1f - width)
+                : x;
+
+        if (edgeNorth) shapeZ = z;
+        else if (edgeSouth) shapeZ = z + 1f - depth;
+        else if (edgeWest || edgeEast)
+            shapeZ = open
+                ? (edgeWest ? z : z + 1f - depth)
+                : z;
+    }
+
     Texture2D topTexture = resource.TextureTop;
     Texture2D bottomTexture = resource.TextureBottom;
     Texture2D sideTexture = resource.TextureSide;
@@ -1415,12 +1447,16 @@ private void AddCustomShapeFaces(
     float sideVMin = 0.0f;
     float sideVMax = height;
 
-    // The source door art is 16x32: the lower block displays its lower half
-    // and the upper block displays its upper half without stretching it.
+    // Door sides use only the leftmost three source pixels. The two
+    // horizontal end faces use the topmost and bottommost three rows.
     if (block.BlockId == "oak_door")
     {
+        sideUMin = 0.0f;
+        sideUMax = 3.0f / 16.0f;
         sideVMin = block.HasFeature("door:upper") ? 0.5f : 0.0f;
         sideVMax = block.HasFeature("door:upper") ? 1.0f : 0.5f;
+        topUV = new Vector4(0f, 0f, 1f, 3f / 32f);
+        bottomUV = new Vector4(0f, 29f / 32f, 1f, 1f);
     }
 
     if (resource.CustomShapeUseExplicitUVs)
