@@ -135,6 +135,8 @@ public partial class ChunkManager : Node3D
     // low-frequency so deposits can reach roughly twice vanilla Minecraft's
     // typical patch footprint.
     private FastNoiseLite _clayVeinNoise = new FastNoiseLite();
+    // 3D noise creates connected, irregular gravel deposits throughout the underground rock strata.
+    private FastNoiseLite _gravelVeinNoise = new FastNoiseLite();
     private FastNoiseLite _cliffNoise = new FastNoiseLite();
     private FastNoiseLite _overhangNoise = new FastNoiseLite();
     private FastNoiseLite _skyIslandNoise = new FastNoiseLite();
@@ -327,6 +329,12 @@ public partial class ChunkManager : Node3D
         _clayVeinNoise.FractalOctaves = 2;
         _clayVeinNoise.Frequency = 1.0f;
         _clayVeinNoise.Seed = Seed + 41;
+
+        _gravelVeinNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _gravelVeinNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _gravelVeinNoise.FractalOctaves = 2;
+        _gravelVeinNoise.Frequency = 1.0f;
+        _gravelVeinNoise.Seed = Seed + 42;
 
         // Caves: two independent fields, medium-low frequency + a couple
         // of octaves so tunnels bend and branch instead of running dead
@@ -2544,6 +2552,12 @@ public Vector3 GetWorldSpawnPosition()
                         else
                         {
                             block = GetUndergroundBlock(worldX, worldY, worldZ);
+
+                            // Gravel appears as connected underground veins in every
+                            // geology band, including desert sandstone, but never
+                            // replaces the bedrock floor or the surface topsoil.
+                            if (ShouldGenerateGravelVein(worldX, worldY, worldZ, block.BlockId))
+                                block = new BlockState { BlockId = "gravel", BitMask = 0xFF };
                         }
 
                         // Clay forms broad, flattened veins in beach soil and
@@ -2647,6 +2661,35 @@ public Vector3 GetWorldSpawnPosition()
             worldY * 0.34f,
             worldZ * 0.14f);
         return vein > 0.48f;
+    }
+
+    // Gravel forms irregular, connected 3D deposits through the full
+    // underground rock column. The compressed vertical sampling makes the
+    // deposits vein-like rather than isolated single blocks; the same seeded
+    // field is used in every chunk so veins continue cleanly across borders.
+    private bool ShouldGenerateGravelVein(int worldX, int worldY, int worldZ, string hostBlockId)
+    {
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
+            return false;
+
+        if (worldY <= 3)
+            return false;
+
+        bool validHost = hostBlockId == "soft_stone" ||
+            hostBlockId == "stone" ||
+            hostBlockId == "denser_stone" ||
+            hostBlockId == "deep_stone" ||
+            hostBlockId == "smooth_sandstone" ||
+            hostBlockId == "sandstone";
+        if (!validHost)
+            return false;
+
+        float vein = GetWrappedNoise3D(
+            _gravelVeinNoise,
+            worldX * 0.22f,
+            worldY * 0.30f,
+            worldZ * 0.22f);
+        return vein > 0.52f;
     }
 
     // Underground generation is intentionally limited to the four planned
