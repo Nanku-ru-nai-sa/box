@@ -819,6 +819,30 @@ public partial class Chunk : Node3D
     // those updates (especially flowing water).
     private static bool CollisionGeometryChanged(BlockState previous, BlockState next)
     {
+        if (previous.BlockId == "oak_door" && next.BlockId == "oak_door")
+        {
+            // Door state changes alter the actual panel geometry. Keep the
+            // physics mesh in sync with the visual swing, not at its old pose.
+            string[] doorGeometryFeatures =
+            {
+                "door:open",
+                "door:upper",
+                "door:hinge:right",
+                "door:facing:north",
+                "door:facing:east",
+                "door:facing:south",
+                "door:facing:west"
+            };
+
+            foreach (string feature in doorGeometryFeatures)
+            {
+                if (previous.HasFeature(feature) != next.HasFeature(feature))
+                    return true;
+            }
+
+            return false;
+        }
+
         if (previous.BlockId == next.BlockId &&
             previous.BitMask == next.BitMask &&
             previous.Rotation == next.Rotation)
@@ -1385,30 +1409,64 @@ private void AddCustomShapeFaces(
         else if (block.HasFeature("door:facing:south")) doorFacing = "south";
         else if (block.HasFeature("door:facing:west")) doorFacing = "west";
 
+        // The hinge pin sits one pixel inside the block corner. The panel
+        // is 15 pixels long from that pin, so a 90-degree swing remains
+        // completely inside this same cell instead of clipping into a neighbor.
         const float thickness = 3f / 16f;
+        const float hingeInset = 1f / 16f;
+        const float panelLength = 15f / 16f;
+
         if (doorFacing == "north")
         {
-            shapeX = doorHingeLeft ? x : x + 1f - width;
+            width = panelLength;
+            depth = thickness;
+            shapeX = doorHingeLeft
+                ? x + hingeInset
+                : x + 1f - hingeInset - width;
             shapeZ = z + 1f - thickness;
-            doorHinge = new Vector3(doorHingeLeft ? x : x + 1f, y, shapeZ);
+            doorHinge = new Vector3(
+                doorHingeLeft ? x + hingeInset : x + 1f - hingeInset,
+                y,
+                z + 1f);
         }
         else if (doorFacing == "south")
         {
-            shapeX = doorHingeLeft ? x + 1f - width : x;
+            width = panelLength;
+            depth = thickness;
+            shapeX = doorHingeLeft
+                ? x + 1f - hingeInset - width
+                : x + hingeInset;
             shapeZ = z;
-            doorHinge = new Vector3(doorHingeLeft ? x + 1f : x, y, shapeZ);
+            doorHinge = new Vector3(
+                doorHingeLeft ? x + 1f - hingeInset : x + hingeInset,
+                y,
+                z);
         }
         else if (doorFacing == "east")
         {
+            width = thickness;
+            depth = panelLength;
             shapeX = x;
-            shapeZ = doorHingeLeft ? z : z + 1f - depth;
-            doorHinge = new Vector3(shapeX, y, doorHingeLeft ? z : z + 1f);
+            shapeZ = doorHingeLeft
+                ? z + hingeInset
+                : z + 1f - hingeInset - depth;
+            doorHinge = new Vector3(
+                x,
+                y,
+                doorHingeLeft ? z + hingeInset : z + 1f - hingeInset);
         }
         else // west
         {
+            width = thickness;
+            depth = panelLength;
             shapeX = x + 1f - thickness;
-            shapeZ = doorHingeLeft ? z + 1f - depth : z;
-            doorHinge = new Vector3(shapeX, y, doorHingeLeft ? z + 1f : z);
+            shapeZ = doorHingeLeft
+                ? z + 1f - hingeInset - depth
+                : z + hingeInset;
+            doorHinge = new Vector3(
+                x + 1f,
+                y,
+                doorHingeLeft ? z + 1f - hingeInset : z + hingeInset);
         }
 
         // The free edge swings toward the direction the door faces.
