@@ -80,6 +80,17 @@ public partial class ItemTooltip : Control
 
     private Control _anchor;
 
+    public override void _Process(double delta)
+    {
+        // The tooltip panel is hosted on a global canvas layer so it can
+        // outdraw every inventory side panel. Hide it if its owning UI panel
+        // becomes hidden or leaves the visible tree.
+        if (_bg != null && _bg.Visible && !IsVisibleInTree())
+            _bg.Visible = false;
+    }
+
+    private Control _anchor;
+
     // Call on hover, passing the slot/socket Control itself (not a mouse
     // position) - the tooltip anchors to that control and appears just
     // below it, flipping to appear above if there isn't room below (e.g.
