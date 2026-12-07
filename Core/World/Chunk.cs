@@ -1591,10 +1591,29 @@ private void AddCustomShapeFaces(
                 (width < depth &&
                     (face == FaceDirection.East || face == FaceDirection.West));
 
-            AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
-                broadFace ? 0f : sideUMin,
-                broadFace ? 1f : sideUMax,
-                sideVMin, sideVMax, true);
+            if (broadFace)
+            {
+                // Keep the door artwork upright on both sides. The back is
+                // mirrored horizontally so the hinge edge stays on the same
+                // physical side when viewed from either face.
+                bool backFace = doorFacing switch
+                {
+                    "north" => face == FaceDirection.South,
+                    "south" => face == FaceDirection.North,
+                    "east"  => face == FaceDirection.West,
+                    "west"  => face == FaceDirection.East,
+                    _ => false
+                };
+
+                AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                    0f, 1f, sideVMin, sideVMax,
+                    backFace, true);
+            }
+            else
+            {
+                AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                    sideUMin, sideUMax, sideVMin, sideVMax, true);
+            }
         }
         else
         {
@@ -3740,7 +3759,8 @@ private void AddQuadUV(
     float uMax,
     float vMin,
     float vMax,
-    bool flipU = false)
+    bool flipU = false,
+    bool flipV = false)
 {
     Vector2[] uvs =
     {
@@ -3750,10 +3770,14 @@ private void AddQuadUV(
         new Vector2(uMin, vMin)
     };
 
-    if (flipU)
+    if (flipU || flipV)
     {
         for (int i = 0; i < uvs.Length; i++)
-            uvs[i] = new Vector2(uMin + uMax - uvs[i].X, uvs[i].Y);
+        {
+            float u = flipU ? uMin + uMax - uvs[i].X : uvs[i].X;
+            float v = flipV ? vMin + vMax - uvs[i].Y : uvs[i].Y;
+            uvs[i] = new Vector2(u, v);
+        }
     }
 
     surface.SetUV(uvs[0]);
