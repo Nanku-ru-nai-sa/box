@@ -2552,12 +2552,18 @@ public Vector3 GetWorldSpawnPosition()
                         else
                         {
                             block = GetUndergroundBlock(worldX, worldY, worldZ);
+                        }
 
-                            // Gravel appears as connected underground veins in every
-                            // geology band, including desert sandstone, but never
-                            // replaces the bedrock floor or the surface topsoil.
-                            if (ShouldGenerateGravelVein(worldX, worldY, worldZ, block.BlockId))
-                                block = new BlockState { BlockId = "gravel", BitMask = 0xFF };
+                        // Gravel veins now reach into the near-surface soil so
+                        // players can find flint early. Keep the actual top block
+                        // intact, and exclude the entire beach column so shoreline
+                        // sand never gets broken up by gravel.
+                        Biome columnBiome = GetBiome(temp, humid, trueSurfaceY, worldX, worldZ);
+                        if (depthToAir > 0 &&
+                            columnBiome != Biome.Beach &&
+                            ShouldGenerateGravelVein(worldX, worldY, worldZ, block.BlockId))
+                        {
+                            block = new BlockState { BlockId = "gravel", BitMask = 0xFF };
                         }
 
                         // Clay forms broad, flattened veins in beach soil and
@@ -2663,10 +2669,10 @@ public Vector3 GetWorldSpawnPosition()
         return vein > 0.48f;
     }
 
-    // Gravel forms irregular, connected 3D deposits through the full
-    // underground rock column. The compressed vertical sampling makes the
-    // deposits vein-like rather than isolated single blocks; the same seeded
-    // field is used in every chunk so veins continue cleanly across borders.
+    // Gravel forms irregular, connected 3D deposits from near-surface soil
+    // through the full underground rock column. The actual top surface block
+    // and beach columns are protected by the generation call site. The same
+    // seeded field is used in every chunk so veins continue across borders.
     private bool ShouldGenerateGravelVein(int worldX, int worldY, int worldZ, string hostBlockId)
     {
         if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
@@ -2675,7 +2681,9 @@ public Vector3 GetWorldSpawnPosition()
         if (worldY <= 3)
             return false;
 
-        bool validHost = hostBlockId == "soft_stone" ||
+        bool validHost = hostBlockId == "dirt" ||
+            hostBlockId == "sand" ||
+            hostBlockId == "soft_stone" ||
             hostBlockId == "stone" ||
             hostBlockId == "denser_stone" ||
             hostBlockId == "deep_stone" ||
