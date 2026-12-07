@@ -1229,10 +1229,26 @@ else if (b.BlockId is "crate" or "barrel")
             };
             Vector3I rightOffset = -leftOffset;
 
+            // Match Minecraft's double-door rule first: when a same-facing
+            // door sits beside this one with its handle toward us, use the
+            // opposite hinge so the two handles meet in the middle.
+            BlockState leftDoorNeighbor = cm.GetBlockAtWorld(doorBottom + leftOffset);
+            BlockState rightDoorNeighbor = cm.GetBlockAtWorld(doorBottom + rightOffset);
+            bool leftNeighborMatches = leftDoorNeighbor.BlockId == "oak_door" &&
+                leftDoorNeighbor.HasFeature($"door:facing:{facing}") &&
+                !leftDoorNeighbor.HasFeature("door:hinge:right");
+            bool rightNeighborMatches = rightDoorNeighbor.BlockId == "oak_door" &&
+                rightDoorNeighbor.HasFeature($"door:facing:{facing}") &&
+                rightDoorNeighbor.HasFeature("door:hinge:right");
+
             int leftSolids = CountDoorSideSolids(cm, doorBottom + leftOffset);
             int rightSolids = CountDoorSideSolids(cm, doorBottom + rightOffset);
             bool hingeLeft;
-            if (leftSolids != rightSolids)
+            if (leftNeighborMatches)
+                hingeLeft = false;
+            else if (rightNeighborMatches)
+                hingeLeft = true;
+            else if (leftSolids != rightSolids)
                 hingeLeft = leftSolids > rightSolids;
             else
             {
