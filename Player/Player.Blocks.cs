@@ -156,6 +156,23 @@ public partial class Player : CharacterBody3D
     // BREAK BLOCK
     // =========================================================================
 
+    // Breaking either half of a door also removes its matching half.
+    private static void RemoveDoorPartner(Vector3I brokenPosition, BlockState brokenBlock)
+    {
+        if (brokenBlock.BlockId != "oak_door")
+            return;
+
+        ChunkManager cm = ChunkManager.Instance;
+        if (cm == null)
+            return;
+
+        Vector3I partnerPosition = brokenPosition +
+            (brokenBlock.HasFeature("door:upper") ? Vector3I.Down : Vector3I.Up);
+        BlockState partner = cm.GetBlockAtWorld(partnerPosition);
+        if (partner.BlockId == "oak_door")
+            cm.SetBlockAtWorld(partnerPosition, BlockState.Air);
+    }
+
     // Bamboo is a continuous stalk: removing one segment makes every
     // bamboo segment directly above it fall as well.
     private static bool IsBambooSegment(string blockId)
@@ -682,6 +699,7 @@ else if (b.BlockId is "crate" or "barrel")
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
+            RemoveDoorPartner(brokenWorldPosition, b);
             chunk.SetBlock(
                 bx,
                 by,
@@ -811,6 +829,7 @@ else if (b.BlockId is "crate" or "barrel")
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
+            RemoveDoorPartner(brokenWorldPosition, b);
             chunk.SetBlock(
                 bx,
                 by,
@@ -1090,6 +1109,59 @@ else if (b.BlockId is "crate" or "barrel")
 
         if (center.DistanceTo(GlobalPosition) < 0.9f)
             return;
+
+        // Doors occupy two vertical cells and use one inventory item.
+        // The upper half is tagged so the mesh uses the matching 16px of
+        // the 16x32 door texture.
+        if (placementBlockId == "oak_door")
+        {
+            Vector3I doorBottom = new Vector3I(
+                Mathf.FloorToInt(worldTarget.X),
+                Mathf.FloorToInt(worldTarget.Y),
+                Mathf.FloorToInt(worldTarget.Z));
+            Vector3I doorTop = doorBottom + Vector3I.Up;
+
+            if (!cm.GetBlockAtWorld(doorBottom).IsAir() ||
+                !cm.GetBlockAtWorld(doorTop).IsAir())
+            {
+                ShowFeedback("Door needs two empty blocks");
+                return;
+            }
+
+            Vector3 topCenter = new Vector3(
+                doorTop.X + 0.5f, doorTop.Y + 0.5f, doorTop.Z + 0.5f);
+            if (center.DistanceTo(GlobalPosition) < 0.9f ||
+                topCenter.DistanceTo(GlobalPosition) < 0.9f)
+                return;
+
+            Vector3 towardPlayer = GlobalTransform.Basis.Z;
+            byte doorRotation;
+            if (Mathf.Abs(towardPlayer.X) > Mathf.Abs(towardPlayer.Z))
+                doorRotation = towardPlayer.X >= 0f ? (byte)1 : (byte)3;
+            else
+                doorRotation = towardPlayer.Z >= 0f ? (byte)2 : (byte)0;
+
+            BlockState lowerDoor = new BlockState
+            {
+                BlockId = "oak_door",
+                BitMask = 0xFF,
+                Rotation = doorRotation
+            };
+            BlockState upperDoor = new BlockState
+            {
+                BlockId = "oak_door",
+                BitMask = 0xFF,
+                Rotation = doorRotation,
+                Features = new[] { "door:upper" }
+            };
+
+            cm.SetBlockAtWorld(doorBottom, lowerDoor);
+            cm.SetBlockAtWorld(doorTop, upperDoor);
+            _worldStats?.RecordBlockPlaced();
+            if (consume)
+                _inventory.RemoveItem(_selectedBlockId, 1);
+            return;
+        }
 
         Chunk targetChunk = cm.GetChunk(cm.WorldToChunk(worldTarget));
         if (targetChunk == null) return;
