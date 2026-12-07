@@ -415,7 +415,7 @@ else
 
     // Match the Craft panel title position.
     _containerTitle.OffsetTop =
-        -190f - panelHeight - 24f + InventoryVerticalShift;
+        -190f - panelHeight - 14f + InventoryVerticalShift;
 
     _containerTitle.OffsetBottom =
         -190f - panelHeight + InventoryVerticalShift;
