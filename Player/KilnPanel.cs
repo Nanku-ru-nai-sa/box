@@ -222,6 +222,12 @@ public partial class KilnPanel : Control
             _slotTooltip.Visible = false;
     }
 
+    public override void _Process(double delta)
+    {
+        if (!IsVisibleInTree())
+            HideSlotTooltip();
+    }
+
     public override void _ExitTree()
     {
         if (_slotTooltipLayer != null && GodotObject.IsInstanceValid(_slotTooltipLayer))
