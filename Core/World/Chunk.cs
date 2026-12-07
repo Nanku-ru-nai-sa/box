@@ -1343,7 +1343,8 @@ private void AddCustomShapeFaces(
     float height = Mathf.Clamp(size.Y, 0.001f, 1.0f);
     float depth = Mathf.Clamp(size.Z, 0.001f, 1.0f);
 
-    // Door rotation turns its thin panel between the X and Z axes.
+    // Door rotation stores the Minecraft-style facing axis:
+    // even = north/south (panel spans X), odd = east/west (panel spans Z).
     if (block.BlockId == "oak_door" && (block.Rotation & 1) != 0)
     {
         float swap = width;
@@ -1366,55 +1367,53 @@ private void AddCustomShapeFaces(
     float shapeY = y + (resource.IsAxisOrientedLog ? (1.0f - height) * 0.5f : 0f);
     float shapeZ = z + (1.0f - depth) * 0.5f;
 
-    // Door panels are offset 6.5 pixels toward the player from the
-    // placement face. Opening rotates the actual vertices around the
-    // selected corner hinge, keeping the texture attached to the panel.
+    // Minecraft-style door state: facing, hinge, and open are stored
+    // on both halves. The closed panel sits 6.5 pixels off block center,
+    // against the edge nearest the player; opening rotates it around its hinge.
     bool doorOpen = false;
-    bool doorEdgeWest = false;
-    bool doorEdgeEast = false;
-    bool doorEdgeNorth = false;
-    bool doorEdgeSouth = false;
+    bool doorHingeLeft = true;
+    string doorFacing = "north";
     Vector3 doorHinge = Vector3.Zero;
     float doorSwingAngle = 0f;
 
     if (block.BlockId == "oak_door")
     {
         doorOpen = block.HasFeature("door:open");
-        doorEdgeWest = block.HasFeature("door:west");
-        doorEdgeEast = block.HasFeature("door:east");
-        doorEdgeNorth = block.HasFeature("door:north");
-        doorEdgeSouth = block.HasFeature("door:south");
+        doorHingeLeft = !block.HasFeature("door:hinge:right");
 
-        const float towardPlayerOffset = 6.5f / 16f;
+        if (block.HasFeature("door:facing:east")) doorFacing = "east";
+        else if (block.HasFeature("door:facing:south")) doorFacing = "south";
+        else if (block.HasFeature("door:facing:west")) doorFacing = "west";
 
-        if (doorEdgeWest)
+        const float thickness = 3f / 16f;
+        if (doorFacing == "north")
         {
-            shapeX = x - towardPlayerOffset;
-            shapeZ = z;
-            doorHinge = new Vector3(shapeX, y, z);
-            doorSwingAngle = Mathf.Pi * 0.5f;
+            shapeX = doorHingeLeft ? x : x + 1f - width;
+            shapeZ = z + 1f - thickness;
+            doorHinge = new Vector3(doorHingeLeft ? x : x + 1f, y, shapeZ);
         }
-        else if (doorEdgeEast)
+        else if (doorFacing == "south")
         {
-            shapeX = x + 1f + towardPlayerOffset - width;
+            shapeX = doorHingeLeft ? x + 1f - width : x;
             shapeZ = z;
-            doorHinge = new Vector3(x + 1f + towardPlayerOffset, y, z + 1f);
-            doorSwingAngle = Mathf.Pi * 0.5f;
+            doorHinge = new Vector3(doorHingeLeft ? x + 1f : x, y, shapeZ);
         }
-        else if (doorEdgeNorth)
+        else if (doorFacing == "east")
         {
             shapeX = x;
-            shapeZ = z - towardPlayerOffset;
-            doorHinge = new Vector3(x, y, shapeZ);
-            doorSwingAngle = -Mathf.Pi * 0.5f;
+            shapeZ = doorHingeLeft ? z : z + 1f - depth;
+            doorHinge = new Vector3(shapeX, y, doorHingeLeft ? z : z + 1f);
         }
-        else if (doorEdgeSouth)
+        else // west
         {
-            shapeX = x;
-            shapeZ = z + 1f + towardPlayerOffset - depth;
-            doorHinge = new Vector3(x + 1f, y, z + 1f + towardPlayerOffset);
-            doorSwingAngle = -Mathf.Pi * 0.5f;
+            shapeX = x + 1f - thickness;
+            shapeZ = doorHingeLeft ? z + 1f - depth : z;
+            doorHinge = new Vector3(shapeX, y, doorHingeLeft ? z + 1f : z);
         }
+
+        // The free edge swings toward the direction the door faces.
+        // This keeps the same panel vertices/UVs attached to the hinge.
+        doorSwingAngle = doorHingeLeft ? Mathf.Pi * 0.5f : -Mathf.Pi * 0.5f;
     }
 
     Vector3 TransformDoorVertex(Vector3 vertex)
