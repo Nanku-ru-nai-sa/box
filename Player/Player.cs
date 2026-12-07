@@ -3573,6 +3573,12 @@ public override void _UnhandledInput(InputEvent @event)
             // Right mouse: harvest special mature crops, mount, interact, or place.
             if (mb.ButtonIndex == MouseButton.Right && mb.Pressed)
             {
+                if (TryToggleDoorAtCrosshair())
+                {
+                    _isPlacing = false;
+                    return;
+                }
+
                 if (TryRightClickHarvestCrop())
                     return;
 
