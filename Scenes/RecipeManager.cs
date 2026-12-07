@@ -221,7 +221,9 @@ public partial class RecipeManager : Node
         return ingredient == itemId;
     }
 
-    private static string GetIngredientDisplayName(string ingredient)
+    public static bool MatchesIngredient(string ingredient, string itemId) => IngredientMatches(ingredient, itemId);
+
+    public static string GetIngredientDisplayName(string ingredient)
     {
         return ingredient switch
         {
