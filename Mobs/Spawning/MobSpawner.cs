@@ -964,9 +964,6 @@ public partial class MobSpawner : Node3D
         float minDistance = Mathf.Max(1f, definition.spawning.minSpawnDistance);
         float maxDistance = Mathf.Max(minDistance, definition.spawning.maxSpawnDistance);
 
-        bool hostile = definition.behavior != null &&
-            string.Equals(definition.behavior.type, "hostile", StringComparison.OrdinalIgnoreCase);
-
         // Each definition gets several ground probes. A single unlucky sample
         // should not cancel an entire spawn tick in hilly terrain.
         for (int attempt = 0; attempt < 12; attempt++)
