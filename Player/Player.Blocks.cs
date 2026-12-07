@@ -206,6 +206,22 @@ public partial class Player : CharacterBody3D
         return true;
     }
 
+    private static int CountDoorSideSolids(ChunkManager cm, Vector3I sidePosition)
+    {
+        int count = 0;
+        for (int y = 0; y <= 1; y++)
+        {
+            BlockState adjacent = cm.GetBlockAtWorld(sidePosition + new Vector3I(0, y, 0));
+            if (adjacent.IsAir())
+                continue;
+
+            BlockResource resource = BlockRegistry.Instance?.GetBlock(adjacent.BlockId);
+            if (resource == null || resource.IsSolid)
+                count++;
+        }
+        return count;
+    }
+
     // Breaking either half of a door also removes its matching half.
     private static void RemoveDoorPartner(Vector3I brokenPosition, BlockState brokenBlock)
     {
@@ -1184,35 +1200,63 @@ else if (b.BlockId is "crate" or "barrel")
                 topCenter.DistanceTo(GlobalPosition) < 0.9f)
                 return;
 
-            // Choose the nearest side of the cell for the hinge. The panel
-            // is flush to that edge instead of floating in the middle.
-            Vector3 playerOffset = GlobalPosition - center;
-            string hingeEdge;
+            // Minecraft-style placement: the door faces the direction
+            // the player is looking. Its 3px panel is placed against the
+            // near edge of the cell (6.5px from center).
+            Vector3 facingVector = -GlobalTransform.Basis.Z;
+            facingVector.Y = 0f;
+            facingVector = facingVector.Normalized();
+
+            string facing;
             byte doorRotation;
-            if (Mathf.Abs(playerOffset.X) > Mathf.Abs(playerOffset.Z))
+            if (Mathf.Abs(facingVector.X) > Mathf.Abs(facingVector.Z))
             {
-                hingeEdge = playerOffset.X < 0f ? "door:west" : "door:east";
+                facing = facingVector.X >= 0f ? "east" : "west";
                 doorRotation = 1;
             }
             else
             {
-                hingeEdge = playerOffset.Z < 0f ? "door:north" : "door:south";
+                facing = facingVector.Z >= 0f ? "south" : "north";
                 doorRotation = 0;
             }
+
+            Vector3I leftOffset = facing switch
+            {
+                "north" => new Vector3I(-1, 0, 0),
+                "south" => new Vector3I(1, 0, 0),
+                "east" => new Vector3I(0, 0, -1),
+                _ => new Vector3I(0, 0, 1)
+            };
+            Vector3I rightOffset = -leftOffset;
+
+            int leftSolids = CountDoorSideSolids(cm, doorBottom + leftOffset);
+            int rightSolids = CountDoorSideSolids(cm, doorBottom + rightOffset);
+            bool hingeLeft;
+            if (leftSolids != rightSolids)
+                hingeLeft = leftSolids > rightSolids;
+            else
+            {
+                Vector3 toPlayer = GlobalPosition - center;
+                float playerOnLeft = toPlayer.X * leftOffset.X + toPlayer.Z * leftOffset.Z;
+                hingeLeft = playerOnLeft >= 0f;
+            }
+
+            string facingFeature = $"door:facing:{facing}";
+            string hingeFeature = hingeLeft ? "door:hinge:left" : "door:hinge:right";
 
             BlockState lowerDoor = new BlockState
             {
                 BlockId = "oak_door",
                 BitMask = 0xFF,
                 Rotation = doorRotation,
-                Features = new[] { hingeEdge }
+                Features = new[] { facingFeature, hingeFeature }
             };
             BlockState upperDoor = new BlockState
             {
                 BlockId = "oak_door",
                 BitMask = 0xFF,
                 Rotation = doorRotation,
-                Features = new[] { hingeEdge, "door:upper" }
+                Features = new[] { facingFeature, hingeFeature, "door:upper" }
             };
 
             cm.SetBlockAtWorld(doorBottom, lowerDoor);
