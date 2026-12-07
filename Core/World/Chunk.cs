@@ -1427,7 +1427,7 @@ private void AddCustomShapeFaces(
             doorHinge = new Vector3(
                 doorHingeLeft ? x + hingeInset : x + 1f - hingeInset,
                 y,
-                z + 1f);
+                shapeZ);
         }
         else if (doorFacing == "south")
         {
@@ -1440,7 +1440,7 @@ private void AddCustomShapeFaces(
             doorHinge = new Vector3(
                 doorHingeLeft ? x + 1f - hingeInset : x + hingeInset,
                 y,
-                z);
+                shapeZ);
         }
         else if (doorFacing == "east")
         {
@@ -1451,7 +1451,7 @@ private void AddCustomShapeFaces(
                 ? z + hingeInset
                 : z + 1f - hingeInset - depth;
             doorHinge = new Vector3(
-                x,
+                shapeX,
                 y,
                 doorHingeLeft ? z + hingeInset : z + 1f - hingeInset);
         }
@@ -1464,7 +1464,7 @@ private void AddCustomShapeFaces(
                 ? z + 1f - hingeInset - depth
                 : z + hingeInset;
             doorHinge = new Vector3(
-                x + 1f,
+                shapeX,
                 y,
                 doorHingeLeft ? z + 1f - hingeInset : z + hingeInset);
         }
