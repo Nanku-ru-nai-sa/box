@@ -61,6 +61,7 @@ public partial class CraftingPanel : Control
     private VBoxContainer _tooltipIngredients;
     private VBoxContainer _tooltipContent;
     private Control _recipeTooltipAnchor;
+    private ItemTooltip _itemTooltip;
 
     private const int SlotSz  = 56;
     private const int SlotGap = 5;
@@ -87,10 +88,18 @@ public partial class CraftingPanel : Control
         BuildGridView();
         BuildLearnedView();
         BuildTooltip();
+        _itemTooltip = new ItemTooltip();
+        AddChild(_itemTooltip);
         ShowTab(true);
 
         if (RecipeManager.Instance != null)
             RecipeManager.Instance.OnLearnedChanged += RefreshLearnedTab;
+    }
+
+    public override void _ExitTree()
+    {
+        if (RecipeManager.Instance != null)
+            RecipeManager.Instance.OnLearnedChanged -= RefreshLearnedTab;
     }
 
     // =========================================================================
@@ -223,6 +232,13 @@ public partial class CraftingPanel : Control
             slot.MouseFilter  = MouseFilterEnum.Stop;
             slot.MouseEntered += () => slot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.7f,0.7f,0.75f)));
             slot.MouseExited  += () => slot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.3f,0.3f,0.35f)));
+            slot.MouseEntered += () =>
+            {
+                var itemSlot = GetSlot(idx);
+                if (itemSlot != null && !itemSlot.IsEmpty)
+                    _itemTooltip?.ShowFor(ItemRegistry.Instance?.GetItem(itemSlot.ItemId), slot, itemSlot.CurrentDurability);
+            };
+            slot.MouseExited += () => _itemTooltip?.HideTooltip();
             gridContainer.AddChild(slot);
         }
 
@@ -256,6 +272,12 @@ public partial class CraftingPanel : Control
         _outputSlot.AddChild(_outputCount);
         _outputSlot.GuiInput   += OnOutputInput;
         _outputSlot.MouseFilter  = MouseFilterEnum.Stop;
+        _outputSlot.MouseEntered += () =>
+        {
+            if (_currentMatch != null)
+                _itemTooltip?.ShowFor(ItemRegistry.Instance?.GetItem(_currentMatch.ResultId), _outputSlot);
+        };
+        _outputSlot.MouseExited += () => _itemTooltip?.HideTooltip();
         _gridView.AddChild(_outputSlot);
 
         // Clear button — bottom-left corner of the panel, for now.
