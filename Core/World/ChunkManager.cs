@@ -1693,6 +1693,17 @@ public Vector2? LoadPlayerLook()
         return GetBaseBiome(worldX, worldZ);
     }
 
+    // Used by natural mob spawning to distinguish true desert from
+    // beach shoreline overlays. Giraffes use this query to spawn only in
+    // desert regions, while other wildlife stays on grassy land.
+    public bool IsDesertBiomeAtWorld(int worldX, int worldZ)
+    {
+        int surfaceY = GetSurfaceHeight(worldX, worldZ);
+        float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
+        float humidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
+        return GetBiome(temp, humidity, surfaceY, worldX, worldZ) == Biome.Desert;
+    }
+
     // Returns one of three future micro-biome variants within the selected
     // major biome. Kept separate so we can add clearings, groves, dunes, etc.
     // without changing the world-scale 40/40/20 biome layout.
