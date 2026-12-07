@@ -1607,7 +1607,7 @@ private void AddCustomShapeFaces(
 
                 AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
                     0f, 1f, sideVMin, sideVMax,
-                    backFace, true);
+                    backFace);
             }
             else
             {
