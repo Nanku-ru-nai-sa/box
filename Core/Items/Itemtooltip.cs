@@ -89,8 +89,6 @@ public partial class ItemTooltip : Control
             _bg.Visible = false;
     }
 
-    private Control _anchor;
-
     // Call on hover, passing the slot/socket Control itself (not a mouse
     // position) - the tooltip anchors to that control and appears just
     // below it, flipping to appear above if there isn't room below (e.g.
