@@ -1,0 +1,7 @@
+{
+  "id": "birch_sticks_from_planks",
+  "result": "stick",
+  "count": 4,
+  "shaped": false,
+  "ingredients": ["birch_planks", "birch_planks"]
+}

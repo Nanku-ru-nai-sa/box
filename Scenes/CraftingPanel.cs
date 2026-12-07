@@ -55,12 +55,14 @@ public partial class CraftingPanel : Control
     public bool IsShowingLearnedRecipes => _learnedView != null && _learnedView.Visible;
 
     // Tooltip
+    private CanvasLayer _recipeTooltipLayer;
     private Panel _tooltip;
     private BitmapFontLabel _tooltipTitle;
     private BitmapFontLabel _externalTitle;
     private VBoxContainer _tooltipIngredients;
     private VBoxContainer _tooltipContent;
     private Control _recipeTooltipAnchor;
+    private ItemTooltip _itemTooltip;
 
     private const int SlotSz  = 56;
     private const int SlotGap = 5;
@@ -87,10 +89,26 @@ public partial class CraftingPanel : Control
         BuildGridView();
         BuildLearnedView();
         BuildTooltip();
+        _itemTooltip = new ItemTooltip();
+        AddChild(_itemTooltip);
         ShowTab(true);
 
         if (RecipeManager.Instance != null)
             RecipeManager.Instance.OnLearnedChanged += RefreshLearnedTab;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!IsVisibleInTree() && _tooltip != null)
+            _tooltip.Visible = false;
+    }
+
+    public override void _ExitTree()
+    {
+        if (RecipeManager.Instance != null)
+            RecipeManager.Instance.OnLearnedChanged -= RefreshLearnedTab;
+        if (_recipeTooltipLayer != null && GodotObject.IsInstanceValid(_recipeTooltipLayer))
+            _recipeTooltipLayer.QueueFree();
     }
 
     // =========================================================================
@@ -167,7 +185,7 @@ public partial class CraftingPanel : Control
     {
         _externalTitle = new BitmapFontLabel();
         _externalTitle.Text = _atTable ? "Crafter" : "Craft";
-        _externalTitle.Position = new Vector2(0f, -24f);
+        _externalTitle.Position = new Vector2(0f, -14f);
         _externalTitle.AddThemeFontSizeOverride("font_size", 10);
         _externalTitle.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
         _externalTitle.MouseFilter = MouseFilterEnum.Ignore;
@@ -223,6 +241,13 @@ public partial class CraftingPanel : Control
             slot.MouseFilter  = MouseFilterEnum.Stop;
             slot.MouseEntered += () => slot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.7f,0.7f,0.75f)));
             slot.MouseExited  += () => slot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.3f,0.3f,0.35f)));
+            slot.MouseEntered += () =>
+            {
+                var itemSlot = GetSlot(idx);
+                if (itemSlot != null && !itemSlot.IsEmpty)
+                    _itemTooltip?.ShowFor(ItemRegistry.Instance?.GetItem(itemSlot.ItemId), slot, itemSlot.CurrentDurability);
+            };
+            slot.MouseExited += () => _itemTooltip?.HideTooltip();
             gridContainer.AddChild(slot);
         }
 
@@ -256,6 +281,12 @@ public partial class CraftingPanel : Control
         _outputSlot.AddChild(_outputCount);
         _outputSlot.GuiInput   += OnOutputInput;
         _outputSlot.MouseFilter  = MouseFilterEnum.Stop;
+        _outputSlot.MouseEntered += () =>
+        {
+            if (_currentMatch != null)
+                _itemTooltip?.ShowFor(ItemRegistry.Instance?.GetItem(_currentMatch.ResultId), _outputSlot);
+        };
+        _outputSlot.MouseExited += () => _itemTooltip?.HideTooltip();
         _gridView.AddChild(_outputSlot);
 
         // Clear button — bottom-left corner of the panel, for now.
@@ -303,6 +334,8 @@ public partial class CraftingPanel : Control
 
     private void BuildTooltip()
     {
+        _recipeTooltipLayer = new CanvasLayer { Layer = 102 };
+        GetTree().Root.AddChild(_recipeTooltipLayer);
         _tooltip = new Panel();
         var ts = new StyleBoxFlat();
         ts.BgColor         = new Color(0.08f, 0.08f, 0.12f, 0.97f);
@@ -329,7 +362,7 @@ public partial class CraftingPanel : Control
         _tooltipIngredients.AddThemeConstantOverride("separation", 3);
         _tooltipContent.AddChild(_tooltipIngredients);
 
-        AddChild(_tooltip);
+        _recipeTooltipLayer.AddChild(_tooltip);
     }
 
     // =========================================================================
@@ -691,7 +724,7 @@ public partial class CraftingPanel : Control
 
         bool canCraft = true;
         foreach (var ingredient in needed)
-            if (_inventory == null || _inventory.GetItemCount(ingredient.Key) < ingredient.Value)
+            if (GetInventoryIngredientCount(ingredient.Key) < ingredient.Value)
                 canCraft = false;
 
         _tooltipTitle.Text = resultName;
@@ -700,8 +733,7 @@ public partial class CraftingPanel : Control
 
         foreach (var ingredient in needed)
         {
-            bool hasEnough = _inventory != null &&
-                _inventory.GetItemCount(ingredient.Key) >= ingredient.Value;
+            bool hasEnough = GetInventoryIngredientCount(ingredient.Key) >= ingredient.Value;
 
             var line = new HBoxContainer();
             line.AddThemeConstantOverride("separation", 5);
@@ -711,7 +743,9 @@ public partial class CraftingPanel : Control
             iconTile.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.35f, 0.35f, 0.42f)));
 
             var icon = new TextureRect();
-            icon.Texture = GetIcon(ingredient.Key);
+            string iconId = ingredient.Key == "wood_log" ? "oak_log" :
+                            ingredient.Key == "wood_planks" ? "oak_planks" : ingredient.Key;
+            icon.Texture = GetIcon(iconId);
             icon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
             icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
             icon.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
@@ -721,7 +755,7 @@ public partial class CraftingPanel : Control
             line.AddChild(iconTile);
 
             var ingredientLabel = new BitmapFontLabel();
-            string ingredientName = ItemRegistry.Instance?.GetItem(ingredient.Key)?.DisplayName ?? ingredient.Key;
+            string ingredientName = RecipeManager.GetIngredientDisplayName(ingredient.Key);
             ingredientLabel.Text = ingredientName + (ingredient.Value > 1 ? " x" + ingredient.Value : "");
             ingredientLabel.PixelScale = 2;
             ingredientLabel.HorizontalAlignment = HorizontalAlignment.Left;
@@ -738,6 +772,20 @@ public partial class CraftingPanel : Control
         _recipeTooltipAnchor = anchor;
         _tooltip.Visible = true;
         CallDeferred(nameof(ResizeRecipeTooltip));
+    }
+
+    private int GetInventoryIngredientCount(string ingredient)
+    {
+        if (_inventory == null || _inventory.Slots == null)
+            return 0;
+
+        int total = 0;
+        foreach (var slot in _inventory.Slots)
+        {
+            if (slot != null && !slot.IsEmpty && RecipeManager.MatchesIngredient(ingredient, slot.ItemId))
+                total += slot.Count;
+        }
+        return total;
     }
 
     private void ResizeRecipeTooltip()

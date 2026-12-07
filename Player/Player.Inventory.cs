@@ -1166,6 +1166,7 @@ public partial class Player : CharacterBody3D
 
         cm.LoadInventory(_inventory);
         cm.LoadPlayerUiState(_craftingPanel, _equipmentPanel);
+        _survivalProgression?.CheckInventory();
 
         // Re-apply movement bonuses from saved equipment (for example the
         // Pilot Helmet) after the gear slots have been restored.

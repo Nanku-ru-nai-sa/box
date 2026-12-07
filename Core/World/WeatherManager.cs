@@ -186,6 +186,21 @@ public partial class WeatherManager : Node
 
     private Node3D _weatherRoot;
 
+    // Three translucent cloud bands share one sparse world-wide cloud population.
+    // Each cloud is assigned to exactly one band so the added layers do not
+    // triple the overall amount of cloud coverage.
+    private readonly MultiMeshInstance3D[] _cloudLayers = new MultiMeshInstance3D[3];
+    private Vector2I _lastCloudCenterCell = new Vector2I(int.MinValue, int.MinValue);
+    private Vector2I _lastCloudDriftCell = new Vector2I(int.MinValue, int.MinValue);
+    private const float CloudCellSize = 16f;
+    private const int CloudWorldSize = 1024;
+    private const int CloudGridWidth = 64;
+    private const int CloudGridRadius = CloudGridWidth / 2;
+    private static readonly float[] CloudHeights = { 145f, 192f, 230f };
+    private const float CloudDriftSpeedX = 0.55f;
+    private const float CloudDriftSpeedZ = 0.1625f;
+    private Vector2 _cloudDriftOffset = Vector2.Zero;
+
     private GpuParticles3D _rainParticles;
     private GpuParticles3D _snowParticles;
     private GpuParticles3D _sandParticles;
@@ -225,6 +240,7 @@ public partial class WeatherManager : Node
         FindManagers();
 
         BuildWeatherRoot();
+        BuildCloudLayers();
         BuildRain();
         BuildSnow();
         BuildSandstorm();
@@ -276,6 +292,7 @@ public partial class WeatherManager : Node
         // --------------------------------------------------------
 
         FollowPlayer();
+        UpdateCloudLayers(_player.GlobalPosition, dt);
 
         // --------------------------------------------------------
         // WEATHER TIMER
@@ -336,6 +353,12 @@ public partial class WeatherManager : Node
     {
         _worldActive = true;
 
+        foreach (MultiMeshInstance3D layer in _cloudLayers)
+        {
+            if (IsInstanceValid(layer))
+                layer.Visible = true;
+        }
+
         FindManagers();
 
         CurrentWeather =
@@ -365,6 +388,12 @@ public partial class WeatherManager : Node
     private void LeaveWorld()
     {
         _worldActive = false;
+
+        foreach (MultiMeshInstance3D layer in _cloudLayers)
+        {
+            if (IsInstanceValid(layer))
+                layer.Visible = false;
+        }
 
         DisableAllWeather();
 
@@ -456,6 +485,155 @@ public partial class WeatherManager : Node
         AddChild(
             _weatherRoot
         );
+    }
+
+    // ============================================================
+    // CLOUDS
+    // ============================================================
+
+    private void BuildCloudLayers()
+    {
+        // Each cloud band uses one MultiMesh for efficient world-wide coverage.
+        for (int layerIndex = 0; layerIndex < _cloudLayers.Length; layerIndex++)
+        {
+            var cloudMesh = new BoxMesh
+            {
+                Size = new Vector3(CloudCellSize * 1.55f, 3f, CloudCellSize * 1.55f)
+            };
+
+            var cloudMaterial = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(1f, 1f, 1f, 0.34f),
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            };
+            cloudMesh.Material = cloudMaterial;
+
+            var multiMesh = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = true,
+                Mesh = cloudMesh,
+                InstanceCount = CloudGridWidth * CloudGridWidth
+            };
+
+            _cloudLayers[layerIndex] = new MultiMeshInstance3D
+            {
+                Name = $"CloudLayer{layerIndex + 1}",
+                Multimesh = multiMesh,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            AddChild(_cloudLayers[layerIndex]);
+            _cloudLayers[layerIndex].Visible = false;
+        }
+    }
+
+    private void UpdateCloudLayers(Vector3 playerPosition, float delta)
+    {
+        // Drift the cloud pattern through a player-centered 1024-block field.
+        // The offset is split into whole cells and a fractional cell so the
+        // cloud instances recycle seamlessly instead of the whole field
+        // slowly drifting away from the player.
+        _cloudDriftOffset += new Vector2(CloudDriftSpeedX, CloudDriftSpeedZ) * delta;
+        _cloudDriftOffset.X = PositiveCloudModulo(_cloudDriftOffset.X, CloudWorldSize);
+        _cloudDriftOffset.Y = PositiveCloudModulo(_cloudDriftOffset.Y, CloudWorldSize);
+
+        int driftCellX = Mathf.FloorToInt(_cloudDriftOffset.X / CloudCellSize);
+        int driftCellZ = Mathf.FloorToInt(_cloudDriftOffset.Y / CloudCellSize);
+        float driftFractionX = _cloudDriftOffset.X - driftCellX * CloudCellSize;
+        float driftFractionZ = _cloudDriftOffset.Y - driftCellZ * CloudCellSize;
+        var driftCell = new Vector2I(driftCellX, driftCellZ);
+
+        int centerX = Mathf.FloorToInt(playerPosition.X / CloudCellSize);
+        int centerZ = Mathf.FloorToInt(playerPosition.Z / CloudCellSize);
+        var centerCell = new Vector2I(centerX, centerZ);
+
+        for (int layerIndex = 0; layerIndex < _cloudLayers.Length; layerIndex++)
+        {
+            MultiMeshInstance3D layer = _cloudLayers[layerIndex];
+            if (!IsInstanceValid(layer) || layer.Multimesh == null)
+                return;
+
+            // Keep the field centered on the player at all times.
+            layer.GlobalPosition = new Vector3(
+                centerX * CloudCellSize + driftFractionX,
+                CloudHeights[layerIndex],
+                centerZ * CloudCellSize + driftFractionZ);
+        }
+
+        if (_lastCloudCenterCell == centerCell &&
+            _lastCloudDriftCell == driftCell)
+            return;
+
+        _lastCloudCenterCell = centerCell;
+        _lastCloudDriftCell = driftCell;
+        int periodCells = Mathf.RoundToInt(CloudWorldSize / CloudCellSize);
+
+        // Preserve total density: each occupied cell belongs to one altitude band.
+        for (int layerIndex = 0; layerIndex < _cloudLayers.Length; layerIndex++)
+        {
+            int instance = 0;
+            MultiMesh multiMesh = _cloudLayers[layerIndex].Multimesh;
+
+            for (int dz = -CloudGridRadius; dz < CloudGridRadius; dz++)
+            {
+                for (int dx = -CloudGridRadius; dx < CloudGridRadius; dx++)
+                {
+                    int worldCellX = PositiveCloudModulo(centerX + dx - driftCellX, periodCells);
+                    int worldCellZ = PositiveCloudModulo(centerZ + dz - driftCellZ, periodCells);
+
+                    float bank = CloudHash(worldCellX / 4, worldCellZ / 4, 3);
+                    float detail = CloudHash(worldCellX, worldCellZ, 1);
+                    float sizeRoll = CloudHash(worldCellX + 173, worldCellZ - 91, 7);
+                    float alphaRoll = CloudHash(worldCellX - 47, worldCellZ + 211, 13);
+                    float sparseRoll = CloudHash(worldCellX + 419, worldCellZ - 263, 19);
+                    float layerRoll = CloudHash(worldCellX + 631, worldCellZ - 487, 29);
+                    int assignedLayer = Mathf.Min(2, Mathf.FloorToInt(layerRoll * 3f));
+                    bool occupied = bank > 0.27f && detail > 0.34f &&
+                                    sparseRoll > 0.7875f && assignedLayer == layerIndex;
+
+                    float scale = occupied ? Mathf.Lerp(0.72f, 1.35f, sizeRoll) : 0.001f;
+                    var basis = Basis.Identity.Scaled(
+                        new Vector3(scale, occupied ? 1f : 0.001f, scale));
+                    var localPosition = new Vector3(
+                        dx * CloudCellSize,
+                        0f,
+                        dz * CloudCellSize);
+
+                    multiMesh.SetInstanceTransform(
+                        instance,
+                        new Transform3D(basis, localPosition));
+                    multiMesh.SetInstanceColor(
+                        instance,
+                        new Color(1f, 1f, 1f, occupied ? Mathf.Lerp(0.58f, 0.82f, alphaRoll) : 0f));
+                    instance++;
+                }
+            }
+        }
+    }
+
+    private static int PositiveCloudModulo(int value, int modulus)
+    {
+        int result = value % modulus;
+        return result < 0 ? result + modulus : result;
+    }
+
+    private static float PositiveCloudModulo(float value, float modulus)
+    {
+        float result = value % modulus;
+        return result < 0f ? result + modulus : result;
+    }
+
+    private static float CloudHash(int x, int z, int layer)
+    {
+        unchecked
+        {
+            uint hash = (uint)(x * 374761393 + z * 668265263 + layer * 1442695041);
+            hash = (hash ^ (hash >> 13)) * 1274126177;
+            hash ^= hash >> 16;
+            return (hash & 0x00FFFFFFu) / 16777215f;
+        }
     }
 
     // ============================================================

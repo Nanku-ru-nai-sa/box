@@ -769,7 +769,14 @@ public partial class TreeGrowth
                         SetTreeLeafBlock(new Vector3I(basePosition.X + x, basePosition.Y + 3, basePosition.Z + z), leavesId);
                 }
             }
-            SetTreeLeafBlock(basePosition + Vector3I.Up * 4, leavesId);
+            // Lower the birch plus crown by one block. The centre remains
+            // the top trunk log; the four cardinal positions are foliage.
+            Vector3I birchCap = basePosition + Vector3I.Up * 3;
+            SetTreeBlock(birchCap, smallLogId);
+            SetTreeLeafBlock(birchCap + Vector3I.Right, leavesId);
+            SetTreeLeafBlock(birchCap + Vector3I.Left, leavesId);
+            SetTreeLeafBlock(birchCap + Vector3I.Forward, leavesId);
+            SetTreeLeafBlock(birchCap + Vector3I.Back, leavesId);
         }
         else if (species == "pine")
         {
@@ -922,7 +929,13 @@ public partial class TreeGrowth
             }
         }
 
-        SetTreeLeafBlock(basePosition + Vector3I.Up * trunkHeight, leavesId);
+        // Drop the plus crown one block while keeping the centre trunk log.
+        Vector3I birchCap = basePosition + Vector3I.Up * (trunkHeight - 1);
+        SetTreeBlock(birchCap, logId);
+        SetTreeLeafBlock(birchCap + Vector3I.Right, leavesId);
+        SetTreeLeafBlock(birchCap + Vector3I.Left, leavesId);
+        SetTreeLeafBlock(birchCap + Vector3I.Forward, leavesId);
+        SetTreeLeafBlock(birchCap + Vector3I.Back, leavesId);
         SetTerminalRootOverlay(basePosition, "birch");
         GD.Print($"[TreeGrowth] Birch at {basePosition} grew {extraHeight} extra trunk blocks with its crown raised.");
     }

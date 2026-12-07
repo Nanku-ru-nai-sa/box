@@ -11,6 +11,8 @@ public partial class PauseMenu : Node
     private CanvasLayer  _layer;
     private Panel        _panel;
     private Control      _settingsPanel;
+    private SurvivalProgressionPanel _progressionPanel;
+    private PlayerStatsPanel _statsPanel;
 
     public bool IsOpen { get; private set; } = false;
 
@@ -39,6 +41,24 @@ public partial class PauseMenu : Node
         _layer.AddChild(_settingsPanel);
         _settingsPanel.Visible = false;
 
+        _progressionPanel = new SurvivalProgressionPanel();
+        _progressionPanel.Init(_player?.GetSurvivalProgression(), () =>
+        {
+            _progressionPanel.Visible = false;
+            _panel.Visible = true;
+        });
+        _layer.AddChild(_progressionPanel);
+        _progressionPanel.Visible = false;
+
+        _statsPanel = new PlayerStatsPanel();
+        _statsPanel.Init(_player?.GetWorldStats(), () =>
+        {
+            _statsPanel.Visible = false;
+            _panel.Visible = true;
+        });
+        _layer.AddChild(_statsPanel);
+        _statsPanel.Visible = false;
+
         _layer.Visible = false;
     }
 
@@ -49,6 +69,9 @@ public partial class PauseMenu : Node
         IsOpen             = true;
         _layer.Visible     = true;
         _settingsPanel.Visible = false;
+        _progressionPanel.Visible = false;
+        _statsPanel.Visible = false;
+        _panel.Visible = true;
         GetTree().Paused   = true;
         Input.MouseMode    = Input.MouseModeEnum.Visible;
     }
@@ -65,7 +88,24 @@ public partial class PauseMenu : Node
     // If a keybind is currently listening, its Escape is consumed as "cancel bind".
     public bool HandleEscape()
     {
-        if (!IsOpen || _settingsPanel == null || !_settingsPanel.Visible)
+        if (!IsOpen)
+            return false;
+
+        if (_statsPanel != null && _statsPanel.Visible)
+        {
+            _statsPanel.Visible = false;
+            _panel.Visible = true;
+            return true;
+        }
+
+        if (_progressionPanel != null && _progressionPanel.Visible)
+        {
+            _progressionPanel.Visible = false;
+            _panel.Visible = true;
+            return true;
+        }
+
+        if (_settingsPanel == null || !_settingsPanel.Visible)
             return false;
 
         if (_settingsPanel is SettingsPanel settings && settings.HandleEscape())
@@ -85,7 +125,24 @@ public partial class PauseMenu : Node
         !key.Echo &&
         key.Keycode == Key.Escape)
     {
-        Close();
+        if (_statsPanel != null && _statsPanel.Visible)
+        {
+            _statsPanel.Visible = false;
+            _panel.Visible = true;
+        }
+        else if (_progressionPanel != null && _progressionPanel.Visible)
+        {
+            _progressionPanel.Visible = false;
+            _panel.Visible = true;
+        }
+        else if (_settingsPanel != null && _settingsPanel.Visible)
+        {
+            HandleEscape();
+        }
+        else
+        {
+            Close();
+        }
         GetViewport().SetInputAsHandled();
     }
 }
@@ -129,14 +186,37 @@ public partial class PauseMenu : Node
         vbox.AddChild(title);
 
         var resumeBtn    = MakeButton("Resume");
+        var actionRow = new HBoxContainer();
+        actionRow.AddThemeConstantOverride("separation", 8);
+        var statsBtn = MakeButton("Stats");
+        statsBtn.CustomMinimumSize = new Vector2(124f, 40f);
+        var progressionBtn = MakeButton("Progress");
+        progressionBtn.CustomMinimumSize = new Vector2(124f, 40f);
         var settingsBtn  = MakeButton("Settings");
         var saveQuitBtn  = MakeButton("Save & Quit to Menu");
 
         vbox.AddChild(resumeBtn);
+        actionRow.AddChild(statsBtn);
+        actionRow.AddChild(progressionBtn);
+        vbox.AddChild(actionRow);
         vbox.AddChild(settingsBtn);
         vbox.AddChild(saveQuitBtn);
 
         resumeBtn.Pressed   += Close;
+        statsBtn.Pressed += () =>
+        {
+            _panel.Visible = false;
+            _settingsPanel.Visible = false;
+            _progressionPanel.Visible = false;
+            _statsPanel.Visible = true;
+        };
+        progressionBtn.Pressed += () =>
+        {
+            _panel.Visible = false;
+            _settingsPanel.Visible = false;
+            _statsPanel.Visible = false;
+            _progressionPanel.Visible = true;
+        };
         settingsBtn.Pressed += () => { _settingsPanel.Visible = true; _panel.Visible = false; };
         saveQuitBtn.Pressed += OnSaveAndQuit;
 

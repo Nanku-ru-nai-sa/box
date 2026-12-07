@@ -53,7 +53,13 @@ public partial class Player : CharacterBody3D
         Vector3 min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
         Vector3 max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
 
-        CollectHeldArmBounds(forearmPivot, forearmPivot, ref found, ref min, ref max);
+        // Anchor from the actual hand mesh, not the full forearm. Using the
+        // forearm's lowest bound can put small plant sprites visually halfway
+        // up the arm when the imported hand mesh has a different origin.
+        if (_rightHand != null && GodotObject.IsInstanceValid(_rightHand))
+            CollectHeldArmBounds(_rightHand, forearmPivot, ref found, ref min, ref max);
+        else
+            CollectHeldArmBounds(forearmPivot, forearmPivot, ref found, ref min, ref max);
 
         float bottomY = found ? min.Y : -0.18f;
         float frontZ = found ? min.Z - PixelWorldSize : -0.08f;
@@ -145,31 +151,80 @@ public partial class Player : CharacterBody3D
         if (item == null)
             return;
 
-        bool isBambooItem = itemId == "bamboo" ||
-                            itemId == "bamboo_stick" ||
-                            itemId == "big_bamboo";
-        bool isBlock = !isBambooItem &&
-                       !string.IsNullOrEmpty(item.PlacesBlockId) &&
-                       BlockRegistry.Instance?.BlockExists(item.PlacesBlockId) == true;
+        BlockResource heldBlock = !string.IsNullOrEmpty(item.PlacesBlockId)
+            ? BlockRegistry.Instance?.GetBlock(item.PlacesBlockId)
+            : null;
+
+        // Cross plants (including all saplings), flat plants and thin ground
+        // items use their regular inventory sprite in the hand, never their
+        // planted/world block model.
+        bool isBeefaloGrass = string.Equals(
+            itemId, "beefalo_grass", StringComparison.OrdinalIgnoreCase);
+        bool isPlantItem = isBeefaloGrass || (heldBlock != null &&
+            (heldBlock.IsCross || heldBlock.IsFlatGround || heldBlock.IsThinItem));
+        bool isBlock = heldBlock != null && !isPlantItem;
 
         Texture2D texture;
         Mesh mesh;
         float objectHeight;
+        bool isCustomShapeHeld = false;
 
         if (isBlock)
         {
-            BlockResource block = BlockRegistry.Instance.GetBlock(item.PlacesBlockId);
+            BlockResource block = heldBlock;
             Texture2D source = block?.TextureSide ?? block?.TextureTop ?? GetItemIcon(itemId);
-            texture = CropHeldTextureCenter(source, HeldBlockPixels);
-            float size = HeldBlockPixels * PixelWorldSize; // exactly 2x2x2 pixels
-            mesh = BuildHeldUniformCube(size);
-            objectHeight = size;
-            // Drop the block another half pixel so it sits more naturally
-            // against the lower edge of the hand/forearm.
+            bool useCustomShape = block != null && block.IsCustomShape;
+            isCustomShapeHeld = useCustomShape;
+
+            // World custom shapes crop the side texture to the model's actual
+            // width (2/4/8 pixels) instead of stretching the whole 16px face.
+            // Recreate that same centre crop for the held version.
+            if (useCustomShape)
+            {
+                if (block.CustomShapeUseExplicitUVs)
+                {
+                    Vector4 sideUv = block.CustomShapeSideUV;
+                    texture = CropHeldTextureRegion(
+                        source, sideUv.X, sideUv.Y, sideUv.Z, sideUv.W);
+                }
+                else
+                {
+                    int cropWidth = block.CustomShapeUseFullSideTexture
+                        ? (source?.GetWidth() ?? 16)
+                        : Mathf.Clamp(
+                            Mathf.RoundToInt(Mathf.Min(block.CustomShapeSize.X, block.CustomShapeSize.Z) * 16f),
+                            1, 16);
+                    int cropHeight = Mathf.Clamp(
+                        Mathf.RoundToInt(block.CustomShapeSize.Y * 16f),
+                        1, 16);
+                    // Match world UVs: horizontal centre crop, with the
+                    // first model-height rows retained for vertical cropping.
+                    texture = CropHeldTextureRegion(
+                        source, 0.5f - cropWidth / 32f, 0f,
+                        0.5f + cropWidth / 32f, cropHeight / 16f);
+                }
+            }
+            else
+            {
+                texture = CropHeldTextureCenter(source, HeldBlockPixels, HeldBlockPixels);
+            }
+
+            Vector3 heldSize = useCustomShape
+                ? block.CustomShapeSize
+                : new Vector3(HeldBlockPixels, HeldBlockPixels, HeldBlockPixels) * PixelWorldSize;
+
+            // Reuse the block's registered dimensions so narrow bamboo,
+            // twig, tiny-log and small-log models keep their real silhouette
+            // in the player's hand instead of becoming generic 2px cubes.
+            mesh = BuildHeldBlockMesh(heldSize);
+            objectHeight = heldSize.Y;
+            // Custom block models sit eight pixels farther down the lower
+            // arm so they are gripped at the hand instead of floating near
+            // the elbow. Standard 2px blocks keep their established offset.
             _heldItemRoot.Position = new Vector3(
-                _heldItemRoot.Position.X,
-                _heldItemAnchorY - PixelWorldSize * 0.5f,
-                _heldItemRoot.Position.Z);
+                useCustomShape ? 0f : _heldItemRoot.Position.X,
+                _heldItemAnchorY - PixelWorldSize * (useCustomShape ? 8f : 0.5f),
+                _heldItemFrontZ);
         }
         else
         {
@@ -181,7 +236,7 @@ public partial class Player : CharacterBody3D
             _heldItemRoot.Position = new Vector3(
                 0f,
                 _heldItemAnchorY - PixelWorldSize * 7f,
-                _heldItemFrontZ - PixelWorldSize
+                _heldItemFrontZ - PixelWorldSize * (isPlantItem ? 5f : 1f)
             );
 
             texture = FindHeldItemTexture(itemId) ?? GetItemIcon(itemId);
@@ -228,9 +283,13 @@ public partial class Player : CharacterBody3D
             // Pitch the held object 45 degrees upward/back toward the player.
             // Keep the block's existing held angle. Restore only the ordinary
             // item PNG to its earlier upright, inward-facing orientation.
-            RotationDegrees = isBlock
-                ? new Vector3(-45f, 0f, 0f)
-                : new Vector3(0f, 270f, 405f)
+            RotationDegrees = isCustomShapeHeld
+                ? new Vector3(-90f, 90f, 45f)
+                : isBlock
+                    ? new Vector3(45f, 0f, 0f)
+                    : isPlantItem
+                        ? new Vector3(0f, 270f, 450f)
+                        : new Vector3(0f, 270f, 405f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
     }
@@ -283,37 +342,61 @@ public partial class Player : CharacterBody3D
 
     private Texture2D CropHeldTextureCenter(Texture2D source, int pixels)
     {
+        return CropHeldTextureCenter(source, pixels, pixels);
+    }
+
+    private Texture2D CropHeldTextureCenter(Texture2D source, int widthPixels, int heightPixels)
+    {
         if (source == null)
             return null;
 
         Image image = source.GetImage();
         image.Convert(Image.Format.Rgba8);
-        int width = Mathf.Min(pixels, image.GetWidth());
-        int height = Mathf.Min(pixels, image.GetHeight());
+        int width = Mathf.Min(widthPixels, image.GetWidth());
+        int height = Mathf.Min(heightPixels, image.GetHeight());
         int x = Mathf.Max(0, (image.GetWidth() - width) / 2);
         int y = Mathf.Max(0, (image.GetHeight() - height) / 2);
         Image cropped = image.GetRegion(new Rect2I(x, y, width, height));
         return ImageTexture.CreateFromImage(cropped);
     }
 
-    private Mesh BuildHeldUniformCube(float size)
+    private Texture2D CropHeldTextureRegion(
+        Texture2D source, float uMin, float vMin, float uMax, float vMax)
+    {
+        if (source == null)
+            return null;
+
+        Image image = source.GetImage();
+        image.Convert(Image.Format.Rgba8);
+
+        int x = Mathf.Clamp(Mathf.RoundToInt(uMin * image.GetWidth()), 0, image.GetWidth() - 1);
+        int y = Mathf.Clamp(Mathf.RoundToInt(vMin * image.GetHeight()), 0, image.GetHeight() - 1);
+        int right = Mathf.Clamp(Mathf.RoundToInt(uMax * image.GetWidth()), x + 1, image.GetWidth());
+        int bottom = Mathf.Clamp(Mathf.RoundToInt(vMax * image.GetHeight()), y + 1, image.GetHeight());
+
+        return ImageTexture.CreateFromImage(
+            image.GetRegion(new Rect2I(x, y, right - x, bottom - y)));
+    }
+
+    private Mesh BuildHeldBlockMesh(Vector3 size)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        float h = size * 0.5f;
 
-        AddHeldFace(st, new Vector3(h, 0, 0), Vector3.Right,
-            Vector3.Forward, Vector3.Up, size);
-        AddHeldFace(st, new Vector3(-h, 0, 0), Vector3.Left,
-            Vector3.Back, Vector3.Up, size);
-        AddHeldFace(st, new Vector3(0, h, 0), Vector3.Up,
-            Vector3.Right, Vector3.Forward, size);
-        AddHeldFace(st, new Vector3(0, -h, 0), Vector3.Down,
-            Vector3.Right, Vector3.Back, size);
-        AddHeldFace(st, new Vector3(0, 0, h), Vector3.Back,
-            Vector3.Right, Vector3.Up, size);
-        AddHeldFace(st, new Vector3(0, 0, -h), Vector3.Forward,
-            Vector3.Left, Vector3.Up, size);
+        Vector3 half = size * 0.5f;
+
+        AddHeldFace(st, new Vector3(half.X, 0, 0), Vector3.Right,
+            Vector3.Back, Vector3.Up, size.Z, size.Y);
+        AddHeldFace(st, new Vector3(-half.X, 0, 0), Vector3.Left,
+            Vector3.Forward, Vector3.Up, size.Z, size.Y);
+        AddHeldFace(st, new Vector3(0, half.Y, 0), Vector3.Up,
+            Vector3.Right, Vector3.Back, size.X, size.Z);
+        AddHeldFace(st, new Vector3(0, -half.Y, 0), Vector3.Down,
+            Vector3.Right, Vector3.Forward, size.X, size.Z);
+        AddHeldFace(st, new Vector3(0, 0, half.Z), Vector3.Back,
+            Vector3.Right, Vector3.Up, size.X, size.Y);
+        AddHeldFace(st, new Vector3(0, 0, -half.Z), Vector3.Forward,
+            Vector3.Left, Vector3.Up, size.X, size.Y);
 
         return st.Commit();
     }
@@ -440,10 +523,10 @@ public partial class Player : CharacterBody3D
 
     private void AddHeldFace(
         SurfaceTool st, Vector3 center, Vector3 normal,
-        Vector3 right, Vector3 up, float size)
+        Vector3 right, Vector3 up, float width, float height)
     {
-        Vector3 r = right * (size * 0.5f);
-        Vector3 u = up * (size * 0.5f);
+        Vector3 r = right * (width * 0.5f);
+        Vector3 u = up * (height * 0.5f);
         Vector3 p0 = center - r - u;
         Vector3 p1 = center + r - u;
         Vector3 p2 = center + r + u;

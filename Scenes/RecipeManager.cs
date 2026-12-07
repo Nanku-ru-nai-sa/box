@@ -200,6 +200,39 @@ public partial class RecipeManager : Node
 
     // ── Matching ──────────────────────────────────────────────────────────────
 
+    // Wood-family recipe ingredients intentionally accept every matching
+    // species ID, so adding a new tree does not require duplicating generic
+    // recipes such as the Crafter recipe.
+    private static bool IngredientMatches(string ingredient, string itemId)
+    {
+        if (string.IsNullOrEmpty(ingredient))
+            return string.IsNullOrEmpty(itemId);
+
+        if (ingredient == "wood_log")
+            return itemId == "log" || itemId == "oak_log" ||
+                   itemId == "birch_log" || itemId == "pine_log" ||
+                   itemId.EndsWith("_log", StringComparison.Ordinal);
+
+        if (ingredient == "wood_planks")
+            return itemId == "planks" || itemId == "oak_planks" ||
+                   itemId == "birch_planks" || itemId == "pine_planks" ||
+                   itemId.EndsWith("_planks", StringComparison.Ordinal);
+
+        return ingredient == itemId;
+    }
+
+    public static bool MatchesIngredient(string ingredient, string itemId) => IngredientMatches(ingredient, itemId);
+
+    public static string GetIngredientDisplayName(string ingredient)
+    {
+        return ingredient switch
+        {
+            "wood_log" => "Any Wood Log",
+            "wood_planks" => "Any Wood Planks",
+            _ => ingredient.Replace('_', ' ')
+        };
+    }
+
     public Recipe FindMatch(string[,] grid, int gridSize)
     {
         foreach (var recipe in _allRecipes)
@@ -252,7 +285,7 @@ public partial class RecipeManager : Node
                     patItem = recipe.Pattern[pr, pc] ?? " ";
                 if (patItem == " ") patItem = "";
 
-                if (gridItem != patItem) return false;
+                if (!IngredientMatches(patItem, gridItem)) return false;
             }
         }
         return true;
@@ -271,7 +304,9 @@ public partial class RecipeManager : Node
         var remaining = new List<string>(recipe.Ingredients);
         foreach (var item in gridItems)
         {
-            if (!remaining.Remove(item)) return false;
+            int matchIndex = remaining.FindIndex(ingredient => IngredientMatches(ingredient, item));
+            if (matchIndex < 0) return false;
+            remaining.RemoveAt(matchIndex);
         }
         return remaining.Count == 0;
     }
@@ -335,7 +370,7 @@ public partial class RecipeManager : Node
                         seen[item] = seen.TryGetValue(item, out int n) ? n + 1 : 1;
                 }
             foreach (var kvp in seen)
-                result.Add(kvp.Value > 1 ? $"{kvp.Key} x{kvp.Value}" : kvp.Key);
+                result.Add(kvp.Value > 1 ? $"{GetIngredientDisplayName(kvp.Key)} x{kvp.Value}" : GetIngredientDisplayName(kvp.Key));
         }
         else
         {
@@ -343,7 +378,7 @@ public partial class RecipeManager : Node
             foreach (var item in recipe.Ingredients)
                 seen[item] = seen.TryGetValue(item, out int n) ? n + 1 : 1;
             foreach (var kvp in seen)
-                result.Add(kvp.Value > 1 ? $"{kvp.Key} x{kvp.Value}" : kvp.Key);
+                result.Add(kvp.Value > 1 ? $"{GetIngredientDisplayName(kvp.Key)} x{kvp.Value}" : GetIngredientDisplayName(kvp.Key));
         }
         return result;
     }

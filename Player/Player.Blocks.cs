@@ -120,12 +120,12 @@ public partial class Player : CharacterBody3D
             return;
         }
 
-        // Species-specific seed and cone drops. Saplings are the renewable
-        // planting drops; pinecones are an additional pine-only resource.
+        // Species-specific seed and cone drops. Seeds plant their matching
+        // sapling blocks; pinecones remain an additional pine-only resource.
         if (blockId == "birch_leaves")
         {
             if (_dropRng.Randf() < 0.05f)
-                GiveOrSpawnBonusDrop("birch_sapling", 1, dropPosition, toInventory);
+                GiveOrSpawnBonusDrop("birch_seed", 1, dropPosition, toInventory);
         }
         else if (blockId == "pine_leaves")
         {
@@ -195,6 +195,7 @@ public partial class Player : CharacterBody3D
             }
 
             chunkManager.SetBlockAtWorld(abovePosition, BlockState.Air);
+            _worldStats?.RecordBlockBroken();
             abovePosition += Vector3I.Up;
         }
     }
@@ -568,6 +569,7 @@ public partial class Player : CharacterBody3D
             }
 
             chunk.SetBlock(bx, by, bz, BlockState.Air);
+            _worldStats?.RecordBlockBroken();
             ResetBreak();
             return;
         }
@@ -686,6 +688,7 @@ else if (b.BlockId is "crate" or "barrel")
                 bz,
                 BlockState.Air
             );
+            _worldStats?.RecordBlockBroken();
 
             ResetBreak();
             return;
@@ -814,6 +817,7 @@ else if (b.BlockId is "crate" or "barrel")
                 bz,
                 BlockState.Air
             );
+            _worldStats?.RecordBlockBroken();
 
             DamageHeldToolDurability();
 
@@ -901,6 +905,7 @@ else if (b.BlockId is "crate" or "barrel")
                         worldPos,
                         BlockState.Air
                     );
+                    _worldStats?.RecordBlockBroken();
                 }
             }
         }
@@ -1039,12 +1044,22 @@ else if (b.BlockId is "crate" or "barrel")
             return;
         }
 
+        // Tree seeds place the matching sapling block while keeping the
+        // inventory item name separate from the planted world block.
+        string placementBlockId = _selectedBlockId switch
+        {
+            "acorn" => "sapling",
+            "birch_seed" => "birch_sapling",
+            _ => _selectedBlockId
+        };
+
         // Seeds: plant on the farmland block being targeted.
         if (_selectedBlockId is "wheat_seed" or "corn_seed" or "tomato_seed")
         {
             if (CropManager.Instance != null &&
                 CropManager.Instance.TryPlant(_selectedBlockId, hitBlockPosition))
             {
+                _worldStats?.RecordBlockPlaced();
                 if (consume)
                     _inventory.RemoveItem(_selectedBlockId, 1);
             }
@@ -1058,7 +1073,7 @@ else if (b.BlockId is "crate" or "barrel")
         if (consume && !_inventory.HasItem(_selectedBlockId, 1))
             return;
 
-        if (!BlockRegistry.Instance.BlockExists(_selectedBlockId))
+        if (!BlockRegistry.Instance.BlockExists(placementBlockId))
         {
             ShowFeedback($"{_selectedBlockId} can't be placed");
             return;
@@ -1080,7 +1095,7 @@ else if (b.BlockId is "crate" or "barrel")
         if (targetChunk == null) return;
 
         Vector3 localPosition = worldTarget - targetChunk.GlobalPosition;
-        BlockResource placedResource = BlockRegistry.Instance.GetBlock(_selectedBlockId);
+        BlockResource placedResource = BlockRegistry.Instance.GetBlock(placementBlockId);
 
         // Survival plants must be planted on natural dirt-like ground.
         // Create mode is intentionally exempt so items can be placed freely.
@@ -1147,7 +1162,7 @@ else if (b.BlockId is "crate" or "barrel")
 
         BlockState placedBlock = new BlockState
         {
-            BlockId = _selectedBlockId,
+            BlockId = placementBlockId,
             BitMask = 0xFF,
             Rotation = placementRotation
         };
@@ -1156,7 +1171,7 @@ else if (b.BlockId is "crate" or "barrel")
         {
             placedBlock.LiquidLevel = 16;
             placedBlock.LiquidSource =
-                _selectedBlockId == "water" || placedResource.IsLiquidSource;
+                placementBlockId == "water" || placedResource.IsLiquidSource;
         }
 
         targetChunk.SetBlock(
@@ -1165,6 +1180,7 @@ else if (b.BlockId is "crate" or "barrel")
             Mathf.FloorToInt(localPosition.Z),
             placedBlock
         );
+        _worldStats?.RecordBlockPlaced();
 
         if (consume)
             _inventory.RemoveItem(_selectedBlockId, 1);

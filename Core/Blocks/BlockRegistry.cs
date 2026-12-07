@@ -55,6 +55,8 @@ public partial class BlockRegistry : Node
         var grassTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/grass.png");
         var grassSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/grass_side.png");
         var sandTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/sand.png");
+        var sandstoneTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/sandstone.png");
+        var smoothSandstoneTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/smooth_sandstone.png");
         var wet_sand1Tex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/wet_sand1.png");
         var wet_sand2Tex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/wet_sand2.png");
         // Wood textures are now species-specific. The old generic variables
@@ -202,6 +204,18 @@ public partial class BlockRegistry : Node
         sand.IsSolid = true; sand.CanChisel = true; sand.Hardness = 0.5f;
         sand.TextureTop = sandTex; sand.TextureSide = sandTex; sand.TextureBottom = sandTex;
         Register(sand);
+
+        var sandstone = new BlockResource();
+        sandstone.BlockId = "sandstone"; sandstone.DisplayName = "Sandstone";
+        sandstone.IsSolid = true; sandstone.CanChisel = true; sandstone.Hardness = 1.5f;
+        sandstone.TextureTop = sandstoneTex; sandstone.TextureSide = sandstoneTex; sandstone.TextureBottom = sandstoneTex;
+        Register(sandstone);
+
+        var smoothSandstone = new BlockResource();
+        smoothSandstone.BlockId = "smooth_sandstone"; smoothSandstone.DisplayName = "Smooth Sandstone";
+        smoothSandstone.IsSolid = true; smoothSandstone.CanChisel = true; smoothSandstone.Hardness = 1.5f;
+        smoothSandstone.TextureTop = smoothSandstoneTex; smoothSandstone.TextureSide = smoothSandstoneTex; smoothSandstone.TextureBottom = smoothSandstoneTex;
+        Register(smoothSandstone);
 
         var wet_sand1 = new BlockResource();
         wet_sand1.BlockId = "wet_sand1"; wet_sand1.DisplayName = "Wet Sand";
@@ -567,6 +581,7 @@ Register(root);
         sapling.TextureTop = saplingTex;
         sapling.TextureSide = saplingTex;
         sapling.TextureBottom = saplingTex;
+        sapling.Drops = new[] { "acorn" };
         Register(sapling);
 
         var birchSapling = new BlockResource();
@@ -581,7 +596,7 @@ Register(root);
         birchSapling.TextureTop = birchSaplingTex;
         birchSapling.TextureSide = birchSaplingTex;
         birchSapling.TextureBottom = birchSaplingTex;
-        birchSapling.Drops = new[] { "birch_sapling" };
+        birchSapling.Drops = new[] { "birch_seed" };
         Register(birchSapling);
 
         var pineSapling = new BlockResource();

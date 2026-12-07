@@ -62,6 +62,7 @@ public partial class Player : CharacterBody3D
     private RandomNumberGenerator _dropRng = new RandomNumberGenerator();
     private bool _isSprinting = false;
     private bool _isCrouching = false;
+    private bool _toggleSneakActive = false;
     private bool _isCrouchJumping = false;
     private float _crouchChargeTime = 0f;
     private const float CrouchJumpChargeDuration = 0.15f;
@@ -108,6 +109,8 @@ public partial class Player : CharacterBody3D
     private const int MainInvSize = 48;
     private const int TotalSlots = MainInvSize + HotbarSize;
     private Inventory _inventory;
+    private SurvivalProgression _survivalProgression;
+    private PlayerWorldStats _worldStats;
     private Panel[] _invSlotPanels = new Panel[MainInvSize];
     private ItemTooltip _invTooltip;
     private ItemTooltip _hotbarTooltip;
@@ -233,6 +236,16 @@ public bool IsMounted =>
         _inventory = new Inventory();
         _inventory.SlotCount = TotalSlots;
         AddChild(_inventory);
+
+        _survivalProgression = new SurvivalProgression();
+        _survivalProgression.Name = "SurvivalProgression";
+        AddChild(_survivalProgression);
+        _survivalProgression.Init(_inventory);
+
+        _worldStats = new PlayerWorldStats();
+        _worldStats.Name = "PlayerWorldStats";
+        AddChild(_worldStats);
+        _worldStats.Init();
 
 
         _crosshairLayer = new CanvasLayer();
@@ -730,7 +743,13 @@ public bool IsMounted =>
         if (_cameraMode == 0)
         {
             float pitch = _playerCamera.GetPitch();
-            target = Mathf.Clamp((-pitch - 0.55f) / 0.55f, 0f, 1f);
+
+            // Start the body fade about three source-art pixels sooner as
+            // the camera looks down. Convert that vertical offset to its
+            // equivalent pitch change using the head-to-body view distance.
+            float threePixelPitch = Mathf.Atan((3f * PixelWorldSize) / 0.6f);
+            float fadeStartPitch = 0.55f - threePixelPitch;
+            target = Mathf.Clamp((-pitch - fadeStartPitch) / 0.55f, 0f, 1f);
         }
 
         // Smoothly ease both directions instead of snapping when the
@@ -795,14 +814,23 @@ public bool IsMounted =>
             : Mathf.MoveToward(
                 _sneakBlend, (_isCrouching || _isSliding) ? 1f : 0f, delta * 8f);
 
+        // Apply the sneak offset before sampling the face transform. This
+        // keeps first-person camera placement locked to the lowered head in
+        // the same frame, rather than trailing one frame behind the body.
+        if (_playerUpperBodyPivot != null &&
+            IsInstanceValid(_playerUpperBodyPivot))
+        {
+            _playerUpperBodyPivot.Position = _upperBodyBasePosition +
+                                             Vector3.Down * (0.5f * _sneakBlend);
+        }
+
         if (_playerCamera != null)
         {
             if (_cameraMode == 0 && _playerHeadPivot != null &&
                 _playerModelRoot != null)
             {
-                // First-person camera follows the face pivot every frame.
-                // Since the head belongs to the sneaking upper-body group,
-                // this keeps the view anchored just in front of the face.
+                // First-person camera follows the face pivot every frame,
+                // including the current-frame sneak displacement.
                 Vector3 faceFront = _playerHeadPivot.GlobalPosition +
                     _playerHeadPivot.GlobalBasis *
                     new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
@@ -816,13 +844,6 @@ public bool IsMounted =>
                 _playerCamera.Position = _playerCamera.Position.Lerp(
                     cameraTarget, Mathf.Clamp(delta * 10f, 0f, 1f));
             }
-        }
-
-        if (_playerUpperBodyPivot != null &&
-            IsInstanceValid(_playerUpperBodyPivot))
-        {
-            _playerUpperBodyPivot.Position = _upperBodyBasePosition +
-                                             Vector3.Down * (0.5f * _sneakBlend);
         }
 
         Vector3 worldVelocity = new Vector3(Velocity.X, 0f, Velocity.Z);
@@ -1232,8 +1253,9 @@ public bool IsMounted =>
         if (_playerModelRoot == null || !IsInstanceValid(_playerModelRoot))
             return;
 
+        float slideBodyDrop = _isSliding ? 0.28f : 0f;
         Vector3 targetPosition = _locomotionBaseModelPosition +
-                                 new Vector3(0f, bob, 0f);
+                                 new Vector3(0f, bob - slideBodyDrop, 0f);
         _playerModelRoot.Position = _playerModelRoot.Position.Lerp(
             targetPosition, Mathf.Clamp(delta * 10f, 0f, 1f));
 
@@ -1242,8 +1264,9 @@ public bool IsMounted =>
         _playerModelRoot.Rotation = _locomotionBaseModelRotation;
         if (_playerUpperBodyPivot != null && IsInstanceValid(_playerUpperBodyPivot))
         {
+            float slideForwardBend = _isSliding ? -0.28f : 0f;
             Vector3 targetUpperRotation = _upperBodyBaseRotation +
-                new Vector3(-0.816f * _sneakBlend + forwardLean, 0f, sideLean);
+                new Vector3(-0.816f * _sneakBlend + forwardLean + slideForwardBend, 0f, sideLean);
             float blend = 1f - Mathf.Exp(-delta * 12f);
             _playerUpperBodyPivot.Rotation = new Vector3(
                 Mathf.LerpAngle(_playerUpperBodyPivot.Rotation.X, targetUpperRotation.X, blend),
@@ -2138,6 +2161,8 @@ public bool IsMounted =>
                         out int rcount))
                     break;
 
+                _survivalProgression?.NotifyCrafted(rid);
+
                 int leftover =
                     AddItemToInventory(
                         rid,
@@ -2174,6 +2199,8 @@ public bool IsMounted =>
                     out string resultId,
                     out int resultCount))
             {
+                _survivalProgression?.NotifyCrafted(resultId);
+
                 if (_heldSlot.IsEmpty)
                 {
                     _heldSlot.ItemId = resultId;
@@ -2207,6 +2234,7 @@ public bool IsMounted =>
         string resultId,
         int resultCount)
     {
+        _survivalProgression?.NotifyCrafted(resultId);
         var resultItem = ItemRegistry.Instance?.GetItem(resultId);
         bool stackable = resultItem == null || resultItem.IsStackable;
         int durability = resultItem?.MaxDurability ?? 0;
@@ -2372,6 +2400,44 @@ public bool IsMounted =>
     }
 }
 
+    private bool HasStandingClearance()
+    {
+        if (_playerCollision == null || _playerCylinder == null)
+            return true;
+
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+        if (space == null)
+            return true;
+
+        // Leave a small tolerance at both ends of the standing cylinder.
+        // Without this, the query's margin can report the supporting floor as
+        // an obstruction and trap the player in the crouched state.
+        const float clearanceTolerance = 0.06f;
+        var standingShape = new CylinderShape3D
+        {
+            Radius = _playerCylinder.Radius,
+            Height = Mathf.Max(0.1f, _standingCapsuleHeight - clearanceTolerance * 2f)
+        };
+
+        // Restore the standing centre from the current crouch/slide capsule.
+        // This keeps the feet fixed while testing the full standing height.
+        Transform3D standingTransform = _playerCollision.GlobalTransform;
+        float currentHeight = _playerCylinder.Height;
+        standingTransform.Origin += Vector3.Up *
+            ((_standingCapsuleHeight - currentHeight) * 0.5f + clearanceTolerance);
+
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = standingShape,
+            Transform = standingTransform,
+            CollisionMask = CollisionMask,
+            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+            Margin = 0f
+        };
+
+        return space.IntersectShape(query, 8).Count == 0;
+    }
+
     private void UpdateCrouchCollision()
     {
         if (_playerCollision == null || _playerCylinder == null)
@@ -2379,11 +2445,18 @@ public bool IsMounted =>
 
         if (_isCrouching)
         {
-            _playerCylinder.Height = Mathf.Max(
-                _standingCapsuleHeight - 0.5f,
-                _playerCylinder.Radius * 2f);
+            // A powerslide tucks the player into a one-block-tall capsule.
+            // Ordinary sneak remains at its existing crouch height.
+            // Keep the slide just under one block (16 px) so the physics
+            // safe margin does not catch on a one-block-high opening.
+            float crouchHeight = _isSliding
+                ? 0.95f
+                : _standingCapsuleHeight - 0.5f;
+            crouchHeight = Mathf.Max(crouchHeight, _playerCylinder.Radius * 2f);
+            _playerCylinder.Height = crouchHeight;
+            float centerDrop = (_standingCapsuleHeight - crouchHeight) * 0.5f;
             _playerCollision.Position = _standingCollisionPosition +
-                                        new Vector3(0f, -0.25f, 0f);
+                                        Vector3.Down * centerDrop;
         }
         else
         {
@@ -2399,6 +2472,10 @@ public bool IsMounted =>
     public override void _PhysicsProcess(double delta)
 {
     float dt = (float)delta;
+    Vector3 statsFrameStartPosition = GlobalPosition;
+    if (Input.IsActionJustPressed("toggle_sneak"))
+        _toggleSneakActive = !_toggleSneakActive;
+
     _placeSwingTimer = Mathf.Max(0f, _placeSwingTimer - dt);
     _breakSwingTimer = Mathf.Max(0f, _breakSwingTimer - dt);
 
@@ -2474,7 +2551,8 @@ if (_isBreaking)
 // =========================================================
     if (IsMounted)
     {
-        if (Input.IsActionJustPressed("crouch"))
+        if (Input.IsActionJustPressed("crouch") ||
+            Input.IsActionJustPressed("toggle_sneak"))
         {
             Mob mob = _mountedMob;
 
@@ -2617,7 +2695,7 @@ if (_isBreaking)
             Input.IsActionPressed("sprint");
 
         _isCrouching =
-            Input.IsActionPressed("crouch");
+            Input.IsActionPressed("crouch") || _toggleSneakActive;
 
         HandleFlyMovement(
             dt,
@@ -2689,12 +2767,19 @@ if (_isBreaking)
     // CROUCH / SPRINT
     // ---------------------------------------------------------
 
-    _isCrouching =
-        Input.IsActionPressed("crouch");
+    bool wantsCrouch =
+        Input.IsActionPressed("crouch") || _toggleSneakActive;
+
+    // Never expand the player's collision shape into a ceiling. Keep the
+    // crouched pose until a full standing cylinder fits at the current spot.
+    if (!wantsCrouch && _isCrouching && !HasStandingClearance())
+        wantsCrouch = true;
+
+    _isCrouching = wantsCrouch;
     UpdateCrouchCollision();
 
     // Holding crouch briefly on the ground winds up a stronger jump.
-    if (_isCrouching && IsOnFloor())
+    if (Input.IsActionPressed("crouch") && IsOnFloor())
         _crouchChargeTime = Mathf.Min(
             _crouchChargeTime + dt,
             CrouchJumpChargeDuration
@@ -2742,6 +2827,17 @@ if (_isBreaking)
         _isCrouching = true;
         UpdateCrouchCollision();
         ApplyPilotSlide(ref velocity, direction, dt);
+
+        // If the slide ended this frame, immediately restore standing
+        // height when Sneak is released and there is enough headroom.
+        if (!_isSliding)
+        {
+            _isCrouching =
+                Input.IsActionPressed("crouch") || _toggleSneakActive;
+            if (!_isCrouching && !HasStandingClearance())
+                _isCrouching = true;
+            UpdateCrouchCollision();
+        }
     }
     else
     {
@@ -2909,6 +3005,15 @@ if (_isBreaking)
     Velocity = velocity;
 
     MoveAndSlide();
+
+    if (_worldStats != null)
+    {
+        double travelled = new Vector2(
+            GlobalPosition.X - statsFrameStartPosition.X,
+            GlobalPosition.Z - statsFrameStartPosition.Z
+        ).Length();
+        _worldStats.RecordMovement(travelled, _isCrouching, dt);
+    }
 }
 
 private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
@@ -4405,6 +4510,25 @@ if (key.Keycode == Key.Escape)
 
         switch (cmd)
         {
+            case "reset":
+            {
+                if (parts.Length < 2 || !parts[1].Equals("progress", StringComparison.OrdinalIgnoreCase))
+                {
+                    ShowFeedback("Usage: /reset progress");
+                    return;
+                }
+
+                if (_survivalProgression == null)
+                {
+                    ShowFeedback("Progression is not available.");
+                    return;
+                }
+
+                _survivalProgression.ResetProgress();
+                ShowFeedback("Survival progress reset.");
+                break;
+            }
+
             case "seed":
             {
                 ChunkManager chunks = ChunkManager.Instance;
@@ -4882,11 +5006,20 @@ if (key.Keycode == Key.Escape)
     public PlayerCamera GetPlayerCamera()
         => _playerCamera;
 
+    public SurvivalProgression GetSurvivalProgression()
+        => _survivalProgression;
+
+    public PlayerWorldStats GetWorldStats() => _worldStats;
+
+    public void SaveWorldStats() => _worldStats?.Save();
+
     public void SaveInventoryFromPauseMenu(
         ChunkManager cm)
     {
         cm.SaveInventory(_inventory);
         cm.SavePlayerUiState(_craftingPanel, _equipmentPanel);
+        _survivalProgression?.SaveProgress();
+        _worldStats?.Save();
 
         cm.SavePlayerPosition(
             GlobalPosition,

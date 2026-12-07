@@ -964,9 +964,6 @@ public partial class MobSpawner : Node3D
         float minDistance = Mathf.Max(1f, definition.spawning.minSpawnDistance);
         float maxDistance = Mathf.Max(minDistance, definition.spawning.maxSpawnDistance);
 
-        bool hostile = definition.behavior != null &&
-            string.Equals(definition.behavior.type, "hostile", StringComparison.OrdinalIgnoreCase);
-
         // Each definition gets several ground probes. A single unlucky sample
         // should not cancel an entire spawn tick in hilly terrain.
         for (int attempt = 0; attempt < 12; attempt++)
@@ -1009,11 +1006,24 @@ public partial class MobSpawner : Node3D
             if (groundResource == null || !groundResource.IsSolid || groundResource.IsLiquid)
                 continue;
 
-            // Passive/neutral wildlife belongs on grass, not on stone, sand,
-            // cave floors, or the water surface. Hostiles can use any solid
-            // ground, but the definition picker only enables them at night.
-            if (!hostile && groundState.BlockId != "grass_block")
-                continue;
+            // Every naturally spawned mob must use the correct biome surface:
+            // ordinary mobs (including hostiles) spawn on grass outside deserts;
+            // giraffes are the one exception and spawn on desert sand only.
+            bool isGiraffe = string.Equals(
+                definition.id, "giraffe", StringComparison.OrdinalIgnoreCase);
+            bool isDesert = world.IsDesertBiomeAtWorld(
+                groundBlockPosition.X, groundBlockPosition.Z);
+
+            if (isGiraffe)
+            {
+                if (!isDesert || groundState.BlockId != "sand")
+                    continue;
+            }
+            else
+            {
+                if (isDesert || groundState.BlockId != "grass_block")
+                    continue;
+            }
 
             groundPosition.Y += 0.15f;
             return groundPosition;

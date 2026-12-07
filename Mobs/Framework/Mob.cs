@@ -242,6 +242,15 @@ private float _stepTargetY = 0f;
     private uint _distanceLodOriginalCollisionLayer;
     private uint _distanceLodOriginalCollisionMask;
 
+    // A mob belongs to the chunk containing its world position. When that
+    // chunk streams out, hide and park the mob until the chunk is loaded
+    // again so it cannot float visibly over missing terrain.
+    private float _chunkLoadCheckTimer = 0f;
+    private bool _pausedForChunk = false;
+    private bool _chunkPauseOriginalVisible = true;
+    private uint _chunkPauseOriginalCollisionLayer;
+    private uint _chunkPauseOriginalCollisionMask;
+
     // Keep CharacterBody physics at the normal rate, but stagger expensive
     // creature decisions and procedural visuals across the crowd.
     private const float MobAiThinkInterval = 0.15f; // about 6-7 AI decisions/sec
@@ -1938,6 +1947,64 @@ private void RollAppearance()
 
     public override void _Process(double delta)
     {
+        // Never freeze a creature in the void. If it falls below bedrock,
+        // keep physics active so the existing void-damage rule can finish it
+        // instead of leaving an invisible, permanently counted mob parked
+        // in an unloaded vertical chunk.
+        bool belowVoid = GlobalPosition.Y < 0f;
+        if (belowVoid && _pausedForChunk)
+        {
+            _pausedForChunk = false;
+            Visible = _chunkPauseOriginalVisible;
+            CollisionLayer = _chunkPauseOriginalCollisionLayer;
+            CollisionMask = _chunkPauseOriginalCollisionMask;
+            SetPhysicsProcess(!_pausedForDistance);
+        }
+
+        if (!belowVoid)
+            _chunkLoadCheckTimer -= (float)delta;
+        if (!belowVoid && _chunkLoadCheckTimer <= 0f)
+        {
+            _chunkLoadCheckTimer = 0.5f;
+            ChunkManager chunkManager = ChunkManager.Instance;
+
+            if (chunkManager != null)
+            {
+                Vector3I mobBlockPosition = new Vector3I(
+                    Mathf.FloorToInt(GlobalPosition.X),
+                    Mathf.FloorToInt(GlobalPosition.Y),
+                    Mathf.FloorToInt(GlobalPosition.Z)
+                );
+                bool mobChunkLoaded = chunkManager.IsWorldPositionLoaded(mobBlockPosition);
+
+                if (!mobChunkLoaded && !_pausedForChunk)
+                {
+                    _pausedForChunk = true;
+                    _chunkPauseOriginalVisible = Visible;
+                    _chunkPauseOriginalCollisionLayer = CollisionLayer;
+                    _chunkPauseOriginalCollisionMask = CollisionMask;
+
+                    Visible = false;
+                    CollisionLayer = 0;
+                    CollisionMask = 0;
+                    SetPhysicsProcess(false);
+                }
+                else if (mobChunkLoaded && _pausedForChunk)
+                {
+                    _pausedForChunk = false;
+                    Visible = _chunkPauseOriginalVisible;
+                    CollisionLayer = _chunkPauseOriginalCollisionLayer;
+                    CollisionMask = _chunkPauseOriginalCollisionMask;
+                    SetPhysicsProcess(!_pausedForDistance);
+                }
+            }
+        }
+
+        // Keep this inexpensive check active while parked; no AI, physics,
+        // collision, or rendering runs until the owning chunk returns.
+        if (_pausedForChunk)
+            return;
+
         if (!_pausedForDistance &&
             (IsMounted || _health <= 0f || !_hasLanded || _isDayDespawning || _isBreeding))
             return;

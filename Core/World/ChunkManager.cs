@@ -102,7 +102,16 @@ public partial class ChunkManager : Node3D
     private const double ChunkMsBudgetInitial   = 40.0;  // per frame during the initial load screen - higher because there's a loading screen covering it anyway
 
     private const int WaterLevel = 100;
-    private const int MaxOceanDepthBelowSeaLevel = 20; // how far below sea level natural water basins are allowed to go; anything carved out deeper than this (i.e. caves) stays dry instead of flooding
+    private const int MaxOceanDepthBelowSeaLevel = 20; // keep deep caves dry instead of flooding them with ocean water
+
+    // All playable world types share a 64x64 chunk torus (1024x1024 blocks).
+    // Vertical world limits remain unchanged: bedrock below and the existing
+    // world-height cap above. A narrow seam blend keeps terrain noise periodic
+    // without changing the established terrain shape across most of the map.
+    private const int WorldChunkCount = 64;
+    private const int WorldBlockSize = WorldChunkCount * Chunk.SIZE;
+    private const int WorldHalfBlockSize = WorldBlockSize / 2;
+    private const float WorldSeamBlendWidth = 64f; // blend terrain noise over the final four chunks before each horizontal seam
 
     private FastNoiseLite _lowNoise = new FastNoiseLite();
     private FastNoiseLite _highNoise = new FastNoiseLite();
@@ -113,8 +122,23 @@ public partial class ChunkManager : Node3D
     private FastNoiseLite _biomeTemp = new FastNoiseLite();
     private FastNoiseLite _biomeHumid = new FastNoiseLite();
 
+    // Biome selection is intentionally independent from the terrain-shape
+    // noise. Region noise chooses Plains/Forest/Desert; variant noise reserves
+    // three future micro-biome zones inside each major biome.
+    private FastNoiseLite _biomeRegionNoise = new FastNoiseLite();
+    private FastNoiseLite _biomeVariantNoise = new FastNoiseLite();
+
     private FastNoiseLite _oreNoise = new FastNoiseLite();
     private FastNoiseLite _outcropNoise = new FastNoiseLite();
+    // Broad, flattened 3D noise forms deterministic clay deposits across
+    // beaches and shallow ocean floors. Horizontal sampling is deliberately
+    // low-frequency so deposits can reach roughly twice vanilla Minecraft's
+    // typical patch footprint.
+    private FastNoiseLite _clayVeinNoise = new FastNoiseLite();
+    // 3D noise creates connected, irregular gravel pockets throughout the underground rock strata.
+    private FastNoiseLite _gravelVeinNoise = new FastNoiseLite();
+    // Separate seeded field for coal ore pockets, rendered/dropped through the existing ore overlay system.
+    private FastNoiseLite _coalVeinNoise = new FastNoiseLite();
     private FastNoiseLite _cliffNoise = new FastNoiseLite();
     private FastNoiseLite _overhangNoise = new FastNoiseLite();
     private FastNoiseLite _skyIslandNoise = new FastNoiseLite();
@@ -280,7 +304,17 @@ public partial class ChunkManager : Node3D
 
         _biomeHumid.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _biomeHumid.Seed = 88888;
-        _biomeHumid.Frequency = 0.006f; // was 0.004f
+        _biomeHumid.Frequency = 0.006f; // legacy climate field retained for terrain character/species selection
+
+        _biomeRegionNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _biomeRegionNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _biomeRegionNoise.FractalOctaves = 2;
+        _biomeRegionNoise.Frequency = 0.0022f;
+        _biomeRegionNoise.Seed = Seed + 31;
+
+        _biomeVariantNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _biomeVariantNoise.Frequency = 0.008f;
+        _biomeVariantNoise.Seed = Seed + 32;
 
         // NOTE: despite the name, _oreNoise is used for bedrock roughness
         // below, not ore veins - left as-is, unrelated to the ore rework.
@@ -291,6 +325,24 @@ public partial class ChunkManager : Node3D
         _outcropNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _outcropNoise.Seed = 54321;
         _outcropNoise.Frequency = 0.05f;
+
+        _clayVeinNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _clayVeinNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _clayVeinNoise.FractalOctaves = 2;
+        _clayVeinNoise.Frequency = 1.0f;
+        _clayVeinNoise.Seed = Seed + 41;
+
+        _gravelVeinNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _gravelVeinNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _gravelVeinNoise.FractalOctaves = 2;
+        _gravelVeinNoise.Frequency = 1.0f;
+        _gravelVeinNoise.Seed = Seed + 42;
+
+        _coalVeinNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _coalVeinNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _coalVeinNoise.FractalOctaves = 2;
+        _coalVeinNoise.Frequency = 1.0f;
+        _coalVeinNoise.Seed = Seed + 43;
 
         // Caves: two independent fields, medium-low frequency + a couple
         // of octaves so tunnels bend and branch instead of running dead
@@ -445,6 +497,8 @@ public partial class ChunkManager : Node3D
             _player = FindWorldPlayer();
             if (_player == null) return;
         }
+
+        WrapPlayerAndWorldScene();
 
         // Keep the chunk window centered on the player. New chunks are
         // prioritized by distance, so the player can keep moving while the
@@ -840,93 +894,306 @@ public Vector2? LoadPlayerLook()
     return new Vector2(yaw, pitch);
 }
 
-    public void LoadChunkModifications(Chunk chunk, Vector3I chunkPos)
+    private IEnumerable<string> GetChunkModificationPaths(Vector3I chunkPos)
     {
-        string fileName = $"{SaveDirectory}chunk_{chunkPos.X}_{chunkPos.Y}_{chunkPos.Z}.json";
-        if (!FileAccess.FileExists(fileName)) return;
-
-        using var file = FileAccess.Open(fileName, FileAccess.ModeFlags.Read);
-        string json = file.GetAsText();
-
-        var parsed = Json.ParseString(json).AsGodotDictionary();
-        var mods = new Dictionary<Vector3I, BlockState>();
-
-        foreach (var key in parsed.Keys)
+        if (WorldType != WorldGenType.ChunkTest9x9)
         {
-            string[] parts = ((string)key).Split(',');
-            int x = int.Parse(parts[0]);
-            int y = int.Parse(parts[1]);
-            int z = int.Parse(parts[2]);
-
-            Variant savedValue = parsed[key];
-            BlockState state;
-
-            // Backward compatibility: older world saves stored only the block ID string.
-            if (savedValue.VariantType == Variant.Type.String)
+            // Older worlds were not bounded, and older flat worlds used a
+            // 100x100 chunk square. Check one neighboring 64-chunk image in
+            // each direction so existing edits carry onto the wrapped map.
+            for (int offsetX = -1; offsetX <= 1; offsetX++)
             {
-                state = new BlockState((string)savedValue);
-
-                // Old saves had no liquid metadata, so legacy water blocks
-                // become ordinary full source blocks.
-                if (state.BlockId == "water")
+                for (int offsetZ = -1; offsetZ <= 1; offsetZ++)
                 {
-                    state.LiquidLevel = 16;
-                    state.LiquidSource = true;
+                    if (offsetX == 0 && offsetZ == 0)
+                        continue;
+
+                    int oldX = chunkPos.X + offsetX * WorldChunkCount;
+                    int oldZ = chunkPos.Z + offsetZ * WorldChunkCount;
+                    yield return $"{SaveDirectory}chunk_{oldX}_{chunkPos.Y}_{oldZ}.json";
                 }
             }
-            else
-            {
-                var blockData = savedValue.AsGodotDictionary();
-                string savedBlockId = blockData.ContainsKey("id") ? (string)blockData["id"] : "air";
-                bool hasLiquidLevel = blockData.ContainsKey("liquid_level");
-                bool hasLiquidSource = blockData.ContainsKey("liquid_source");
-
-                string[] features = System.Array.Empty<string>();
-                if (blockData.ContainsKey("features"))
-                {
-                    var savedFeatures = blockData["features"].AsGodotArray();
-                    var featureList = new List<string>();
-
-                    foreach (Variant feature in savedFeatures)
-                        featureList.Add((string)feature);
-
-                    features = featureList.ToArray();
-                }
-
-                state = new BlockState
-                {
-                    BlockId = savedBlockId,
-                    BitMask = blockData.ContainsKey("mask") ? (byte)(int)blockData["mask"] : (byte)0xFF,
-                    Rotation = blockData.ContainsKey("rotation") ? (byte)(int)blockData["rotation"] : (byte)0,
-                    LiquidLevel = hasLiquidLevel
-                        ? (byte)(int)blockData["liquid_level"]
-                        : (savedBlockId == "water" ? (byte)16 : (byte)0),
-                    LiquidFalling = blockData.ContainsKey("liquid_falling") && (bool)blockData["liquid_falling"],
-                    LiquidSource = hasLiquidSource
-                        ? (bool)blockData["liquid_source"]
-                        : savedBlockId == "water",
-                    Features = features
-                };
-            }
-
-            mods[new Vector3I(x, y, z)] = state;
         }
 
-        chunk.ApplyModifications(mods);
+        // Current canonical data loads last and wins if legacy coordinates
+        // collide after folding onto the toroidal map.
+        yield return $"{SaveDirectory}chunk_{chunkPos.X}_{chunkPos.Y}_{chunkPos.Z}.json";
     }
 
-    public Chunk GetChunk(Vector3I chunkPos)
+    private bool HasSavedChunkModifications(Vector3I chunkPos)
     {
-        _chunks.TryGetValue(chunkPos, out Chunk chunk);
-        return chunk;
+        foreach (string path in GetChunkModificationPaths(chunkPos))
+        {
+            if (FileAccess.FileExists(path))
+                return true;
+        }
+
+        return false;
+    }
+
+    public void LoadChunkModifications(Chunk chunk, Vector3I chunkPos)
+    {
+        var mods = new Dictionary<Vector3I, BlockState>();
+
+        foreach (string fileName in GetChunkModificationPaths(chunkPos))
+        {
+            if (!FileAccess.FileExists(fileName))
+                continue;
+
+            using var file = FileAccess.Open(fileName, FileAccess.ModeFlags.Read);
+            if (file == null)
+                continue;
+
+            string json = file.GetAsText();
+            var parsed = Json.ParseString(json).AsGodotDictionary();
+
+            foreach (var key in parsed.Keys)
+            {
+                string[] parts = ((string)key).Split(',');
+                int x = int.Parse(parts[0]);
+                int y = int.Parse(parts[1]);
+                int z = int.Parse(parts[2]);
+
+                Variant savedValue = parsed[key];
+                BlockState state;
+
+                // Backward compatibility: older world saves stored only the block ID string.
+                if (savedValue.VariantType == Variant.Type.String)
+                {
+                    state = new BlockState((string)savedValue);
+
+                    // Old saves had no liquid metadata, so legacy water blocks
+                    // become ordinary full source blocks.
+                    if (state.BlockId == "water")
+                    {
+                        state.LiquidLevel = 16;
+                        state.LiquidSource = true;
+                    }
+                }
+                else
+                {
+                    var blockData = savedValue.AsGodotDictionary();
+                    string savedBlockId = blockData.ContainsKey("id") ? (string)blockData["id"] : "air";
+                    bool hasLiquidLevel = blockData.ContainsKey("liquid_level");
+                    bool hasLiquidSource = blockData.ContainsKey("liquid_source");
+
+                    string[] features = System.Array.Empty<string>();
+                    if (blockData.ContainsKey("features"))
+                    {
+                        var savedFeatures = blockData["features"].AsGodotArray();
+                        var featureList = new List<string>();
+
+                        foreach (Variant feature in savedFeatures)
+                            featureList.Add((string)feature);
+
+                        features = featureList.ToArray();
+                    }
+
+                    state = new BlockState
+                    {
+                        BlockId = savedBlockId,
+                        BitMask = blockData.ContainsKey("mask") ? (byte)(int)blockData["mask"] : (byte)0xFF,
+                        Rotation = blockData.ContainsKey("rotation") ? (byte)(int)blockData["rotation"] : (byte)0,
+                        LiquidLevel = hasLiquidLevel
+                            ? (byte)(int)blockData["liquid_level"]
+                            : (savedBlockId == "water" ? (byte)16 : (byte)0),
+                        LiquidFalling = blockData.ContainsKey("liquid_falling") && (bool)blockData["liquid_falling"],
+                        LiquidSource = hasLiquidSource
+                            ? (bool)blockData["liquid_source"]
+                            : savedBlockId == "water",
+                        Features = features
+                    };
+                }
+
+                mods[new Vector3I(x, y, z)] = state;
+            }
+        }
+
+        if (mods.Count > 0)
+            chunk.ApplyModifications(mods);
+    }
+
+    private static int PositiveModulo(int value, int modulus)
+    {
+        int result = value % modulus;
+        return result < 0 ? result + modulus : result;
+    }
+
+    private static float PositiveModulo(float value, float modulus)
+    {
+        float result = value % modulus;
+        return result < 0f ? result + modulus : result;
+    }
+
+    private static int WrapWorldBlockCoordinate(int coordinate)
+    {
+        return PositiveModulo(coordinate + WorldHalfBlockSize, WorldBlockSize)
+               - WorldHalfBlockSize;
+    }
+
+    private static float WrapWorldCoordinate(float coordinate)
+    {
+        return PositiveModulo(coordinate + WorldHalfBlockSize, WorldBlockSize)
+               - WorldHalfBlockSize;
+    }
+
+    private static int WrapChunkCoordinate(int coordinate)
+    {
+        return PositiveModulo(coordinate + WorldChunkCount / 2, WorldChunkCount)
+               - WorldChunkCount / 2;
+    }
+
+    private static int WrappedChunkDelta(int target, int center)
+    {
+        int delta = target - center;
+        int half = WorldChunkCount / 2;
+        if (delta > half) delta -= WorldChunkCount;
+        else if (delta < -half) delta += WorldChunkCount;
+        return delta;
+    }
+
+    private static void GetWrappedNoiseAxis(
+        float coordinate,
+        float coordinateScale,
+        out float primary,
+        out float alternate,
+        out float blend)
+    {
+        float period = WorldBlockSize * coordinateScale;
+        float half = period * 0.5f;
+        primary = PositiveModulo(coordinate + half, period) - half;
+        alternate = primary;
+        blend = 0f;
+
+        float seamWidth = WorldSeamBlendWidth * coordinateScale;
+        float seamStart = half - seamWidth;
+        if (primary > seamStart)
+        {
+            float t = Mathf.Clamp((primary - seamStart) / seamWidth, 0f, 1f);
+            blend = t * t * (3f - 2f * t);
+            alternate = primary - period;
+        }
+    }
+
+    private static float GetWrappedNoise2D(
+        FastNoiseLite noise,
+        float worldX,
+        float worldZ,
+        float coordinateScale = 1f)
+    {
+        GetWrappedNoiseAxis(worldX, coordinateScale, out float x0, out float x1, out float tx);
+        GetWrappedNoiseAxis(worldZ, coordinateScale, out float z0, out float z1, out float tz);
+
+        float a = noise.GetNoise2D(x0, z0);
+        if (tx <= 0f && tz <= 0f) return a;
+
+        float b = tx > 0f ? noise.GetNoise2D(x1, z0) : a;
+        float c = tz > 0f ? noise.GetNoise2D(x0, z1) : a;
+        float d = tx > 0f && tz > 0f ? noise.GetNoise2D(x1, z1) : (tx > 0f ? b : c);
+        return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), tz);
+    }
+
+    private static float GetWrappedNoise3D(
+        FastNoiseLite noise,
+        float worldX,
+        float worldY,
+        float worldZ,
+        float coordinateScale = 1f)
+    {
+        GetWrappedNoiseAxis(worldX, coordinateScale, out float x0, out float x1, out float tx);
+        GetWrappedNoiseAxis(worldZ, coordinateScale, out float z0, out float z1, out float tz);
+
+        float a = noise.GetNoise3D(x0, worldY, z0);
+        if (tx <= 0f && tz <= 0f) return a;
+
+        float b = tx > 0f ? noise.GetNoise3D(x1, worldY, z0) : a;
+        float c = tz > 0f ? noise.GetNoise3D(x0, worldY, z1) : a;
+        float d = tx > 0f && tz > 0f ? noise.GetNoise3D(x1, worldY, z1) : (tx > 0f ? b : c);
+        return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), tz);
+    }
+
+    private void PositionChunkForPlayer(Chunk chunk, Vector3I logicalChunkPosition)
+    {
+        if (chunk == null || !GodotObject.IsInstanceValid(chunk))
+            return;
+
+        bool isChunkTest = WorldType == WorldGenType.ChunkTest9x9;
+        int displayChunkX = isChunkTest
+            ? logicalChunkPosition.X
+            : _lastPlayerChunk.X + WrappedChunkDelta(logicalChunkPosition.X, _lastPlayerChunk.X);
+        int displayChunkZ = isChunkTest
+            ? logicalChunkPosition.Z
+            : _lastPlayerChunk.Z + WrappedChunkDelta(logicalChunkPosition.Z, _lastPlayerChunk.Z);
+
+        chunk.Position = new Vector3(
+            displayChunkX * Chunk.SIZE,
+            logicalChunkPosition.Y * Chunk.HEIGHT,
+            displayChunkZ * Chunk.SIZE);
+    }
+
+    private void UpdateLoadedChunkDisplayPositions()
+    {
+        foreach (var pair in _chunks)
+            PositionChunkForPlayer(pair.Value, pair.Key);
+    }
+
+    private void WrapPlayerAndWorldScene()
+    {
+        if (_player == null || !GodotObject.IsInstanceValid(_player))
+            return;
+
+        Vector3 oldPosition = _player.GlobalPosition;
+        Vector3 wrappedPosition = new Vector3(
+            WrapWorldCoordinate(oldPosition.X),
+            oldPosition.Y,
+            WrapWorldCoordinate(oldPosition.Z));
+        Vector3 offset = wrappedPosition - oldPosition;
+        if (offset.LengthSquared() < 0.0001f)
+            return;
+
+        // Shift scene-owned entities together with the player, while keeping
+        // ChunkManager at its origin. Chunk nodes are repositioned to their
+        // nearest wrapped image when the streaming window updates.
+        Node3D sceneRoot = GetTree().CurrentScene as Node3D;
+        if (sceneRoot != null)
+        {
+            Vector3 managerGlobalPosition = GlobalPosition;
+            sceneRoot.GlobalPosition += offset;
+            GlobalPosition = managerGlobalPosition;
+        }
+        else
+        {
+            _player.GlobalPosition = wrappedPosition;
+        }
+    }
+
+    // Returns a currently loaded chunk using canonical wrapped coordinates.
+    // Callers can safely pass WorldToChunk() results or chunk coordinates that
+    // cross the 64x64 world's horizontal seam. Unloaded chunks return null.
+    public Chunk GetChunk(Vector3I chunkPosition)
+    {
+        if (WorldType != WorldGenType.ChunkTest9x9)
+        {
+            chunkPosition = new Vector3I(
+                WrapChunkCoordinate(chunkPosition.X),
+                chunkPosition.Y,
+                WrapChunkCoordinate(chunkPosition.Z)
+            );
+        }
+
+        return _chunks.TryGetValue(chunkPosition, out Chunk chunk)
+            ? chunk
+            : null;
     }
 
     public Vector3I WorldToChunk(Vector3 worldPos)
     {
+        int worldX = WrapWorldBlockCoordinate(Mathf.FloorToInt(worldPos.X));
+        int worldZ = WrapWorldBlockCoordinate(Mathf.FloorToInt(worldPos.Z));
         return new Vector3I(
-            Mathf.FloorToInt(worldPos.X / Chunk.SIZE),
+            Mathf.FloorToInt((float)worldX / Chunk.SIZE),
             Mathf.FloorToInt(worldPos.Y / Chunk.HEIGHT),
-            Mathf.FloorToInt(worldPos.Z / Chunk.SIZE)
+            Mathf.FloorToInt((float)worldZ / Chunk.SIZE)
         );
     }
 
@@ -979,8 +1246,12 @@ public Vector2? LoadPlayerLook()
         if (_activeChunkGeneration != null)
         {
             Vector3I activePos = _activeChunkGeneration.Position;
-            if (Mathf.Abs(activePos.X - playerChunk.X) > horizontalLoadRadius + 1 ||
-                Mathf.Abs(activePos.Z - playerChunk.Z) > horizontalLoadRadius + 1 ||
+            if ((isChunkTest
+                    ? Mathf.Abs(activePos.X - playerChunk.X)
+                    : Mathf.Abs(WrappedChunkDelta(activePos.X, playerChunk.X))) > horizontalLoadRadius + 1 ||
+                (isChunkTest
+                    ? Mathf.Abs(activePos.Z - playerChunk.Z)
+                    : Mathf.Abs(WrappedChunkDelta(activePos.Z, playerChunk.Z))) > horizontalLoadRadius + 1 ||
                 (isChunkTest
                     ? activePos.Y < 0 || activePos.Y >= 13
                     : activePos.Y < centerChunkY - lowerChunkRadius - 1 ||
@@ -1008,16 +1279,12 @@ public Vector2? LoadPlayerLook()
         {
             for (int z = -horizontalLoadRadius; z <= horizontalLoadRadius; z++)
             {
-                int targetChunkX = playerChunk.X + x;
-                int targetChunkZ = playerChunk.Z + z;
-
-                // Flat worlds are finite: exactly 100 x 100 chunks, centered
-                // on world origin (chunk coordinates -50 through +49).
-                // Other world types continue streaming without this boundary.
-                if (WorldType == WorldGenType.Flat &&
-                    (targetChunkX < -50 || targetChunkX > 49 ||
-                     targetChunkZ < -50 || targetChunkZ > 49))
-                    continue;
+                int targetChunkX = isChunkTest
+                    ? playerChunk.X + x
+                    : WrapChunkCoordinate(playerChunk.X + x);
+                int targetChunkZ = isChunkTest
+                    ? playerChunk.Z + z
+                    : WrapChunkCoordinate(playerChunk.Z + z);
                 int horizontalDistanceSquared = x * x + z * z;
                 float horizontalRadius = Mathf.Max(1, RenderDistance);
                 float verticalRadius = Mathf.Max(1, VerticalRenderDistance);
@@ -1034,9 +1301,9 @@ public Vector2? LoadPlayerLook()
                         continue;
 
                     Vector3I chunkPos = new Vector3I(
-                        playerChunk.X + x,
+                        targetChunkX,
                         y,
-                        playerChunk.Z + z
+                        targetChunkZ
                     );
 
                     bool isInitialCore = isChunkTest ||
@@ -1071,8 +1338,12 @@ public Vector2? LoadPlayerLook()
         }
 
         _knownEmptyChunks.RemoveWhere(pos =>
-            Mathf.Abs(pos.X - playerChunk.X) > horizontalLoadRadius + 2 ||
-            Mathf.Abs(pos.Z - playerChunk.Z) > horizontalLoadRadius + 2 ||
+            (isChunkTest
+                ? Mathf.Abs(pos.X - playerChunk.X)
+                : Mathf.Abs(WrappedChunkDelta(pos.X, playerChunk.X))) > horizontalLoadRadius + 2 ||
+            (isChunkTest
+                ? Mathf.Abs(pos.Z - playerChunk.Z)
+                : Mathf.Abs(WrappedChunkDelta(pos.Z, playerChunk.Z))) > horizontalLoadRadius + 2 ||
             (isChunkTest
                 ? pos.Y < 0 || pos.Y >= 13
                 : pos.Y < centerChunkY - lowerChunkRadius - 2 ||
@@ -1080,8 +1351,14 @@ public Vector2? LoadPlayerLook()
 
         _chunksToLoad.Sort((a, b) =>
         {
-            Vector3I da = a - loadCenterChunk;
-            Vector3I db = b - loadCenterChunk;
+            Vector3I da = new Vector3I(
+                isChunkTest ? a.X - loadCenterChunk.X : WrappedChunkDelta(a.X, loadCenterChunk.X),
+                a.Y - loadCenterChunk.Y,
+                isChunkTest ? a.Z - loadCenterChunk.Z : WrappedChunkDelta(a.Z, loadCenterChunk.Z));
+            Vector3I db = new Vector3I(
+                isChunkTest ? b.X - loadCenterChunk.X : WrappedChunkDelta(b.X, loadCenterChunk.X),
+                b.Y - loadCenterChunk.Y,
+                isChunkTest ? b.Z - loadCenterChunk.Z : WrappedChunkDelta(b.Z, loadCenterChunk.Z));
 
             bool aIsCore =
                 Mathf.Abs(da.X) <= InitialLoadHorizontalRadius &&
@@ -1107,8 +1384,8 @@ public Vector2? LoadPlayerLook()
 
         foreach (var pos in _chunks.Keys)
         {
-            int dx = pos.X - playerChunk.X;
-            int dz = pos.Z - playerChunk.Z;
+            int dx = isChunkTest ? pos.X - playerChunk.X : WrappedChunkDelta(pos.X, playerChunk.X);
+            int dz = isChunkTest ? pos.Z - playerChunk.Z : WrappedChunkDelta(pos.Z, playerChunk.Z);
             int dy = pos.Y - centerChunkY;
 
             if (isChunkTest)
@@ -1137,6 +1414,8 @@ public Vector2? LoadPlayerLook()
         // remain rendered and editable, but do not spend CPU sampling grass.
         foreach (var pair in _chunks)
             pair.Value.SetRandomTicksEnabled(IsChunkWithinSimulationDistance(pair.Key));
+
+        UpdateLoadedChunkDisplayPositions();
     }
 
     public void QueueChunkMeshRebuild(Chunk chunk)
@@ -1193,7 +1472,11 @@ public Vector2? LoadPlayerLook()
 
         foreach (Vector3I offset in offsets)
         {
-            if (_chunks.TryGetValue(chunkPos + offset, out Chunk neighbor) &&
+            Vector3I neighborPos = chunkPos + offset;
+            if (WorldType != WorldGenType.ChunkTest9x9)
+                neighborPos = new Vector3I(WrapChunkCoordinate(neighborPos.X), neighborPos.Y, WrapChunkCoordinate(neighborPos.Z));
+
+            if (_chunks.TryGetValue(neighborPos, out Chunk neighbor) &&
                 neighbor != null && GodotObject.IsInstanceValid(neighbor))
             {
                 neighbor.RequestRebuild();
@@ -1225,6 +1508,9 @@ public Vector2? LoadPlayerLook()
 
     private void RequestChunkMeshRebuild(Vector3I chunkPos)
     {
+        if (WorldType != WorldGenType.ChunkTest9x9)
+            chunkPos = new Vector3I(WrapChunkCoordinate(chunkPos.X), chunkPos.Y, WrapChunkCoordinate(chunkPos.Z));
+
         if (_chunks.TryGetValue(chunkPos, out Chunk neighbor) &&
             neighbor != null && GodotObject.IsInstanceValid(neighbor))
         {
@@ -1268,6 +1554,7 @@ public Vector2? LoadPlayerLook()
         chunk.SetChunkManager(this);
         AddChild(chunk);
         chunk.Initialize(chunkPos);
+        PositionChunkForPlayer(chunk, chunkPos);
         chunk.MarkGeneratedEmpty();
 
         chunk.SetRandomTicksEnabled(IsChunkWithinSimulationDistance(chunkPos));
@@ -1282,10 +1569,11 @@ public Vector2? LoadPlayerLook()
         if (_chunks.ContainsKey(chunkPos)) return;
 
         bool guaranteedEmpty = IsChunkGuaranteedEmpty(chunkPos);
-        string savedChunkPath = $"{SaveDirectory}chunk_{chunkPos.X}_{chunkPos.Y}_{chunkPos.Z}.json";
 
-        // Saved edits take precedence over the empty-world shortcut.
-        if (guaranteedEmpty && !FileAccess.FileExists(savedChunkPath))
+        // Also recognize pre-wrap saves whose chunk coordinates were outside
+        // the new [-32,31] range. Those old edge chunks fold into their wrapped
+        // destination instead of silently disappearing from an existing world.
+        if (guaranteedEmpty && !HasSavedChunkModifications(chunkPos))
         {
             _knownEmptyChunks.Add(chunkPos);
             return;
@@ -1297,6 +1585,7 @@ public Vector2? LoadPlayerLook()
         chunk.SetChunkManager(this);
         AddChild(chunk);
         chunk.Initialize(chunkPos);
+        PositionChunkForPlayer(chunk, chunkPos);
         chunk.SetRandomTicksEnabled(IsChunkWithinSimulationDistance(chunkPos));
 
         if (guaranteedEmpty)
@@ -1316,6 +1605,7 @@ public Vector2? LoadPlayerLook()
 
     private void CompleteChunkLoad(Vector3I chunkPos, Chunk chunk)
     {
+        PositionChunkForPlayer(chunk, chunkPos);
         LoadChunkModifications(chunk, chunkPos);
 
         // Re-queue liquid blocks from saved modifications. Generated liquids
@@ -1395,17 +1685,50 @@ public Vector2? LoadPlayerLook()
     }
 
     private enum Biome { Plains, Forest, Desert, Beach }
+    public enum BiomeVariant { VariantA, VariantB, VariantC }
 
-    private Biome GetBiome(float temp, float humid, int surfaceY)
+    private Biome GetBaseBiome(int worldX, int worldZ)
     {
-        if (surfaceY <= WaterLevel + 2 && surfaceY >= WaterLevel - 16) return Biome.Beach;
-
         if (WorldTheme == WorldGenTheme.OnlyForest) return Biome.Forest;
         if (WorldTheme == WorldGenTheme.OnlyDesert) return Biome.Desert;
 
-        if (temp > 0.4f && humid < -0.1f) return Biome.Desert;
-        if (humid > 0.1f) return Biome.Forest;
+        // Weighted region thresholds target roughly 40% Plains, 40% Forest,
+        // and 20% Desert. The low-frequency field is separate from the
+        // height/density fields, so biome tuning does not reshape terrain.
+        float region = GetWrappedNoise2D(_biomeRegionNoise, worldX, worldZ);
+        if (region < -0.18f) return Biome.Desert;
+        if (region > 0.05f) return Biome.Forest;
         return Biome.Plains;
+    }
+
+    private Biome GetBiome(float temp, float humid, int surfaceY, int worldX = 0, int worldZ = 0)
+    {
+        if (surfaceY <= WaterLevel + 2 && surfaceY >= WaterLevel - 16)
+            return Biome.Beach;
+
+        return GetBaseBiome(worldX, worldZ);
+    }
+
+    // Used by natural mob spawning to distinguish true desert from
+    // beach shoreline overlays. Giraffes use this query to spawn only in
+    // desert regions, while other wildlife stays on grassy land.
+    public bool IsDesertBiomeAtWorld(int worldX, int worldZ)
+    {
+        int surfaceY = GetSurfaceHeight(worldX, worldZ);
+        float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
+        float humidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
+        return GetBiome(temp, humidity, surfaceY, worldX, worldZ) == Biome.Desert;
+    }
+
+    // Returns one of three future micro-biome variants within the selected
+    // major biome. Kept separate so we can add clearings, groves, dunes, etc.
+    // without changing the world-scale 40/40/20 biome layout.
+    public BiomeVariant GetBiomeVariantAtWorld(int worldX, int worldZ)
+    {
+        float variant = GetWrappedNoise2D(_biomeVariantNoise, worldX, worldZ);
+        return variant < -0.22f ? BiomeVariant.VariantA
+             : variant > 0.22f ? BiomeVariant.VariantC
+             : BiomeVariant.VariantB;
     }
 
     // Returns true if this exact block should be carved into a cave.
@@ -1425,13 +1748,13 @@ public Vector2? LoadPlayerLook()
         // Tunnel width drifts gently along its length instead of staying a
         // perfectly uniform tube - keeps it feeling like a burrowed worm
         // path rather than a pipe, without ever opening into a full room.
-        float radiusMod = 0.65f + 0.7f * Mathf.Clamp((_caveRadiusNoise.GetNoise3D(worldX, worldY, worldZ) + 1f) * 0.5f, 0f, 1f);
+        float radiusMod = 0.65f + 0.7f * Mathf.Clamp((GetWrappedNoise3D(_caveRadiusNoise, worldX, worldY, worldZ) + 1f) * 0.5f, 0f, 1f);
 
         // Winding tunnels: carved where two noise fields both land near
         // zero at the same spot - this intersection is what gives the
         // snaking, branching worm-tunnel shape.
-        float caveA = _caveNoiseA.GetNoise3D(worldX, worldY * 1.6f, worldZ);
-        float caveB = _caveNoiseB.GetNoise3D(worldX, worldY * 1.6f, worldZ);
+        float caveA = GetWrappedNoise3D(_caveNoiseA, worldX, worldY * 1.6f, worldZ);
+        float caveB = GetWrappedNoise3D(_caveNoiseB, worldX, worldY * 1.6f, worldZ);
         float caveValue = Mathf.Abs(caveA) + Mathf.Abs(caveB);
 
         return caveValue < CaveThreshold * bottomFade * radiusMod;
@@ -1439,6 +1762,9 @@ public Vector2? LoadPlayerLook()
 
     private bool IsNaturalSpringSpot(int worldX, int worldY, int worldZ)
     {
+        worldX = WrapWorldBlockCoordinate(worldX);
+        worldZ = WrapWorldBlockCoordinate(worldZ);
+
         // Roll the extremely rare coordinate hash FIRST. This method is
         // queried for every air voxel in the underground water band, but
         // only one in 65,536 positions can ever become a spring. Checking
@@ -1462,6 +1788,12 @@ public Vector2? LoadPlayerLook()
 
     private float GetDensity(int worldX, int worldY, int worldZ)
     {
+        if (WorldType != WorldGenType.ChunkTest9x9)
+        {
+            worldX = WrapWorldBlockCoordinate(worldX);
+            worldZ = WrapWorldBlockCoordinate(worldZ);
+        }
+
         if (WorldType == WorldGenType.Flat)
             return GetFlatDensity(worldY);
 
@@ -1499,14 +1831,14 @@ public Vector2? LoadPlayerLook()
         if (worldY >= worldHeightCap) return -10f;
         if (worldY <= 4) return 10f; // safety floor
 
-        float shape = _skyIslandNoise.GetNoise3D(worldX, worldY * 0.5f, worldZ);
+        float shape = GetWrappedNoise3D(_skyIslandNoise, worldX, worldY * 0.5f, worldZ);
         // Slow vertical banding so islands cluster into rough layers instead
         // of forming one continuous mess top to bottom.
-        float bandNoise = _skyIslandSelector.GetNoise3D(worldX, worldY * 0.15f, worldZ);
+        float bandNoise = GetWrappedNoise3D(_skyIslandSelector, worldX, worldY * 0.15f, worldZ);
 
         float density = (shape * 50f) - Mathf.Abs(bandNoise) * 80f + 10f;
 
-        float overhang = _overhangNoise.GetNoise3D(worldX, worldY * 1.3f, worldZ);
+        float overhang = GetWrappedNoise3D(_overhangNoise, worldX, worldY * 1.3f, worldZ);
         float surfaceCloseness = Mathf.Clamp(1f - Mathf.Abs(density) / 40f, 0f, 1f);
         density += overhang * 20f * surfaceCloseness;
 
@@ -1518,6 +1850,8 @@ public Vector2? LoadPlayerLook()
 
     private NormalColumnNoise GetNormalColumnNoise(int worldX, int worldZ)
     {
+        worldX = WrapWorldBlockCoordinate(worldX);
+        worldZ = WrapWorldBlockCoordinate(worldZ);
         Vector2I key = new Vector2I(worldX, worldZ);
 
         if (_normalColumnNoiseCache.TryGetValue(key, out NormalColumnNoise cached))
@@ -1525,10 +1859,10 @@ public Vector2? LoadPlayerLook()
 
         NormalColumnNoise values = new NormalColumnNoise
         {
-            DepthSample = _depthNoise.GetNoise2D(worldX, worldZ),
-            MountainAreaSample = _mountainAreaNoise.GetNoise2D(worldX, worldZ),
-            BiomeTemp = _biomeTemp.GetNoise2D(worldX, worldZ),
-            BiomeHumidity = _biomeHumid.GetNoise2D(worldX, worldZ)
+            DepthSample = GetWrappedNoise2D(_depthNoise, worldX, worldZ),
+            MountainAreaSample = GetWrappedNoise2D(_mountainAreaNoise, worldX, worldZ),
+            BiomeTemp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ),
+            BiomeHumidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ)
         };
 
         _normalColumnNoiseCache[key] = values;
@@ -1689,9 +2023,9 @@ public Vector2? LoadPlayerLook()
         // "Main" now varies with Y too (not just per-column), so the same
         // column can be rocky/broken at one height and smooth at another -
         // matches beta's Main noise being a real 3D field.
-        float lower = _lowNoise.GetNoise3D(worldX, worldY * 0.5f, worldZ);
-        float upper = _highNoise.GetNoise3D(worldX, worldY * 0.5f, worldZ);
-        float main = Mathf.Clamp(_selectorNoise.GetNoise3D(worldX, worldY, worldZ) * 0.5f + 0.5f, 0f, 1f);
+        float lower = GetWrappedNoise3D(_lowNoise, worldX, worldY * 0.5f, worldZ);
+        float upper = GetWrappedNoise3D(_highNoise, worldX, worldY * 0.5f, worldZ);
+        float main = Mathf.Clamp(GetWrappedNoise3D(_selectorNoise, worldX, worldY, worldZ) * 0.5f + 0.5f, 0f, 1f);
         float shape = Mathf.Lerp(lower, upper, main);
 
         // Dropped from 95f -> 75f. This noise is sampled per-block (much
@@ -1735,7 +2069,7 @@ public Vector2? LoadPlayerLook()
         // now noticeably rarer and gentler than a few rounds ago, but
         // still show up. Also gated by mountainFactor - no cliffs cutting
         // through the plains buffer zone right next to the beach.
-        float cliff = _cliffNoise.GetNoise3D(worldX, worldY * 0.3f, worldZ);
+        float cliff = GetWrappedNoise3D(_cliffNoise, worldX, worldY * 0.3f, worldZ);
         if (Mathf.Abs(cliff) > 0.72f)
             density += cliff * shapeAmplitude * 0.22f * mountainFactor;
 
@@ -1749,7 +2083,7 @@ public Vector2? LoadPlayerLook()
         // than the plains buffer's shape/cliff gating - keeps a little
         // texture even in the flatter zone instead of going completely
         // dead flat there.
-        float overhang = _overhangNoise.GetNoise3D(worldX, worldY, worldZ);
+        float overhang = GetWrappedNoise3D(_overhangNoise, worldX, worldY, worldZ);
         float surfaceCloseness = Mathf.Clamp(1f - Mathf.Abs(density) / 70f, 0f, 1f);
         float overhangFactor = Mathf.Lerp(0.3f, 1f, mountainT);
         density += overhang * 20f * surfaceCloseness * overhangFactor;
@@ -1852,6 +2186,12 @@ public Vector2? LoadPlayerLook()
 
     private int GetSurfaceHeight(int worldX, int worldZ, int searchTop = 288, int searchBottom = 0)
     {
+        if (WorldType != WorldGenType.ChunkTest9x9)
+        {
+            worldX = WrapWorldBlockCoordinate(worldX);
+            worldZ = WrapWorldBlockCoordinate(worldZ);
+        }
+
         bool cacheable = searchTop == 288 && searchBottom == 0;
         var key = new Vector2I(worldX, worldZ);
 
@@ -2002,11 +2342,13 @@ public Vector3 GetWorldSpawnPosition()
     // matter how many vertical chunks share this column.
     private int GetTopsoilDepth(int worldX, int worldZ)
     {
+        worldX = WrapWorldBlockCoordinate(worldX);
+        worldZ = WrapWorldBlockCoordinate(worldZ);
         var key = new Vector2I(worldX, worldZ);
         if (_topsoilDepthCache.TryGetValue(key, out int cached))
             return cached;
 
-        float n = (_topsoilNoise.GetNoise2D(worldX, worldZ) + 1f) * 0.5f; // remap -1..1 to 0..1
+        float n = (GetWrappedNoise2D(_topsoilNoise, worldX, worldZ) + 1f) * 0.5f; // remap -1..1 to 0..1
         int range = Mathf.Max(0, MaxTopsoilDepth - MinTopsoilDepth);
         int depth = MinTopsoilDepth + Mathf.RoundToInt(n * range);
 
@@ -2032,10 +2374,10 @@ public Vector3 GetWorldSpawnPosition()
 
                 float temp = IsNormalTerrainWorld
                     ? columnNoise.BiomeTemp
-                    : _biomeTemp.GetNoise2D(worldX, worldZ);
+                    : GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
                 float humid = IsNormalTerrainWorld
                     ? columnNoise.BiomeHumidity
-                    : _biomeHumid.GetNoise2D(worldX, worldZ);
+                    : GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
 
                 // Real top-of-terrain height for this column. Used below so
                 // cave ceilings/walls don't get mistaken for the actual
@@ -2086,7 +2428,7 @@ public Vector3 GetWorldSpawnPosition()
                     {
                         // Continuous bottom seal: Y0 is always bedrock.
                         // Y1-3 mix bedrock only with the lowest stone layer.
-                        float bedrockNoise = _oreNoise.GetNoise3D(worldX, worldY, worldZ);
+                        float bedrockNoise = GetWrappedNoise3D(_oreNoise, worldX, worldY, worldZ);
                         block = worldY == 0 || bedrockNoise > 0f
                             ? new BlockState { BlockId = "bedrock", BitMask = 0xFF }
                             : new BlockState { BlockId = "deep_stone", BitMask = 0xFF };
@@ -2168,7 +2510,7 @@ public Vector3 GetWorldSpawnPosition()
                             // noise happens to land that column.
                             Biome biome = (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
                                 ? Biome.Plains
-                                : GetBiome(temp, humid, worldY);
+                                : GetBiome(temp, humid, worldY, worldX, worldZ);
 
                             if (depthToAir <= 1)
                             {
@@ -2178,10 +2520,9 @@ public Vector3 GetWorldSpawnPosition()
                                         block = new BlockState { BlockId = "sand", BitMask = 0xFF };
                                         break;
                                     case Biome.Beach:
-                                        float clayNoise = _outcropNoise.GetNoise2D(worldX * 3f, worldZ * 3f);
-                                        block = clayNoise > 0.6f
-                                            ? new BlockState { BlockId = "clay", BitMask = 0xFF }
-                                            : new BlockState { BlockId = "sand", BitMask = 0xFF };
+                                        // Beaches remain sand. Clay is generated
+                                        // separately as larger, coherent veins below.
+                                        block = new BlockState { BlockId = "sand", BitMask = 0xFF };
                                         break;
                                     default:
                                         // Flat/One Block worlds force grass
@@ -2220,6 +2561,34 @@ public Vector3 GetWorldSpawnPosition()
                         {
                             block = GetUndergroundBlock(worldX, worldY, worldZ);
                         }
+
+                        // Gravel veins now reach into the near-surface soil so
+                        // players can find flint early. Keep the actual top block
+                        // intact, and exclude the entire beach column so shoreline
+                        // sand never gets broken up by gravel.
+                        Biome columnBiome = GetBiome(temp, humid, trueSurfaceY, worldX, worldZ);
+                        if (depthToAir > 0 &&
+                            columnBiome != Biome.Beach &&
+                            ShouldGenerateGravelVein(worldX, worldY, worldZ, block.BlockId))
+                        {
+                            block = new BlockState { BlockId = "gravel", BitMask = 0xFF };
+                        }
+
+                        // Coal keeps the host-rock texture beneath its flecks and uses
+                        // the existing ore overlay/drop system.
+                        if (ShouldGenerateCoalPocket(worldX, worldY, worldZ, block.BlockId))
+                            block.AddFeature("ore:coal");
+
+                        // Clay forms broad, flattened veins in beach soil and
+                        // submerged ocean-floor sediment. This runs after the
+                        // normal surface material is chosen, so it replaces
+                        // sand/dirt in-place without changing the coastline.
+                        if (ShouldGenerateClayVein(
+                                worldX, worldY, worldZ, trueSurfaceY,
+                                depthToAir, biome: GetBiome(temp, humid, worldY, worldX, worldZ)))
+                        {
+                            block = new BlockState { BlockId = "clay", BitMask = 0xFF };
+                        }
                     }
 
                     // Sand that generates directly touching water comes out
@@ -2243,6 +2612,12 @@ public Vector3 GetWorldSpawnPosition()
         // while the new terrain foundation is being established.
         GenerateTrees(chunk, chunkPos);
         yield return true;
+
+        if (WorldType != WorldGenType.Flat && WorldType != WorldGenType.OneBlock)
+        {
+            GenerateDesertBamboo(chunk, chunkPos);
+            yield return true;
+        }
 
         if (WorldType != WorldGenType.Flat && WorldType != WorldGenType.OneBlock)
         {
@@ -2280,14 +2655,105 @@ public Vector3 GetWorldSpawnPosition()
         new Vector3I(0, 0, 1), new Vector3I(0, 0, -1)
     };
 
+    // Clay is restricted to the upper few blocks of beach soil or the
+    // exposed seabed. The horizontal noise scale yields irregular deposits
+    // commonly around 8-12 blocks across (up to about 2x vanilla patches),
+    // while compressed Y sampling keeps them vein-like rather than spherical.
+    private bool ShouldGenerateClayVein(
+        int worldX, int worldY, int worldZ, int trueSurfaceY,
+        int depthToAir, Biome biome)
+    {
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
+            return false;
+
+        bool beach = biome == Biome.Beach;
+        bool oceanFloor = trueSurfaceY < WaterLevel;
+        if (!beach && !oceanFloor)
+            return false;
+
+        if (depthToAir < 1 || depthToAir > 3 || worldY < trueSurfaceY - 2)
+            return false;
+
+        float vein = GetWrappedNoise3D(
+            _clayVeinNoise,
+            worldX * 0.14f,
+            worldY * 0.34f,
+            worldZ * 0.14f);
+        return vein > 0.48f;
+    }
+
+    // Gravel forms irregular, connected pockets targeting roughly 4-20 blocks
+    // from near-surface soil through the full underground rock column. The actual
+    // top surface block and beach columns are protected by the generation call site.
+    // Lower-frequency sampling makes deposits read as pockets instead of tiny specks.
+    private bool ShouldGenerateGravelVein(int worldX, int worldY, int worldZ, string hostBlockId)
+    {
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
+            return false;
+
+        if (worldY <= 3)
+            return false;
+
+        bool validHost = hostBlockId == "dirt" ||
+            hostBlockId == "sand" ||
+            hostBlockId == "soft_stone" ||
+            hostBlockId == "stone" ||
+            hostBlockId == "denser_stone" ||
+            hostBlockId == "deep_stone" ||
+            hostBlockId == "smooth_sandstone" ||
+            hostBlockId == "sandstone";
+        if (!validHost)
+            return false;
+
+        float vein = GetWrappedNoise3D(
+            _gravelVeinNoise,
+            worldX * 0.11f,
+            worldY * 0.16f,
+            worldZ * 0.11f);
+        return vein > 0.38f;
+    }
+
+    // Coal pockets use the existing ore-overlay feature. Their vertical range spans
+    // the full playable column, rather than being limited to a narrow mining band.
+    private bool ShouldGenerateCoalPocket(int worldX, int worldY, int worldZ, string hostBlockId)
+    {
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock || worldY <= 3)
+            return false;
+
+        bool validHost = hostBlockId == "soft_stone" ||
+            hostBlockId == "stone" ||
+            hostBlockId == "denser_stone" ||
+            hostBlockId == "deep_stone" ||
+            hostBlockId == "smooth_sandstone" ||
+            hostBlockId == "sandstone";
+        if (!validHost)
+            return false;
+
+        float vein = GetWrappedNoise3D(
+            _coalVeinNoise,
+            worldX * 0.20f,
+            worldY * 0.25f,
+            worldZ * 0.20f);
+        return vein > 0.48f;
+    }
+
     // Underground generation is intentionally limited to the four planned
     // geology bands. Deposits and ore features can be added after the terrain
     // foundation is stable.
     private BlockState GetUndergroundBlock(int worldX, int worldY, int worldZ)
     {
+        string blockId = GetGeologyLayerBlockId(worldX, worldY, worldZ);
+        if (GetBaseBiome(worldX, worldZ) == Biome.Desert)
+        {
+            if (blockId == "soft_stone")
+                blockId = "smooth_sandstone";
+            else if (blockId == "stone")
+                blockId = "sandstone";
+        }
+
         return new BlockState
         {
-            BlockId = GetGeologyLayerBlockId(worldX, worldY, worldZ),
+            BlockId = blockId,
             BitMask = 0xFF
         };
     }
@@ -2314,10 +2780,12 @@ public Vector3 GetWorldSpawnPosition()
         // don't all patch in exactly the same shape directly above each
         // other.
         float offset = layerIndex * 10000f;
-        float n = _geologyPatchNoise.GetNoise3D(
+        float n = GetWrappedNoise3D(
+            _geologyPatchNoise,
             (worldX + offset) * layer.PatchScale,
             worldY * layer.PatchScale,
-            (worldZ - offset) * layer.PatchScale);
+            (worldZ - offset) * layer.PatchScale,
+            layer.PatchScale);
         float u = (n + 1f) * 0.5f; // remap roughly -1..1 to roughly 0..1
 
         return PickWeightedBlockOption(layer, u);
@@ -2490,9 +2958,9 @@ public Vector3 GetWorldSpawnPosition()
             if (centerLocalY < 0 || centerLocalY >= Chunk.HEIGHT - 1) continue;
             if (centerSurfaceY <= WaterLevel) continue;
 
-            float centerTemp = _biomeTemp.GetNoise2D(centerWorldX, centerWorldZ);
-            float centerHumidity = _biomeHumid.GetNoise2D(centerWorldX, centerWorldZ);
-            Biome centerBiome = GetBiome(centerTemp, centerHumidity, centerSurfaceY);
+            float centerTemp = GetWrappedNoise2D(_biomeTemp, centerWorldX, centerWorldZ);
+            float centerHumidity = GetWrappedNoise2D(_biomeHumid, centerWorldX, centerWorldZ);
+            Biome centerBiome = GetBiome(centerTemp, centerHumidity, centerSurfaceY, centerWorldX, centerWorldZ);
             if (centerBiome == Biome.Desert || centerBiome == Biome.Beach) continue;
 
             if (chunk.GetBlock(centerX, centerLocalY, centerZ).BlockId != "grass_block")
@@ -2516,9 +2984,9 @@ public Vector3 GetWorldSpawnPosition()
                 if (localY < 0 || localY >= Chunk.HEIGHT - 1) continue;
                 if (surfaceY <= WaterLevel) continue;
 
-                float temp = _biomeTemp.GetNoise2D(worldX, worldZ);
-                float humidity = _biomeHumid.GetNoise2D(worldX, worldZ);
-                Biome biome = GetBiome(temp, humidity, surfaceY);
+                float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
+                float humidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
+                Biome biome = GetBiome(temp, humidity, surfaceY, worldX, worldZ);
                 if (biome == Biome.Desert || biome == Biome.Beach) continue;
 
                 if (chunk.GetBlock(x, localY, z).BlockId != "grass_block") continue;
@@ -2531,6 +2999,59 @@ public Vector3 GetWorldSpawnPosition()
         }
     }
 
+    private readonly RandomNumberGenerator _bambooRng = new RandomNumberGenerator();
+
+    private void GenerateDesertBamboo(Chunk chunk, Vector3I chunkPos)
+    {
+        _bambooRng.Seed = (ulong)(chunkPos.X * 92837111 ^ chunkPos.Z * 689287499 ^ chunkPos.Y * 283923481);
+
+        for (int x = 2; x < Chunk.SIZE - 2; x++)
+        {
+            for (int z = 2; z < Chunk.SIZE - 2; z++)
+            {
+                if (_bambooRng.Randf() > 0.012f)
+                    continue;
+
+                int worldX = chunkPos.X * Chunk.SIZE + x;
+                int worldZ = chunkPos.Z * Chunk.SIZE + z;
+                int surfaceY = GetSurfaceHeight(worldX, worldZ);
+                if (surfaceY <= WaterLevel ||
+                    GetBaseBiome(worldX, worldZ) != Biome.Desert)
+                    continue;
+
+                int localSurfaceY = surfaceY - chunkPos.Y * Chunk.HEIGHT;
+                if (localSurfaceY < 1 || localSurfaceY >= Chunk.HEIGHT - 5)
+                    continue;
+                if (chunk.GetBlock(x, localSurfaceY, z).BlockId != "sand")
+                    continue;
+
+                int stalkHeight = _bambooRng.RandiRange(2, 4);
+                bool clear = true;
+                for (int height = 1; height <= stalkHeight + 1; height++)
+                {
+                    if (!chunk.GetBlock(x, localSurfaceY + height, z).IsAir())
+                    {
+                        clear = false;
+                        break;
+                    }
+                }
+                if (!clear)
+                    continue;
+
+                for (int height = 1; height <= stalkHeight; height++)
+                {
+                    chunk.SetBlockInternal(
+                        x, localSurfaceY + height, z,
+                        new BlockState { BlockId = "bamboo_stick", BitMask = 0xFF });
+                }
+
+                chunk.SetBlockInternal(
+                    x, localSurfaceY + stalkHeight + 1, z,
+                    new BlockState { BlockId = "bamboo_shoot", BitMask = 0xFF });
+            }
+        }
+    }
+
     private void GenerateTrees(Chunk chunk, Vector3I chunkPos)
     {
         _treeRng.Seed = (ulong)(chunkPos.X * 73856093 ^ chunkPos.Z * 19349663 ^ chunkPos.Y * 83492791);
@@ -2539,16 +3060,16 @@ public Vector3 GetWorldSpawnPosition()
         {
             for (int z = 2; z < Chunk.SIZE - 2; z++)
             {
-                if (_treeRng.Randf() > 0.02f) continue;
-
                 int worldX = chunkPos.X * Chunk.SIZE + x;
                 int worldZ = chunkPos.Z * Chunk.SIZE + z;
+                Biome biome = GetBaseBiome(worldX, worldZ);
+                float treeChance = biome == Biome.Forest ? 0.04f : 0.02f;
+                if (_treeRng.Randf() > treeChance) continue;
 
                 int surfaceY = GetSurfaceHeight(worldX, worldZ);
-
-                float temp = _biomeTemp.GetNoise2D(worldX, worldZ);
-                float humid = _biomeHumid.GetNoise2D(worldX, worldZ);
-                Biome biome = GetBiome(temp, humid, surfaceY);
+                float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
+                float humid = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
+                biome = GetBiome(temp, humid, surfaceY, worldX, worldZ);
 
                 if (biome == Biome.Desert || biome == Biome.Beach) continue;
                 if (surfaceY <= WaterLevel) continue;
@@ -2594,9 +3115,17 @@ public Vector3 GetWorldSpawnPosition()
                 // 2x2x2 chisel mask (a half-height slab). Oak keeps full cubes.
                 byte leafMask = (isBirch || isPine) ? (byte)0x0F : (byte)0xFF;
 
-                int trunkHeight = isPine
+                int requestedTrunkHeight = isPine
                     ? 5 + _treeRng.RandiRange(0, 2)
                     : 4 + _treeRng.RandiRange(0, 2);
+
+                // The whole crown is generated inside this vertical chunk.
+                // Shorten only trees near its ceiling so the terminal leaf
+                // (especially the pine's single top leaf) is never clipped.
+                int topLeafOffset = isPine ? 4 : isBirch ? 2 : 3;
+                int maxTrunkHeight = Chunk.HEIGHT - 1 - localSurfaceY - topLeafOffset;
+                if (maxTrunkHeight < 1) continue;
+                int trunkHeight = Mathf.Min(requestedTrunkHeight, maxTrunkHeight);
 
                 for (int ty = 1; ty <= trunkHeight; ty++)
                 {
@@ -2637,13 +3166,47 @@ public Vector3 GetWorldSpawnPosition()
                     }
                 }
 
-                int trunkTopY = localSurfaceY + trunkHeight + 2;
+                // Keep the centre trunk continuous. Pine's second-to-top
+                // position is a log, not an extra leaf; birch's plus crown is
+                // one level lower and wraps around its centre log.
+                int trunkTopY = isBirch
+                    ? canopyBaseY + 2
+                    : localSurfaceY + trunkHeight + 2;
                 if (trunkTopY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
+                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState
+                    {
+                        BlockId = (isPine || isBirch) ? logId : leavesId,
+                        BitMask = 0xFF
+                    });
 
-                int topY = canopyBaseY + layerRadius.Length;
+                int topY = isBirch
+                    ? canopyBaseY + 2
+                    : canopyBaseY + layerRadius.Length;
                 if (topY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
+                {
+                    if (isBirch)
+                    {
+                        // Lower the plus by one block and retain the log in
+                        // its centre; only the four cardinal positions are leaves.
+                        foreach (Vector2I offset in new[]
+                        {
+                            new Vector2I(1, 0),
+                            new Vector2I(-1, 0),
+                            new Vector2I(0, 1),
+                            new Vector2I(0, -1)
+                        })
+                        {
+                            int bx = x + offset.X;
+                            int bz = z + offset.Y;
+                            if (bx >= 0 && bx < Chunk.SIZE && bz >= 0 && bz < Chunk.SIZE)
+                                chunk.SetBlockInternal(bx, topY, bz, new BlockState { BlockId = leavesId, BitMask = leafMask });
+                        }
+                    }
+                    else
+                    {
+                        chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
+                    }
+                }
             }
         }
     }
@@ -2657,20 +3220,20 @@ public Vector3 GetWorldSpawnPosition()
 
     public Vector3 GetLiquidFlowVectorAtWorld(Vector3I worldPos)
     {
-        return _liquidManager?.GetFlowVector(worldPos) ?? Vector3.Zero;
+        return _liquidManager?.GetFlowVector(NormalizeWorldBlockPosition(worldPos)) ?? Vector3.Zero;
     }
 
     public void NotifyLiquidChanged(Vector3I worldPos)
     {
         if (_liquidManager == null) return;
 
-        _liquidManager.Enqueue(worldPos);
-        _liquidManager.Enqueue(worldPos + new Vector3I(1, 0, 0));
-        _liquidManager.Enqueue(worldPos + new Vector3I(-1, 0, 0));
-        _liquidManager.Enqueue(worldPos + new Vector3I(0, 1, 0));
-        _liquidManager.Enqueue(worldPos + new Vector3I(0, -1, 0));
-        _liquidManager.Enqueue(worldPos + new Vector3I(0, 0, 1));
-        _liquidManager.Enqueue(worldPos + new Vector3I(0, 0, -1));
+        _liquidManager.Enqueue(NormalizeWorldBlockPosition(worldPos));
+        _liquidManager.Enqueue(NormalizeWorldBlockPosition(worldPos + new Vector3I(1, 0, 0)));
+        _liquidManager.Enqueue(NormalizeWorldBlockPosition(worldPos + new Vector3I(-1, 0, 0)));
+        _liquidManager.Enqueue(NormalizeWorldBlockPosition(worldPos + new Vector3I(0, 1, 0)));
+        _liquidManager.Enqueue(NormalizeWorldBlockPosition(worldPos + new Vector3I(0, -1, 0)));
+        _liquidManager.Enqueue(NormalizeWorldBlockPosition(worldPos + new Vector3I(0, 0, 1)));
+        _liquidManager.Enqueue(NormalizeWorldBlockPosition(worldPos + new Vector3I(0, 0, -1)));
     }
 
     public bool IsChunkWithinSimulationDistance(Vector3I chunkPosition)
@@ -2679,8 +3242,12 @@ public Vector3 GetWorldSpawnPosition()
             return false;
 
         Vector3I playerChunk = WorldToChunk(_player.GlobalPosition);
-        int dx = chunkPosition.X - playerChunk.X;
-        int dz = chunkPosition.Z - playerChunk.Z;
+        int dx = WorldType == WorldGenType.ChunkTest9x9
+            ? chunkPosition.X - playerChunk.X
+            : WrappedChunkDelta(chunkPosition.X, playerChunk.X);
+        int dz = WorldType == WorldGenType.ChunkTest9x9
+            ? chunkPosition.Z - playerChunk.Z
+            : WrappedChunkDelta(chunkPosition.Z, playerChunk.Z);
         int dy = Mathf.Abs(chunkPosition.Y - playerChunk.Y);
 
         return dx * dx + dz * dz <=
@@ -2688,8 +3255,19 @@ public Vector3 GetWorldSpawnPosition()
                dy <= SimulationVerticalRadius;
     }
 
+    private Vector3I NormalizeWorldBlockPosition(Vector3I worldPos)
+    {
+        if (WorldType == WorldGenType.ChunkTest9x9)
+            return worldPos;
+        return new Vector3I(
+            WrapWorldBlockCoordinate(worldPos.X),
+            worldPos.Y,
+            WrapWorldBlockCoordinate(worldPos.Z));
+    }
+
     public BlockState GetBlockAtWorld(Vector3I worldPos)
     {
+        worldPos = NormalizeWorldBlockPosition(worldPos);
         Vector3I chunkPos = WorldToChunk(worldPos);
         if (!_chunks.TryGetValue(chunkPos, out Chunk chunk))
             return BlockState.Air;
@@ -2705,6 +3283,7 @@ public Vector3 GetWorldSpawnPosition()
 
     public void SetBlockAtWorld(Vector3I worldPos, BlockState state)
     {
+        worldPos = NormalizeWorldBlockPosition(worldPos);
         Vector3I chunkPos = WorldToChunk(worldPos);
         if (!_chunks.TryGetValue(chunkPos, out Chunk chunk))
         {
@@ -2732,6 +3311,7 @@ public Vector3 GetWorldSpawnPosition()
     // edge of the loaded world), this silently does nothing.
     public void SetBlockAtWorldNaturalGrowth(Vector3I worldPos, BlockState state)
     {
+        worldPos = NormalizeWorldBlockPosition(worldPos);
         Vector3I chunkPos = WorldToChunk(worldPos);
         if (!_chunks.TryGetValue(chunkPos, out Chunk chunk))
             return;
