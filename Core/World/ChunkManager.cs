@@ -135,8 +135,10 @@ public partial class ChunkManager : Node3D
     // low-frequency so deposits can reach roughly twice vanilla Minecraft's
     // typical patch footprint.
     private FastNoiseLite _clayVeinNoise = new FastNoiseLite();
-    // 3D noise creates connected, irregular gravel deposits throughout the underground rock strata.
+    // 3D noise creates connected, irregular gravel pockets throughout the underground rock strata.
     private FastNoiseLite _gravelVeinNoise = new FastNoiseLite();
+    // Separate seeded field for coal ore pockets, rendered/dropped through the existing ore overlay system.
+    private FastNoiseLite _coalVeinNoise = new FastNoiseLite();
     private FastNoiseLite _cliffNoise = new FastNoiseLite();
     private FastNoiseLite _overhangNoise = new FastNoiseLite();
     private FastNoiseLite _skyIslandNoise = new FastNoiseLite();
@@ -335,6 +337,12 @@ public partial class ChunkManager : Node3D
         _gravelVeinNoise.FractalOctaves = 2;
         _gravelVeinNoise.Frequency = 1.0f;
         _gravelVeinNoise.Seed = Seed + 42;
+
+        _coalVeinNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _coalVeinNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _coalVeinNoise.FractalOctaves = 2;
+        _coalVeinNoise.Frequency = 1.0f;
+        _coalVeinNoise.Seed = Seed + 43;
 
         // Caves: two independent fields, medium-low frequency + a couple
         // of octaves so tunnels bend and branch instead of running dead
@@ -2566,6 +2574,11 @@ public Vector3 GetWorldSpawnPosition()
                             block = new BlockState { BlockId = "gravel", BitMask = 0xFF };
                         }
 
+                        // Coal keeps the host-rock texture beneath its flecks and uses
+                        // the existing ore overlay/drop system.
+                        if (ShouldGenerateCoalPocket(worldX, worldY, worldZ, block.BlockId))
+                            block.AddFeature("ore:coal");
+
                         // Clay forms broad, flattened veins in beach soil and
                         // submerged ocean-floor sediment. This runs after the
                         // normal surface material is chosen, so it replaces
@@ -2669,10 +2682,10 @@ public Vector3 GetWorldSpawnPosition()
         return vein > 0.48f;
     }
 
-    // Gravel forms irregular, connected 3D deposits from near-surface soil
-    // through the full underground rock column. The actual top surface block
-    // and beach columns are protected by the generation call site. The same
-    // seeded field is used in every chunk so veins continue across borders.
+    // Gravel forms irregular, connected pockets targeting roughly 4-20 blocks
+    // from near-surface soil through the full underground rock column. The actual
+    // top surface block and beach columns are protected by the generation call site.
+    // Lower-frequency sampling makes deposits read as pockets instead of tiny specks.
     private bool ShouldGenerateGravelVein(int worldX, int worldY, int worldZ, string hostBlockId)
     {
         if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
@@ -2694,10 +2707,34 @@ public Vector3 GetWorldSpawnPosition()
 
         float vein = GetWrappedNoise3D(
             _gravelVeinNoise,
-            worldX * 0.22f,
-            worldY * 0.30f,
-            worldZ * 0.22f);
-        return vein > 0.52f;
+            worldX * 0.11f,
+            worldY * 0.16f,
+            worldZ * 0.11f);
+        return vein > 0.38f;
+    }
+
+    // Coal pockets use the existing ore-overlay feature. Their vertical range spans
+    // the full playable column, rather than being limited to a narrow mining band.
+    private bool ShouldGenerateCoalPocket(int worldX, int worldY, int worldZ, string hostBlockId)
+    {
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock || worldY <= 3)
+            return false;
+
+        bool validHost = hostBlockId == "soft_stone" ||
+            hostBlockId == "stone" ||
+            hostBlockId == "denser_stone" ||
+            hostBlockId == "deep_stone" ||
+            hostBlockId == "smooth_sandstone" ||
+            hostBlockId == "sandstone";
+        if (!validHost)
+            return false;
+
+        float vein = GetWrappedNoise3D(
+            _coalVeinNoise,
+            worldX * 0.20f,
+            worldY * 0.25f,
+            worldZ * 0.20f);
+        return vein > 0.48f;
     }
 
     // Underground generation is intentionally limited to the four planned
