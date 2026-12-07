@@ -376,7 +376,7 @@ public partial class RecipeManager : Node
             foreach (var item in recipe.Ingredients)
                 seen[item] = seen.TryGetValue(item, out int n) ? n + 1 : 1;
             foreach (var kvp in seen)
-                result.Add(kvp.Value > 1 ? $"{kvp.Key} x{kvp.Value}" : kvp.Key);
+                result.Add(kvp.Value > 1 ? $"{GetIngredientDisplayName(kvp.Key)} x{kvp.Value}" : GetIngredientDisplayName(kvp.Key));
         }
         return result;
     }
