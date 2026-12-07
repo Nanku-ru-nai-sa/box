@@ -1391,14 +1391,13 @@ private void AddCustomShapeFaces(
     float shapeY = y + (resource.IsAxisOrientedLog ? (1.0f - height) * 0.5f : 0f);
     float shapeZ = z + (1.0f - depth) * 0.5f;
 
-    // Minecraft-style door state: facing, hinge, and open are stored
-    // on both halves. The closed panel sits 6.5 pixels off block center,
-    // against the edge nearest the player; opening rotates it around its hinge.
+    // Minecraft-style door state: facing, hinge, and open. The panel
+    // keeps its original 16-pixel length and 3-pixel thickness. Instead of
+    // rotating vertices beyond the cell, the open state selects the matching
+    // perpendicular 3/16 x 16-pixel shape inside this same block.
     bool doorOpen = false;
     bool doorHingeLeft = true;
     string doorFacing = "north";
-    Vector3 doorHinge = Vector3.Zero;
-    float doorSwingAngle = 0f;
 
     if (block.BlockId == "oak_door")
     {
@@ -1409,86 +1408,66 @@ private void AddCustomShapeFaces(
         else if (block.HasFeature("door:facing:south")) doorFacing = "south";
         else if (block.HasFeature("door:facing:west")) doorFacing = "west";
 
-        // The hinge pin sits one pixel inside the block corner. The panel
-        // is 15 pixels long from that pin, so a 90-degree swing remains
-        // completely inside this same cell instead of clipping into a neighbor.
         const float thickness = 3f / 16f;
-        const float hingeInset = 1f / 16f;
-        const float panelLength = 15f / 16f;
 
-        if (doorFacing == "north")
-        {
-            width = panelLength;
-            depth = thickness;
-            shapeX = doorHingeLeft
-                ? x + hingeInset
-                : x + 1f - hingeInset - width;
-            shapeZ = z + 1f - thickness;
-            doorHinge = new Vector3(
-                doorHingeLeft ? x + hingeInset : x + 1f - hingeInset,
-                y,
-                shapeZ);
-        }
-        else if (doorFacing == "south")
-        {
-            width = panelLength;
-            depth = thickness;
-            shapeX = doorHingeLeft
-                ? x + 1f - hingeInset - width
-                : x + hingeInset;
-            shapeZ = z;
-            doorHinge = new Vector3(
-                doorHingeLeft ? x + 1f - hingeInset : x + hingeInset,
-                y,
-                shapeZ);
-        }
-        else if (doorFacing == "east")
-        {
-            width = thickness;
-            depth = panelLength;
-            shapeX = x;
-            shapeZ = doorHingeLeft
-                ? z + hingeInset
-                : z + 1f - hingeInset - depth;
-            doorHinge = new Vector3(
-                shapeX,
-                y,
-                doorHingeLeft ? z + hingeInset : z + 1f - hingeInset);
-        }
-        else // west
-        {
-            width = thickness;
-            depth = panelLength;
-            shapeX = x + 1f - thickness;
-            shapeZ = doorHingeLeft
-                ? z + 1f - hingeInset - depth
-                : z + hingeInset;
-            doorHinge = new Vector3(
-                shapeX,
-                y,
-                doorHingeLeft ? z + 1f - hingeInset : z + hingeInset);
-        }
-
-        // The free edge swings toward the direction the door faces.
-        // This keeps the same panel vertices/UVs attached to the hinge.
-        doorSwingAngle = doorHingeLeft ? Mathf.Pi * 0.5f : -Mathf.Pi * 0.5f;
-    }
-
-    Vector3 TransformDoorVertex(Vector3 vertex)
-    {
         if (!doorOpen)
-            return vertex;
-
-        float dx = vertex.X - doorHinge.X;
-        float dz = vertex.Z - doorHinge.Z;
-        float cos = Mathf.Cos(doorSwingAngle);
-        float sin = Mathf.Sin(doorSwingAngle);
-
-        return new Vector3(
-            doorHinge.X + dx * cos + dz * sin,
-            vertex.Y,
-            doorHinge.Z - dx * sin + dz * cos
-        );
+        {
+            // Original closed placement and full 16-pixel panel length.
+            if (doorFacing == "north")
+            {
+                shapeX = x;
+                shapeZ = z + 1f - thickness;
+            }
+            else if (doorFacing == "south")
+            {
+                shapeX = x;
+                shapeZ = z;
+            }
+            else if (doorFacing == "east")
+            {
+                shapeX = x;
+                shapeZ = z;
+            }
+            else // west
+            {
+                shapeX = x + 1f - thickness;
+                shapeZ = z;
+            }
+        }
+        else
+        {
+            // Minecraft-style open shape: rotate the panel onto the
+            // perpendicular block edge, but keep its complete footprint
+            // inside this cell. The hinge chooses which side it occupies.
+            if (doorFacing == "north")
+            {
+                width = thickness;
+                depth = 1f;
+                shapeX = doorHingeLeft ? x : x + 1f - thickness;
+                shapeZ = z;
+            }
+            else if (doorFacing == "south")
+            {
+                width = thickness;
+                depth = 1f;
+                shapeX = doorHingeLeft ? x + 1f - thickness : x;
+                shapeZ = z;
+            }
+            else if (doorFacing == "east")
+            {
+                width = 1f;
+                depth = thickness;
+                shapeX = x;
+                shapeZ = doorHingeLeft ? z : z + 1f - thickness;
+            }
+            else // west
+            {
+                width = 1f;
+                depth = thickness;
+                shapeX = x;
+                shapeZ = doorHingeLeft ? z + 1f - thickness : z;
+            }
+        }
     }
 
     Texture2D topTexture = resource.TextureTop;
@@ -1587,12 +1566,6 @@ private void AddCustomShapeFaces(
 
         Vector3[] vertices = GetCustomShapeFaceVertices(
             shapeX, shapeY, shapeZ, width, height, depth, face);
-
-        if (doorOpen)
-        {
-            for (int i = 0; i < vertices.Length; i++)
-                vertices[i] = TransformDoorVertex(vertices[i]);
-        }
 
         if (isEnd)
         {
