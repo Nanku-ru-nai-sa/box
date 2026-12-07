@@ -14,7 +14,9 @@ public partial class KilnPanel : Control
     private BitmapFontLabel[] _slotCounts = new BitmapFontLabel[3];
     private ProgressBar _progress;
     private BitmapFontLabel _status;
+    private CanvasLayer _slotTooltipLayer;
     private Panel _slotTooltip;
+    private ItemTooltip _itemTooltip;
     private BitmapFontLabel _slotTooltipLabel;
     private Vector3I _worldPosition;
     private const int PanelWidth = 271;
@@ -25,6 +27,8 @@ public partial class KilnPanel : Control
         CustomMinimumSize = new Vector2(PanelWidth, 339);
         MouseFilter = MouseFilterEnum.Stop;
         BuildUi();
+        _itemTooltip = new ItemTooltip();
+        AddChild(_itemTooltip);
     }
 
     public void SetKiln(Vector3I position, List<InventorySlot> slots)
@@ -75,7 +79,7 @@ public partial class KilnPanel : Control
         bg.AddThemeStyleboxOverride("panel", style);
         AddChild(bg);
 
-        AddLabel("Kiln", new Vector2(0, -24), 10, new Color(0.8f, 0.8f, 0.8f));
+        AddLabel("Kiln", new Vector2(0, -14), 10, new Color(0.8f, 0.8f, 0.8f));
 
         CreateSlot(0, new Vector2(16, 14), "Input");
         CreateSlot(1, new Vector2(16, 136), "Fuel");
@@ -131,13 +135,16 @@ public partial class KilnPanel : Control
         {
             panel.AddThemeStyleboxOverride("panel", MakeSlotStyle(true));
             InventorySlot current = _slots.Count > index ? _slots[index] : null;
-            if (current == null || current.IsEmpty)
+            if (current != null && !current.IsEmpty)
+                _itemTooltip?.ShowFor(ItemRegistry.Instance?.GetItem(current.ItemId), panel, current.CurrentDurability);
+            else
                 ShowSlotTooltip(index, panel, tooltip);
         };
         panel.MouseExited += () =>
         {
             panel.AddThemeStyleboxOverride("panel", MakeSlotStyle(false));
             HideSlotTooltip();
+            _itemTooltip?.HideTooltip();
         };
         panel.GuiInput += (InputEvent ev) =>
         {
@@ -158,6 +165,8 @@ public partial class KilnPanel : Control
 
     private void BuildSlotTooltip()
     {
+        _slotTooltipLayer = new CanvasLayer { Layer = 101 };
+        GetTree().Root.AddChild(_slotTooltipLayer);
         _slotTooltip = new Panel();
         _slotTooltip.Visible = false;
         _slotTooltip.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -181,7 +190,7 @@ public partial class KilnPanel : Control
         _slotTooltipLabel.VerticalAlignment = VerticalAlignment.Center;
         _slotTooltipLabel.Position = new Vector2(6f, 3f);
         _slotTooltip.AddChild(_slotTooltipLabel);
-        AddChild(_slotTooltip);
+        _slotTooltipLayer.AddChild(_slotTooltip);
     }
 
     private void ShowSlotTooltip(int index, Control anchor, string label)
@@ -211,6 +220,12 @@ public partial class KilnPanel : Control
     {
         if (_slotTooltip != null)
             _slotTooltip.Visible = false;
+    }
+
+    public override void _ExitTree()
+    {
+        if (_slotTooltipLayer != null && GodotObject.IsInstanceValid(_slotTooltipLayer))
+            _slotTooltipLayer.QueueFree();
     }
 
     private BitmapFontLabel AddLabel(string text, Vector2 position, int size, Color? color = null)
