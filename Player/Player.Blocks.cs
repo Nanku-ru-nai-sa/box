@@ -142,7 +142,8 @@ public partial class Player : CharacterBody3D
             _blockOutline.Mesh = st.Commit();
         }
 
-        _blockOutline.GlobalPosition = chunk.GlobalPosition + new Vector3(cell);
+        _blockOutline.GlobalPosition = chunk.GlobalPosition +
+            new Vector3(cell.X, cell.Y, cell.Z);
         _blockOutline.Visible = true;
     }
 
