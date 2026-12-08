@@ -1532,8 +1532,11 @@ private void AddCustomShapeFaces(
     {
         sideUMin = 0.0f;
         sideUMax = 3.0f / 16.0f;
-        sideVMin = block.HasFeature("door:upper") ? 0.5f : 0.0f;
-        sideVMax = block.HasFeature("door:upper") ? 1.0f : 0.5f;
+        // The 16x32 door texture is laid out top-half first:
+        // the upper door block samples rows 0-15, and the lower block
+        // samples rows 16-31. Keep the two block halves in that order.
+        sideVMin = block.HasFeature("door:upper") ? 0.0f : 0.5f;
+        sideVMax = block.HasFeature("door:upper") ? 0.5f : 1.0f;
         topUV = new Vector4(0f, 0f, 1f, 3f / 32f);
         bottomUV = new Vector4(0f, 29f / 32f, 1f, 1f);
     }
