@@ -68,6 +68,17 @@ public partial class ItemRegistry : Node
             GD.PrintErr("ItemRegistry: BlockRegistry.Instance was still null on deferred init - block items were not registered.");
         }
 
+        // The door has a dedicated inventory artwork separate from its
+        // world-block texture. Keep the world mesh texture untouched and
+        // use this artwork for the placeable door item icon.
+        const string oakDoorItemIconPath =
+            "res://Assets/Textures/Items/block item/oak_door.png";
+        if (_items.TryGetValue("oak_door", out ItemResource oakDoorItem) &&
+            ResourceLoader.Exists(oakDoorItemIconPath))
+        {
+            oakDoorItem.Icon = ResourceLoader.Load<Texture2D>(oakDoorItemIconPath);
+        }
+
         foreach (string id in ItemCatalog.GetAllItemIds())
         {
             if (_items.ContainsKey(id)) continue;
