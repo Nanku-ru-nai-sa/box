@@ -162,7 +162,10 @@ public partial class Player : CharacterBody3D
             itemId, "beefalo_grass", StringComparison.OrdinalIgnoreCase);
         bool isPlantItem = isBeefaloGrass || (heldBlock != null &&
             (heldBlock.IsCross || heldBlock.IsFlatGround || heldBlock.IsThinItem));
-        bool isBlock = heldBlock != null && !isPlantItem;
+        // The door's hand-held appearance should be its dedicated
+        // inventory artwork, not the oversized two-block world model.
+        bool isInventorySpriteItem = itemId == "oak_door";
+        bool isBlock = heldBlock != null && !isPlantItem && !isInventorySpriteItem;
 
         Texture2D texture;
         Mesh mesh;
@@ -239,7 +242,9 @@ public partial class Player : CharacterBody3D
                 _heldItemFrontZ - PixelWorldSize * (isPlantItem ? 5f : 1f)
             );
 
-            texture = FindHeldItemTexture(itemId) ?? GetItemIcon(itemId);
+            texture = isInventorySpriteItem
+                ? (item.Icon ?? GetItemIcon(itemId))
+                : FindHeldItemTexture(itemId) ?? GetItemIcon(itemId);
             if (texture == null)
                 return;
 
