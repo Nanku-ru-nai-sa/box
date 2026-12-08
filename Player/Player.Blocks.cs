@@ -304,19 +304,64 @@ public partial class Player : CharacterBody3D
             return true;
 
         bool opening = !lower.HasFeature("door:open");
-        if (opening)
+
+        // A door directly in front of this one, facing back toward it,
+        // forms an inward-facing double-door pair. Toggle both doors from
+        // either panel so they behave like one wide entrance.
+        string facing = lower.HasFeature("door:facing:east") ? "east" :
+            lower.HasFeature("door:facing:south") ? "south" :
+            lower.HasFeature("door:facing:west") ? "west" : "north";
+        Vector3I facingOffset = facing switch
         {
-            lower.AddFeature("door:open");
-            upper.AddFeature("door:open");
-        }
-        else
+            "north" => new Vector3I(0, 0, -1),
+            "south" => new Vector3I(0, 0, 1),
+            "east" => new Vector3I(1, 0, 0),
+            _ => new Vector3I(-1, 0, 0)
+        };
+        string oppositeFacing = facing switch
         {
-            lower.RemoveFeature("door:open");
-            upper.RemoveFeature("door:open");
+            "north" => "south",
+            "south" => "north",
+            "east" => "west",
+            _ => "east"
+        };
+
+        Vector3I pairedBottomPos = bottomPos + facingOffset;
+        Vector3I pairedTopPos = pairedBottomPos + Vector3I.Up;
+        BlockState pairedLower = cm.GetBlockAtWorld(pairedBottomPos);
+        BlockState pairedUpper = cm.GetBlockAtWorld(pairedTopPos);
+        bool hasFacingPartner =
+            pairedLower.BlockId == "oak_door" &&
+            pairedUpper.BlockId == "oak_door" &&
+            pairedLower.HasFeature($"door:facing:{oppositeFacing}") &&
+            pairedUpper.HasFeature($"door:facing:{oppositeFacing}") &&
+            !pairedLower.HasFeature("door:upper");
+
+        void SetDoorOpenState(ref BlockState doorLower, ref BlockState doorUpper)
+        {
+            if (opening)
+            {
+                doorLower.AddFeature("door:open");
+                doorUpper.AddFeature("door:open");
+            }
+            else
+            {
+                doorLower.RemoveFeature("door:open");
+                doorUpper.RemoveFeature("door:open");
+            }
         }
 
+        SetDoorOpenState(ref lower, ref upper);
         cm.SetBlockAtWorld(bottomPos, lower);
         cm.SetBlockAtWorld(topPos, upper);
+
+        if (hasFacingPartner)
+        {
+            SetDoorOpenState(ref pairedLower, ref pairedUpper);
+            cm.SetBlockAtWorld(pairedBottomPos, pairedLower);
+            cm.SetBlockAtWorld(pairedTopPos, pairedUpper);
+        }
+
         return true;
     }
 
