@@ -1607,10 +1607,12 @@ private void AddCustomShapeFaces(
                     "west"  => face == FaceDirection.East,
                     _ => false
                 };
+                bool hingeRight = block.HasFeature("door:hinge:right");
+                bool flipDoorTexture = backFace ^ hingeRight;
 
                 AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
                     0f, 1f, sideVMin, sideVMax,
-                    backFace);
+                    flipDoorTexture);
             }
             else
             {
