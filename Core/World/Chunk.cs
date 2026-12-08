@@ -1637,6 +1637,13 @@ private void AddCustomShapeFaces(
 
                 bool flipDoorTexture = backFace ^ hingeRight;
 
+                // The open panel's broad faces are viewed along a
+                // perpendicular axis compared with the closed panel.
+                // Reverse the horizontal UV choice for both open faces;
+                // keep the closed-door mapping unchanged.
+                if (doorOpen)
+                    flipDoorTexture = !flipDoorTexture;
+
                 AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
                     0f, 1f, sideVMin, sideVMax,
                     flipDoorTexture);
