@@ -1580,8 +1580,15 @@ private void AddCustomShapeFaces(
             else
             {
                 Vector4 uv = positiveEnd ? topUV : bottomUV;
+                // East/west doors have their 3px thickness along X and
+                // their 16px length along Z. Rotate the end-face UV region
+                // so the 16x3 texture strip follows the long axis instead
+                // of being squeezed into the narrow edge.
+                bool rotateDoorEndUv = block.BlockId == "oak_door" &&
+                    (doorFacing == "east" || doorFacing == "west");
                 AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
-                    uv.X, uv.Z, uv.Y, uv.W);
+                    uv.X, uv.Z, uv.Y, uv.W,
+                    rotateUV90: rotateDoorEndUv);
             }
         }
         else if (block.BlockId == "oak_door")
@@ -1599,15 +1606,35 @@ private void AddCustomShapeFaces(
                 // Keep the door artwork upright on both sides. The back is
                 // mirrored horizontally so the hinge edge stays on the same
                 // physical side when viewed from either face.
-                bool backFace = doorFacing switch
-                {
-                    "north" => face == FaceDirection.South,
-                    "south" => face == FaceDirection.North,
-                    "east"  => face == FaceDirection.West,
-                    "west"  => face == FaceDirection.East,
-                    _ => false
-                };
                 bool hingeRight = block.HasFeature("door:hinge:right");
+                bool backFace;
+
+                if (doorOpen)
+                {
+                    // Once open, the broad faces rotate onto the side
+                    // edges. The face on the hinge/open-block side needs
+                    // the opposite horizontal artwork orientation.
+                    backFace = doorFacing switch
+                    {
+                        "north" => face == (hingeRight ? FaceDirection.East : FaceDirection.West),
+                        "south" => face == (hingeRight ? FaceDirection.West : FaceDirection.East),
+                        "east"  => face == (hingeRight ? FaceDirection.South : FaceDirection.North),
+                        "west"  => face == (hingeRight ? FaceDirection.North : FaceDirection.South),
+                        _ => false
+                    };
+                }
+                else
+                {
+                    backFace = doorFacing switch
+                    {
+                        "north" => face == FaceDirection.South,
+                        "south" => face == FaceDirection.North,
+                        "east"  => face == FaceDirection.West,
+                        "west"  => face == FaceDirection.East,
+                        _ => false
+                    };
+                }
+
                 bool flipDoorTexture = backFace ^ hingeRight;
 
                 AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
@@ -3765,7 +3792,8 @@ private void AddQuadUV(
     float vMin,
     float vMax,
     bool flipU = false,
-    bool flipV = false)
+    bool flipV = false,
+    bool rotateUV90 = false)
 {
     Vector2[] uvs =
     {
@@ -3774,6 +3802,20 @@ private void AddQuadUV(
         new Vector2(uMax, vMin),
         new Vector2(uMin, vMin)
     };
+
+    if (rotateUV90)
+    {
+        float uRange = uMax - uMin;
+        float vRange = vMax - vMin;
+        for (int i = 0; i < uvs.Length; i++)
+        {
+            float normalizedU = (uvs[i].X - uMin) / uRange;
+            float normalizedV = (uvs[i].Y - vMin) / vRange;
+            uvs[i] = new Vector2(
+                uMin + normalizedV * uRange,
+                vMin + normalizedU * vRange);
+        }
+    }
 
     if (flipU || flipV)
     {
