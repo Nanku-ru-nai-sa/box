@@ -351,6 +351,23 @@ public partial class Player : CharacterBody3D
             }
         }
 
+        if (hasFacingPartner)
+        {
+            // Use matching hinge sides on opposite-facing panels. Because
+            // their facing directions are reversed, this makes the leaves
+            // swing out to opposite sides like a traditional double door.
+            void SetOuterDoubleDoorHinge(ref BlockState doorLower, ref BlockState doorUpper)
+            {
+                doorLower.RemoveFeature("door:hinge:right");
+                doorUpper.RemoveFeature("door:hinge:right");
+                doorLower.AddFeature("door:hinge:left");
+                doorUpper.AddFeature("door:hinge:left");
+            }
+
+            SetOuterDoubleDoorHinge(ref lower, ref upper);
+            SetOuterDoubleDoorHinge(ref pairedLower, ref pairedUpper);
+        }
+
         SetDoorOpenState(ref lower, ref upper);
         cm.SetBlockAtWorld(bottomPos, lower);
         cm.SetBlockAtWorld(topPos, upper);
