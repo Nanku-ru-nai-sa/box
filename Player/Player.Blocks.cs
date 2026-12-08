@@ -305,36 +305,39 @@ public partial class Player : CharacterBody3D
 
         bool opening = !lower.HasFeature("door:open");
 
-        // A door directly in front of this one, facing back toward it,
-        // forms an inward-facing double-door pair. Toggle both doors from
-        // either panel so they behave like one wide entrance.
+        // A traditional double door is two adjacent panels in the same
+        // wall, both facing the same direction. Pair by checking the cells
+        // to the left and right of this door (relative to its facing).
         string facing = lower.HasFeature("door:facing:east") ? "east" :
             lower.HasFeature("door:facing:south") ? "south" :
             lower.HasFeature("door:facing:west") ? "west" : "north";
-        Vector3I facingOffset = facing switch
+        Vector3I leftOffset = facing switch
         {
-            "north" => new Vector3I(0, 0, -1),
-            "south" => new Vector3I(0, 0, 1),
-            "east" => new Vector3I(1, 0, 0),
-            _ => new Vector3I(-1, 0, 0)
+            "north" => new Vector3I(-1, 0, 0),
+            "south" => new Vector3I(1, 0, 0),
+            "east" => new Vector3I(0, 0, -1),
+            _ => new Vector3I(0, 0, 1)
         };
-        string oppositeFacing = facing switch
-        {
-            "north" => "south",
-            "south" => "north",
-            "east" => "west",
-            _ => "east"
-        };
+        Vector3I rightOffset = -leftOffset;
 
-        Vector3I pairedBottomPos = bottomPos + facingOffset;
-        Vector3I pairedTopPos = pairedBottomPos + Vector3I.Up;
+        Vector3I pairedBottomPos = bottomPos + leftOffset;
         BlockState pairedLower = cm.GetBlockAtWorld(pairedBottomPos);
+        if (pairedLower.BlockId != "oak_door" ||
+            !pairedLower.HasFeature($"door:facing:{facing}") ||
+            pairedLower.HasFeature("door:upper"))
+        {
+            pairedBottomPos = bottomPos + rightOffset;
+            pairedLower = cm.GetBlockAtWorld(pairedBottomPos);
+        }
+
+        Vector3I pairedTopPos = pairedBottomPos + Vector3I.Up;
         BlockState pairedUpper = cm.GetBlockAtWorld(pairedTopPos);
-        bool hasFacingPartner =
+        bool partnerIsLeft = pairedBottomPos == bottomPos + leftOffset;
+        bool hasSideBySidePartner =
             pairedLower.BlockId == "oak_door" &&
             pairedUpper.BlockId == "oak_door" &&
-            pairedLower.HasFeature($"door:facing:{oppositeFacing}") &&
-            pairedUpper.HasFeature($"door:facing:{oppositeFacing}") &&
+            pairedLower.HasFeature($"door:facing:{facing}") &&
+            pairedUpper.HasFeature($"door:facing:{facing}") &&
             !pairedLower.HasFeature("door:upper");
 
         void SetDoorOpenState(ref BlockState doorLower, ref BlockState doorUpper)
@@ -351,28 +354,30 @@ public partial class Player : CharacterBody3D
             }
         }
 
-        if (hasFacingPartner)
+        if (hasSideBySidePartner)
         {
-            // Use matching hinge sides on opposite-facing panels. Because
-            // their facing directions are reversed, this makes the leaves
-            // swing out to opposite sides like a traditional double door.
-            void SetOuterDoubleDoorHinge(ref BlockState doorLower, ref BlockState doorUpper)
+            // The hinges belong on the two outside edges so the panels
+            // swing away from the middle when opened.
+            void SetHinge(ref BlockState doorLower, ref BlockState doorUpper, bool hingeLeft)
             {
+                doorLower.RemoveFeature("door:hinge:left");
                 doorLower.RemoveFeature("door:hinge:right");
+                doorUpper.RemoveFeature("door:hinge:left");
                 doorUpper.RemoveFeature("door:hinge:right");
-                doorLower.AddFeature("door:hinge:left");
-                doorUpper.AddFeature("door:hinge:left");
+                string feature = hingeLeft ? "door:hinge:left" : "door:hinge:right";
+                doorLower.AddFeature(feature);
+                doorUpper.AddFeature(feature);
             }
 
-            SetOuterDoubleDoorHinge(ref lower, ref upper);
-            SetOuterDoubleDoorHinge(ref pairedLower, ref pairedUpper);
+            SetHinge(ref lower, ref upper, !partnerIsLeft);
+            SetHinge(ref pairedLower, ref pairedUpper, partnerIsLeft);
         }
 
         SetDoorOpenState(ref lower, ref upper);
         cm.SetBlockAtWorld(bottomPos, lower);
         cm.SetBlockAtWorld(topPos, upper);
 
-        if (hasFacingPartner)
+        if (hasSideBySidePartner)
         {
             SetDoorOpenState(ref pairedLower, ref pairedUpper);
             cm.SetBlockAtWorld(pairedBottomPos, pairedLower);
