@@ -6,32 +6,143 @@ public partial class Player : CharacterBody3D
     // BLOCK OUTLINE
     // =========================================================================
 
+    private string _blockOutlineShapeKey = "";
+
     private void UpdateBlockOutline()
     {
-        if (!_rayCast.IsColliding())
+        if (_rayCast == null || !_rayCast.IsColliding())
         {
             _blockOutline.Visible = false;
             return;
         }
 
-        var col = _rayCast.GetCollider() as Node;
-
-        if (col == null || !col.HasMeta("chunk"))
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
         {
             _blockOutline.Visible = false;
             return;
         }
 
-        Vector3 inside =
-            _rayCast.GetCollisionPoint()
-            - _rayCast.GetCollisionNormal() * 0.5f;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+        {
+            _blockOutline.Visible = false;
+            return;
+        }
 
-        _blockOutline.GlobalPosition = new Vector3(
-            Mathf.Floor(inside.X),
-            Mathf.Floor(inside.Y),
-            Mathf.Floor(inside.Z)
-        );
+        // Use a tiny inward offset, not half a block. Custom shapes such as
+        // doors are thin, so a 0.5 offset can select the neighboring cell.
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        BlockState block = chunk.GetBlock(cell.X, cell.Y, cell.Z);
+        if (block.IsAir())
+        {
+            _blockOutline.Visible = false;
+            return;
+        }
 
+        BlockResource resource = BlockRegistry.Instance?.GetBlock(block.BlockId);
+        Vector3 min = Vector3.Zero;
+        Vector3 max = Vector3.One;
+
+        if (resource != null && resource.IsCustomShape)
+        {
+            Vector3 size = resource.CustomShapeSize;
+            float width = Mathf.Clamp(size.X, 0.001f, 1f);
+            float height = Mathf.Clamp(size.Y, 0.001f, 1f);
+            float depth = Mathf.Clamp(size.Z, 0.001f, 1f);
+
+            if (block.BlockId == "oak_door" && (block.Rotation & 1) != 0)
+                (width, depth) = (depth, width);
+
+            if (resource.IsAxisOrientedLog)
+            {
+                int axis = block.Rotation % 3;
+                if (axis == 1)
+                    (width, height) = (height, width);
+                else if (axis == 2)
+                    (height, depth) = (depth, height);
+            }
+
+            float x = (1f - width) * 0.5f;
+            float y = resource.IsAxisOrientedLog ? (1f - height) * 0.5f : 0f;
+            float z = (1f - depth) * 0.5f;
+
+            if (block.BlockId == "oak_door")
+            {
+                bool hingeLeft = !block.HasFeature("door:hinge:right");
+                bool open = block.HasFeature("door:open");
+                string facing = block.HasFeature("door:facing:east") ? "east" :
+                    block.HasFeature("door:facing:south") ? "south" :
+                    block.HasFeature("door:facing:west") ? "west" : "north";
+                const float thickness = 3f / 16f;
+
+                if (!open)
+                {
+                    if (facing == "north") z = 1f - thickness;
+                    else if (facing == "south") z = 0f;
+                    else if (facing == "east") { x = 0f; z = 0f; }
+                    else { x = 1f - thickness; z = 0f; }
+                }
+                else if (facing == "north")
+                {
+                    width = thickness; depth = 1f;
+                    x = hingeLeft ? 0f : 1f - thickness; z = 0f;
+                }
+                else if (facing == "south")
+                {
+                    width = thickness; depth = 1f;
+                    x = hingeLeft ? 1f - thickness : 0f; z = 0f;
+                }
+                else if (facing == "east")
+                {
+                    width = 1f; depth = thickness;
+                    x = 0f; z = hingeLeft ? 0f : 1f - thickness;
+                }
+                else
+                {
+                    width = 1f; depth = thickness;
+                    x = 0f; z = hingeLeft ? 1f - thickness : 0f;
+                }
+            }
+
+            min = new Vector3(x, y, z);
+            max = min + new Vector3(width, height, depth);
+        }
+
+        string shapeKey = $"{block.BlockId}:{min}:{max}:{block.Rotation}:{string.Join(",", block.Features ?? Array.Empty<string>())}";
+        if (_blockOutlineShapeKey != shapeKey)
+        {
+            _blockOutlineShapeKey = shapeKey;
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Lines);
+            Vector3[] corners =
+            {
+                new(min.X,min.Y,min.Z), new(max.X,min.Y,min.Z),
+                new(max.X,min.Y,max.Z), new(min.X,min.Y,max.Z),
+                new(min.X,max.Y,min.Z), new(max.X,max.Y,min.Z),
+                new(max.X,max.Y,max.Z), new(min.X,max.Y,max.Z)
+            };
+            int[][] edges =
+            {
+                new[]{0,1}, new[]{1,2}, new[]{2,3}, new[]{3,0},
+                new[]{4,5}, new[]{5,6}, new[]{6,7}, new[]{7,4},
+                new[]{0,4}, new[]{1,5}, new[]{2,6}, new[]{3,7}
+            };
+            foreach (int[] edge in edges)
+            {
+                st.AddVertex(corners[edge[0]]);
+                st.AddVertex(corners[edge[1]]);
+            }
+            _blockOutline.Mesh = st.Commit();
+        }
+
+        _blockOutline.GlobalPosition = chunk.GlobalPosition + new Vector3(cell);
         _blockOutline.Visible = true;
     }
 
@@ -171,8 +282,10 @@ public partial class Player : CharacterBody3D
         if (cm == null)
             return false;
 
+        // Door panels are only 3 pixels thick. A half-block offset can
+        // jump across the panel and resolve the wrong world cell.
         Vector3 hit = _rayCast.GetCollisionPoint() -
-            _rayCast.GetCollisionNormal() * 0.5f;
+            _rayCast.GetCollisionNormal() * 0.001f;
         Vector3I pos = new Vector3I(
             Mathf.FloorToInt(hit.X),
             Mathf.FloorToInt(hit.Y),
