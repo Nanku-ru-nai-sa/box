@@ -231,21 +231,24 @@ public partial class OverlayRegistry : Node
 
         for (int mask = 1; mask <= 15; mask++)
         {
-            Image variantImage = sourceImage.Duplicate();
+            // Copy into an editable RGBA image rather than modifying the
+            // imported source directly (some import settings keep it compressed).
+            Image variantImage = Image.CreateEmpty(
+                sourceImage.GetWidth(),
+                sourceImage.GetHeight(),
+                false,
+                Image.Format.Rgba8);
 
-            // Bit 0 = upper-left, bit 1 = upper-right,
-            // bit 2 = lower-left, bit 3 = lower-right.
-            for (int quadrant = 0; quadrant < 4; quadrant++)
+            for (int py = 0; py < sourceImage.GetHeight(); py++)
             {
-                if ((mask & (1 << quadrant)) != 0)
-                    continue;
-
-                int startX = (quadrant % 2) * 8;
-                int startY = (quadrant / 2) * 8;
-                for (int py = startY; py < startY + 8; py++)
+                for (int px = 0; px < sourceImage.GetWidth(); px++)
                 {
-                    for (int px = startX; px < startX + 8; px++)
-                        variantImage.SetPixel(px, py, new Color(0, 0, 0, 0));
+                    int quadrant = (py < 8 ? 0 : 2) + (px < 8 ? 0 : 1);
+                    bool visible = quadrant < 4 && (mask & (1 << quadrant)) != 0;
+                    Color pixel = visible
+                        ? sourceImage.GetPixel(px, py)
+                        : new Color(0, 0, 0, 0);
+                    variantImage.SetPixel(px, py, pixel);
                 }
             }
 
