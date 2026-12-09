@@ -1319,6 +1319,16 @@ else if (b.BlockId is "crate" or "barrel")
             _ => _selectedBlockId
         };
 
+        string coalOreFeature = null;
+        if (_selectedBlockId.StartsWith("coal_ore_", StringComparison.Ordinal) &&
+            int.TryParse(_selectedBlockId.Substring("coal_ore_".Length), out int coalLevel) &&
+            coalLevel >= 1 && coalLevel <= 4)
+        {
+            int coalMask = OverlayRegistry.GetCoalMaskForLevel(coalLevel);
+            coalOreFeature = OverlayRegistry.GetCoalMaskFeature(coalMask);
+            placementBlockId = "stone";
+        }
+
         // Seeds: plant on the farmland block being targeted.
         if (_selectedBlockId is "wheat_seed" or "corn_seed" or "tomato_seed")
         {
@@ -1537,7 +1547,10 @@ else if (b.BlockId is "crate" or "barrel")
         {
             BlockId = placementBlockId,
             BitMask = 0xFF,
-            Rotation = placementRotation
+            Rotation = placementRotation,
+            Features = string.IsNullOrEmpty(coalOreFeature)
+                ? Array.Empty<string>()
+                : new[] { coalOreFeature }
         };
 
         if (placedResource != null && placedResource.IsLiquid)
