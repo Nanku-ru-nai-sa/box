@@ -151,7 +151,7 @@ public partial class CreativeMenu : Panel
         var tex = new TextureRect();
         tex.Texture       = GetIcon(item);
         tex.ExpandMode    = TextureRect.ExpandModeEnum.IgnoreSize;
-        tex.StretchMode   = TextureRect.StretchModeEnum.Keep;
+        tex.StretchMode   = TextureRect.StretchModeEnum.Scale;
         tex.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
         tex.MouseFilter   = Control.MouseFilterEnum.Ignore;
 
