@@ -50,6 +50,9 @@ public static class ToolDefinition
         { "deep_stone",  ToolType.Pickaxe },
         { "cobblestone", ToolType.Pickaxe },
         { "rock",        ToolType.Pickaxe },
+        { "soft_rock",   ToolType.Pickaxe },
+        { "denser_rock", ToolType.Pickaxe },
+        { "deep_rock",   ToolType.Pickaxe },
         { "obsidian",    ToolType.Pickaxe },
         { "gravel",      ToolType.Pickaxe },
         { "clay",        ToolType.Pickaxe },
@@ -58,6 +61,9 @@ public static class ToolDefinition
 
         // Axe blocks
         { "log",         ToolType.Axe },
+        { "oak_log",     ToolType.Axe },
+        { "birch_log",   ToolType.Axe },
+        { "pine_log",    ToolType.Axe },
         { "leaves",      ToolType.Axe },
         { "wood",        ToolType.Axe },
 
@@ -65,6 +71,8 @@ public static class ToolDefinition
         { "dirt",        ToolType.Shovel },
         { "grass_block", ToolType.Shovel },
         { "sand",        ToolType.Shovel },
+        { "path",        ToolType.Shovel },
+        { "dust",        ToolType.Shovel },
 
         // Hand blocks (no tool bonus, hand is always fine)
         { "rose",        ToolType.Hand },
