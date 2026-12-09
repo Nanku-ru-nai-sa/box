@@ -726,15 +726,29 @@ public partial class Player : CharacterBody3D
             return;
         }
 
-        // A held chisel removes exactly the 2x2x2 sub-block under the
-        // crosshair. The remaining bit mask is written through Chunk.SetBlock,
-        // so normal chunk persistence saves the sculpted state.
         InventorySlot selectedSlot = _inventory.Slots[MainInvSize + _selectedSlot];
         string heldItemId = selectedSlot.IsEmpty ? "" : selectedSlot.ItemId;
         ItemResource heldItemResource =
             string.IsNullOrEmpty(heldItemId)
                 ? null
                 : ItemRegistry.Instance?.GetItem(heldItemId);
+
+        // Pickaxe-class blocks cannot be mined by hand or with unrelated
+        // tools in Survival. The hammer is explicitly accepted as an
+        // effective pickaxe by ToolDefinition. Creative remains unrestricted.
+        if ((gm == null || !gm.IsCreate) &&
+            ToolDefinition.GetRequiredTool(b.BlockId) == ToolDefinition.ToolType.Pickaxe &&
+            !ToolDefinition.IsEffectiveTool(
+                ToolDefinition.GetToolType(heldItemId),
+                ToolDefinition.ToolType.Pickaxe))
+        {
+            ResetBreak();
+            return;
+        }
+
+        // A held chisel removes exactly the 2x2x2 sub-block under the
+        // crosshair. The remaining bit mask is written through Chunk.SetBlock,
+        // so normal chunk persistence saves the sculpted state.
 
         if (heldItemResource != null && heldItemResource.IsChisel)
         {
