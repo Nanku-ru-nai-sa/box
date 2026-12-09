@@ -145,7 +145,7 @@ public static class ToolDefinition
 
     private static bool IsEffectiveTool(ToolType heldTool, ToolType requiredTool)
     {
-        return heldTool == requiredTool || (requiredTool == ToolType.Pickaxe && heldTool == ToolType.Hammer);
+        return heldTool == requiredTool || (heldTool == ToolType.Hammer && requiredTool != ToolType.Hand);
     }
 
     public static float GetCombatDamage(string heldItemId)
