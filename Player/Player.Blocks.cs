@@ -151,8 +151,20 @@ public partial class Player : CharacterBody3D
     // BLOCK DROPS
     // =========================================================================
 
-    private (string ItemId, int Count) GetDrop(string blockId)
+    private (string ItemId, int Count) GetDrop(string blockId, string heldItemId = "")
     {
+        // Hammer has a refining drop table, but still uses the normal mining flow.
+        // Stone keeps its existing rock drop; rock -> gravel -> sand -> dust.
+        if (ToolDefinition.GetToolType(heldItemId) == ToolDefinition.ToolType.Hammer)
+        {
+            if (blockId is "rock" or "soft_rock" or "denser_rock" or "deep_rock")
+                return ("gravel", 1);
+            if (blockId == "gravel") return ("sand", 1);
+            if (blockId == "sand") return ("dust", 1);
+            if (blockId is "oak_log" or "birch_log" or "pine_log")
+                return (blockId.Replace("_log", "_planks"), 4);
+        }
+
         if (BlockDropManager.Instance != null &&
             BlockDropManager.Instance.TryRollDrop(
                 blockId,
@@ -1020,7 +1032,7 @@ else if (b.BlockId is "crate" or "barrel")
             var (drop, dropCount) =
                 IsTreeLeavesBlock(b.BlockId)
                     ? ((string)null, 0)
-                    : GetDrop(b.BlockId);
+                    : GetDrop(b.BlockId, _inventory.Slots[MainInvSize + _selectedSlot].IsEmpty ? "" : _inventory.Slots[MainInvSize + _selectedSlot].ItemId);
 
             Vector3 dropWorldPos =
                 chunk.GlobalPosition +
@@ -1260,6 +1272,35 @@ else if (b.BlockId is "crate" or "barrel")
                 Mathf.FloorToInt(tPos.Z)
             )
         );
+    }
+
+    // Shovel right-click converts grass or dirt into a path surface.
+    private bool TryCreatePathAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding()) return false;
+        InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (selected.IsEmpty || ToolDefinition.GetToolType(selected.ItemId) != ToolDefinition.ToolType.Shovel)
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk")) return false;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null) return false;
+        Vector3 hit = _rayCast.GetCollisionPoint() - _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = hit - chunk.GlobalPosition;
+        Vector3I cell = new(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+        BlockState target = chunk.GetBlock(cell.X, cell.Y, cell.Z);
+        if (target.BlockId != "grass_block" && target.BlockId != "dirt") return false;
+
+        ChunkManager manager = chunk.GetParent() as ChunkManager;
+        if (manager == null) return false;
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+        manager.SetBlockAtWorld(world, new BlockState("path"));
+        DamageHeldToolDurability();
+        return true;
     }
 
     // =========================================================================
