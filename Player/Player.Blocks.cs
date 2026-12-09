@@ -733,7 +733,7 @@ public partial class Player : CharacterBody3D
                 ? null
                 : ItemRegistry.Instance?.GetItem(heldItemId);
 
-        // Pickaxe-class blocks cannot be mined by hand or with unrelated
+        // Stone-family blocks cannot be mined by hand or with unrelated
         // tools in Survival. The hammer is explicitly accepted as an
         // effective pickaxe by ToolDefinition. Creative remains unrestricted.
         bool isStoneFamilyBlock = b.BlockId is
