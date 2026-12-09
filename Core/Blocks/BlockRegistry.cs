@@ -205,6 +205,20 @@ public partial class BlockRegistry : Node
         sand.TextureTop = sandTex; sand.TextureSide = sandTex; sand.TextureBottom = sandTex;
         Register(sand);
 
+        // New utility blocks. Temporary visuals reuse the closest existing
+        // textures until dedicated path/dust artwork is added.
+        var pathBlock = new BlockResource();
+        pathBlock.BlockId = "path"; pathBlock.DisplayName = "Path";
+        pathBlock.IsSolid = true; pathBlock.CanChisel = true; pathBlock.Hardness = 0.5f;
+        pathBlock.TextureTop = dirtTex; pathBlock.TextureSide = dirtTex; pathBlock.TextureBottom = dirtTex;
+        Register(pathBlock);
+
+        var dustBlock = new BlockResource();
+        dustBlock.BlockId = "dust"; dustBlock.DisplayName = "Dust";
+        dustBlock.IsSolid = true; dustBlock.CanChisel = true; dustBlock.Hardness = 0.25f;
+        dustBlock.TextureTop = sandTex; dustBlock.TextureSide = sandTex; dustBlock.TextureBottom = sandTex;
+        Register(dustBlock);
+
         var sandstone = new BlockResource();
         sandstone.BlockId = "sandstone"; sandstone.DisplayName = "Sandstone";
         sandstone.IsSolid = true; sandstone.CanChisel = true; sandstone.Hardness = 1.5f;
