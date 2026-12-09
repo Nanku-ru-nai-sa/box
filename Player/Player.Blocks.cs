@@ -673,8 +673,10 @@ public partial class Player : CharacterBody3D
 
         if (col is Mob mob)
         {
+            string heldItemId = _inventory.Slots[MainInvSize + _selectedSlot].IsEmpty
+                ? "" : _inventory.Slots[MainInvSize + _selectedSlot].ItemId;
             mob.TakeDamage(
-                UnarmedAttackDamage,
+                ToolDefinition.GetCombatDamage(heldItemId),
                 GlobalPosition
             );
 
