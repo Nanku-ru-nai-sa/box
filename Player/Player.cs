@@ -77,7 +77,7 @@ public partial class Player : CharacterBody3D
     private bool _isBreaking = false;
 
     private float _breakTimer = 0f;
-    private const float BreakInterval = 0.4f;
+    private const float BreakInterval = ToolDefinition.MiningSwingInterval;
     private float _breakSwingTimer = 0f;
     private const float BreakSwingDuration = 0.36f;
     private bool _isDropping = false;
