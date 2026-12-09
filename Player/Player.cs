@@ -3513,10 +3513,11 @@ public override void _UnhandledInput(InputEvent @event)
             return;
         }
 
-        // Middle mouse: pick block.
+        // Ctrl + middle mouse: creative state-copy block picker.
+        // Plain middle mouse keeps the existing quick-select behavior.
         if (mb.ButtonIndex == MouseButton.Middle && mb.Pressed)
         {
-            PickBlock();
+            PickBlock(mb.CtrlPressed);
             return;
         }
 
