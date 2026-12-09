@@ -118,6 +118,7 @@ public partial class ItemRegistry : Node
         RegisterBasicFlintTools();
         RegisterPilotHelmet();
         RegisterChiselItem();
+        RegisterCoalOreCreativeItems();
     }
 
     // Make the basic flint-and-stick versions available to the normal
@@ -154,6 +155,29 @@ public partial class ItemRegistry : Node
         helmet.GrantsWallClimb = true;
         helmet.GrantsDoubleJump = true;
         _items[helmet.ItemId] = helmet;
+    }
+
+    private void RegisterCoalOreCreativeItems()
+    {
+        const string coalIconPath = "res://Assets/Textures/Overlay/coal_ore.png";
+        Texture2D coalIcon = ResourceLoader.Exists(coalIconPath)
+            ? ResourceLoader.Load<Texture2D>(coalIconPath)
+            : null;
+
+        for (int level = 1; level <= 4; level++)
+        {
+            string id = $"coal_ore_{level}";
+            int pieces = level;
+            var item = new ItemResource();
+            item.ItemId = id;
+            item.DisplayName = $"Coal Ore ({pieces} Piece{(pieces == 1 ? "" : "s")})";
+            item.Description = $"Test block showing {pieces} visible 8x8 coal texture piece{(pieces == 1 ? "" : "s")}. Break it to receive {pieces} coal.";
+            item.Icon = coalIcon;
+            item.IsStackable = true;
+            item.MaxStackSize = 64;
+            item.PlacesBlockId = "stone";
+            _items[id] = item;
+        }
     }
 
     private void RegisterChiselItem()
