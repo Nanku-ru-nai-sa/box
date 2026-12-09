@@ -736,8 +736,12 @@ public partial class Player : CharacterBody3D
         // Pickaxe-class blocks cannot be mined by hand or with unrelated
         // tools in Survival. The hammer is explicitly accepted as an
         // effective pickaxe by ToolDefinition. Creative remains unrestricted.
+        bool isStoneFamilyBlock = b.BlockId is
+            "stone" or "soft_stone" or "denser_stone" or "deep_stone" or
+            "rock" or "soft_rock" or "denser_rock" or "deep_rock";
+
         if ((gm == null || !gm.IsCreate) &&
-            ToolDefinition.GetRequiredTool(b.BlockId) == ToolDefinition.ToolType.Pickaxe &&
+            isStoneFamilyBlock &&
             !ToolDefinition.IsEffectiveTool(
                 ToolDefinition.GetToolType(heldItemId),
                 ToolDefinition.ToolType.Pickaxe))
