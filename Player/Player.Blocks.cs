@@ -1294,7 +1294,7 @@ else if (b.BlockId is "crate" or "barrel")
         BlockState target = chunk.GetBlock(cell.X, cell.Y, cell.Z);
         if (target.BlockId != "grass_block" && target.BlockId != "dirt") return false;
 
-        ChunkManager manager = chunk.GetParent() as ChunkManager;
+        ChunkManager manager = ChunkManager.Instance;
         if (manager == null) return false;
         Vector3I world = new(
             chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
