@@ -16,6 +16,9 @@ using System.Collections.Generic;
 
 public static class ToolDefinition
 {
+    // The real interval used by continuous mining in Player.cs.
+    public const float MiningSwingInterval = 0.4f;
+
     public enum ToolType
     {
         Hand,
@@ -143,7 +146,7 @@ public static class ToolDefinition
         return Mathf.Max(1, Mathf.RoundToInt(baseHits / speedMod));
     }
 
-    private static bool IsEffectiveTool(ToolType heldTool, ToolType requiredTool)
+    public static bool IsEffectiveTool(ToolType heldTool, ToolType requiredTool)
     {
         return heldTool == requiredTool || (heldTool == ToolType.Hammer && requiredTool != ToolType.Hand);
     }
