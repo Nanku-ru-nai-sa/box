@@ -225,7 +225,7 @@ public partial class OverlayRegistry : Node
         if (sourceImage == null || sourceImage.IsEmpty() ||
             sourceImage.GetWidth() != 16 || sourceImage.GetHeight() != 16)
         {
-            GD.PrintErr("OverlayRegistry: coal_ore.png must be at least 16x16 for split coal.");
+            GD.PrintErr("OverlayRegistry: coal_ore.png must be exactly 16x16 for split coal.");
             return;
         }
 
