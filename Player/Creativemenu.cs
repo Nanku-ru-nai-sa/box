@@ -159,8 +159,8 @@ public partial class CreativeMenu : Panel
         // icon to the available 44px area scales each source pixel by 2.75,
         // which makes the art look uneven/warped. Use the largest integer
         // scale that fits and center the result in the slot instead.
-        int sourceWidth = Mathf.Max(1, tex.Texture.GetWidth());
-        int sourceHeight = Mathf.Max(1, tex.Texture.GetHeight());
+        int sourceWidth = tex.Texture == null ? 16 : Mathf.Max(1, tex.Texture.GetWidth());
+        int sourceHeight = tex.Texture == null ? 16 : Mathf.Max(1, tex.Texture.GetHeight());
         int pixelScale = Mathf.Max(1,
             Mathf.FloorToInt(44f / Mathf.Max(sourceWidth, sourceHeight)));
         tex.Size = new Vector2(sourceWidth * pixelScale, sourceHeight * pixelScale);
