@@ -3582,6 +3582,12 @@ public override void _UnhandledInput(InputEvent @event)
                 if (TryRightClickHarvestCrop())
                     return;
 
+                if (TryCreatePathAtCrosshair())
+                {
+                    _isPlacing = false;
+                    return;
+                }
+
                 // Use the selected hotbar slot for mob interactions.
                 Mob targetMob = GetMobUnderCrosshair();
 
