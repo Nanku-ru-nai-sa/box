@@ -1,7 +1,13 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 public partial class Player : CharacterBody3D
 {
+    // Temporary creative-only block-state copies, indexed by hotbar slot.
+    // These preserve bit masks, rotation, ore/door features and liquid state.
+    private readonly Dictionary<int, BlockState> _creativePickedBlockStates = new();
+    private readonly Dictionary<int, List<InventorySlot>> _creativePickedContainerContents = new();
+
     // =========================================================================
     // BLOCK OUTLINE
     // =========================================================================
@@ -680,6 +686,10 @@ public partial class Player : CharacterBody3D
                 GlobalPosition
             );
 
+            // A sword loses one durability for every attack hit.
+            if (ToolDefinition.GetToolType(mobHeldItemId) == ToolDefinition.ToolType.Sword)
+                DamageHeldToolDurability(1);
+
             ResetBreak();
             return;
         }
@@ -803,7 +813,7 @@ public partial class Player : CharacterBody3D
                     _breakOverlay?.ResetTarget();
                     _breakHitCount = 0;
                     _breakTargetBlockId = b.BlockId;
-                    DamageHeldToolDurability();
+                    DamageHeldToolDurability(1);
                 }
 
                 ResetBreak();
@@ -1117,7 +1127,8 @@ else if (b.BlockId is "crate" or "barrel")
             );
             _worldStats?.RecordBlockBroken();
 
-            DamageHeldToolDurability();
+            DamageHeldToolDurability(
+                GetBlockToolDurabilityCost(heldItemId, b.BlockId));
 
             ResetBreak();
         }
@@ -1217,34 +1228,45 @@ else if (b.BlockId is "crate" or "barrel")
     // TOOL DURABILITY
     // =========================================================================
 
-    private void DamageHeldToolDurability()
+    private void DamageHeldToolDurability(int amount = 1)
     {
-        var slot =
-            _inventory.Slots[
-                MainInvSize + _selectedSlot
-            ];
-
-        if (slot.IsEmpty)
+        if (_inventory?.Slots == null)
             return;
 
-        var item =
-            ItemRegistry.Instance.GetItem(
-                slot.ItemId
-            );
-
-        if (item == null ||
-            !item.HasDurability)
-        {
+        var slot = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (slot == null || slot.IsEmpty)
             return;
-        }
 
-        slot.CurrentDurability--;
+        var item = ItemRegistry.Instance?.GetItem(slot.ItemId);
+        if (item == null || !item.HasDurability)
+            return;
 
+        slot.CurrentDurability -= Mathf.Max(1, amount);
         if (slot.CurrentDurability <= 0)
             slot.Clear();
 
         FireChanged();
         RefreshAllSlotVisuals();
+    }
+
+    // Correctly used tools lose one durability; a tool used on the wrong
+    // block loses two. Hand mining does not consume tool durability.
+    private int GetBlockToolDurabilityCost(string heldItemId, string blockId)
+    {
+        var item = ItemRegistry.Instance?.GetItem(heldItemId);
+        if (item == null || !item.HasDurability)
+            return 0;
+
+        BlockResource target = BlockRegistry.Instance?.GetBlock(blockId);
+        if (item.IsChisel)
+            return target != null && target.CanChisel ? 1 : 2;
+
+        ToolDefinition.ToolType heldTool = ToolDefinition.GetToolType(heldItemId);
+        if (heldTool == ToolDefinition.ToolType.Hand)
+            return 2;
+
+        ToolDefinition.ToolType requiredTool = ToolDefinition.GetRequiredTool(blockId);
+        return ToolDefinition.IsEffectiveTool(heldTool, requiredTool) ? 1 : 2;
     }
 
     // =========================================================================
@@ -1614,7 +1636,22 @@ else if (b.BlockId is "crate" or "barrel")
                 : new[] { coalOreFeature }
         };
 
-        if (placedResource != null && placedResource.IsLiquid)
+        int creativeCopySlot = _selectedSlot;
+        bool hasCreativeStateCopy =
+            _creativePickedBlockStates.TryGetValue(creativeCopySlot, out BlockState copiedState) &&
+            copiedState.BlockId == placementBlockId &&
+            GameModeManager.Instance?.IsCreate == true;
+
+        if (hasCreativeStateCopy)
+        {
+            placedBlock = copiedState;
+            placedBlock.BlockId = placementBlockId;
+            placedBlock.Features = copiedState.Features == null
+                ? Array.Empty<string>()
+                : (string[])copiedState.Features.Clone();
+        }
+
+        if (!hasCreativeStateCopy && placedResource != null && placedResource.IsLiquid)
         {
             placedBlock.LiquidLevel = 16;
             placedBlock.LiquidSource =
@@ -1627,6 +1664,18 @@ else if (b.BlockId is "crate" or "barrel")
             Mathf.FloorToInt(localPosition.Z),
             placedBlock
         );
+
+        if (hasCreativeStateCopy &&
+            _creativePickedContainerContents.TryGetValue(creativeCopySlot, out List<InventorySlot> copiedContents))
+        {
+            Vector3I placedWorldPosition = new(
+                Mathf.FloorToInt(worldTarget.X),
+                Mathf.FloorToInt(worldTarget.Y),
+                Mathf.FloorToInt(worldTarget.Z));
+            ContainerManager.Instance?.SetContainerContents(
+                placedWorldPosition, placementBlockId, copiedContents);
+        }
+
         _worldStats?.RecordBlockPlaced();
 
         if (consume)
@@ -1637,7 +1686,27 @@ else if (b.BlockId is "crate" or "barrel")
     // PICK BLOCK
     // =========================================================================
 
-    private void PickBlock()
+    private static List<InventorySlot> CloneInventorySlots(List<InventorySlot> source)
+    {
+        var copy = new List<InventorySlot>();
+        if (source == null)
+            return copy;
+
+        foreach (InventorySlot slot in source)
+        {
+            copy.Add(slot == null ? new InventorySlot() : new InventorySlot
+            {
+                ItemId = slot.ItemId,
+                Count = slot.Count,
+                CurrentDurability = slot.CurrentDurability,
+                CustomName = slot.CustomName
+            });
+        }
+
+        return copy;
+    }
+
+    private void PickBlock(bool copyBlockState = false)
     {
         // Don't pick through UI.
         if (_inventoryOpen ||
@@ -1706,6 +1775,54 @@ else if (b.BlockId is "crate" or "barrel")
 
         if (string.IsNullOrEmpty(blockId))
             return;
+
+        if (copyBlockState)
+        {
+            // State-copy is intentionally a Create-mode testing tool.
+            if (GameModeManager.Instance?.IsCreate != true ||
+                !BlockRegistry.Instance.BlockExists(blockId))
+                return;
+
+            int hotbarIndex = MainInvSize + _selectedSlot;
+            InventorySlot destination = _inventory.Slots[hotbarIndex];
+            destination.ItemId = blockId;
+            destination.Count = 1;
+            destination.CurrentDurability = 0;
+            destination.CustomName = "";
+
+            _creativePickedBlockStates[_selectedSlot] = new BlockState
+            {
+                BlockId = block.BlockId,
+                BitMask = block.BitMask,
+                Rotation = block.Rotation,
+                Features = block.Features == null
+                    ? Array.Empty<string>()
+                    : (string[])block.Features.Clone(),
+                LiquidLevel = block.LiquidLevel,
+                LiquidFalling = block.LiquidFalling,
+                LiquidSource = block.LiquidSource
+            };
+
+            _creativePickedContainerContents.Remove(_selectedSlot);
+            Vector3I sourceWorldPosition = new(
+                Mathf.FloorToInt(targetPos.X),
+                Mathf.FloorToInt(targetPos.Y),
+                Mathf.FloorToInt(targetPos.Z));
+
+            ContainerManager containers = ContainerManager.Instance;
+            if (containers != null && blockId == ContainerManager.CrateBlockId)
+                _creativePickedContainerContents[_selectedSlot] =
+                    CloneInventorySlots(containers.GetCrateSlots(sourceWorldPosition));
+            else if (containers != null && blockId == ContainerManager.BarrelBlockId)
+                _creativePickedContainerContents[_selectedSlot] =
+                    CloneInventorySlots(containers.GetBarrelSlots(sourceWorldPosition));
+
+            SelectHotbarSlot(_selectedSlot);
+            FireChanged();
+            RefreshAllSlotVisuals();
+            ShowFeedback($"Copied {blockId} with its state");
+            return;
+        }
 
         // ---------------------------------------------------------
         // FIRST: HOTBAR
