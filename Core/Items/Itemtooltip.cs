@@ -107,18 +107,21 @@ public partial class ItemTooltip : Control
 
         // Only tools show mining/cooldown/damage rows - a raw material
         // (like flint sitting in a socket) just shows its name.
-        bool isTool = item.HasDurability && !string.IsNullOrEmpty(item.ToolType);
+        bool isTool = ToolDefinition.IsTool(item.ItemId);
 
         _miningRow.Visible   = isTool;
         _cooldownRow.Visible = isTool;
         _damageRow.Visible   = isTool;
         if (isTool)
         {
-            // Row label uses the tool's own family name (e.g. "Pickaxe: 2")
-            // rather than a generic "Pixels" label - matches the reference image.
-            _miningRow.Text   = $"{ "Pixels".PadRight(8)}: {item.MiningPower}";
-            _cooldownRow.Text = $"{ "Cooldown".PadRight(8)}: {item.CooldownSeconds:0.00}s";
-            _damageRow.Text   = $"{ "Damage".PadRight(8)}: {item.AttackDamage:0.0}";
+            // Show the same values the gameplay systems actually use.
+            // MiningPower is pixels advanced per swing with the correct tool;
+            // mining cooldown is the shared continuous-mining interval;
+            // combat damage includes the tool family's base damage and the
+            // crafted material's damage modifier.
+            _miningRow.Text   = $"{ "Pixels".PadRight(8)}: {Mathf.Max(1, item.MiningPower)}";
+            _cooldownRow.Text = $"{ "Cooldown".PadRight(8)}: {ToolDefinition.MiningSwingInterval:0.00}s";
+            _damageRow.Text   = $"{ "Damage".PadRight(8)}: {ToolDefinition.GetCombatDamage(item.ItemId):0.0}";
         }
 
         _durabilityRow.Visible = item.HasDurability;
