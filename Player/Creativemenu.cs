@@ -149,14 +149,22 @@ public partial class CreativeMenu : Panel
             MakePanelStyle(new Color(0.15f, 0.15f, 0.15f, 0.85f), new Color(0.4f, 0.4f, 0.4f)));
 
         var tex = new TextureRect();
-        tex.Texture        = GetIcon(item);
-        tex.ExpandMode     = TextureRect.ExpandModeEnum.IgnoreSize;
-        tex.StretchMode    = TextureRect.StretchModeEnum.KeepAspectCentered;
-        tex.TextureFilter  = CanvasItem.TextureFilterEnum.Nearest;
-        tex.AnchorRight    = 1f; tex.AnchorBottom = 1f;
-        tex.OffsetLeft     = 6;  tex.OffsetTop    = 6;
-        tex.OffsetRight    = -6; tex.OffsetBottom = -6;
-        tex.MouseFilter    = Control.MouseFilterEnum.Ignore;
+        tex.Texture       = GetIcon(item);
+        tex.ExpandMode    = TextureRect.ExpandModeEnum.IgnoreSize;
+        tex.StretchMode   = TextureRect.StretchModeEnum.Keep;
+        tex.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
+        tex.MouseFilter   = Control.MouseFilterEnum.Ignore;
+
+        // Keep source pixels on whole-number boundaries. Stretching a 16px
+        // icon to the available 44px area scales each source pixel by 2.75,
+        // which makes the art look uneven/warped. Use the largest integer
+        // scale that fits and center the result in the slot instead.
+        int sourceWidth = Mathf.Max(1, tex.Texture.GetWidth());
+        int sourceHeight = Mathf.Max(1, tex.Texture.GetHeight());
+        int pixelScale = Mathf.Max(1,
+            Mathf.FloorToInt(44f / Mathf.Max(sourceWidth, sourceHeight)));
+        tex.Size = new Vector2(sourceWidth * pixelScale, sourceHeight * pixelScale);
+        tex.Position = (new Vector2(SlotSize, SlotSize) - tex.Size) * 0.5f;
         slot.AddChild(tex);
 
         string capturedId = itemId;
