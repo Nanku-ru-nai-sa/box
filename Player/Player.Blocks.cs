@@ -681,14 +681,18 @@ public partial class Player : CharacterBody3D
         {
             string mobHeldItemId = _inventory.Slots[MainInvSize + _selectedSlot].IsEmpty
                 ? "" : _inventory.Slots[MainInvSize + _selectedSlot].ItemId;
-            mob.TakeDamage(
-                ToolDefinition.GetCombatDamage(mobHeldItemId),
-                GlobalPosition
-            );
+            bool wasAlive = mob.Health > 0f;
+            if (wasAlive)
+            {
+                mob.TakeDamage(
+                    ToolDefinition.GetCombatDamage(mobHeldItemId),
+                    GlobalPosition
+                );
 
-            // A sword loses one durability for every attack hit.
-            if (ToolDefinition.GetToolType(mobHeldItemId) == ToolDefinition.ToolType.Sword)
-                DamageHeldToolDurability(1);
+                // A sword loses one durability for every attack hit.
+                if (ToolDefinition.GetToolType(mobHeldItemId) == ToolDefinition.ToolType.Sword)
+                    DamageHeldToolDurability(1);
+            }
 
             ResetBreak();
             return;
@@ -876,6 +880,8 @@ public partial class Player : CharacterBody3D
 
             chunk.SetBlock(bx, by, bz, BlockState.Air);
             _worldStats?.RecordBlockBroken();
+            if (gm == null || !gm.IsCreate)
+                DamageHeldToolDurability(GetBlockToolDurabilityCost(heldItemId, b.BlockId));
             ResetBreak();
             return;
         }
@@ -1780,7 +1786,7 @@ else if (b.BlockId is "crate" or "barrel")
         {
             // State-copy is intentionally a Create-mode testing tool.
             if (GameModeManager.Instance?.IsCreate != true ||
-                !BlockRegistry.Instance.BlockExists(blockId))
+                BlockRegistry.Instance?.BlockExists(blockId) != true)
                 return;
 
             int hotbarIndex = MainInvSize + _selectedSlot;
