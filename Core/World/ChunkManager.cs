@@ -2577,7 +2577,10 @@ public Vector3 GetWorldSpawnPosition()
                         // Coal keeps the host-rock texture beneath its flecks and uses
                         // the existing ore overlay/drop system.
                         if (ShouldGenerateCoalPocket(worldX, worldY, worldZ, block.BlockId))
-                            block.AddFeature("ore:coal");
+                        {
+                            int coalMask = GetCoalOreMask(worldX, worldY, worldZ);
+                            block.AddFeature(OverlayRegistry.GetCoalMaskFeature(coalMask));
+                        }
 
                         // Clay forms broad, flattened veins in beach soil and
                         // submerged ocean-floor sediment. This runs after the
@@ -2735,6 +2738,44 @@ public Vector3 GetWorldSpawnPosition()
             worldY * 0.25f,
             worldZ * 0.20f);
         return vein > 0.48f;
+    }
+
+    // Choose one to four visible coal texture quadrants deterministically.
+    // The same world coordinate and seed always produce the same mask, so
+    // chunk rebuilds and save/load never change the displayed pieces.
+    private int GetCoalOreMask(int worldX, int worldY, int worldZ)
+    {
+        uint state = unchecked((uint)(
+            (worldX * 73856093) ^
+            (worldY * 19349663) ^
+            (worldZ * 83492791) ^
+            Seed));
+        if (state == 0)
+            state = 0xA341316Cu;
+
+        uint NextRandom()
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return state;
+        }
+
+        int pieceCount = (int)(NextRandom() % 4u) + 1;
+        int[] quadrants = { 0, 1, 2, 3 };
+
+        // Shuffle the four quadrant indices, then keep exactly 1-4.
+        for (int i = quadrants.Length - 1; i > 0; i--)
+        {
+            int j = (int)(NextRandom() % (uint)(i + 1));
+            (quadrants[i], quadrants[j]) = (quadrants[j], quadrants[i]);
+        }
+
+        int mask = 0;
+        for (int i = 0; i < pieceCount; i++)
+            mask |= 1 << quadrants[i];
+
+        return mask;
     }
 
     // Underground generation is intentionally limited to the four planned
