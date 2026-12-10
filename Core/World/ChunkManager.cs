@@ -62,6 +62,8 @@ public partial class ChunkManager : Node3D
     private Dictionary<Vector3I, Chunk> _chunks = new();
     // Dirty neighbor meshes are rebuilt gradually instead of all six
     // neighbors rebuilding together on the frame a chunk appears.
+    private readonly Queue<Chunk> _urgentChunkMeshRebuildQueue = new();
+    private readonly HashSet<Chunk> _urgentChunkMeshRebuildSet = new();
     private readonly Queue<Chunk> _chunkMeshRebuildQueue = new();
     private readonly HashSet<Chunk> _chunkMeshRebuildSet = new();
     // Guaranteed-air chunks are tracked as coordinates only. This avoids
@@ -1418,11 +1420,21 @@ public Vector2? LoadPlayerLook()
         UpdateLoadedChunkDisplayPositions();
     }
 
-    public void QueueChunkMeshRebuild(Chunk chunk)
+    public void QueueChunkMeshRebuild(Chunk chunk, bool urgent = false)
     {
         if (chunk == null ||
             !GodotObject.IsInstanceValid(chunk) ||
             !chunk.HasPendingMeshRebuild)
+            return;
+
+        if (urgent)
+        {
+            if (_urgentChunkMeshRebuildSet.Add(chunk))
+                _urgentChunkMeshRebuildQueue.Enqueue(chunk);
+            return;
+        }
+
+        if (_urgentChunkMeshRebuildSet.Contains(chunk))
             return;
 
         if (_chunkMeshRebuildSet.Add(chunk))
@@ -1431,9 +1443,23 @@ public Vector2? LoadPlayerLook()
 
     private void ProcessChunkMeshRebuildQueue()
     {
-        // At most one queued neighbor/edit mesh is rebuilt per frame. A
-        // single chunk upload can still take work, but a boundary arrival
-        // can no longer trigger six full mesh builds on the same frame.
+        // Player edits are rebuilt before background neighbor/streaming work.
+        // This bypasses the batching cooldown for the directly edited chunk,
+        // so a placed or broken block appears on the next render frame.
+        while (_urgentChunkMeshRebuildQueue.Count > 0)
+        {
+            Chunk urgent = _urgentChunkMeshRebuildQueue.Dequeue();
+            _urgentChunkMeshRebuildSet.Remove(urgent);
+
+            if (urgent == null || !GodotObject.IsInstanceValid(urgent) ||
+                !urgent.HasPendingMeshRebuild)
+                continue;
+
+            urgent.BuildMesh();
+            return;
+        }
+
+        // Keep background neighbor rebuilds throttled to one per frame.
         int queuedAtStart = _chunkMeshRebuildQueue.Count;
         for (int i = 0; i < queuedAtStart; i++)
         {
@@ -1441,7 +1467,8 @@ public Vector2? LoadPlayerLook()
             _chunkMeshRebuildSet.Remove(chunk);
 
             if (chunk == null || !GodotObject.IsInstanceValid(chunk) ||
-                !chunk.HasPendingMeshRebuild)
+                !chunk.HasPendingMeshRebuild ||
+                _urgentChunkMeshRebuildSet.Contains(chunk))
                 continue;
 
             if (!chunk.IsMeshRebuildReady)
