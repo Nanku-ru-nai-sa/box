@@ -3780,7 +3780,8 @@ if (key.Keycode == Key.Escape)
         {
             _isDropping = true;
             _dropTimer = 0f;
-            if (DropOneItem())
+            bool dropStack = Input.IsKeyPressed(Key.Ctrl);
+            if (DropOneItem(dropStack))
                 _heldItemThrowTimer = HeldItemThrowDuration;
         }
 
