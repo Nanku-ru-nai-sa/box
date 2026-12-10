@@ -1312,8 +1312,8 @@ private void OnSlotMouseEntered(int slotIndex)
             AnchorBottom = 0.5f,
             OffsetLeft = invHalfW + 10f,
             OffsetRight = invHalfW + 10f + WorkbenchPanelWidth,
-            OffsetTop = -170f + InventoryVerticalShift,
-            OffsetBottom = -140f + InventoryVerticalShift,
+            OffsetTop = -215f + InventoryVerticalShift,
+            OffsetBottom = -185f + InventoryVerticalShift,
             Visible = false
         };
         _skillTreeModeButton.AddThemeFontSizeOverride("font_size", 10);
