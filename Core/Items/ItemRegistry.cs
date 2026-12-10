@@ -119,6 +119,7 @@ public partial class ItemRegistry : Node
         RegisterPilotHelmet();
         RegisterChiselItem();
         RegisterCoalOreCreativeItems();
+        RegisterCopperOreItem();
         RegisterWand();
         RegisterLightSpeedShoes();
     }
@@ -180,6 +181,25 @@ public partial class ItemRegistry : Node
             item.PlacesBlockId = "stone";
             _items[id] = item;
         }
+    }
+
+    private void RegisterCopperOreItem()
+    {
+        if (!_items.TryGetValue("copper", out ItemResource copper))
+            copper = new ItemResource();
+
+        copper.ItemId = "copper";
+        copper.DisplayName = "Copper";
+        copper.Description = "Copper ore collected from copper deposits.";
+        copper.IsStackable = true;
+        copper.MaxStackSize = 64;
+        copper.PlacesBlockId = "";
+
+        const string iconPath = "res://Assets/Textures/Items/Copper_ore.png";
+        if (ResourceLoader.Exists(iconPath))
+            copper.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
+        _items[copper.ItemId] = copper;
     }
 
     private void RegisterWand()
