@@ -69,20 +69,62 @@ public partial class EquipmentPanel : Control
         if (string.IsNullOrEmpty(itemId))
             return null;
 
-        string[] candidatePaths =
-        {
-            $"res://Assets/Textures/Items/{itemId}.png",
-            $"res://Assets/Textures/Items/drop/{itemId}.png",
-            $"res://Assets/Textures/Items/seeds/{itemId}.png"
-        };
+        // Match Creative Menu's icon lookup: search nested item texture
+        // folders too, then use the shared unknown-item artwork as a fallback.
+        string texturePath = FindItemTexturePath(
+            "res://Assets/Textures/Items",
+            itemId);
 
-        foreach (string path in candidatePaths)
+        if (!string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath))
+            return ResourceLoader.Load<Texture2D>(texturePath);
+
+        if (itemId == "sapling")
         {
-            if (ResourceLoader.Exists(path))
-                return ResourceLoader.Load<Texture2D>(path);
+            const string plantPath = "res://Assets/Textures/Plants/sapling.png";
+            if (ResourceLoader.Exists(plantPath))
+                return ResourceLoader.Load<Texture2D>(plantPath);
         }
 
-        return null;
+        const string fallbackPath =
+            "res://Assets/Textures/Items/tool/chalk/unknown.png";
+        return ResourceLoader.Exists(fallbackPath)
+            ? ResourceLoader.Load<Texture2D>(fallbackPath)
+            : null;
+    }
+
+    private static string FindItemTexturePath(string folderPath, string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+            return "";
+
+        using DirAccess dir = DirAccess.Open(folderPath);
+        if (dir == null)
+            return "";
+
+        foreach (string fileName in dir.GetFiles())
+        {
+            if (!fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string baseName = fileName.Substring(0, fileName.Length - 4);
+            if (string.Equals(baseName, itemId, StringComparison.OrdinalIgnoreCase))
+            {
+                string fullPath = $"{folderPath}/{fileName}";
+                if (ResourceLoader.Exists(fullPath))
+                    return fullPath;
+            }
+        }
+
+        foreach (string directoryName in dir.GetDirectories())
+        {
+            string nestedPath = FindItemTexturePath(
+                $"{folderPath}/{directoryName}",
+                itemId);
+            if (!string.IsNullOrEmpty(nestedPath))
+                return nestedPath;
+        }
+
+        return "";
     }
 
     public Godot.Collections.Array GetGearSaveData()
