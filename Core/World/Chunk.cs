@@ -156,6 +156,10 @@ public partial class Chunk : Node3D
         // chunk. Queue only that neighbor for a mesh rebuild.
         NotifyBoundaryMeshChanged(x, y, z);
 
+        // Player-facing edits should not wait behind background chunk mesh
+        // rebuilds or the normal 100ms batching cooldown.
+        _chunkManager?.QueueChunkMeshRebuild(this, urgent: true);
+
         NotifyLiquidAt(x, y, z, block);
 
         TryDecayGrassBelow(x, y, z, block);
