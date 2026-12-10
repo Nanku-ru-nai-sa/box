@@ -1321,13 +1321,8 @@ private void OnSlotMouseEntered(int slotIndex)
         _equipmentLayer.CallDeferred("add_child", _skillTreeModeButton);
     }
 
-    private void ToggleSkillTreeMode()
+    private void ApplySkillTreeModeLayout()
     {
-        if (!_inventoryOpen)
-            return;
-
-        _skillTreeMode = !_skillTreeMode;
-
         float gridW =
             HotbarSize * SlotSize +
             (HotbarSize - 1) * SlotGap;
@@ -1337,7 +1332,6 @@ private void OnSlotMouseEntered(int slotIndex)
         float panelLeft = _skillTreeMode
             ? -invHalfW - 10f - WorkbenchPanelWidth
             : invHalfW + 10f;
-
         float panelRight = panelLeft + WorkbenchPanelWidth;
 
         if (_equipmentPanel != null)
@@ -1352,9 +1346,21 @@ private void OnSlotMouseEntered(int slotIndex)
             _skillTreeModeButton.OffsetRight = panelRight;
             _skillTreeModeButton.Text = _skillTreeMode ? "INVENTORY" : "SKILL TREES";
         }
+    }
+
+    private void ToggleSkillTreeMode()
+    {
+        if (!_inventoryOpen)
+            return;
+
+        _skillTreeMode = !_skillTreeMode;
+        ApplySkillTreeModeLayout();
 
         if (_inventoryScreen != null)
             _inventoryScreen.Visible = !_skillTreeMode;
+
+        if (!_skillTreeMode)
+            UpdateCraftingProximity();
 
         CallDeferred(nameof(RefreshInventorySidePanelVisibility));
     }
