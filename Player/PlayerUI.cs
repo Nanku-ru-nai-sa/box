@@ -572,10 +572,25 @@ private void OnSlotMouseEntered(int slotIndex)
         return;
     }
 
+    bool isCopiedSpecial = false;
+    string copiedInfo = null;
+    int copiedHotbarIndex = slotIndex - MainInvSize;
+    if (copiedHotbarIndex >= 0 &&
+        copiedHotbarIndex < HotbarSize &&
+        _creativePickedBlockStates.TryGetValue(copiedHotbarIndex, out BlockState copiedState) &&
+        copiedState.BlockId == slot.ItemId)
+    {
+        isCopiedSpecial = true;
+        int featureCount = copiedState.Features?.Length ?? 0;
+        copiedInfo = $"CREATIVE STATE COPY | ROTATION: {copiedState.Rotation} | MASK: 0x{copiedState.BitMask:X2} | FEATURES: {featureCount}";
+    }
+
     _invTooltip.ShowFor(
         item,
         control,
-        slot.CurrentDurability
+        slot.CurrentDurability,
+        isCopiedSpecial,
+        copiedInfo
     );
 }
 
@@ -1587,10 +1602,22 @@ private Control GetSlotControl(int slotIndex)
                 slot.ItemId
             );
 
+        bool isCopiedSpecial = false;
+        string copiedInfo = null;
+        if (_creativePickedBlockStates.TryGetValue(hotbarIdx, out BlockState copiedState) &&
+            copiedState.BlockId == slot.ItemId)
+        {
+            isCopiedSpecial = true;
+            int featureCount = copiedState.Features?.Length ?? 0;
+            copiedInfo = $"CREATIVE STATE COPY | ROTATION: {copiedState.Rotation} | MASK: 0x{copiedState.BitMask:X2} | FEATURES: {featureCount}";
+        }
+
         _hotbarTooltip.ShowFor(
             item,
             _hotbarSlots[hotbarIdx],
-            slot.CurrentDurability
+            slot.CurrentDurability,
+            isCopiedSpecial,
+            copiedInfo
         );
     }
 
