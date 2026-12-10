@@ -147,6 +147,10 @@ public partial class Player : CharacterBody3D
 
     private EquipmentPanel _equipmentPanel;
     private CanvasLayer _equipmentLayer;
+    private SkillTreePanel _skillTreePanel;
+    private BAPointsPanel _baPointsPanel;
+    private BitmapFontButton _skillTreeModeButton;
+    private bool _skillTreeMode = false;
 
     private ToolBenchPanel _toolBenchPanel;
     private KilnPanel _kilnPanel;
@@ -2320,7 +2324,7 @@ public bool IsMounted =>
         }
     }
 
-    if (_inventoryOpen)
+    if (_inventoryOpen && !_skillTreeMode)
         UpdateCraftingProximity();
 
     if (_kilnPanel != null && _kilnPanel.Visible)
@@ -3959,6 +3963,9 @@ if (key.Keycode == Key.Escape)
         _inventoryOpen =
             !_inventoryOpen;
 
+        if (!_inventoryOpen)
+            _skillTreeMode = false;
+
         // Apply visibility after deferred panel parenting / proximity updates.
         CallDeferred(nameof(RefreshInventorySidePanelVisibility));
 
@@ -3966,7 +3973,7 @@ if (key.Keycode == Key.Escape)
             _stationTabBar.Visible = _inventoryOpen;
 
         _inventoryScreen.Visible =
-            _inventoryOpen;
+            _inventoryOpen && !_skillTreeMode;
 
         if (_inventoryOpen)
         {
