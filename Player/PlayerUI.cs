@@ -1025,7 +1025,7 @@ private void OnSlotMouseEntered(int slotIndex)
         _stationTooltip.AddThemeStyleboxOverride("panel", style);
 
         _stationTooltipLabel = new BitmapFontLabel();
-        _stationTooltipLabel.PixelScale = 1;
+        _stationTooltipLabel.PixelScale = 3;
         _stationTooltipLabel.HorizontalAlignment = HorizontalAlignment.Left;
         _stationTooltipLabel.VerticalAlignment = VerticalAlignment.Center;
         _stationTooltipLabel.FontColor = new Color(0.82f, 0.82f, 0.82f);
