@@ -791,8 +791,8 @@ public partial class Player : CharacterBody3D
             return count;
 
         int remaining = count;
-        bool stackable = IsStackableItem(itemId);
         ItemResource itemResource = ItemRegistry.Instance?.GetItem(itemId);
+        bool stackable = itemResource == null || itemResource.IsStackable;
         int itemStackLimit = stackable
             ? Mathf.Max(1, Mathf.Min(
                 _inventory.MaxStackSize,
