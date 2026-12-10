@@ -103,16 +103,16 @@ public partial class ItemTooltip : Control
     // InventorySlot) - pass null (or omit) when there isn't a specific
     // instance yet (like a fresh Tool Bench craft preview), which shows
     // max/max.
-    public void ShowFor(ItemResource item, Control anchor, int? currentDurability = null)
+    public void ShowFor(ItemResource item, Control anchor, int? currentDurability = null, bool specialOverride = false, string specialInfo = null)
     {
         if (item == null) { HideTooltip(); return; }
         _anchor = anchor;
 
         _titleLabel.Text = item.DisplayName;
-        bool isSpecial = IsSpecialItem(item);
+        bool isSpecial = specialOverride || IsSpecialItem(item);
         _titleLabel.FontColor = isSpecial ? SpecialTitleColor : GetItemTitleColor(item);
         _descriptionRow.Visible = isSpecial && !string.IsNullOrWhiteSpace(item.Description);
-        _descriptionRow.Text = _descriptionRow.Visible ? item.Description : "";
+        _descriptionRow.Text = _descriptionRow.Visible ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description) : "";
 
         // Only tools show mining/cooldown/damage rows - a raw material
         // (like flint sitting in a socket) just shows its name.
