@@ -141,6 +141,8 @@ public partial class ChunkManager : Node3D
     private FastNoiseLite _gravelVeinNoise = new FastNoiseLite();
     // Separate seeded field for coal ore pockets, rendered/dropped through the existing ore overlay system.
     private FastNoiseLite _coalVeinNoise = new FastNoiseLite();
+    // Independent copper deposits use the same split-overlay system as coal.
+    private FastNoiseLite _copperVeinNoise = new FastNoiseLite();
     private FastNoiseLite _cliffNoise = new FastNoiseLite();
     private FastNoiseLite _overhangNoise = new FastNoiseLite();
     private FastNoiseLite _skyIslandNoise = new FastNoiseLite();
@@ -345,6 +347,12 @@ public partial class ChunkManager : Node3D
         _coalVeinNoise.FractalOctaves = 2;
         _coalVeinNoise.Frequency = 1.0f;
         _coalVeinNoise.Seed = Seed + 43;
+
+        _copperVeinNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _copperVeinNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _copperVeinNoise.FractalOctaves = 2;
+        _copperVeinNoise.Frequency = 1.0f;
+        _copperVeinNoise.Seed = Seed + 44;
 
         // Caves: two independent fields, medium-low frequency + a couple
         // of octaves so tunnels bend and branch instead of running dead
@@ -2753,12 +2761,18 @@ public Vector3 GetWorldSpawnPosition()
                             block = new BlockState { BlockId = "gravel", BitMask = 0xFF };
                         }
 
-                        // Coal keeps the host-rock texture beneath its flecks and uses
-                        // the existing ore overlay/drop system.
+                        // Coal and copper keep their host-rock texture beneath
+                        // 1-4 visible 8x8 ore pieces. Each cell receives at most
+                        // one ore feature so overlays and drops remain unambiguous.
                         if (ShouldGenerateCoalPocket(worldX, worldY, worldZ, block.BlockId))
                         {
                             int coalMask = GetCoalOreMask(worldX, worldY, worldZ);
                             block.AddFeature(OverlayRegistry.GetCoalMaskFeature(coalMask));
+                        }
+                        else if (ShouldGenerateCopperPocket(worldX, worldY, worldZ, block.BlockId))
+                        {
+                            int copperMask = GetCopperOreMask(worldX, worldY, worldZ);
+                            block.AddFeature(OverlayRegistry.GetCopperMaskFeature(copperMask));
                         }
 
                         // Clay forms broad, flattened veins in beach soil and
@@ -2917,6 +2931,63 @@ public Vector3 GetWorldSpawnPosition()
             worldY * 0.25f,
             worldZ * 0.20f);
         return vein > 0.48f;
+    }
+
+    // Copper uses the same host rocks, world-height range, and pocket density
+    // as coal, but an independent noise field and quadrant mask.
+    private bool ShouldGenerateCopperPocket(int worldX, int worldY, int worldZ, string hostBlockId)
+    {
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock || worldY <= 3)
+            return false;
+
+        bool validHost = hostBlockId == "soft_stone" ||
+            hostBlockId == "stone" ||
+            hostBlockId == "denser_stone" ||
+            hostBlockId == "deep_stone" ||
+            hostBlockId == "smooth_sandstone" ||
+            hostBlockId == "sandstone";
+        if (!validHost)
+            return false;
+
+        float vein = GetWrappedNoise3D(
+            _copperVeinNoise,
+            worldX * 0.20f,
+            worldY * 0.25f,
+            worldZ * 0.20f);
+        return vein > 0.48f;
+    }
+
+    private int GetCopperOreMask(int worldX, int worldY, int worldZ)
+    {
+        uint state = unchecked((uint)(
+            (worldX * 73856093) ^
+            (worldY * 19349663) ^
+            (worldZ * 83492791) ^
+            (Seed + 7919)));
+        if (state == 0)
+            state = 0xC2B2AE35u;
+
+        uint NextRandom()
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return state;
+        }
+
+        int pieceCount = (int)(NextRandom() % 4u) + 1;
+        int[] quadrants = { 0, 1, 2, 3 };
+        for (int i = quadrants.Length - 1; i > 0; i--)
+        {
+            int j = (int)(NextRandom() % (uint)(i + 1));
+            (quadrants[i], quadrants[j]) = (quadrants[j], quadrants[i]);
+        }
+
+        int mask = 0;
+        for (int i = 0; i < pieceCount; i++)
+            mask |= 1 << quadrants[i];
+
+        return mask;
     }
 
     // Choose one to four visible coal texture quadrants deterministically.
