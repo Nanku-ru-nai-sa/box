@@ -113,8 +113,18 @@ public partial class ItemTooltip : Control
         _titleLabel.Text = item.DisplayName;
         bool isSpecial = specialOverride || IsSpecialItem(item);
         _titleLabel.FontColor = isSpecial ? SpecialTitleColor : GetItemTitleColor(item);
+        Color itemTextColor = _titleLabel.FontColor;
+        bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
+        Color displayTitleColor = useColorText ? itemTextColor : new Color(0.4f, 0.85f, 0.95f);
+        Color displayInfoColor = useColorText ? itemTextColor : new Color(0.85f, 0.85f, 0.85f);
+        _titleLabel.FontColor = displayTitleColor;
         if (_tooltipStyle != null)
-            _tooltipStyle.BorderColor = _titleLabel.FontColor;
+            _tooltipStyle.BorderColor = displayTitleColor;
+        _miningRow.FontColor = displayInfoColor;
+        _cooldownRow.FontColor = displayInfoColor;
+        _damageRow.FontColor = displayInfoColor;
+        _durabilityRow.FontColor = displayInfoColor;
+        _descriptionRow.FontColor = displayInfoColor;
         _descriptionRow.Visible = isSpecial && (!string.IsNullOrWhiteSpace(specialInfo) || !string.IsNullOrWhiteSpace(item.Description));
         _descriptionRow.Text = _descriptionRow.Visible ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description) : "";
 
@@ -281,6 +291,16 @@ public partial class ItemTooltip : Control
     {
         _anchor = anchor;
         _titleLabel.Text = title ?? "";
+        bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
+        Color textColor = useColorText ? _titleLabel.FontColor : new Color(0.4f, 0.85f, 0.95f);
+        _titleLabel.FontColor = textColor;
+        if (_tooltipStyle != null)
+            _tooltipStyle.BorderColor = textColor;
+        _descriptionRow.FontColor = useColorText ? textColor : new Color(0.85f, 0.85f, 0.85f);
+        _miningRow.FontColor = _descriptionRow.FontColor;
+        _cooldownRow.FontColor = _descriptionRow.FontColor;
+        _damageRow.FontColor = _descriptionRow.FontColor;
+        _durabilityRow.FontColor = _descriptionRow.FontColor;
         _miningRow.Visible = false;
         _cooldownRow.Visible = false;
         _damageRow.Visible = false;
