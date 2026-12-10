@@ -709,11 +709,21 @@ public partial class Player : CharacterBody3D
     private void OnGearSlotInput(InputEvent ev, int slotIndex)
     {
         if (!_inventoryOpen ||
-            slotIndex != 0 ||
+            slotIndex < 0 ||
+            slotIndex >= 4 ||
             ev is not InputEventMouseButton mb ||
             !mb.Pressed ||
             mb.ButtonIndex != MouseButton.Left)
             return;
+
+        string requiredEquipSlot = slotIndex switch
+        {
+            0 => "Helmet",
+            1 => "Armor",
+            2 => "Belt",
+            3 => "Boots",
+            _ => ""
+        };
 
         string equippedId = _equipmentPanel?.GetGearSlotItem(slotIndex) ?? "";
 
@@ -739,7 +749,7 @@ public partial class Player : CharacterBody3D
             ItemResource heldGear = ItemRegistry.Instance?.GetItem(_heldSlot.ItemId);
             if (heldGear == null ||
                 !heldGear.IsEquippable ||
-                !string.Equals(heldGear.EquipSlot, "Helmet", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(heldGear.EquipSlot, requiredEquipSlot, StringComparison.OrdinalIgnoreCase))
                 return;
 
             if (!string.IsNullOrEmpty(equippedId))
@@ -1166,7 +1176,7 @@ public partial class Player : CharacterBody3D
             return;
 
         cm.LoadInventory(_inventory);
-        cm.LoadPlayerUiState(_craftingPanel, _equipmentPanel);
+        cm.LoadPlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
         _survivalProgression?.CheckInventory();
 
         // Re-apply movement bonuses from saved equipment (for example the
