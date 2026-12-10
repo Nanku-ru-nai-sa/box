@@ -19,6 +19,7 @@ public partial class ItemTooltip : Control
     private static readonly Color SpecialTitleColor = new Color(0.72f, 0.38f, 1.0f);
     private CanvasLayer     _tooltipLayer;
     private Panel           _bg;
+    private StyleBoxFlat    _tooltipStyle;
     private VBoxContainer   _vbox;
     private BitmapFontLabel _titleLabel;
     private BitmapFontLabel _miningRow;
@@ -44,6 +45,7 @@ public partial class ItemTooltip : Control
         // No CustomMinimumSize here - size is set explicitly after content
         // updates, in ResizeBackground(), based on what the text actually needs.
         var s = new StyleBoxFlat();
+        _tooltipStyle = s;
         s.BgColor         = new Color(0.05f, 0.08f, 0.10f, 0.96f);
         s.BorderColor     = new Color(0.25f, 0.65f, 0.75f); // cyan-ish, matches the reference image
         s.BorderWidthTop  = 2; s.BorderWidthBottom = 2;
@@ -111,6 +113,8 @@ public partial class ItemTooltip : Control
         _titleLabel.Text = item.DisplayName;
         bool isSpecial = specialOverride || IsSpecialItem(item);
         _titleLabel.FontColor = isSpecial ? SpecialTitleColor : GetItemTitleColor(item);
+        if (_tooltipStyle != null)
+            _tooltipStyle.BorderColor = _titleLabel.FontColor;
         _descriptionRow.Visible = isSpecial && (!string.IsNullOrWhiteSpace(specialInfo) || !string.IsNullOrWhiteSpace(item.Description));
         _descriptionRow.Text = _descriptionRow.Visible ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description) : "";
 
