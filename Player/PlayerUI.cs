@@ -1072,7 +1072,7 @@ private void OnSlotMouseEntered(int slotIndex)
         Vector2 slotPos = _stationSlots[index].GlobalPosition;
         Vector2 slotSize = _stationSlots[index].Size;
         Vector2 viewport = GetViewport().GetVisibleRect().Size;
-        float x = slotPos.X + (slotSize.X - _stationTooltip.Size.X) * 0.5f;
+        float x = slotPos.X;
         float y = slotPos.Y + slotSize.Y + 4f;
         if (y + _stationTooltip.Size.Y > viewport.Y - 4f)
             y = slotPos.Y - _stationTooltip.Size.Y - 4f;
