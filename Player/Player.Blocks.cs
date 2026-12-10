@@ -1452,7 +1452,9 @@ else if (b.BlockId is "crate" or "barrel")
 
         // Bound a pathological scan across enormous uninterrupted surfaces,
         // while allowing ordinary inventory stacks and large builds to work.
-        int maxVisited = Math.Min(65536, Math.Max(256, availableBlocks * 16));
+        int maxVisited = consumeBlocks
+            ? (int)Math.Min(65536L, Math.Max(256L, (long)availableBlocks * 16L))
+            : 65536;
 
         while (pending.Count > 0 &&
                visited.Count < maxVisited &&
