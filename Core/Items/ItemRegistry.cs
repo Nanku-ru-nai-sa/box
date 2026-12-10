@@ -119,6 +119,7 @@ public partial class ItemRegistry : Node
         RegisterPilotHelmet();
         RegisterChiselItem();
         RegisterCoalOreCreativeItems();
+        RegisterBuildersWand();
     }
 
     // Make the basic flint-and-stick versions available to the normal
@@ -178,6 +179,17 @@ public partial class ItemRegistry : Node
             item.PlacesBlockId = "stone";
             _items[id] = item;
         }
+    }
+
+    private void RegisterBuildersWand()
+    {
+        if (!_items.TryGetValue("wand", out ItemResource wand))
+            return;
+
+        wand.DisplayName = "Builder's Wand";
+        wand.Description =
+            "Extends a connected face by one layer. Right-click a solid block to place matching blocks from your inventory.";
+        wand.ToolType = "Builder";
     }
 
     private void RegisterChiselItem()
