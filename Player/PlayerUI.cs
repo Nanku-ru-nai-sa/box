@@ -555,6 +555,39 @@ private void RefreshContainerSlotVisuals()
 }
 
     
+private static string BuildCreativeStateCopyInfo(BlockState state)
+{
+    var lines = new List<string>
+    {
+        $"Rotation: {state.Rotation}",
+        $"Mask: 0x{state.BitMask:X2}"
+    };
+
+    if (state.Features != null)
+    {
+        foreach (string feature in state.Features)
+        {
+            if (string.IsNullOrWhiteSpace(feature))
+                continue;
+
+            if (feature.StartsWith("ore:", StringComparison.OrdinalIgnoreCase))
+            {
+                string ore = feature.Substring(4);
+                string displayOre = string.IsNullOrWhiteSpace(ore)
+                    ? "Unknown"
+                    : char.ToUpperInvariant(ore[0]) + ore.Substring(1);
+                lines.Add($"Overlay: {displayOre}");
+            }
+            else
+            {
+                lines.Add($"Feature: {feature}");
+            }
+        }
+    }
+
+    return string.Join("\n", lines);
+}
+
 private void OnSlotMouseEntered(int slotIndex)
 {
     if (_invTooltip == null)
@@ -588,8 +621,7 @@ private void OnSlotMouseEntered(int slotIndex)
         copiedState.BlockId == slot.ItemId)
     {
         isCopiedSpecial = true;
-        int featureCount = copiedState.Features?.Length ?? 0;
-        copiedInfo = $"CREATIVE STATE COPY | ROTATION: {copiedState.Rotation} | MASK: 0x{copiedState.BitMask:X2} | FEATURES: {featureCount}";
+        copiedInfo = BuildCreativeStateCopyInfo(copiedState);
     }
 
     _invTooltip.ShowFor(
@@ -1615,8 +1647,7 @@ private Control GetSlotControl(int slotIndex)
             copiedState.BlockId == slot.ItemId)
         {
             isCopiedSpecial = true;
-            int featureCount = copiedState.Features?.Length ?? 0;
-            copiedInfo = $"CREATIVE STATE COPY | ROTATION: {copiedState.Rotation} | MASK: 0x{copiedState.BitMask:X2} | FEATURES: {featureCount}";
+            copiedInfo = BuildCreativeStateCopyInfo(copiedState);
         }
 
         _hotbarTooltip.ShowFor(
