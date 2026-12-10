@@ -42,6 +42,7 @@ public partial class CreativeMenu : Panel
     private string _searchText     = "";
 
     private readonly Dictionary<string, Texture2D> _iconCache = new();
+    private ItemTooltip _itemTooltip;
 
     public void Init()
     {
@@ -81,6 +82,11 @@ public partial class CreativeMenu : Panel
         _grid.AddThemeConstantOverride("h_separation", SlotGap);
         _grid.AddThemeConstantOverride("v_separation", SlotGap);
         _scroll.AddChild(_grid);
+
+        
+        // Reuse the exact same styled hover tooltip as inventory and hotbar.
+        _itemTooltip = new ItemTooltip();
+        AddChild(_itemTooltip);
     }
 
     private void RefreshTabs()
@@ -139,14 +145,22 @@ public partial class CreativeMenu : Panel
         string itemId = item.ItemId;
         var slot = new Panel();
         slot.CustomMinimumSize = new Vector2(SlotSize, SlotSize);
-        slot.TooltipText       = item.DisplayName; // was the raw itemId - now the real display name
+        slot.TooltipText       = ""; // was the raw itemId - now the real display name
         slot.MouseFilter       = Control.MouseFilterEnum.Stop;
         slot.AddThemeStyleboxOverride("panel",
             MakePanelStyle(new Color(0.15f, 0.15f, 0.15f, 0.85f), new Color(0.4f, 0.4f, 0.4f)));
-        slot.MouseEntered += () => slot.AddThemeStyleboxOverride("panel",
-            MakePanelStyle(new Color(0.2f, 0.2f, 0.2f, 0.85f), new Color(0.75f, 0.75f, 0.75f)));
-        slot.MouseExited += () => slot.AddThemeStyleboxOverride("panel",
-            MakePanelStyle(new Color(0.15f, 0.15f, 0.15f, 0.85f), new Color(0.4f, 0.4f, 0.4f)));
+        slot.MouseEntered += () =>
+        {
+            slot.AddThemeStyleboxOverride("panel",
+                MakePanelStyle(new Color(0.2f, 0.2f, 0.2f, 0.85f), new Color(0.75f, 0.75f, 0.75f)));
+            _itemTooltip?.ShowFor(item, slot);
+        };
+        slot.MouseExited += () =>
+        {
+            slot.AddThemeStyleboxOverride("panel",
+                MakePanelStyle(new Color(0.15f, 0.15f, 0.15f, 0.85f), new Color(0.4f, 0.4f, 0.4f)));
+            _itemTooltip?.HideTooltip();
+        };
 
         var tex = new TextureRect();
         tex.Texture       = GetIcon(item);
