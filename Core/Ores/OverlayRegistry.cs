@@ -62,7 +62,7 @@ public partial class OverlayRegistry : Node
             ItemId = "coal",
             DropCount = 4
         });
-        RegisterCoalMaskOverlays(coalTex);
+        RegisterOreMaskOverlays(coalTex, "coal", "Coal", "coal");
 
         Register(new OverlayResource
         {
@@ -87,6 +87,7 @@ public partial class OverlayRegistry : Node
             OverlayTexture = copperTex,
             ItemId = "copper"
         });
+        RegisterOreMaskOverlays(copperTex, "copper", "Copper", "copper");
 
         Register(new OverlayResource
         {
@@ -199,7 +200,17 @@ public partial class OverlayRegistry : Node
 
     public static string GetCoalMaskFeature(int mask)
     {
-        return $"ore:coal:mask:{Mathf.Clamp(mask, 1, 15)}";
+        return GetOreMaskFeature("coal", mask);
+    }
+
+    public static string GetCopperMaskFeature(int mask)
+    {
+        return GetOreMaskFeature("copper", mask);
+    }
+
+    private static string GetOreMaskFeature(string oreId, int mask)
+    {
+        return $"ore:{oreId}:mask:{Mathf.Clamp(mask, 1, 15)}";
     }
 
     public static int GetCoalMaskForLevel(int level)
@@ -213,11 +224,15 @@ public partial class OverlayRegistry : Node
         };
     }
 
-    private void RegisterCoalMaskOverlays(Texture2D sourceTexture)
+    private void RegisterOreMaskOverlays(
+        Texture2D sourceTexture,
+        string oreId,
+        string displayName,
+        string itemId)
     {
         if (sourceTexture == null)
         {
-            GD.PrintErr("OverlayRegistry: coal_ore.png could not be loaded; split coal overlays are unavailable.");
+            GD.PrintErr($"OverlayRegistry: {oreId}_ore.png could not be loaded; split overlays are unavailable.");
             return;
         }
 
@@ -225,14 +240,12 @@ public partial class OverlayRegistry : Node
         if (sourceImage == null || sourceImage.IsEmpty() ||
             sourceImage.GetWidth() != 16 || sourceImage.GetHeight() != 16)
         {
-            GD.PrintErr("OverlayRegistry: coal_ore.png must be exactly 16x16 for split coal.");
+            GD.PrintErr($"OverlayRegistry: {oreId}_ore.png must be exactly 16x16 for split overlays.");
             return;
         }
 
         for (int mask = 1; mask <= 15; mask++)
         {
-            // Copy into an editable RGBA image rather than modifying the
-            // imported source directly (some import settings keep it compressed).
             Image variantImage = Image.CreateEmpty(
                 sourceImage.GetWidth(),
                 sourceImage.GetHeight(),
@@ -244,7 +257,7 @@ public partial class OverlayRegistry : Node
                 for (int px = 0; px < sourceImage.GetWidth(); px++)
                 {
                     int quadrant = (py < 8 ? 0 : 2) + (px < 8 ? 0 : 1);
-                    bool visible = quadrant < 4 && (mask & (1 << quadrant)) != 0;
+                    bool visible = (mask & (1 << quadrant)) != 0;
                     Color pixel = visible
                         ? sourceImage.GetPixel(px, py)
                         : new Color(0, 0, 0, 0);
@@ -252,19 +265,19 @@ public partial class OverlayRegistry : Node
                 }
             }
 
-            int pieceCount = CountCoalMaskPieces(mask);
+            int pieceCount = CountMaskPieces(mask);
             Register(new OverlayResource
             {
-                OverlayId = GetCoalMaskFeature(mask),
-                DisplayName = pieceCount == 1 ? "Coal" : $"Coal x{pieceCount}",
+                OverlayId = GetOreMaskFeature(oreId, mask),
+                DisplayName = pieceCount == 1 ? displayName : $"{displayName} x{pieceCount}",
                 OverlayTexture = ImageTexture.CreateFromImage(variantImage),
-                ItemId = "coal",
+                ItemId = itemId,
                 DropCount = pieceCount
             });
         }
     }
 
-    private static int CountCoalMaskPieces(int mask)
+    private static int CountMaskPieces(int mask)
     {
         int count = 0;
         for (int bit = 0; bit < 4; bit++)
