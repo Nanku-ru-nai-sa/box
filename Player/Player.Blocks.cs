@@ -1352,11 +1352,216 @@ else if (b.BlockId is "crate" or "barrel")
     }
 
     // =========================================================================
+    // BUILDER'S WAND
+    // =========================================================================
+
+    // Extends the clicked block's connected face by one layer. The source
+    // blocks are sampled in the plane of the clicked face, and each matching
+    // source state is copied one cell outward along the face normal.
+    private void UseBuildersWand()
+    {
+        _placeSwingTimer = PlaceSwingDuration;
+
+        GameModeManager gameMode = GameModeManager.Instance;
+        if (gameMode != null && gameMode.IsStory)
+            return;
+
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return;
+
+        Chunk hitChunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager chunkManager = hitChunk?.GetParent() as ChunkManager;
+        if (chunkManager == null)
+            return;
+
+        Vector3 hitNormal = _rayCast.GetCollisionNormal();
+        Vector3 insideHit = _rayCast.GetCollisionPoint() - hitNormal * 0.001f;
+        Vector3I clickedPosition = new(
+            Mathf.FloorToInt(insideHit.X),
+            Mathf.FloorToInt(insideHit.Y),
+            Mathf.FloorToInt(insideHit.Z));
+
+        BlockState clickedState = chunkManager.GetBlockAtWorld(clickedPosition);
+        if (clickedState.IsAir())
+            return;
+
+        BlockResource clickedResource =
+            BlockRegistry.Instance?.GetBlock(clickedState.BlockId);
+
+        // The first version is for solid buildable blocks. Liquids, plants,
+        // and multi-cell doors need different placement rules.
+        if (clickedResource == null ||
+            !clickedResource.IsSolid ||
+            clickedResource.IsLiquid ||
+            clickedState.BlockId == "oak_door")
+        {
+            ShowFeedback("Wand needs a solid block face");
+            return;
+        }
+
+        Vector3I faceNormal = GetWandFaceNormal(hitNormal);
+        if (faceNormal == Vector3I.Zero)
+            return;
+
+        bool consumeBlocks = gameMode == null || !gameMode.IsCreate;
+        int availableBlocks = consumeBlocks
+            ? _inventory.GetItemCount(clickedState.BlockId)
+            : int.MaxValue;
+
+        if (availableBlocks <= 0)
+        {
+            ShowFeedback("No matching blocks in inventory");
+            return;
+        }
+
+        // The two axes that lie within the clicked face. Flood-fill only in
+        // these directions, so the wand builds one planar layer rather than
+        // spreading into the wall or floor's depth.
+        Vector3I planeAxisA;
+        Vector3I planeAxisB;
+        if (faceNormal.X != 0)
+        {
+            planeAxisA = Vector3I.Up;
+            planeAxisB = new Vector3I(0, 0, 1);
+        }
+        else if (faceNormal.Y != 0)
+        {
+            planeAxisA = new Vector3I(1, 0, 0);
+            planeAxisB = new Vector3I(0, 0, 1);
+        }
+        else
+        {
+            planeAxisA = new Vector3I(1, 0, 0);
+            planeAxisB = Vector3I.Up;
+        }
+
+        Vector3I[] planeDirections =
+        {
+            planeAxisA, -planeAxisA, planeAxisB, -planeAxisB
+        };
+
+        var pending = new Queue<Vector3I>();
+        var visited = new HashSet<Vector3I>();
+        var placements = new List<(Vector3I Position, BlockState State)>();
+
+        pending.Enqueue(clickedPosition);
+
+        // Bound a pathological scan across enormous uninterrupted surfaces,
+        // while allowing ordinary inventory stacks and large builds to work.
+        int maxVisited = Math.Min(65536, Math.Max(256, availableBlocks * 16));
+
+        while (pending.Count > 0 &&
+               visited.Count < maxVisited &&
+               placements.Count < availableBlocks)
+        {
+            Vector3I sourcePosition = pending.Dequeue();
+            if (!visited.Add(sourcePosition))
+                continue;
+
+            BlockState sourceState = chunkManager.GetBlockAtWorld(sourcePosition);
+            if (sourceState.IsAir() ||
+                sourceState.BlockId != clickedState.BlockId)
+                continue;
+
+            Vector3I destination = sourcePosition + faceNormal;
+
+            // Never create blocks in unloaded chunks, replace existing blocks,
+            // or place a block inside the player's immediate space.
+            if (chunkManager.IsWorldPositionLoaded(destination) &&
+                chunkManager.GetBlockAtWorld(destination).IsAir())
+            {
+                Vector3 destinationCenter = new(
+                    destination.X + 0.5f,
+                    destination.Y + 0.5f,
+                    destination.Z + 0.5f);
+
+                if (destinationCenter.DistanceTo(GlobalPosition) >= 0.9f)
+                {
+                    if (sourceState.Features != null)
+                        sourceState.Features = (string[])sourceState.Features.Clone();
+
+                    placements.Add((destination, sourceState));
+                }
+            }
+
+            foreach (Vector3I direction in planeDirections)
+            {
+                Vector3I neighbor = sourcePosition + direction;
+                if (visited.Contains(neighbor))
+                    continue;
+
+                BlockState neighborState = chunkManager.GetBlockAtWorld(neighbor);
+                if (!neighborState.IsAir() &&
+                    neighborState.BlockId == clickedState.BlockId)
+                {
+                    pending.Enqueue(neighbor);
+                }
+            }
+        }
+
+        if (placements.Count == 0)
+        {
+            ShowFeedback("No open space on that face");
+            return;
+        }
+
+        int placedCount = 0;
+        foreach (var placement in placements)
+        {
+            // Recheck the destination in case another system changed it
+            // during the operation.
+            if (!chunkManager.GetBlockAtWorld(placement.Position).IsAir())
+                continue;
+
+            chunkManager.SetBlockAtWorld(placement.Position, placement.State);
+            _worldStats?.RecordBlockPlaced();
+            placedCount++;
+        }
+
+        if (consumeBlocks && placedCount > 0)
+            _inventory.RemoveItem(clickedState.BlockId, placedCount);
+
+        if (placedCount > 0)
+        {
+            string blockName = clickedResource.DisplayName;
+            ShowFeedback($"Wand placed {placedCount} {blockName}");
+        }
+    }
+
+    private static Vector3I GetWandFaceNormal(Vector3 normal)
+    {
+        if (normal.LengthSquared() < 0.0001f)
+            return Vector3I.Zero;
+
+        float x = Mathf.Abs(normal.X);
+        float y = Mathf.Abs(normal.Y);
+        float z = Mathf.Abs(normal.Z);
+
+        if (x >= y && x >= z)
+            return new Vector3I(normal.X >= 0f ? 1 : -1, 0, 0);
+
+        if (y >= x && y >= z)
+            return new Vector3I(0, normal.Y >= 0f ? 1 : -1, 0);
+
+        return new Vector3I(0, 0, normal.Z >= 0f ? 1 : -1);
+    }
+
+    // =========================================================================
     // PLACE BLOCK
     // =========================================================================
 
     private void TryPlaceBlock()
     {
+        if (_selectedBlockId == "wand")
+        {
+            UseBuildersWand();
+            return;
+        }
+
         // Restore the quick arm thrust used when attempting to place a block.
         _placeSwingTimer = PlaceSwingDuration;
 
