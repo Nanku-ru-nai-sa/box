@@ -119,7 +119,8 @@ public partial class ItemRegistry : Node
         RegisterPilotHelmet();
         RegisterChiselItem();
         RegisterCoalOreCreativeItems();
-        RegisterBuildersWand();
+        RegisterWand();
+        RegisterLightSpeedShoes();
     }
 
     // Make the basic flint-and-stick versions available to the normal
@@ -181,15 +182,40 @@ public partial class ItemRegistry : Node
         }
     }
 
-    private void RegisterBuildersWand()
+    private void RegisterWand()
     {
         if (!_items.TryGetValue("wand", out ItemResource wand))
             return;
 
-        wand.DisplayName = "Builder's Wand";
+        wand.DisplayName = "Wand";
         wand.Description =
-            "Extends a connected face by one layer. Right-click a solid block to place matching blocks from your inventory.";
-        wand.ToolType = "Builder";
+            "Right-click a solid block face to extend connected matching blocks by one layer.";
+        wand.ToolType = "Wand";
+    }
+
+    private void RegisterLightSpeedShoes()
+    {
+        var shoes = new ItemResource();
+        shoes.ItemId = "light_speed_shoes";
+        shoes.DisplayName = "Light Speed Shoes";
+        shoes.Description =
+            "Restores the faster movement speeds used before the standard movement adjustment.";
+        shoes.IsEquippable = true;
+        shoes.EquipSlot = "Boots";
+        shoes.IsStackable = false;
+        shoes.MaxStackSize = 1;
+
+        // Base movement is now Minecraft-like. These bonuses restore the
+        // exact previous Box movement values while the shoes are equipped.
+        shoes.BonusMovementSpeed = 0.683f; // 4.317 -> 5.0
+        shoes.BonusSprintSpeed = 2.388f;  // 5.612 -> 8.0
+        shoes.BonusCrouchSpeed = 1.205f;  // 1.295 -> 2.5
+
+        const string iconPath = "res://Assets/Textures/Items/drop/boot.png";
+        if (ResourceLoader.Exists(iconPath))
+            shoes.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
+        _items[shoes.ItemId] = shoes;
     }
 
     private void RegisterChiselItem()
