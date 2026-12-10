@@ -4,9 +4,9 @@ using System.Collections.Generic;
 
 public partial class Player : CharacterBody3D
 {
-    [Export] public float WalkSpeed         { get; set; } = 5f;
-    [Export] public float SprintSpeed       { get; set; } = 8f;
-    [Export] public float CrouchSpeed       { get; set; } = 2.5f;
+    [Export] public float WalkSpeed         { get; set; } = 4.317f;
+    [Export] public float SprintSpeed       { get; set; } = 5.612f;
+    [Export] public float CrouchSpeed       { get; set; } = 1.295f;
     [Export] public float JumpVelocity      { get; set; } = 6f;
     [Export] public float SprintStaminaCost { get; set; } = 1f;
     [Export] public float JumpStaminaCost   { get; set; } = 10f;
@@ -3911,7 +3911,7 @@ if (key.Keycode == Key.Escape)
 
             cm.Call("SaveModifiedChunks");
             cm.SaveInventory(_inventory);
-            cm.SavePlayerUiState(_craftingPanel, _equipmentPanel);
+            cm.SavePlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
 
             cm.SavePlayerPosition(
                 GlobalPosition,
@@ -4276,7 +4276,7 @@ if (key.Keycode == Key.Escape)
         {
             chunkManager.SaveModifiedChunks();
             chunkManager.SaveInventory(_inventory);
-            chunkManager.SavePlayerUiState(_craftingPanel, _equipmentPanel);
+            chunkManager.SavePlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
             chunkManager.SavePlayerPosition(
                 GlobalPosition,
                 Rotation.Y,
@@ -5067,8 +5067,9 @@ if (key.Keycode == Key.Escape)
         if (gear.GrantsGrapple)
             CanGrapple = true;
 
-        WalkSpeed +=
-            gear.BonusMovementSpeed;
+        WalkSpeed += gear.BonusMovementSpeed;
+        SprintSpeed += gear.BonusSprintSpeed;
+        CrouchSpeed += gear.BonusCrouchSpeed;
     }
 
     public void RemoveGearMovement(
@@ -5086,7 +5087,8 @@ if (key.Keycode == Key.Escape)
         if (gear.GrantsGrapple)
             CanGrapple = false;
 
-        WalkSpeed -=
-            gear.BonusMovementSpeed;
+        WalkSpeed -= gear.BonusMovementSpeed;
+        SprintSpeed -= gear.BonusSprintSpeed;
+        CrouchSpeed -= gear.BonusCrouchSpeed;
     }
 }
