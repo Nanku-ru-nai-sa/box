@@ -792,6 +792,12 @@ public partial class Player : CharacterBody3D
 
         int remaining = count;
         bool stackable = IsStackableItem(itemId);
+        ItemResource itemResource = ItemRegistry.Instance?.GetItem(itemId);
+        int itemStackLimit = stackable
+            ? Mathf.Max(1, Mathf.Min(
+                _inventory.MaxStackSize,
+                itemResource?.MaxStackSize ?? _inventory.MaxStackSize))
+            : 1;
 
         void TryAdd(int start, int end, bool stackOnly)
         {
@@ -805,7 +811,7 @@ public partial class Player : CharacterBody3D
                         continue;
 
                     int add = Mathf.Min(
-                        _inventory.MaxStackSize - slot.Count,
+                        itemStackLimit - slot.Count,
                         remaining
                     );
 
@@ -821,7 +827,7 @@ public partial class Player : CharacterBody3D
                         continue;
 
                     int add = stackable
-                        ? Mathf.Min(_inventory.MaxStackSize, remaining)
+                        ? Mathf.Min(itemStackLimit, remaining)
                         : 1;
 
                     slot.ItemId = itemId;
