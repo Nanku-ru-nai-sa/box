@@ -213,6 +213,36 @@ public partial class ItemTooltip : Control
                 );
                 result = result.Lerp(Colors.White, 0.16f);
             }
+            else
+            {
+                // Neutral icons (stone, paper, bone, etc.) still get a
+                // matching grey/white tint instead of falling back to cyan.
+                double neutralR = 0, neutralG = 0, neutralB = 0, neutralWeight = 0;
+                for (int y = 0; y < image.GetHeight(); y += stepY)
+                {
+                    for (int x = 0; x < image.GetWidth(); x += stepX)
+                    {
+                        Color pixel = image.GetPixel(x, y);
+                        if (pixel.A < 0.35f)
+                            continue;
+
+                        neutralR += pixel.R * pixel.A;
+                        neutralG += pixel.G * pixel.A;
+                        neutralB += pixel.B * pixel.A;
+                        neutralWeight += pixel.A;
+                    }
+                }
+
+                if (neutralWeight > 0)
+                {
+                    result = new Color(
+                        (float)(neutralR / neutralWeight),
+                        (float)(neutralG / neutralWeight),
+                        (float)(neutralB / neutralWeight)
+                    );
+                    result = result.Lerp(Colors.White, 0.2f);
+                }
+            }
         }
 
         ItemTitleColorCache[item.ItemId ?? ""] = result;
