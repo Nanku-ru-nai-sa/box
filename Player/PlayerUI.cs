@@ -1016,16 +1016,21 @@ private void OnSlotMouseEntered(int slotIndex)
             BorderWidthTop = 1,
             BorderWidthBottom = 1,
             BorderWidthLeft = 1,
-            BorderWidthRight = 1
+            BorderWidthRight = 1,
+            CornerRadiusTopLeft = 4,
+            CornerRadiusTopRight = 4,
+            CornerRadiusBottomLeft = 4,
+            CornerRadiusBottomRight = 4
         };
         _stationTooltip.AddThemeStyleboxOverride("panel", style);
 
         _stationTooltipLabel = new BitmapFontLabel();
         _stationTooltipLabel.PixelScale = 2;
-        _stationTooltipLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _stationTooltipLabel.HorizontalAlignment = HorizontalAlignment.Left;
         _stationTooltipLabel.VerticalAlignment = VerticalAlignment.Center;
         _stationTooltipLabel.FontColor = new Color(0.82f, 0.82f, 0.82f);
-        _stationTooltipLabel.Position = new Vector2(6f, 3f);
+        _stationTooltipLabel.AddThemeFontSizeOverride("font_size", 10);
+        _stationTooltipLabel.Position = new Vector2(8f, 6f);
         _stationTooltip.AddChild(_stationTooltipLabel);
 
         _craftingLayer.AddChild(_stationTooltip);
@@ -1041,9 +1046,28 @@ private void OnSlotMouseEntered(int slotIndex)
             return;
 
         _stationTooltipLabel.Text = label;
-        float width = Mathf.Max(48f, label.Length * 12f - 2f);
-        _stationTooltip.Size = new Vector2(width + 12f, 22f);
-        _stationTooltipLabel.Size = new Vector2(width, 16f);
+
+        // Match the item tooltip's color behavior: use the station item's
+        // icon color when enabled, and the standard cyan/neutral palette off.
+        Color stationColor = new Color(0.4f, 0.85f, 0.95f);
+        string stationId = _stationSlotIds[index];
+        var stationItem = !string.IsNullOrEmpty(stationId) && stationId != "default"
+            ? ItemRegistry.Instance?.GetItem(stationId)
+            : null;
+        if (stationItem != null)
+            stationColor = ItemTooltip.GetItemTitleColor(stationItem);
+
+        bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
+        Color titleColor = useColorText ? stationColor : new Color(0.4f, 0.85f, 0.95f);
+        _stationTooltipLabel.FontColor = titleColor;
+        if (_stationTooltip.GetThemeStylebox("panel") is StyleBoxFlat stationStyle)
+            stationStyle.BorderColor = titleColor;
+
+        Vector2 contentSize = _stationTooltipLabel.GetCombinedMinimumSize();
+        float width = Mathf.Max(48f, contentSize.X);
+        float height = Mathf.Max(18f, contentSize.Y);
+        _stationTooltip.Size = new Vector2(width + 16f, height + 12f);
+        _stationTooltipLabel.Size = new Vector2(width, height);
 
         Vector2 slotPos = _stationSlots[index].GlobalPosition;
         Vector2 slotSize = _stationSlots[index].Size;
