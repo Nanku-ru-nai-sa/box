@@ -187,7 +187,19 @@ public partial class ItemTooltip : Control
 
     public static Color GetItemTitleColor(ItemResource item)
     {
-        if (item == null || item.Icon == null)
+        if (item == null)
+            return new Color(0.4f, 0.85f, 0.95f);
+
+        // Tomato is deliberately vivid red even if its resource has no icon
+        // assigned during runtime registration.
+        if (string.Equals(item.ItemId, "tomato", StringComparison.OrdinalIgnoreCase))
+        {
+            Color tomatoRed = new Color(0.95f, 0.20f, 0.17f);
+            ItemTitleColorCache[item.ItemId] = tomatoRed;
+            return tomatoRed;
+        }
+
+        if (item.Icon == null)
             return new Color(0.4f, 0.85f, 0.95f);
 
         if (ItemTitleColorCache.TryGetValue(item.ItemId ?? "", out Color cached))
