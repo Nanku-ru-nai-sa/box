@@ -3964,7 +3964,10 @@ if (key.Keycode == Key.Escape)
             !_inventoryOpen;
 
         if (!_inventoryOpen)
+        {
             _skillTreeMode = false;
+            ApplySkillTreeModeLayout();
+        }
 
         // Apply visibility after deferred panel parenting / proximity updates.
         CallDeferred(nameof(RefreshInventorySidePanelVisibility));
