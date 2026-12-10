@@ -776,12 +776,74 @@ public partial class ChunkManager : Node3D
         GD.Print("Inventory loaded (including saved tool durability).");
     }
 
-    public void SavePlayerUiState(CraftingPanel craftingPanel, EquipmentPanel equipmentPanel)
+    public void SavePlayerUiState(
+        CraftingPanel craftingPanel,
+        EquipmentPanel equipmentPanel,
+        Dictionary<int, BlockState> creativeBlockStateCopies = null,
+        Dictionary<int, List<InventorySlot>> creativeContainerCopies = null)
     {
         DirAccess.MakeDirRecursiveAbsolute(PlayerSaveDirectory);
         var data = new Godot.Collections.Dictionary();
         data["crafting"] = craftingPanel?.GetSaveData() ?? new Godot.Collections.Dictionary();
         data["gear"] = equipmentPanel?.GetGearSaveData() ?? new Godot.Collections.Array();
+
+        var savedStateCopies = new Godot.Collections.Array();
+        if (creativeBlockStateCopies != null)
+        {
+            foreach (var pair in creativeBlockStateCopies)
+            {
+                BlockState state = pair.Value;
+                var saved = new Godot.Collections.Dictionary
+                {
+                    ["slot"] = pair.Key,
+                    ["id"] = state.BlockId ?? "",
+                    ["mask"] = (int)state.BitMask,
+                    ["rotation"] = (int)state.Rotation,
+                    ["liquid_level"] = (int)state.LiquidLevel,
+                    ["liquid_falling"] = state.LiquidFalling,
+                    ["liquid_source"] = state.LiquidSource
+                };
+                var features = new Godot.Collections.Array();
+                if (state.Features != null)
+                {
+                    foreach (string feature in state.Features)
+                        features.Add(feature ?? "");
+                }
+                saved["features"] = features;
+                savedStateCopies.Add(saved);
+            }
+        }
+        data["creative_state_copies"] = savedStateCopies;
+
+        var savedContainerCopies = new Godot.Collections.Array();
+        if (creativeContainerCopies != null)
+        {
+            foreach (var pair in creativeContainerCopies)
+            {
+                var savedCopy = new Godot.Collections.Dictionary
+                {
+                    ["slot"] = pair.Key
+                };
+                var savedSlots = new Godot.Collections.Array();
+                if (pair.Value != null)
+                {
+                    foreach (InventorySlot slot in pair.Value)
+                    {
+                        var savedSlot = new Godot.Collections.Dictionary
+                        {
+                            ["id"] = slot == null || slot.IsEmpty ? "" : slot.ItemId,
+                            ["count"] = slot == null || slot.IsEmpty ? 0 : slot.Count,
+                            ["durability"] = slot == null || slot.IsEmpty ? 0 : slot.CurrentDurability,
+                            ["custom_name"] = slot == null || slot.IsEmpty ? "" : slot.CustomName
+                        };
+                        savedSlots.Add(savedSlot);
+                    }
+                }
+                savedCopy["contents"] = savedSlots;
+                savedContainerCopies.Add(savedCopy);
+            }
+        }
+        data["creative_container_copies"] = savedContainerCopies;
 
         string path = PlayerSaveDirectory + "inventory_ui.json";
         using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
@@ -791,11 +853,18 @@ public partial class ChunkManager : Node3D
             return;
         }
         file.StoreString(Json.Stringify(data));
-        GD.Print("Crafting grid and equipped gear saved.");
+        GD.Print("Crafting, equipment, and creative block-copy data saved.");
     }
 
-    public void LoadPlayerUiState(CraftingPanel craftingPanel, EquipmentPanel equipmentPanel)
+    public void LoadPlayerUiState(
+        CraftingPanel craftingPanel,
+        EquipmentPanel equipmentPanel,
+        Dictionary<int, BlockState> creativeBlockStateCopies = null,
+        Dictionary<int, List<InventorySlot>> creativeContainerCopies = null)
     {
+        creativeBlockStateCopies?.Clear();
+        creativeContainerCopies?.Clear();
+
         string path = PlayerSaveDirectory + "inventory_ui.json";
         if (!FileAccess.FileExists(path)) return;
         using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
@@ -813,7 +882,90 @@ public partial class ChunkManager : Node3D
             data["gear"].VariantType == Variant.Type.Array)
             equipmentPanel.LoadGearSaveData(data["gear"].AsGodotArray());
 
-        GD.Print("Crafting grid and equipped gear loaded.");
+        if (creativeBlockStateCopies != null &&
+            data.ContainsKey("creative_state_copies") &&
+            data["creative_state_copies"].VariantType == Variant.Type.Array)
+        {
+            foreach (Variant value in data["creative_state_copies"].AsGodotArray())
+            {
+                if (value.VariantType != Variant.Type.Dictionary)
+                    continue;
+
+                var saved = value.AsGodotDictionary();
+                int slot = saved.ContainsKey("slot") ? (int)saved["slot"] : -1;
+                string id = saved.ContainsKey("id") ? (string)saved["id"] : "";
+                if (slot < 0 || string.IsNullOrEmpty(id))
+                    continue;
+
+                string[] features = System.Array.Empty<string>();
+                if (saved.ContainsKey("features") &&
+                    saved["features"].VariantType == Variant.Type.Array)
+                {
+                    var savedFeatures = saved["features"].AsGodotArray();
+                    var featureList = new List<string>();
+                    foreach (Variant feature in savedFeatures)
+                        featureList.Add((string)feature);
+                    features = featureList.ToArray();
+                }
+
+                creativeBlockStateCopies[slot] = new BlockState
+                {
+                    BlockId = id,
+                    BitMask = saved.ContainsKey("mask") ? (byte)(int)saved["mask"] : (byte)0xFF,
+                    Rotation = saved.ContainsKey("rotation") ? (byte)(int)saved["rotation"] : (byte)0,
+                    Features = features,
+                    LiquidLevel = saved.ContainsKey("liquid_level") ? (byte)(int)saved["liquid_level"] : (byte)0,
+                    LiquidFalling = saved.ContainsKey("liquid_falling") && (bool)saved["liquid_falling"],
+                    LiquidSource = saved.ContainsKey("liquid_source") && (bool)saved["liquid_source"]
+                };
+            }
+        }
+
+        if (creativeContainerCopies != null &&
+            data.ContainsKey("creative_container_copies") &&
+            data["creative_container_copies"].VariantType == Variant.Type.Array)
+        {
+            foreach (Variant value in data["creative_container_copies"].AsGodotArray())
+            {
+                if (value.VariantType != Variant.Type.Dictionary)
+                    continue;
+
+                var savedCopy = value.AsGodotDictionary();
+                int slot = savedCopy.ContainsKey("slot") ? (int)savedCopy["slot"] : -1;
+                if (slot < 0 || !savedCopy.ContainsKey("contents") ||
+                    savedCopy["contents"].VariantType != Variant.Type.Array)
+                    continue;
+
+                var contents = new List<InventorySlot>();
+                foreach (Variant slotValue in savedCopy["contents"].AsGodotArray())
+                {
+                    if (slotValue.VariantType != Variant.Type.Dictionary)
+                    {
+                        contents.Add(new InventorySlot());
+                        continue;
+                    }
+
+                    var savedSlot = slotValue.AsGodotDictionary();
+                    string itemId = savedSlot.ContainsKey("id") ? (string)savedSlot["id"] : "";
+                    int count = savedSlot.ContainsKey("count") ? (int)savedSlot["count"] : 0;
+                    var restored = new InventorySlot();
+                    if (!string.IsNullOrEmpty(itemId) && count > 0)
+                    {
+                        restored.ItemId = itemId;
+                        restored.Count = count;
+                        restored.CurrentDurability =
+                            savedSlot.ContainsKey("durability") ? (int)savedSlot["durability"] : 0;
+                        restored.CustomName =
+                            savedSlot.ContainsKey("custom_name") ? (string)savedSlot["custom_name"] : "";
+                    }
+                    contents.Add(restored);
+                }
+
+                creativeContainerCopies[slot] = contents;
+            }
+        }
+
+        GD.Print("Crafting, equipment, and creative block-copy data loaded.");
     }
 
 public void SavePlayerPosition(
