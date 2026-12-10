@@ -2284,11 +2284,17 @@ public bool IsMounted =>
         string itemId,
         int count)
     {
-        AddItemToInventory(
-            itemId,
-            count
-        );
+        ItemResource item = ItemRegistry.Instance?.GetItem(itemId);
+        int itemStackLimit = item == null || !item.IsStackable
+            ? 1
+            : Mathf.Max(1, item.MaxStackSize);
 
+        // Left-click requests one configured stack; right-click requests one.
+        int grantCount = count <= 1
+            ? 1
+            : Mathf.Min(count, itemStackLimit);
+
+        AddItemToInventory(itemId, grantCount);
         FireChanged();
     }
 
