@@ -1011,12 +1011,12 @@ private void OnSlotMouseEntered(int slotIndex)
 
         var style = new StyleBoxFlat
         {
-            BgColor = new Color(0.05f, 0.08f, 0.10f, 0.97f),
+            BgColor = new Color(0.05f, 0.08f, 0.10f, 0.96f),
             BorderColor = new Color(0.35f, 0.35f, 0.40f),
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            BorderWidthLeft = 1,
-            BorderWidthRight = 1,
+            BorderWidthTop = 2,
+            BorderWidthBottom = 2,
+            BorderWidthLeft = 2,
+            BorderWidthRight = 2,
             CornerRadiusTopLeft = 4,
             CornerRadiusTopRight = 4,
             CornerRadiusBottomLeft = 4,
@@ -1025,7 +1025,7 @@ private void OnSlotMouseEntered(int slotIndex)
         _stationTooltip.AddThemeStyleboxOverride("panel", style);
 
         _stationTooltipLabel = new BitmapFontLabel();
-        _stationTooltipLabel.PixelScale = 2;
+        _stationTooltipLabel.PixelScale = 1;
         _stationTooltipLabel.HorizontalAlignment = HorizontalAlignment.Left;
         _stationTooltipLabel.VerticalAlignment = VerticalAlignment.Center;
         _stationTooltipLabel.FontColor = new Color(0.82f, 0.82f, 0.82f);
@@ -1064,8 +1064,8 @@ private void OnSlotMouseEntered(int slotIndex)
             stationStyle.BorderColor = titleColor;
 
         Vector2 contentSize = _stationTooltipLabel.GetCombinedMinimumSize();
-        float width = Mathf.Max(48f, contentSize.X);
-        float height = Mathf.Max(18f, contentSize.Y);
+        float width = Mathf.Max(1f, contentSize.X);
+        float height = Mathf.Max(1f, contentSize.Y);
         _stationTooltip.Size = new Vector2(width + 16f, height + 12f);
         _stationTooltipLabel.Size = new Vector2(width, height);
 
