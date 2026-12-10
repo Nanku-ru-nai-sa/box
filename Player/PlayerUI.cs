@@ -1295,10 +1295,10 @@ private void OnSlotMouseEntered(int slotIndex)
 
         _equipmentLayer.CallDeferred("add_child", _equipmentPanel);
 
-        _skillTreePanel = new SkillTreePanel();
+        _skillTreePanel = new SkillTreePanel { Visible = false };
         _equipmentLayer.CallDeferred("add_child", _skillTreePanel);
 
-        _baPointsPanel = new BAPointsPanel();
+        _baPointsPanel = new BAPointsPanel { Visible = false };
         _equipmentLayer.CallDeferred("add_child", _baPointsPanel);
 
         _skillTreeModeButton = new BitmapFontButton
