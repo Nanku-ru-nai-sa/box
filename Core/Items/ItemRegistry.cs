@@ -120,6 +120,7 @@ public partial class ItemRegistry : Node
         RegisterChiselItem();
         RegisterCoalOreCreativeItems();
         RegisterCopperOreItem();
+        RegisterCopperOreCreativeItems();
         RegisterWand();
         RegisterLightSpeedShoes();
     }
@@ -200,6 +201,31 @@ public partial class ItemRegistry : Node
             copper.Icon = ResourceLoader.Load<Texture2D>(iconPath);
 
         _items[copper.ItemId] = copper;
+    }
+
+    // Matching the coal test entries, these let us spawn copper-bearing
+    // stone samples with one through four visible ore quadrants in Creative.
+    private void RegisterCopperOreCreativeItems()
+    {
+        const string copperIconPath = "res://Assets/Textures/Overlay/copper_ore.png";
+        Texture2D copperIcon = ResourceLoader.Exists(copperIconPath)
+            ? ResourceLoader.Load<Texture2D>(copperIconPath)
+            : null;
+
+        for (int level = 1; level <= 4; level++)
+        {
+            string id = $"copper_ore_{level}";
+            int pieces = level;
+            var item = new ItemResource();
+            item.ItemId = id;
+            item.DisplayName = $"Copper Ore ({pieces} Piece{(pieces == 1 ? "" : "s")})";
+            item.Description = $"Test block showing {pieces} visible 8x8 copper texture piece{(pieces == 1 ? "" : "s")}. Break it to receive {pieces} copper.";
+            item.Icon = copperIcon;
+            item.IsStackable = true;
+            item.MaxStackSize = 64;
+            item.PlacesBlockId = "stone";
+            _items[id] = item;
+        }
     }
 
     private void RegisterWand()
