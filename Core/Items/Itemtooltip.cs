@@ -27,6 +27,7 @@ public partial class ItemTooltip : Control
     private BitmapFontLabel _damageRow;
     private BitmapFontLabel _durabilityRow;
     private BitmapFontLabel _descriptionRow;
+    private readonly List<BitmapFontLabel> _extraDescriptionRows = new();
 
     public override void _Ready()
     {
@@ -127,8 +128,10 @@ public partial class ItemTooltip : Control
         _damageRow.FontColor = displayInfoColor;
         _durabilityRow.FontColor = displayInfoColor;
         _descriptionRow.FontColor = displayInfoColor;
-        _descriptionRow.Visible = isSpecial && (!string.IsNullOrWhiteSpace(specialInfo) || !string.IsNullOrWhiteSpace(item.Description));
-        _descriptionRow.Text = _descriptionRow.Visible ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description) : "";
+        string descriptionText = isSpecial
+            ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description)
+            : "";
+        SetDescriptionText(descriptionText);
 
         // Only tools show mining/cooldown/damage rows - a raw material
         // (like flint sitting in a socket) just shows its name.
@@ -308,11 +311,38 @@ public partial class ItemTooltip : Control
         _cooldownRow.Visible = false;
         _damageRow.Visible = false;
         _durabilityRow.Visible = false;
-        _descriptionRow.Visible = !string.IsNullOrEmpty(description);
-        _descriptionRow.Text = description ?? "";
+        SetDescriptionText(description);
         Visible = true;
         _bg.Visible = true;
         CallDeferred(nameof(ResizeBackground));
+    }
+
+    private void SetDescriptionText(string text)
+    {
+        foreach (var row in _extraDescriptionRows)
+        {
+            if (GodotObject.IsInstanceValid(row))
+            {
+                _vbox.RemoveChild(row);
+                row.QueueFree();
+            }
+        }
+        _extraDescriptionRows.Clear();
+
+        string[] lines = (text ?? "").Replace("\r", "").Split('\n');
+        _descriptionRow.Text = lines.Length > 0 ? lines[0] : "";
+        _descriptionRow.Visible = !string.IsNullOrWhiteSpace(_descriptionRow.Text);
+
+        for (int i = 1; i < lines.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(lines[i]))
+                continue;
+
+            var row = MakeRow(_vbox);
+            row.FontColor = _descriptionRow.FontColor;
+            row.Text = lines[i];
+            _extraDescriptionRows.Add(row);
+        }
     }
 
     public void HideTooltip()
