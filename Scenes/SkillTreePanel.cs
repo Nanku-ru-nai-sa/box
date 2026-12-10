@@ -92,17 +92,17 @@ public partial class SkillTreePanel : Panel
             for (int row = 0; row < 5; row++)
                 ys[row] = row * (SlotSize + SlotGap) + SlotSize * 0.5f;
 
-            AddConnector(connectors, new Vector2(xs[1], ys[0] + 28f),
+            AddConnector(connectors, new Vector2(xs[1], ys[0]),
                 new Vector2(xs[1], ys[1] - 28f), accent);
-            AddConnector(connectors, new Vector2(xs[1], ys[1] + 28f),
+            AddConnector(connectors, new Vector2(xs[1], ys[1]),
                 new Vector2(xs[0], ys[2] - 28f), accent);
-            AddConnector(connectors, new Vector2(xs[1], ys[1] + 28f),
+            AddConnector(connectors, new Vector2(xs[1], ys[1]),
                 new Vector2(xs[2], ys[2] - 28f), accent);
-            AddConnector(connectors, new Vector2(xs[0], ys[2] + 28f),
+            AddConnector(connectors, new Vector2(xs[0], ys[2]),
                 new Vector2(xs[1], ys[3] - 28f), accent);
-            AddConnector(connectors, new Vector2(xs[2], ys[2] + 28f),
+            AddConnector(connectors, new Vector2(xs[2], ys[2]),
                 new Vector2(xs[1], ys[3] - 28f), accent);
-            AddConnector(connectors, new Vector2(xs[1], ys[3] + 28f),
+            AddConnector(connectors, new Vector2(xs[1], ys[3]),
                 new Vector2(xs[1], ys[4] - 28f), accent);
 
             var grid = new GridContainer
