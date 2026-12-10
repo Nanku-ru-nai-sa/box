@@ -26,6 +26,8 @@ public partial class ItemResource : Resource
     [Export] public float BonusStamina { get; set; } = 0f;
     [Export] public float BonusMana { get; set; } = 0f;
     [Export] public float BonusMovementSpeed { get; set; } = 0f;
+    [Export] public float BonusSprintSpeed { get; set; } = 0f;
+    [Export] public float BonusCrouchSpeed { get; set; } = 0f;
     [Export] public bool GrantsDoubleJump { get; set; } = false;
     [Export] public bool GrantsWallClimb { get; set; } = false;
     [Export] public bool GrantsSwimming { get; set; } = false;
