@@ -5041,7 +5041,7 @@ if (key.Keycode == Key.Escape)
         ChunkManager cm)
     {
         cm.SaveInventory(_inventory);
-        cm.SavePlayerUiState(_craftingPanel, _equipmentPanel);
+        cm.SavePlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
         _survivalProgression?.SaveProgress();
         _worldStats?.Save();
 
