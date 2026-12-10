@@ -1180,28 +1180,42 @@ private void OnSlotMouseEntered(int slotIndex)
     private void RefreshInventorySidePanelVisibility()
     {
         bool open = _inventoryOpen;
+        bool normalInventory = open && !_skillTreeMode;
+        bool showSkillTrees = open && _skillTreeMode;
 
         if (_craftingLayer != null)
-            _craftingLayer.Visible = open;
+            _craftingLayer.Visible = normalInventory;
 
         if (_equipmentLayer != null)
             _equipmentLayer.Visible = open;
 
+        if (_inventoryScreen != null)
+            _inventoryScreen.Visible = normalInventory;
+
         if (_craftingPanel != null)
-            _craftingPanel.Visible = open &&
+            _craftingPanel.Visible = normalInventory &&
                 (_activeStation == "default" || _activeStation == "crafter");
 
         if (_equipmentPanel != null)
             _equipmentPanel.Visible = open;
 
         if (_toolBenchPanel != null)
-            _toolBenchPanel.Visible = open && _activeStation == "tool_bench";
+            _toolBenchPanel.Visible = normalInventory && _activeStation == "tool_bench";
 
         if (_kilnPanel != null)
-            _kilnPanel.Visible = open && _activeStation == "kiln";
+            _kilnPanel.Visible = normalInventory && _activeStation == "kiln";
 
         if (_stationTabBar != null)
-            _stationTabBar.Visible = open;
+            _stationTabBar.Visible = normalInventory;
+
+        if (_skillTreePanel != null)
+            _skillTreePanel.Visible = showSkillTrees;
+
+        if (_baPointsPanel != null)
+            _baPointsPanel.Visible = showSkillTrees;
+
+        if (_skillTreeModeButton != null)
+            _skillTreeModeButton.Visible = open;
     }
 
     private void RefreshStationSlotStyles()
@@ -1258,8 +1272,7 @@ private void OnSlotMouseEntered(int slotIndex)
             _equipmentLayer
         );
 
-        _equipmentPanel =
-            new EquipmentPanel();
+        _equipmentPanel = new EquipmentPanel();
         _equipmentPanel.GearSlotInput += OnGearSlotInput;
 
         float gridW =
@@ -1267,37 +1280,83 @@ private void OnSlotMouseEntered(int slotIndex)
             (HotbarSize - 1) * SlotGap;
 
         float pad = 16f;
+        float totalW = gridW + pad * 2f;
+        float invHalfW = totalW / 2f;
 
-        float totalW =
-            gridW +
-            pad * 2f;
-
-        float invHalfW =
-            totalW / 2f;
-
-        _equipmentPanel.AnchorLeft   = 0.5f;
-        _equipmentPanel.AnchorRight  = 0.5f;
-        _equipmentPanel.AnchorTop    = 0.5f;
+        _equipmentPanel.AnchorLeft = 0.5f;
+        _equipmentPanel.AnchorRight = 0.5f;
+        _equipmentPanel.AnchorTop = 0.5f;
         _equipmentPanel.AnchorBottom = 0.5f;
-
-        _equipmentPanel.OffsetLeft =
-            invHalfW + 10f;
-
-        _equipmentPanel.OffsetRight =
-            invHalfW + 10f + WorkbenchPanelWidth;
-
-        _equipmentPanel.OffsetTop =
-            -180f + InventoryVerticalShift;
-
-        _equipmentPanel.OffsetBottom =
-            159f + InventoryVerticalShift;
-
+        _equipmentPanel.OffsetLeft = invHalfW + 10f;
+        _equipmentPanel.OffsetRight = invHalfW + 10f + WorkbenchPanelWidth;
+        _equipmentPanel.OffsetTop = -180f + InventoryVerticalShift;
+        _equipmentPanel.OffsetBottom = 159f + InventoryVerticalShift;
         _equipmentPanel.Visible = false;
 
-        _equipmentLayer.CallDeferred(
-            "add_child",
-            _equipmentPanel
-        );
+        _equipmentLayer.CallDeferred("add_child", _equipmentPanel);
+
+        _skillTreePanel = new SkillTreePanel();
+        _equipmentLayer.CallDeferred("add_child", _skillTreePanel);
+
+        _baPointsPanel = new BAPointsPanel();
+        _equipmentLayer.CallDeferred("add_child", _baPointsPanel);
+
+        _skillTreeModeButton = new BitmapFontButton
+        {
+            Text = "SKILL TREES",
+            PixelScale = 2,
+            CustomMinimumSize = new Vector2(WorkbenchPanelWidth, 30f),
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 0.5f,
+            AnchorBottom = 0.5f,
+            OffsetLeft = invHalfW + 10f,
+            OffsetRight = invHalfW + 10f + WorkbenchPanelWidth,
+            OffsetTop = -170f + InventoryVerticalShift,
+            OffsetBottom = -140f + InventoryVerticalShift,
+            Visible = false
+        };
+        _skillTreeModeButton.AddThemeFontSizeOverride("font_size", 10);
+        _skillTreeModeButton.Pressed += ToggleSkillTreeMode;
+        _equipmentLayer.CallDeferred("add_child", _skillTreeModeButton);
+    }
+
+    private void ToggleSkillTreeMode()
+    {
+        if (!_inventoryOpen)
+            return;
+
+        _skillTreeMode = !_skillTreeMode;
+
+        float gridW =
+            HotbarSize * SlotSize +
+            (HotbarSize - 1) * SlotGap;
+        float totalW = gridW + 32f;
+        float invHalfW = totalW / 2f;
+
+        float panelLeft = _skillTreeMode
+            ? -invHalfW - 10f - WorkbenchPanelWidth
+            : invHalfW + 10f;
+
+        float panelRight = panelLeft + WorkbenchPanelWidth;
+
+        if (_equipmentPanel != null)
+        {
+            _equipmentPanel.OffsetLeft = panelLeft;
+            _equipmentPanel.OffsetRight = panelRight;
+        }
+
+        if (_skillTreeModeButton != null)
+        {
+            _skillTreeModeButton.OffsetLeft = panelLeft;
+            _skillTreeModeButton.OffsetRight = panelRight;
+            _skillTreeModeButton.Text = _skillTreeMode ? "INVENTORY" : "SKILL TREES";
+        }
+
+        if (_inventoryScreen != null)
+            _inventoryScreen.Visible = !_skillTreeMode;
+
+        CallDeferred(nameof(RefreshInventorySidePanelVisibility));
     }
 
     // =========================================================================
