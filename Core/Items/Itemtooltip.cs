@@ -111,7 +111,7 @@ public partial class ItemTooltip : Control
         _titleLabel.Text = item.DisplayName;
         bool isSpecial = specialOverride || IsSpecialItem(item);
         _titleLabel.FontColor = isSpecial ? SpecialTitleColor : GetItemTitleColor(item);
-        _descriptionRow.Visible = isSpecial && !string.IsNullOrWhiteSpace(item.Description);
+        _descriptionRow.Visible = isSpecial && (!string.IsNullOrWhiteSpace(specialInfo) || !string.IsNullOrWhiteSpace(item.Description));
         _descriptionRow.Text = _descriptionRow.Visible ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description) : "";
 
         // Only tools show mining/cooldown/damage rows - a raw material
