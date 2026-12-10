@@ -26,6 +26,7 @@ public partial class EquipmentPanel : Control
     public event Action<InputEvent, int> GearSlotInput;
     private readonly string[] _gearItemIds = new string[4];
     private readonly BitmapFontLabel[] _gearItemLabels = new BitmapFontLabel[4];
+    private readonly TextureRect[] _gearItemIcons = new TextureRect[4];
 
     public string GetGearSlotItem(int index)
     {
@@ -40,13 +41,48 @@ public partial class EquipmentPanel : Control
             return;
 
         _gearItemIds[index] = itemId ?? "";
+        bool hasItem = !string.IsNullOrEmpty(itemId);
+        ItemResource item = hasItem ? ItemRegistry.Instance?.GetItem(itemId) : null;
+        Texture2D icon = GetGearItemIcon(itemId, item);
+
+        if (_gearItemIcons[index] != null)
+        {
+            _gearItemIcons[index].Texture = icon;
+            _gearItemIcons[index].Visible = icon != null;
+        }
+
         if (_gearItemLabels[index] != null)
         {
-            string displayName = string.IsNullOrEmpty(itemId)
+            string displayName = !hasItem
                 ? GearLabels[index]
-                : ItemRegistry.Instance?.GetItem(itemId)?.DisplayName ?? itemId;
+                : item?.DisplayName ?? itemId;
             _gearItemLabels[index].Text = displayName;
+            _gearItemLabels[index].Visible = !hasItem || icon == null;
         }
+    }
+
+    private static Texture2D GetGearItemIcon(string itemId, ItemResource item)
+    {
+        if (item?.Icon != null)
+            return item.Icon;
+
+        if (string.IsNullOrEmpty(itemId))
+            return null;
+
+        string[] candidatePaths =
+        {
+            $"res://Assets/Textures/Items/{itemId}.png",
+            $"res://Assets/Textures/Items/drop/{itemId}.png",
+            $"res://Assets/Textures/Items/seeds/{itemId}.png"
+        };
+
+        foreach (string path in candidatePaths)
+        {
+            if (ResourceLoader.Exists(path))
+                return ResourceLoader.Load<Texture2D>(path);
+        }
+
+        return null;
     }
 
     public Godot.Collections.Array GetGearSaveData()
@@ -605,6 +641,14 @@ public partial class EquipmentPanel : Control
                 slot.MouseExited += () => _itemTooltip?.HideTooltip();
             }
             AddChild(slot);
+
+            if (isGearColumn)
+            {
+                var itemIcon = MakeTexRect();
+                itemIcon.Visible = false;
+                slot.AddChild(itemIcon);
+                _gearItemIcons[i] = itemIcon;
+            }
 
             var lbl = new BitmapFontLabel();
             lbl.Text        = labels[i];
