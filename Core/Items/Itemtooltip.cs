@@ -115,7 +115,9 @@ public partial class ItemTooltip : Control
         _titleLabel.FontColor = isSpecial ? SpecialTitleColor : GetItemTitleColor(item);
         Color itemTextColor = _titleLabel.FontColor;
         bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
-        Color displayTitleColor = useColorText ? itemTextColor : new Color(0.4f, 0.85f, 0.95f);
+        // Creative state copies always retain their purple identity, even when
+        // ordinary item color text is disabled.
+        Color displayTitleColor = (useColorText || isSpecial) ? itemTextColor : new Color(0.4f, 0.85f, 0.95f);
         Color displayInfoColor = useColorText ? itemTextColor : new Color(0.85f, 0.85f, 0.85f);
         _titleLabel.FontColor = displayTitleColor;
         if (_tooltipStyle != null)
@@ -180,7 +182,7 @@ public partial class ItemTooltip : Control
         return false;
     }
 
-    private static Color GetItemTitleColor(ItemResource item)
+    public static Color GetItemTitleColor(ItemResource item)
     {
         if (item == null || item.Icon == null)
             return new Color(0.4f, 0.85f, 0.95f);
@@ -287,16 +289,17 @@ public partial class ItemTooltip : Control
         _bg.Position = new Vector2(x, y);
     }
 
-    public void ShowText(string title, string description, Control anchor)
+    public void ShowText(string title, string description, Control anchor, Color? preferredColor = null)
     {
         _anchor = anchor;
         _titleLabel.Text = title ?? "";
         bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
-        Color textColor = useColorText ? _titleLabel.FontColor : new Color(0.4f, 0.85f, 0.95f);
+        Color itemTextColor = preferredColor ?? new Color(0.4f, 0.85f, 0.95f);
+        Color textColor = useColorText ? itemTextColor : new Color(0.4f, 0.85f, 0.95f);
         _titleLabel.FontColor = textColor;
         if (_tooltipStyle != null)
             _tooltipStyle.BorderColor = textColor;
-        _descriptionRow.FontColor = useColorText ? textColor : new Color(0.85f, 0.85f, 0.85f);
+        _descriptionRow.FontColor = useColorText ? itemTextColor : new Color(0.85f, 0.85f, 0.85f);
         _miningRow.FontColor = _descriptionRow.FontColor;
         _cooldownRow.FontColor = _descriptionRow.FontColor;
         _damageRow.FontColor = _descriptionRow.FontColor;
