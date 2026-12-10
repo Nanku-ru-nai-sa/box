@@ -14,8 +14,8 @@ public partial class BAPointsPanel : Panel
         AnchorRight = 0.5f;
         AnchorTop = 0.5f;
         AnchorBottom = 0.5f;
-        OffsetLeft = 395.5f;
-        OffsetRight = 666.5f;
+        OffsetLeft = 389.5f;
+        OffsetRight = 660.5f;
         OffsetTop = -133.5f;
         OffsetBottom = 205.5f;
 
