@@ -10,9 +10,13 @@
 //    ShowFor() now takes an optional currentDurability parameter for that.
 
 using Godot;
+using System;
+using System.Collections.Generic;
 
 public partial class ItemTooltip : Control
 {
+    private static readonly Dictionary<string, Color> ItemTitleColorCache = new();
+    private static readonly Color SpecialTitleColor = new Color(0.72f, 0.38f, 1.0f);
     private CanvasLayer     _tooltipLayer;
     private Panel           _bg;
     private VBoxContainer   _vbox;
@@ -58,6 +62,7 @@ public partial class ItemTooltip : Control
 
         _titleLabel = new BitmapFontLabel();
         _titleLabel.AddThemeFontSizeOverride("font_size", 10);
+        _titleLabel.HorizontalAlignment = HorizontalAlignment.Left;
         _titleLabel.AddThemeColorOverride("font_color", new Color(0.4f, 0.85f, 0.95f));
         _vbox.AddChild(_titleLabel);
 
@@ -72,6 +77,7 @@ public partial class ItemTooltip : Control
     private BitmapFontLabel MakeRow(VBoxContainer parent)
     {
         var lbl = new BitmapFontLabel();
+        lbl.HorizontalAlignment = HorizontalAlignment.Left;
         lbl.AddThemeFontSizeOverride("font_size", 10);
         lbl.AddThemeColorOverride("font_color", new Color(0.85f, 0.85f, 0.85f));
         parent.AddChild(lbl);
@@ -103,7 +109,10 @@ public partial class ItemTooltip : Control
         _anchor = anchor;
 
         _titleLabel.Text = item.DisplayName;
-        _descriptionRow.Visible = false;
+        bool isSpecial = IsSpecialItem(item);
+        _titleLabel.FontColor = isSpecial ? SpecialTitleColor : GetItemTitleColor(item);
+        _descriptionRow.Visible = isSpecial && !string.IsNullOrWhiteSpace(item.Description);
+        _descriptionRow.Text = _descriptionRow.Visible ? item.Description : "";
 
         // Only tools show mining/cooldown/damage rows - a raw material
         // (like flint sitting in a socket) just shows its name.
@@ -139,6 +148,75 @@ public partial class ItemTooltip : Control
         // ResizeBackground both sizes the box AND positions it relative to
         // the anchor, since it needs the real size to decide above-vs-below.
         CallDeferred(nameof(ResizeBackground));
+    }
+
+    private static bool IsSpecialItem(ItemResource item)
+    {
+        if (item?.Tags == null)
+            return false;
+
+        foreach (string tag in item.Tags)
+        {
+            if (string.Equals(tag, "special", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "rarity:special", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "type:special", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static Color GetItemTitleColor(ItemResource item)
+    {
+        if (item == null || item.Icon == null)
+            return new Color(0.4f, 0.85f, 0.95f);
+
+        if (ItemTitleColorCache.TryGetValue(item.ItemId ?? "", out Color cached))
+            return cached;
+
+        Color result = new Color(0.4f, 0.85f, 0.95f);
+        Image image = item.Icon.GetImage();
+        if (image != null && !image.IsEmpty())
+        {
+            double red = 0, green = 0, blue = 0, weightTotal = 0;
+            int stepX = Math.Max(1, image.GetWidth() / 32);
+            int stepY = Math.Max(1, image.GetHeight() / 32);
+
+            for (int y = 0; y < image.GetHeight(); y += stepY)
+            {
+                for (int x = 0; x < image.GetWidth(); x += stepX)
+                {
+                    Color pixel = image.GetPixel(x, y);
+                    if (pixel.A < 0.35f)
+                        continue;
+
+                    float max = Mathf.Max(pixel.R, Mathf.Max(pixel.G, pixel.B));
+                    float min = Mathf.Min(pixel.R, Mathf.Min(pixel.G, pixel.B));
+                    float saturation = max <= 0.001f ? 0f : (max - min) / max;
+                    if (saturation < 0.22f || max < 0.22f)
+                        continue;
+
+                    double weight = pixel.A * saturation * max;
+                    red += pixel.R * weight;
+                    green += pixel.G * weight;
+                    blue += pixel.B * weight;
+                    weightTotal += weight;
+                }
+            }
+
+            if (weightTotal > 0)
+            {
+                result = new Color(
+                    (float)(red / weightTotal),
+                    (float)(green / weightTotal),
+                    (float)(blue / weightTotal)
+                );
+                result = result.Lerp(Colors.White, 0.16f);
+            }
+        }
+
+        ItemTitleColorCache[item.ItemId ?? ""] = result;
+        return result;
     }
 
     private void ResizeBackground()
