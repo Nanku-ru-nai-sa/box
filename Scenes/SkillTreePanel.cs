@@ -83,8 +83,7 @@ public partial class SkillTreePanel : Panel
             // the trees the linked, tiered look of a Borderlands-style layout.
             var connectors = new Node2D
             {
-                Position = new Vector2(0f, 28f),
-                MouseFilter = Control.MouseFilterEnum.Ignore
+                Position = new Vector2(0f, 28f)
             };
             tree.AddChild(connectors);
             float[] xs = { SlotSize * 0.5f, SlotSize + SlotGap + SlotSize * 0.5f,
@@ -151,8 +150,7 @@ public partial class SkillTreePanel : Panel
             Points = new Vector2[] { from, to },
             Width = 2f,
             DefaultColor = new Color(accent.R, accent.G, accent.B, 0.62f),
-            Antialiased = false,
-            ZIndex = -1
+            Antialiased = false
         };
         parent.AddChild(line);
     }
