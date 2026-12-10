@@ -944,7 +944,7 @@ public partial class Player : CharacterBody3D
         return true;
     }
 
-    private bool DropOneItem()
+    private bool DropOneItem(bool dropWholeStack = false)
     {
         var gm = GameModeManager.Instance;
 
@@ -961,8 +961,9 @@ public partial class Player : CharacterBody3D
             return false;
 
         string itemId = slot.ItemId;
+        int dropCount = dropWholeStack ? slot.Count : 1;
 
-        slot.Count--;
+        slot.Count -= dropCount;
 
         if (slot.Count <= 0)
             slot.Clear();
@@ -980,7 +981,7 @@ public partial class Player : CharacterBody3D
             forward * DropForwardSpeed +
             Vector3.Up * DropUpSpeed;
 
-        SpawnItemDrop(itemId, 1, spawnPos, tossVel);
+        SpawnItemDrop(itemId, dropCount, spawnPos, tossVel);
         return true;
     }
 
