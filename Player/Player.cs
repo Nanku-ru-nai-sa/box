@@ -3574,6 +3574,16 @@ public override void _UnhandledInput(InputEvent @event)
             // Right mouse: harvest special mature crops, mount, interact, or place.
             if (mb.ButtonIndex == MouseButton.Right && mb.Pressed)
             {
+                // The builder's wand uses the block under the crosshair as
+                // its template and must take priority over normal interactions.
+                if (_selectedBlockId == "wand")
+                {
+                    _isPlacing = false;
+                    TryPlaceBlock();
+                    _placeTimer = 0f;
+                    return;
+                }
+
                 if (TryToggleDoorAtCrosshair())
                 {
                     _isPlacing = false;
