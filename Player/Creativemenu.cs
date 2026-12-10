@@ -121,6 +121,7 @@ public partial class CreativeMenu : Panel
 
     private void RefreshGrid()
     {
+        _itemTooltip?.HideTooltip();
         foreach (Node child in _grid.GetChildren()) child.QueueFree();
 
         foreach (var item in ItemRegistry.Instance.GetAllItems())
@@ -145,7 +146,7 @@ public partial class CreativeMenu : Panel
         string itemId = item.ItemId;
         var slot = new Panel();
         slot.CustomMinimumSize = new Vector2(SlotSize, SlotSize);
-        slot.TooltipText       = ""; // was the raw itemId - now the real display name
+        slot.TooltipText       = "";
         slot.MouseFilter       = Control.MouseFilterEnum.Stop;
         slot.AddThemeStyleboxOverride("panel",
             MakePanelStyle(new Color(0.15f, 0.15f, 0.15f, 0.85f), new Color(0.4f, 0.4f, 0.4f)));
