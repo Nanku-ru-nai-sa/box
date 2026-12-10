@@ -572,11 +572,19 @@ private static string BuildCreativeStateCopyInfo(BlockState state)
 
             if (feature.StartsWith("ore:", StringComparison.OrdinalIgnoreCase))
             {
-                string ore = feature.Substring(4);
-                string displayOre = string.IsNullOrWhiteSpace(ore)
-                    ? "Unknown"
-                    : char.ToUpperInvariant(ore[0]) + ore.Substring(1);
-                lines.Add($"Overlay: {displayOre}");
+                OverlayResource overlay = OverlayRegistry.Instance?.GetOverlay(feature);
+                if (overlay != null)
+                {
+                    lines.Add($"Overlay: {overlay.DisplayName}");
+                }
+                else
+                {
+                    string ore = feature.Substring(4);
+                    string displayOre = string.IsNullOrWhiteSpace(ore)
+                        ? "Unknown"
+                        : char.ToUpperInvariant(ore[0]) + ore.Substring(1);
+                    lines.Add($"Overlay: {displayOre}");
+                }
             }
             else
             {
