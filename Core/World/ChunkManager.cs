@@ -2769,7 +2769,7 @@ public Vector3 GetWorldSpawnPosition()
                             int coalMask = GetCoalOreMask(worldX, worldY, worldZ);
                             block.AddFeature(OverlayRegistry.GetCoalMaskFeature(coalMask));
                         }
-                        else if (ShouldGenerateCopperPocket(worldX, worldY, worldZ, block.BlockId))
+                        else if (ShouldGenerateCopperPocket(worldX, worldY, worldZ, block.BlockId, depthToAir))
                         {
                             int copperMask = GetCopperOreMask(worldX, worldY, worldZ);
                             block.AddFeature(OverlayRegistry.GetCopperMaskFeature(copperMask));
@@ -2933,9 +2933,12 @@ public Vector3 GetWorldSpawnPosition()
         return vein > 0.48f;
     }
 
-    // Copper uses the same host rocks, world-height range, and pocket density
-    // as coal, but an independent noise field and quadrant mask.
-    private bool ShouldGenerateCopperPocket(int worldX, int worldY, int worldZ, string hostBlockId)
+    // Copper pockets are about twice the physical size of coal pockets by
+    // sampling the same seeded 3D noise at half the coordinate frequency.
+    // Underground copper keeps coal's normal threshold. Only an exposed
+    // top-surface rock block uses the much stricter outcrop threshold.
+    private bool ShouldGenerateCopperPocket(
+        int worldX, int worldY, int worldZ, string hostBlockId, int depthToAir)
     {
         if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock || worldY <= 3)
             return false;
@@ -2951,10 +2954,15 @@ public Vector3 GetWorldSpawnPosition()
 
         float vein = GetWrappedNoise3D(
             _copperVeinNoise,
-            worldX * 0.20f,
-            worldY * 0.25f,
-            worldZ * 0.20f);
-        return vein > 0.48f;
+            worldX * 0.10f,
+            worldY * 0.125f,
+            worldZ * 0.10f);
+
+        // depthToAir == 1 means this rock block has air immediately above it.
+        // The higher threshold makes surface copper a rare outcrop; all blocks
+        // below the surface retain the regular underground copper frequency.
+        float threshold = depthToAir == 1 ? 0.82f : 0.48f;
+        return vein > threshold;
     }
 
     private int GetCopperOreMask(int worldX, int worldY, int worldZ)
