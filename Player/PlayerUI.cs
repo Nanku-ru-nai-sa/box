@@ -468,10 +468,17 @@ else
             OnContainerSlotInput(ev, idx);
 
         slotPanel.MouseEntered += () =>
+        {
+            _hoveredInventorySlotIndex = TotalSlots + idx;
             OnSlotMouseEntered(TotalSlots + idx);
+        };
 
         slotPanel.MouseExited += () =>
+        {
+            if (_hoveredInventorySlotIndex == TotalSlots + idx)
+                _hoveredInventorySlotIndex = -1;
             _invTooltip?.HideTooltip();
+        };
 
         slotPanel.MouseFilter =
             Control.MouseFilterEnum.Stop;
