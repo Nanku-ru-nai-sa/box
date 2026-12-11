@@ -1355,6 +1355,16 @@ public partial class MainMenu : Control
 
         vbox.AddChild(grid);
 
+        var identityNote = new BitmapFontLabel
+        {
+            Text = "RACE SHAPES YOUR LOOK  |  CLASS PROVIDES PERKS, NOT RESTRICTIONS",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        identityNote.AddThemeFontSizeOverride("font_size", 9);
+        identityNote.AddThemeColorOverride("font_color", new Color(0.68f, 0.72f, 0.78f));
+        vbox.AddChild(identityNote);
+
         // Bottom buttons
         var bottomRow = new HBoxContainer();
 
