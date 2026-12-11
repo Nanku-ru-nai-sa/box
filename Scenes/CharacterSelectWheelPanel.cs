@@ -323,6 +323,20 @@ public partial class CharacterSelectWheelPanel : Control
                 entry.AddChild(model);
             }
 
+            var nameTag = new Label3D
+            {
+                Text = isCreateSlot ? "NEW CHARACTER" : _characters[i].DisplayName,
+                Position = new Vector3(0f, 1.25f, 0f),
+                FontSize = 24,
+                PixelSize = 0.006f,
+                OutlineSize = 5,
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                Modulate = isCreateSlot
+                    ? new Color(0.78f, 0.78f, 0.82f)
+                    : new Color(0.82f, 0.9f, 1f)
+            };
+            entry.AddChild(nameTag);
+
             var pedestal = new MeshInstance3D
             {
                 Position = new Vector3(0f, -1.05f, 0f),
