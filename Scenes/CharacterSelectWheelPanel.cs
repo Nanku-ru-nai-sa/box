@@ -28,6 +28,10 @@ public partial class CharacterSelectWheelPanel : Control
     private PackedScene _playerScene;
     private int _selectedIndex;
     private float _targetWheelRotation;
+    private float _cubeSpin;
+    private readonly Quaternion _cubeTipOrientation = new Quaternion(
+        new Vector3(-1f, 0f, 1f).Normalized(),
+        Mathf.Acos(1f / Mathf.Sqrt(3f)));
     private bool _built;
 
     public CharacterSelectWheelPanel()
@@ -45,11 +49,13 @@ public partial class CharacterSelectWheelPanel : Control
             _wheelRoot.Rotation = rotation;
         }
 
-        float spin = (float)delta * 1.55f;
-        // Rotate around the vertical axis passing through a lower cube vertex,
-        // so each block looks like it is balanced and spinning on its tip.
-        _blueCube?.Rotate(Vector3.Up, spin);
-        _redCube?.Rotate(Vector3.Up, -spin * 1.12f);
+        _cubeSpin += (float)delta * 1.55f;
+        // Pre-multiply by world-up rotation so the cube spins around the
+        // vertical axis through its lower vertex, like a die balanced on a tip.
+        if (_blueCube != null)
+            _blueCube.Quaternion = new Quaternion(Vector3.Up, _cubeSpin) * _cubeTipOrientation;
+        if (_redCube != null)
+            _redCube.Quaternion = new Quaternion(Vector3.Up, -_cubeSpin * 1.12f) * _cubeTipOrientation;
     }
 
     public void SetCharacters(List<CharacterMeta> characters, string activeCharacterId)
@@ -72,7 +78,7 @@ public partial class CharacterSelectWheelPanel : Control
             return;
         _built = true;
 
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
 
         var background = new ColorRect
@@ -80,7 +86,7 @@ public partial class CharacterSelectWheelPanel : Control
             Color = new Color(0.018f, 0.025f, 0.045f, 0.97f),
             MouseFilter = MouseFilterEnum.Ignore
         };
-        background.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(background);
 
         var frame = new Panel
@@ -269,9 +275,7 @@ public partial class CharacterSelectWheelPanel : Control
             MaterialOverride = material
         };
         var pivot = new Node3D { Position = position };
-        Vector3 tipAxis = new Vector3(-1f, 0f, 1f).Normalized();
-        float tipAngle = Mathf.Acos(1f / Mathf.Sqrt(3f));
-        pivot.Quaternion = new Quaternion(tipAxis, tipAngle);
+        pivot.Quaternion = _cubeTipOrientation;
         pivot.Scale = new Vector3(0.9f, 0.9f, 0.9f);
 
         // Offset the mesh so one of its vertices sits exactly at the pivot.
