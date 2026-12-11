@@ -56,6 +56,7 @@ public partial class MainMenu : Control
     private VBoxContainer _characterListContainer;
 
     private BitmapFontLabel _activeCharacterName;
+    private BitmapFontLabel _activeCharacterDetails;
     private SubViewportContainer _activeCharacterPreviewContainer;
     private SubViewport _activeCharacterPreviewViewport;
     private Camera3D _activeCharacterPreviewCamera;
@@ -477,6 +478,15 @@ public partial class MainMenu : Control
 
         vbox.AddChild(_activeCharacterName);
 
+        _activeCharacterDetails = new BitmapFontLabel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _activeCharacterDetails.AddThemeFontSizeOverride("font_size", 9);
+        _activeCharacterDetails.AddThemeColorOverride("font_color", new Color(0.68f, 0.76f, 0.86f));
+        vbox.AddChild(_activeCharacterDetails);
+
         var switchBtn = MakeButton("Switch");
 
         switchBtn.Pressed += () =>
@@ -779,6 +789,8 @@ public partial class MainMenu : Control
                 SaveManager.Instance.ActiveCharacterId))
         {
             _activeCharacterName.Text = "No Character";
+            if (_activeCharacterDetails != null)
+                _activeCharacterDetails.Text = "";
 
             return;
         }
@@ -787,7 +799,22 @@ public partial class MainMenu : Control
             SaveManager.Instance.ActiveCharacterId
         );
 
+        if (meta == null)
+        {
+            _activeCharacterName.Text = "No Character";
+            if (_activeCharacterDetails != null)
+                _activeCharacterDetails.Text = "";
+            return;
+        }
+
         _activeCharacterName.Text = meta.DisplayName;
+        if (_activeCharacterDetails != null)
+        {
+            string race = string.IsNullOrWhiteSpace(meta.Race) ? "Human" : meta.Race;
+            string characterClass = string.IsNullOrWhiteSpace(meta.Class) ? "Saber" : meta.Class;
+            string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
+            _activeCharacterDetails.Text = $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}";
+        }
 
     }
 
