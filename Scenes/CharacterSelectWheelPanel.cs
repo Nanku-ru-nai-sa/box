@@ -300,6 +300,9 @@ public partial class CharacterSelectWheelPanel : Control
             {
                 Node3D model = _playerScene.Instantiate<Node3D>();
                 model.Position = new Vector3(0f, -0.95f, 0f);
+                // The player model's authored front faces -Z; turn it toward
+                // the wheel camera, which views the carousel from +Z.
+                model.Rotation = new Vector3(0f, Mathf.Pi, 0f);
                 float scale = isCreateSlot ? 0.88f : 0.82f;
                 model.Scale = new Vector3(scale, scale, scale);
 
