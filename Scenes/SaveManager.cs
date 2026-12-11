@@ -178,7 +178,9 @@ public partial class SaveManager : Node
         string cheatCodes,
         string keepInventory,
         string gameMode,
-        string difficulty)
+        string difficulty,
+        string race = "Human",
+        string characterClass = "Saber")
     {
         string id =
             SanitizeId(displayName) +
@@ -190,6 +192,8 @@ public partial class SaveManager : Node
             {
                 Id = id,
                 DisplayName = displayName,
+                Race = string.IsNullOrWhiteSpace(race) ? "Human" : race,
+                Class = string.IsNullOrWhiteSpace(characterClass) ? "Saber" : characterClass,
                 CreatedAt = DateTime.UtcNow,
                 LastPlayed = DateTime.UtcNow,
                 LockedCheatCodes = cheatCodes,
