@@ -7,8 +7,9 @@ public partial class SkillTreePanel : Panel
     private const float SlotGap = 5f;
     private const float TreeWidth = SlotSize * 3f + SlotGap * 2f;
     private const float TreeHeight = 339f;
-    private static readonly Color RaceColor = new Color(0.28f, 0.62f, 0.92f);
-    private static readonly Color ClassColor = new Color(0.38f, 0.78f, 0.43f);
+    private static readonly Color RaceColor = new Color(0.38f, 0.78f, 0.43f);
+    private static readonly Color ClassColor = new Color(0.30f, 0.57f, 0.92f);
+    private static readonly Color BorderlandsGold = new Color(0.82f, 0.62f, 0.25f);
 
     public SkillTreePanel()
     {
@@ -32,7 +33,7 @@ public partial class SkillTreePanel : Panel
 
         AddThemeStyleboxOverride("panel", MakeStyle(
             new Color(0.055f, 0.065f, 0.075f, 0.97f),
-            new Color(0.42f, 0.46f, 0.5f), 2));
+            BorderlandsGold, 2));
 
         for (int i = 0; i < 4; i++)
         {
