@@ -46,8 +46,10 @@ public partial class CharacterSelectWheelPanel : Control
         }
 
         float spin = (float)delta * 1.55f;
-        _blueCube?.RotateObjectLocal(Vector3.One.Normalized(), spin);
-        _redCube?.RotateObjectLocal(Vector3.One.Normalized(), -spin * 1.12f);
+        // Rotate around the vertical axis passing through a lower cube vertex,
+        // so each block looks like it is balanced and spinning on its tip.
+        _blueCube?.Rotate(Vector3.Up, spin);
+        _redCube?.Rotate(Vector3.Up, -spin * 1.12f);
     }
 
     public void SetCharacters(List<CharacterMeta> characters, string activeCharacterId)
@@ -267,8 +269,13 @@ public partial class CharacterSelectWheelPanel : Control
             MaterialOverride = material
         };
         var pivot = new Node3D { Position = position };
-        pivot.Rotation = new Vector3(0.615f, 0.785f, 0.18f);
+        Vector3 tipAxis = new Vector3(-1f, 0f, 1f).Normalized();
+        float tipAngle = Mathf.Acos(1f / Mathf.Sqrt(3f));
+        pivot.Quaternion = new Quaternion(tipAxis, tipAngle);
         pivot.Scale = new Vector3(0.9f, 0.9f, 0.9f);
+
+        // Offset the mesh so one of its vertices sits exactly at the pivot.
+        cube.Position = new Vector3(0.36f, 0.36f, 0.36f);
         pivot.AddChild(cube);
         return pivot;
     }
