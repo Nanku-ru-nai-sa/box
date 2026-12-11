@@ -154,8 +154,8 @@ public partial class CharacterSelectWheelPanel : Control
             Current = true,
             Fov = 42f
         };
+        camera.RotationDegrees = new Vector3(-7f, 0f, 0f);
         _viewport.AddChild(camera);
-        camera.LookAt(new Vector3(0f, 0.15f, 0f), Vector3.Up);
 
         var keyLight = new DirectionalLight3D
         {
@@ -379,7 +379,8 @@ public partial class CharacterSelectWheelPanel : Control
             string race = string.IsNullOrWhiteSpace(character.Race) ? "Human" : character.Race;
             string characterClass = string.IsNullOrWhiteSpace(character.Class) ? "Saber" : character.Class;
             _selectedName.Text = character.DisplayName;
-            _selectedDetails.Text = $"RACE: {race.ToUpper()}    CLASS: {characterClass.ToUpper()}";
+            string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
+            _selectedDetails.Text = $"RACE: {raceDisplay.ToUpper()}    CLASS: {characterClass.ToUpper()}";
             _selectButton.Text = "PLAY CHARACTER";
             _deleteButton.Disabled = false;
         }
