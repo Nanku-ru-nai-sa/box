@@ -5,6 +5,11 @@ public class CharacterMeta
 {
     public string Id { get; set; }
     public string DisplayName { get; set; }
+
+    // Character identity chosen at creation. Older saves safely default to Human/Saber.
+    public string Race { get; set; } = "Human";
+    public string Class { get; set; } = "Saber";
+
     public DateTime CreatedAt { get; set; }
     public DateTime LastPlayed { get; set; }
 
