@@ -926,14 +926,14 @@ public partial class Player : CharacterBody3D
                 BlockState.Air
             );
 
-            // Breaking a bomb releases a live bomb pickup. It settles,
-            // flashes, and starts its fuse just like a Q-dropped bomb; picking
-            // it up before detonation safely cancels the fuse.
+            // Mining the block behaves like normal block breaking: it drops
+            // an ordinary bomb item. Like any bomb item left on the ground,
+            // it will arm itself after it settles.
             Vector3 bombDropPosition = new Vector3(
                 bombWorldPosition.X + 0.5f,
                 bombWorldPosition.Y + 0.5f,
                 bombWorldPosition.Z + 0.5f);
-            SpawnItemDrop("bomb", 1, bombDropPosition, null, true);
+            SpawnItemDrop("bomb", 1, bombDropPosition);
 
             ResetBreak();
             return;
@@ -1177,9 +1177,9 @@ else if (b.BlockId is "crate" or "barrel")
             chunk.ChunkPosition.Y * Chunk.HEIGHT + by,
             chunk.ChunkPosition.Z * Chunk.SIZE + bz);
 
-        // Right-click primes the bomb rather than detonating it instantly.
-        // The placed block is replaced with a live pickup at the same spot;
-        // it settles, flashes red, then explodes unless collected first.
+        // Right-click activates the placed bomb, like primed Minecraft TNT:
+        // remove the block and leave a non-pickupable primed bomb to fall,
+        // flash red, and explode after its fuse.
         ChunkManager.Instance?.SetBlockAtWorld(worldPosition, BlockState.Air);
         Vector3 bombDropPosition = new Vector3(
             worldPosition.X + 0.5f,
