@@ -649,8 +649,11 @@ private void RollAppearance()
         if (_mobModel == null)
         {
             GD.PrintErr(
-                $"{LogPrefix} {Name}: Cannot build collision because model is null."
+                $"{LogPrefix} {Name}: Cannot build mesh-based collision because model is null."
             );
+
+            if (string.Equals(_definition?.id, "bomb_bomb", StringComparison.OrdinalIgnoreCase))
+                CreateBombCollisionFallback();
 
             return;
         }
@@ -735,6 +738,9 @@ private void RollAppearance()
                 $"{LogPrefix} {Name}: No mesh found for automatic collision."
             );
 
+            if (string.Equals(_definition?.id, "bomb_bomb", StringComparison.OrdinalIgnoreCase))
+                CreateBombCollisionFallback();
+
             return;
         }
 
@@ -762,20 +768,21 @@ private void RollAppearance()
         Vector3 collisionCenter =
             combinedBounds.Position + combinedBounds.Size * 0.5f;
 
-        // Bomb Bomb is a compact legacy model. Keep a full body-sized
-        // collider even if its imported mesh bounds are unusually narrow.
-        if (string.Equals(_definition?.id, "bomb_bomb", StringComparison.OrdinalIgnoreCase))
-        {
-            // Expand the collider without assuming the imported model's
-            // feet are exactly at local Y=0. Keep its lower face anchored
-            // to the real mesh bounds so it cannot be shifted into terrain.
-            size.X = Mathf.Max(size.X, 0.55f);
-            size.Y = Mathf.Max(size.Y, 0.9f);
-            size.Z = Mathf.Max(size.Z, 0.55f);
+        // Bomb Bomb uses a predictable capsule-like box collider rather
+        // than imported mesh bounds. Its model contains offset nested parts,
+        // so visual bounds are not a reliable source for its physics body.
+        bool isBombBomb = string.Equals(
+            _definition?.id,
+            "bomb_bomb",
+            StringComparison.OrdinalIgnoreCase
+        );
 
-            collisionCenter.Y =
-                combinedBounds.Position.Y +
-                (size.Y * 0.5f);
+        if (isBombBomb)
+        {
+            size = new Vector3(0.7f, 1.0f, 0.7f);
+            collisionCenter = new Vector3(0f, 0.5f, 0f);
+            CollisionLayer |= 1u;
+            CollisionMask |= 1u;
         }
 
         var box =
@@ -809,6 +816,41 @@ private void RollAppearance()
             $"{LogPrefix} {Name}: Automatic collision created. " +
             $"Size={_adultCollisionSize} " +
             $"Position={_adultCollisionPosition}"
+        );
+    }
+
+
+    // Bomb Bomb must remain physically solid even if its imported visual
+    // model fails to load or exposes no MeshInstance3D nodes.
+    private void CreateBombCollisionFallback()
+    {
+        if (_collisionBuilt)
+            return;
+
+        CollisionLayer |= 1u;
+        CollisionMask |= 1u;
+
+        var box = new BoxShape3D
+        {
+            Size = new Vector3(0.7f, 1.0f, 0.7f)
+        };
+
+        _modelCollision = new CollisionShape3D
+        {
+            Shape = box,
+            Position = new Vector3(0f, 0.5f, 0f)
+        };
+
+        AddChild(_modelCollision);
+
+        _adultCollisionSize = box.Size;
+        _adultCollisionPosition = _modelCollision.Position;
+        _collisionBuilt = true;
+
+        GD.Print(
+            $"{LogPrefix} {Name}: Bomb Bomb fallback collision created. " +
+            $"Size={_adultCollisionSize} Position={_adultCollisionPosition} " +
+            $"Layer={CollisionLayer} Mask={CollisionMask}"
         );
     }
 
