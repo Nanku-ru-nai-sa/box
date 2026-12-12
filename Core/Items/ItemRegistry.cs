@@ -54,7 +54,7 @@ public partial class ItemRegistry : Node
                 item.DisplayName  = block.DisplayName;
                 item.Icon         = block.TextureSide;
                 item.IsStackable  = true;
-                item.MaxStackSize = 64;
+                item.MaxStackSize = 100;
                 item.PlacesBlockId = block.BlockId;
                 item.FuelBurnSeconds = block.IsFlammable ? 10f : 0f;
                 if (block.BlockId == "log") item.FuelBurnSeconds = 20f;
@@ -92,7 +92,7 @@ public partial class ItemRegistry : Node
             else if (ResourceLoader.Exists(seedIconPath))
                 item.Icon = ResourceLoader.Load<Texture2D>(seedIconPath);
             item.IsStackable   = true;
-            item.MaxStackSize  = 64;
+            item.MaxStackSize  = 100;
             item.PlacesBlockId = ""; // no matching block - not placeable, just a held/crafting item
             if (id == "stick") item.FuelBurnSeconds = 5f;
             _items[id] = item;
@@ -178,7 +178,7 @@ public partial class ItemRegistry : Node
             item.Description = $"Test block showing {pieces} visible 8x8 coal texture piece{(pieces == 1 ? "" : "s")}. Break it to receive {pieces} coal.";
             item.Icon = coalIcon;
             item.IsStackable = true;
-            item.MaxStackSize = 64;
+            item.MaxStackSize = 100;
             item.PlacesBlockId = "stone";
             _items[id] = item;
         }
@@ -193,7 +193,7 @@ public partial class ItemRegistry : Node
         copper.DisplayName = "Copper";
         copper.Description = "Copper ore collected from copper deposits.";
         copper.IsStackable = true;
-        copper.MaxStackSize = 64;
+        copper.MaxStackSize = 100;
         copper.PlacesBlockId = "";
 
         const string iconPath = "res://Assets/Textures/Items/Copper_ore.png";
@@ -222,7 +222,7 @@ public partial class ItemRegistry : Node
             item.Description = $"Test block showing {pieces} visible 8x8 copper texture piece{(pieces == 1 ? "" : "s")}. Break it to receive {pieces} copper.";
             item.Icon = copperIcon;
             item.IsStackable = true;
-            item.MaxStackSize = 64;
+            item.MaxStackSize = 100;
             item.PlacesBlockId = "stone";
             _items[id] = item;
         }
