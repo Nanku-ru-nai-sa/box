@@ -119,8 +119,8 @@ public partial class ItemPickup : Node3D
     private float _bombFlashTimer;
     private bool _bombExploded;
     private const float DroppedBombFuseDuration = 1.5f;
-    private const float DroppedBombExplosionRadius = 1.5f;
-    private const float DroppedBombExplosionDamage = 6f;
+    private const float DroppedBombExplosionRadius = 2f;
+    private const float DroppedBombExplosionDamage = 8f;
     private readonly StandardMaterial3D _bombFlashMaterial = new()
     {
         AlbedoColor = new Color(1f, 0.05f, 0.05f, 0.9f),
