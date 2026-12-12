@@ -1567,7 +1567,7 @@ private void AddCustomModelQuad(
     {
         Vector2[] originalUvs = (Vector2[])uvs.Clone();
         for (int i = 0; i < uvs.Length; i++)
-            uvs[i] = originalUvs[(i - turns + 4) % 4];
+            uvs[i] = originalUvs[(i + turns) % 4];
     }
 
     surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
