@@ -932,7 +932,7 @@ public partial class Player : CharacterBody3D
                 bombWorldPosition.X + 0.5f,
                 bombWorldPosition.Y + 0.5f,
                 bombWorldPosition.Z + 0.5f);
-            SpawnItemDrop("bomb", 1, bombDropPosition, null, true);
+            SpawnItemDrop("bomb", 1, bombDropPosition, Vector3.Zero, true);
 
             ResetBreak();
             return;
