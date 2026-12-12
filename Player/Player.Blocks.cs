@@ -926,13 +926,13 @@ public partial class Player : CharacterBody3D
                 BlockState.Air
             );
 
-            // Breaking a placed bomb starts its fuse instead of exploding
-            // instantly. It drops in place, settles, flashes red, then blasts.
+            // Ordinary mining safely returns the bomb item. Only Q-thrown
+            // bombs arm themselves; right-clicking a placed bomb detonates it.
             Vector3 bombDropPosition = new Vector3(
                 bombWorldPosition.X + 0.5f,
                 bombWorldPosition.Y + 0.5f,
                 bombWorldPosition.Z + 0.5f);
-            SpawnItemDrop("bomb", 1, bombDropPosition, Vector3.Zero, true);
+            SpawnItemDrop("bomb", 1, bombDropPosition);
 
             ResetBreak();
             return;
@@ -1147,11 +1147,71 @@ else if (b.BlockId is "crate" or "barrel")
     // BOMB
     // =========================================================================
 
+    public bool TryDetonateBombAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+            return false;
+
+        Vector3 blockPoint = _rayCast.GetCollisionPoint()
+            - _rayCast.GetCollisionNormal() * 0.5f
+            - chunk.GlobalPosition;
+
+        int bx = Mathf.FloorToInt(blockPoint.X);
+        int by = Mathf.FloorToInt(blockPoint.Y);
+        int bz = Mathf.FloorToInt(blockPoint.Z);
+        BlockState target = chunk.GetBlock(bx, by, bz);
+        if (target.BlockId != "bomb")
+            return false;
+
+        Vector3I worldPosition = new Vector3I(
+            chunk.ChunkPosition.X * Chunk.SIZE + bx,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + by,
+            chunk.ChunkPosition.Z * Chunk.SIZE + bz);
+
+        // Remove the bomb itself first so it is consumed, not dropped by
+        // the explosion's normal block-drop pass.
+        ChunkManager.Instance?.SetBlockAtWorld(worldPosition, BlockState.Air);
+        ChunkManager.Instance?.ExplodeAtWorld(worldPosition, 3f, 12f);
+        ResetBreak();
+        return true;
+    }
+
+    // Explosion destruction uses the same drop tables as normal mining.
+    // This keeps ore/stone conversion and custom JSON drops consistent.
+    public void SpawnExplosionBlockDrop(BlockState block, Vector3 dropPosition)
+    {
+        if (block.IsAir() || block.BlockId == "bedrock")
+            return;
+
+        if (IsTreeLeavesBlock(block.BlockId))
+        {
+            RollLeafDrops(block.BlockId, dropPosition, false);
+            return;
+        }
+
+        var (dropId, dropCount) = GetDrop(block.BlockId);
+        if (!string.IsNullOrEmpty(dropId) && dropCount > 0 &&
+            dropId is not ("rose" or "dandelion" or "clover"))
+            SpawnItemDrop(dropId, dropCount, dropPosition);
+
+        RollBambooLeafBonus(block, dropPosition, false);
+
+        var overlay = OverlayRegistry.Instance?.GetOverlayFromBlockState(block);
+        if (overlay != null && !string.IsNullOrEmpty(overlay.ItemId))
+            SpawnItemDrop(overlay.ItemId, Mathf.Max(1, overlay.DropCount), dropPosition);
+    }
+
     private void ExplodeBomb(Vector3I center, int radius = 3)
     {
-        // Bomb blocks use the same radius, terrain destruction, and player
-        // damage rules as Bomb Bomb creatures.
-        ChunkManager.Instance?.ExplodeAtWorld(center, radius, 8f);
+        ChunkManager.Instance?.ExplodeAtWorld(center, radius, 12f);
     }
 
     // =========================================================================
