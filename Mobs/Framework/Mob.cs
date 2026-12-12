@@ -646,15 +646,23 @@ private void RollAppearance()
 
     private void CreateCollision()
     {
+        // Bomb Bomb has an imported model with nested offsets and a
+        // non-standard root origin. Never derive its physics from glTF mesh
+        // bounds: create a dedicated grounded collider first and return.
+        if (string.Equals(
+                _definition?.id,
+                "bomb_bomb",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            CreateBombCollisionFallback();
+            return;
+        }
+
         if (_mobModel == null)
         {
             GD.PrintErr(
                 $"{LogPrefix} {Name}: Cannot build mesh-based collision because model is null."
             );
-
-            if (string.Equals(_definition?.id, "bomb_bomb", StringComparison.OrdinalIgnoreCase))
-                CreateBombCollisionFallback();
-
             return;
         }
 
@@ -737,79 +745,34 @@ private void RollAppearance()
             GD.PrintErr(
                 $"{LogPrefix} {Name}: No mesh found for automatic collision."
             );
-
-            if (string.Equals(_definition?.id, "bomb_bomb", StringComparison.OrdinalIgnoreCase))
-                CreateBombCollisionFallback();
-
             return;
         }
 
         Vector3 size =
             combinedBounds.Size;
 
-        size.X =
-            Mathf.Max(
-                size.X,
-                0.1f
-            );
-
-        size.Y =
-            Mathf.Max(
-                size.Y,
-                0.1f
-            );
-
-        size.Z =
-            Mathf.Max(
-                size.Z,
-                0.1f
-            );
+        size.X = Mathf.Max(size.X, 0.1f);
+        size.Y = Mathf.Max(size.Y, 0.1f);
+        size.Z = Mathf.Max(size.Z, 0.1f);
 
         Vector3 collisionCenter =
             combinedBounds.Position + combinedBounds.Size * 0.5f;
 
-        // Bomb Bomb uses a predictable capsule-like box collider rather
-        // than imported mesh bounds. Its model contains offset nested parts,
-        // so visual bounds are not a reliable source for its physics body.
-        bool isBombBomb = string.Equals(
-            _definition?.id,
-            "bomb_bomb",
-            StringComparison.OrdinalIgnoreCase
-        );
-
-        if (isBombBomb)
+        var box = new BoxShape3D
         {
-            size = new Vector3(0.7f, 1.0f, 0.7f);
-            collisionCenter = new Vector3(0f, 0.5f, 0f);
-            CollisionLayer |= 1u;
-            CollisionMask |= 1u;
-        }
+            Size = size
+        };
 
-        var box =
-            new BoxShape3D();
+        _modelCollision = new CollisionShape3D
+        {
+            Shape = box,
+            Position = collisionCenter
+        };
 
-        box.Size =
-            size;
+        AddChild(_modelCollision);
 
-        _modelCollision =
-            new CollisionShape3D();
-
-        _modelCollision.Shape =
-            box;
-
-        _modelCollision.Position =
-            collisionCenter;
-
-        AddChild(
-            _modelCollision
-        );
-
-        _adultCollisionSize =
-            box.Size;
-
-        _adultCollisionPosition =
-            _modelCollision.Position;
-
+        _adultCollisionSize = box.Size;
+        _adultCollisionPosition = _modelCollision.Position;
         _collisionBuilt = true;
 
         GD.Print(
@@ -820,37 +783,50 @@ private void RollAppearance()
     }
 
 
-    // Bomb Bomb must remain physically solid even if its imported visual
-    // model fails to load or exposes no MeshInstance3D nodes.
+    // Bomb Bomb uses a dedicated capsule that is independent of imported
+    // mesh bounds and reliably overlaps the terrain surface when spawned.
     private void CreateBombCollisionFallback()
     {
         if (_collisionBuilt)
             return;
 
-        CollisionLayer |= 1u;
-        CollisionMask |= 1u;
+        // Terrain chunk bodies are on layer 1. Set these explicitly rather
+        // than relying on CharacterBody3D defaults or inherited scene values.
+        CollisionLayer = 1u;
+        CollisionMask = 1u;
 
-        var box = new BoxShape3D
+        const float radius = 0.4f;
+        const float height = 1.5f;
+
+        var capsule = new CapsuleShape3D
         {
-            Size = new Vector3(0.7f, 1.0f, 0.7f)
+            Radius = radius,
+            Height = height
         };
 
         _modelCollision = new CollisionShape3D
         {
-            Shape = box,
-            Position = new Vector3(0f, 0.5f, 0f)
+            Shape = capsule,
+            Position = new Vector3(0f, height * 0.5f, 0f)
         };
 
         AddChild(_modelCollision);
 
-        _adultCollisionSize = box.Size;
+        // A slightly larger safe margin and floor snap help the capsule
+        // maintain contact with the voxel world's concave chunk surfaces.
+        SafeMargin = 0.04f;
+        FloorSnapLength = 0.25f;
+
+        _adultCollisionSize = new Vector3(radius * 2f, height, radius * 2f);
         _adultCollisionPosition = _modelCollision.Position;
         _collisionBuilt = true;
 
         GD.Print(
-            $"{LogPrefix} {Name}: Bomb Bomb fallback collision created. " +
-            $"Size={_adultCollisionSize} Position={_adultCollisionPosition} " +
-            $"Layer={CollisionLayer} Mask={CollisionMask}"
+            $"{LogPrefix} {Name}: Dedicated Bomb Bomb capsule created. " +
+            $"Radius={radius} Height={height} " +
+            $"Position={_adultCollisionPosition} " +
+            $"Layer={CollisionLayer} Mask={CollisionMask} " +
+            $"FloorSnap={FloorSnapLength} SafeMargin={SafeMargin}"
         );
     }
 
