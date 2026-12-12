@@ -10,7 +10,7 @@ public partial class Player : CharacterBody3D
     private int _hoveredInventorySlotIndex = -1;
     private bool _skillTreeTransitioning = false;
     private Tween _skillTreeTransitionTween;
-    private const float SkillTreeSlideDuration = 0.36f;
+    private const float SkillTreeSlideDuration = 0.50f;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -1358,6 +1358,11 @@ private void OnSlotMouseEntered(int slotIndex)
         bool enteringSkillTrees = !_skillTreeMode;
         _skillTreeMode = enteringSkillTrees;
         _skillTreeTransitioning = true;
+
+        // Hide the inventory immediately before the side panel begins moving.
+        // The skill-tree mode must never leave clickable inventory slots behind it.
+        if (enteringSkillTrees && _inventoryScreen != null)
+            _inventoryScreen.Visible = false;
 
         float gridW = HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
         float invHalfW = (gridW + 32f) / 2f;
