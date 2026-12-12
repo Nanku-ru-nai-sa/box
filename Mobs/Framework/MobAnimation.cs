@@ -27,6 +27,9 @@ public class MobAnimation
 
     private Node3D _body;
     private Node3D _head;
+    private Node3D _windup;
+    private Vector3 _windupRestRotation;
+    private float _windupAnimationTime = 0f;
 
     // Optional humanoid rig used by the player model and undead.
     private Node3D _humanoidModel;
@@ -111,6 +114,8 @@ public class MobAnimation
         _walkAnimationTime =
             0f;
 
+        _windupAnimationTime = 0f;
+
         _sleeping =
             false;
 
@@ -177,6 +182,14 @@ public class MobAnimation
                 false
             ) as Node3D;
 
+        // Optional wind-up key used by Bomb Bomb and future clockwork mobs.
+        _windup =
+            _mobModel?.FindChild(
+                "windup",
+                true,
+                false
+            ) as Node3D;
+
         if (_frontRightLeg == null ||
             _frontLeftLeg == null ||
             _backRightLeg == null ||
@@ -217,6 +230,12 @@ public class MobAnimation
         {
             _headStandingRotation =
                 _head.Rotation;
+        }
+
+        if (_windup != null)
+        {
+            _windupRestRotation =
+                _windup.Rotation;
         }
 
         if (_frontRightLeg != null)
@@ -392,6 +411,17 @@ public class MobAnimation
         float dt,
         Vector3 velocity)
     {
+        // Preserve the original JEM wind-up motion: windup.rz = tan(time/5)/5.
+        if (_windup != null)
+        {
+            _windupAnimationTime += dt;
+            _windup.Rotation = new Vector3(
+                _windupRestRotation.X,
+                _windupRestRotation.Y,
+                _windupRestRotation.Z + Mathf.Tan(_windupAnimationTime / 5f) / 5f
+            );
+        }
+
         UpdateSleepTransition(
             dt
         );
