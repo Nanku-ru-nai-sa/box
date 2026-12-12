@@ -11,7 +11,7 @@ using System.Collections.Generic;
 // Create mode; see Player.cs's ToggleCreativeMenu().
 public partial class CreativeMenu : Panel
 {
-    // itemId, count. Left-click on a slot = full stack, right-click = one.
+    // itemId, count. Click picks up one item for dragging; Shift-click grants a full stack.
     public event Action<string, int> OnItemChosen;
 
     // Match the main inventory exactly: 12 columns by 4 visible rows.
