@@ -2300,6 +2300,11 @@ public bool IsMounted =>
         {
             // Shift-click places one full stack directly into inventory.
             AddItemToInventory(itemId, Mathf.Min(count, itemStackLimit));
+            // The press began over the catalog; do not let it turn into a
+            // drag/shift-transfer when the cursor passes over inventory slots.
+            _dragMode = DragMode.None;
+            _dragVisited.Clear();
+            _dragOrigCount = 0;
         }
         else if (_heldSlot.IsEmpty)
         {
