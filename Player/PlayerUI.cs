@@ -1183,8 +1183,8 @@ private void OnSlotMouseEntered(int slotIndex)
     private void RefreshInventorySidePanelVisibility()
     {
         bool open = _inventoryOpen;
-        bool normalInventory = open && !_skillTreeMode;
-        bool showSkillTrees = open && _skillTreeMode;
+        bool normalInventory = open && !_skillTreeMode && !_skillTreeTransitioning;
+        bool showSkillTrees = open && _skillTreeMode && !_skillTreeTransitioning;
 
         if (_craftingLayer != null)
             _craftingLayer.Visible = normalInventory;
@@ -1362,6 +1362,8 @@ private void OnSlotMouseEntered(int slotIndex)
         // Hide every non-equipment panel before the equipment panel starts crossing
         // the screen. The destination view is restored only after the slide finishes.
         if (_inventoryScreen != null) _inventoryScreen.Visible = false;
+        if (_containerPanel != null) _containerPanel.Visible = false;
+        if (_containerTitle != null) _containerTitle.Visible = false;
         if (_craftingLayer != null) _craftingLayer.Visible = false;
         if (_craftingPanel != null) _craftingPanel.Visible = false;
         if (_toolBenchPanel != null) _toolBenchPanel.Visible = false;
