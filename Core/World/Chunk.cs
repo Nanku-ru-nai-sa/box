@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Godot;
 using System.Collections.Generic;
 
@@ -1356,6 +1357,123 @@ public partial class Chunk : Node3D
     // block next to a full block still has visible faces.
     // ============================================================
 
+private sealed class CustomModelElement
+{
+    public Vector3 From;
+    public Vector3 To;
+}
+
+private static readonly Dictionary<string, List<CustomModelElement>> _customModelElementCache = new();
+
+private static List<CustomModelElement> LoadCustomModelElements(string path)
+{
+    if (_customModelElementCache.TryGetValue(path, out var cached))
+        return cached;
+
+    var elements = new List<CustomModelElement>();
+
+    if (Godot.FileAccess.FileExists(path))
+    {
+        try
+        {
+            using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read);
+            using var document = JsonDocument.Parse(file.GetAsText());
+
+            if (document.RootElement.TryGetProperty("elements", out JsonElement array) &&
+                array.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement element in array.EnumerateArray())
+                {
+                    if (!element.TryGetProperty("from", out JsonElement from) ||
+                        !element.TryGetProperty("to", out JsonElement to) ||
+                        from.GetArrayLength() < 3 || to.GetArrayLength() < 3)
+                        continue;
+
+                    elements.Add(new CustomModelElement
+                    {
+                        From = new Vector3(from[0].GetSingle(), from[1].GetSingle(), from[2].GetSingle()),
+                        To = new Vector3(to[0].GetSingle(), to[1].GetSingle(), to[2].GetSingle())
+                    });
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"[Chunk] Could not load custom block model '{path}': {e.Message}");
+        }
+    }
+    else
+    {
+        GD.PrintErr($"[Chunk] Custom block model file not found: {path}");
+    }
+
+    _customModelElementCache[path] = elements;
+    return elements;
+}
+
+private void AddCustomModelFaces(
+    Dictionary<Texture2D, SurfaceTool> surfaces,
+    BlockResource resource,
+    int x,
+    int y,
+    int z)
+{
+    List<CustomModelElement> elements = LoadCustomModelElements(resource.CustomModelPath);
+
+    foreach (CustomModelElement element in elements)
+    {
+        float x0 = x + element.From.X / 16f;
+        float y0 = y + element.From.Y / 16f;
+        float z0 = z + element.From.Z / 16f;
+        float x1 = x + element.To.X / 16f;
+        float y1 = y + element.To.Y / 16f;
+        float z1 = z + element.To.Z / 16f;
+
+        float sx = x1 - x0;
+        float sy = y1 - y0;
+        float sz = z1 - z0;
+
+        // The longest dimension is the log's length. Its two end faces use
+        // the end-grain texture; the remaining faces use the bark texture.
+        bool alongX = sx >= sy && sx >= sz;
+        bool alongZ = sz >= sx && sz >= sy;
+
+        foreach (FaceDirection face in new[]
+        {
+            FaceDirection.Top, FaceDirection.Bottom,
+            FaceDirection.North, FaceDirection.South,
+            FaceDirection.East, FaceDirection.West
+        })
+        {
+            bool isEnd =
+                (alongX && (face == FaceDirection.East || face == FaceDirection.West)) ||
+                (alongZ && (face == FaceDirection.North || face == FaceDirection.South)) ||
+                (!alongX && !alongZ && (face == FaceDirection.Top || face == FaceDirection.Bottom));
+
+            bool positiveEnd =
+                face == FaceDirection.Top ||
+                face == FaceDirection.South ||
+                face == FaceDirection.East;
+
+            Texture2D texture = isEnd
+                ? (positiveEnd ? resource.TextureTop : resource.TextureBottom)
+                : resource.TextureSide;
+
+            if (texture == null)
+                continue;
+
+            Vector3[] vertices = GetCustomShapeFaceVertices(
+                x0, y0, z0, sx, sy, sz, face);
+
+            AddQuadUV(
+                GetOrCreateSurface(surfaces, texture),
+                vertices,
+                0f, 1f, 0f, 1f
+            );
+        }
+    }
+}
+
 private void AddCustomShapeFaces(
     Dictionary<Texture2D, SurfaceTool> surfaces,
     BlockState block,
@@ -1364,6 +1482,12 @@ private void AddCustomShapeFaces(
     int y,
     int z)
 {
+    if (!string.IsNullOrWhiteSpace(resource.CustomModelPath))
+    {
+        AddCustomModelFaces(surfaces, resource, x, y, z);
+        return;
+    }
+
     Vector3 size = resource.CustomShapeSize;
     int logAxis = resource.IsAxisOrientedLog ? block.Rotation % 3 : 0;
 
