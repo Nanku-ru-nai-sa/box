@@ -1358,10 +1358,17 @@ public partial class Chunk : Node3D
     // block next to a full block still has visible faces.
     // ============================================================
 
+private sealed class CustomModelFace
+{
+    public Vector4 Uv;
+    public int Rotation;
+}
+
 private sealed class CustomModelElement
 {
     public Vector3 From;
     public Vector3 To;
+    public readonly Dictionary<FaceDirection, CustomModelFace> Faces = new();
 }
 
 private static readonly Dictionary<string, List<CustomModelElement>> _customModelElementCache = new();
@@ -1390,11 +1397,40 @@ private static List<CustomModelElement> LoadCustomModelElements(string path)
                         from.GetArrayLength() < 3 || to.GetArrayLength() < 3)
                         continue;
 
-                    elements.Add(new CustomModelElement
+                    var parsedElement = new CustomModelElement
                     {
                         From = new Vector3(from[0].GetSingle(), from[1].GetSingle(), from[2].GetSingle()),
                         To = new Vector3(to[0].GetSingle(), to[1].GetSingle(), to[2].GetSingle())
-                    });
+                    };
+
+                    // Preserve per-face pixel UV rectangles and quarter-turn rotations.
+                    if (element.TryGetProperty("faces", out JsonElement faces) &&
+                        faces.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (JsonProperty faceProperty in faces.EnumerateObject())
+                        {
+                            if (!Enum.TryParse(faceProperty.Name, true, out FaceDirection direction))
+                                continue;
+
+                            JsonElement faceData = faceProperty.Value;
+                            if (!faceData.TryGetProperty("uv", out JsonElement uv) ||
+                                uv.ValueKind != JsonValueKind.Array ||
+                                uv.GetArrayLength() < 4)
+                                continue;
+
+                            parsedElement.Faces[direction] = new CustomModelFace
+                            {
+                                Uv = new Vector4(
+                                    uv[0].GetSingle(), uv[1].GetSingle(),
+                                    uv[2].GetSingle(), uv[3].GetSingle()),
+                                Rotation = faceData.TryGetProperty("rotation", out JsonElement rotation)
+                                    ? rotation.GetInt32()
+                                    : 0
+                            };
+                        }
+                    }
+
+                    elements.Add(parsedElement);
                 }
             }
         }
@@ -1446,6 +1482,9 @@ private void AddCustomModelFaces(
             FaceDirection.East, FaceDirection.West
         })
         {
+            if (!element.Faces.TryGetValue(face, out CustomModelFace modelFace))
+                continue;
+
             bool isEnd =
                 (alongX && (face == FaceDirection.East || face == FaceDirection.West)) ||
                 (alongZ && (face == FaceDirection.North || face == FaceDirection.South)) ||
@@ -1466,13 +1505,65 @@ private void AddCustomModelFaces(
             Vector3[] vertices = GetCustomShapeFaceVertices(
                 x0, y0, z0, sx, sy, sz, face);
 
-            AddQuadUV(
+            AddCustomModelQuad(
                 GetOrCreateSurface(surfaces, texture),
                 vertices,
-                0f, 1f, 0f, 1f
-            );
+                modelFace.Uv,
+                modelFace.Rotation);
         }
     }
+}
+
+private void AddCustomModelQuad(
+    SurfaceTool surface,
+    Vector3[] vertices,
+    Vector4 pixelUv,
+    int rotationDegrees)
+{
+    float u1 = pixelUv.X / 16f;
+    float u2 = pixelUv.Z / 16f;
+    float v1 = 1f - pixelUv.Y / 16f;
+    float v2 = 1f - pixelUv.W / 16f;
+
+    float uMin = Mathf.Min(u1, u2);
+    float uMax = Mathf.Max(u1, u2);
+    float vMin = Mathf.Min(v1, v2);
+    float vMax = Mathf.Max(v1, v2);
+
+    Vector2[] uvs =
+    {
+        new Vector2(uMin, vMax),
+        new Vector2(uMax, vMax),
+        new Vector2(uMax, vMin),
+        new Vector2(uMin, vMin)
+    };
+
+    if (u2 < u1)
+        for (int i = 0; i < uvs.Length; i++)
+            uvs[i].X = uMin + uMax - uvs[i].X;
+    if (v2 < v1)
+        for (int i = 0; i < uvs.Length; i++)
+            uvs[i].Y = vMin + vMax - uvs[i].Y;
+
+    int turns = ((rotationDegrees / 90) % 4 + 4) % 4;
+    for (int turn = 0; turn < turns; turn++)
+    {
+        for (int i = 0; i < uvs.Length; i++)
+        {
+            float normalizedU = (uvs[i].X - uMin) / Mathf.Max(0.0001f, uMax - uMin);
+            float normalizedV = (uvs[i].Y - vMin) / Mathf.Max(0.0001f, vMax - vMin);
+            uvs[i] = new Vector2(
+                uMin + normalizedV * (uMax - uMin),
+                vMin + (1f - normalizedU) * (vMax - vMin));
+        }
+    }
+
+    surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
+    surface.SetUV(uvs[1]); surface.AddVertex(vertices[1]);
+    surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
+    surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
+    surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
+    surface.SetUV(uvs[3]); surface.AddVertex(vertices[3]);
 }
 
 private void AddCustomShapeFaces(
@@ -2948,15 +3039,17 @@ private void AddQuadCropped(
                     FaceDirection.Top,
                     1.0f
                 ),
-                resource.CanRotate
-                    ? (block.Rotation % 4) switch
-                    {
-                        0 => 2, // North-facing: rotate the top texture toward South.
-                        1 => 1, // East-facing: keep East; do not mirror to West.
-                        2 => 0, // South-facing: rotate the top texture toward North.
-                        _ => 3  // West-facing: keep West; do not mirror to East.
-                    }
-                    : 0
+                resource.IsAxisOrientedLog && block.Rotation % 3 == 2
+                    ? 1 // Rotate bark grain onto the Z axis for horizontal logs.
+                    : resource.CanRotate
+                        ? (block.Rotation % 4) switch
+                        {
+                            0 => 2, // North-facing: rotate the top texture toward South.
+                            1 => 1, // East-facing: keep East; do not mirror to West.
+                            2 => 0, // South-facing: rotate the top texture toward North.
+                            _ => 3  // West-facing: keep West; do not mirror to East.
+                        }
+                        : 0
             );
         }
 
@@ -2977,7 +3070,8 @@ private void AddQuadCropped(
                     z,
                     FaceDirection.Bottom,
                     1.0f
-                )
+                ),
+                resource.IsAxisOrientedLog && block.Rotation % 3 == 2 ? 1 : 0
             );
         }
 
