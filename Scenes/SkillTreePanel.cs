@@ -7,16 +7,16 @@ public partial class SkillTreePanel : Panel
     private const float SlotGap = 5f;
     private const float TreeWidth = SlotSize * 3f + SlotGap * 2f;
     private const float TreeHeight = 339f;
-    private static readonly Color RaceColor = new Color(0.38f, 0.78f, 0.43f);
-    private static readonly Color ClassColor = new Color(0.30f, 0.57f, 0.92f);
-    private static readonly Color BorderlandsGold = new Color(0.82f, 0.62f, 0.25f);
 
-    private static readonly string[][] ClassBranches =
-    {
-        new[] { "Saber", "Paladin", "Knight" },
-        new[] { "Ranger", "Beastling", "Sniper" },
-        new[] { "Weaver", "Cleric", "Aged" }
-    };
+    private static readonly Color RaceAccent = new Color(0.38f, 0.78f, 0.43f);
+    private static readonly Color ClassAccent = new Color(0.30f, 0.57f, 0.92f);
+    private static readonly Color RaceFill = new Color(0.075f, 0.19f, 0.095f, 0.98f);
+    private static readonly Color ClassFill = new Color(0.065f, 0.13f, 0.24f, 0.98f);
+    private static readonly Color SlotFill = new Color(0.12f, 0.14f, 0.17f, 0.98f);
+
+    private static readonly string[] SaberOptions = { "Saber", "Paladin", "Knight" };
+    private static readonly string[] RangerOptions = { "Ranger", "Beastling", "Sniper" };
+    private static readonly string[] WeaverOptions = { "Weaver", "Cleric", "Aged" };
 
     public SkillTreePanel()
     {
@@ -31,10 +31,22 @@ public partial class SkillTreePanel : Panel
             : SaveManager.Instance.LoadCharacterMeta(SaveManager.Instance.ActiveCharacterId);
 
         string race = string.IsNullOrWhiteSpace(character?.Race) ? "Human" : character.Race;
-        string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race.ToUpperInvariant();
-        string selectedClass = string.IsNullOrWhiteSpace(character?.Class) ? "SABER" : character.Class.ToUpperInvariant();
+        string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase)
+            ? "???"
+            : race.ToUpperInvariant();
+
+        string selectedClass = string.IsNullOrWhiteSpace(character?.Class)
+            ? "SABER"
+            : character.Class.ToUpperInvariant();
         if (selectedClass == "ARCHER")
             selectedClass = "RANGER";
+
+        string[] activeOptions = selectedClass switch
+        {
+            "RANGER" => RangerOptions,
+            "WEAVER" => WeaverOptions,
+            _ => SaberOptions
+        };
 
         float contentWidth = TreeWidth * 4f + SlotGap * 3f;
         float panelWidth = contentWidth + 32f;
@@ -50,52 +62,42 @@ public partial class SkillTreePanel : Panel
 
         AddThemeStyleboxOverride("panel", MakeStyle(
             new Color(0.055f, 0.065f, 0.075f, 0.97f),
-            BorderlandsGold, 2));
+            new Color(0.45f, 0.48f, 0.52f), 2));
 
-        for (int i = 0; i < 4; i++)
+        for (int treeIndex = 0; treeIndex < 4; treeIndex++)
         {
-            bool isRace = i == 0;
-            string className = i > 0 ? new[] { "SABER", "RANGER", "WEAVER" }[i - 1] : "";
-            Color accent = isRace ? RaceColor : ClassColor;
-            bool isSelectedClass = !isRace && selectedClass == className;
-            string title = isRace ? $"RACE: {raceDisplay}" : className;
+            bool isRace = treeIndex == 0;
+            string treeTitle = isRace ? $"RACE: {raceDisplay}" : activeOptions[treeIndex - 1];
+            Color accent = isRace ? RaceAccent : ClassAccent;
+            Color fill = isRace ? RaceFill : ClassFill;
 
             var tree = new Panel
             {
-                Position = new Vector2(16f + i * (TreeWidth + SlotGap), 0f),
+                Position = new Vector2(16f + treeIndex * (TreeWidth + SlotGap), 0f),
                 Size = new Vector2(TreeWidth, TreeHeight),
                 MouseFilter = MouseFilterEnum.Ignore
             };
             tree.AddThemeStyleboxOverride("panel", MakeStyle(
-                new Color(0.075f, 0.085f, 0.095f, 0.98f),
-                isSelectedClass ? BorderlandsGold : accent, isSelectedClass ? 3 : 2));
+                fill, accent, 2));
             AddChild(tree);
 
-            var header = new Panel
-            {
-                Position = new Vector2(2f, 2f),
-                Size = new Vector2(TreeWidth - 4f, 23f),
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            header.AddThemeStyleboxOverride("panel", MakeStyle(
-                new Color(accent.R, accent.G, accent.B, 0.16f), accent, 1));
-            tree.AddChild(header);
-
+            // Match EquipmentPanel's external title: text sits above the slot column.
             var titleLabel = new BitmapFontLabel
             {
-                Text = title,
-                AnchorRight = 1f,
-                AnchorBottom = 1f,
-                HorizontalAlignment = HorizontalAlignment.Center,
+                Text = treeTitle,
+                Position = new Vector2(0f, -14f),
+                Size = new Vector2(TreeWidth, 14f),
+                HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
                 MouseFilter = MouseFilterEnum.Ignore
             };
-            titleLabel.AddThemeFontSizeOverride("font_size", 9);
+            titleLabel.AddThemeFontSizeOverride("font_size", 10);
             titleLabel.AddThemeColorOverride("font_color", accent);
-            header.AddChild(titleLabel);
+            tree.AddChild(titleLabel);
 
-            var connectors = new Node2D { Position = new Vector2(0f, 28f) };
+            var connectors = new Node2D { Position = new Vector2(0f, 14f) };
             tree.AddChild(connectors);
+
             float[] xs =
             {
                 SlotSize * 0.5f,
@@ -107,22 +109,22 @@ public partial class SkillTreePanel : Panel
                 ys[row] = row * (SlotSize + SlotGap) + SlotSize * 0.5f;
 
             AddConnector(connectors, new Vector2(xs[1], ys[0]),
-                new Vector2(xs[1], ys[1] - 28f), accent);
+                new Vector2(xs[1], ys[1]), accent);
             AddConnector(connectors, new Vector2(xs[1], ys[1]),
-                new Vector2(xs[0], ys[2] - 28f), accent);
+                new Vector2(xs[0], ys[2]), accent);
             AddConnector(connectors, new Vector2(xs[1], ys[1]),
-                new Vector2(xs[2], ys[2] - 28f), accent);
+                new Vector2(xs[2], ys[2]), accent);
             AddConnector(connectors, new Vector2(xs[0], ys[2]),
-                new Vector2(xs[1], ys[3] - 28f), accent);
+                new Vector2(xs[1], ys[3]), accent);
             AddConnector(connectors, new Vector2(xs[2], ys[2]),
-                new Vector2(xs[1], ys[3] - 28f), accent);
+                new Vector2(xs[1], ys[3]), accent);
             AddConnector(connectors, new Vector2(xs[1], ys[3]),
-                new Vector2(xs[1], ys[4] - 28f), accent);
+                new Vector2(xs[1], ys[4]), accent);
 
             var grid = new GridContainer
             {
                 Columns = 3,
-                Position = new Vector2(0f, 28f),
+                Position = new Vector2(0f, 14f),
                 MouseFilter = Control.MouseFilterEnum.Ignore
             };
             grid.AddThemeConstantOverride("h_separation", (int)SlotGap);
@@ -130,11 +132,7 @@ public partial class SkillTreePanel : Panel
 
             for (int slotIndex = 0; slotIndex < 15; slotIndex++)
             {
-                string nodeText = "";
-                if (isRace && slotIndex == 7)
-                    nodeText = raceDisplay;
-                else if (!isRace && slotIndex < 3)
-                    nodeText = ClassBranches[i - 1][slotIndex];
+                string nodeText = isRace && slotIndex == 7 ? raceDisplay : "";
 
                 var node = new Panel
                 {
@@ -142,10 +140,8 @@ public partial class SkillTreePanel : Panel
                     Size = new Vector2(SlotSize, SlotSize),
                     MouseFilter = MouseFilterEnum.Ignore
                 };
-                // Match the 56x56 inventory slot footprint and framed pixel-slot look.
                 node.AddThemeStyleboxOverride("panel", MakeStyle(
-                    new Color(0.15f, 0.15f, 0.15f, 0.85f),
-                    new Color(0.4f, 0.4f, 0.4f), 2));
+                    SlotFill, new Color(accent.R, accent.G, accent.B, 0.68f), 2));
 
                 if (!string.IsNullOrEmpty(nodeText))
                 {
@@ -159,7 +155,7 @@ public partial class SkillTreePanel : Panel
                         MouseFilter = MouseFilterEnum.Ignore
                     };
                     label.AddThemeFontSizeOverride("font_size", 8);
-                    label.AddThemeColorOverride("font_color", new Color(0.82f, 0.84f, 0.86f));
+                    label.AddThemeColorOverride("font_color", new Color(0.86f, 0.9f, 0.88f));
                     node.AddChild(label);
                 }
 
