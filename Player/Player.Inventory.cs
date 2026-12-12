@@ -900,6 +900,7 @@ public partial class Player : CharacterBody3D
         pickup.ItemId = itemId;
         pickup.Count = count;
         pickup.TossVelocity = tossVelocity;
+        pickup.IsPlayerDropped = tossVelocity.HasValue;
 
         GetTree().Root.AddChild(pickup);
         pickup.GlobalPosition = worldPosition;
