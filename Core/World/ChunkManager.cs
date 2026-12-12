@@ -3580,6 +3580,47 @@ public Vector3 GetWorldSpawnPosition()
 
 
 
+    public void ExplodeAtWorld(Vector3I center, int radius = 3, float playerDamage = 0f)
+    {
+        int radiusSquared = radius * radius;
+        for (int x = center.X - radius; x <= center.X + radius; x++)
+        for (int y = center.Y - radius; y <= center.Y + radius; y++)
+        for (int z = center.Z - radius; z <= center.Z + radius; z++)
+        {
+            int dx = x - center.X;
+            int dy = y - center.Y;
+            int dz = z - center.Z;
+            int distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (distanceSquared > radiusSquared)
+                continue;
+
+            Vector3I worldPos = new Vector3I(x, y, z);
+            BlockState block = GetBlockAtWorld(worldPos);
+            if (block.IsAir() || block.BlockId == "bedrock")
+                continue;
+
+            SetBlockAtWorld(worldPos, BlockState.Air);
+        }
+
+        if (playerDamage > 0f)
+        {
+            foreach (Node node in GetTree().GetNodesInGroup("player"))
+            {
+                if (node is not Player player || !GodotObject.IsInstanceValid(player))
+                    continue;
+
+                float distance = player.GlobalPosition.DistanceTo(center);
+                if (distance > radius + 1.5f)
+                    continue;
+
+                float damageScale = 1f - Mathf.Clamp(distance / (radius + 1.5f), 0f, 1f);
+                player.TakeDamage(playerDamage * damageScale);
+            }
+        }
+
+        GD.Print($"[Explosion] At {center}, radius {radius}, player damage {playerDamage}.");
+    }
+
     public void SetBlockAtWorld(Vector3I worldPos, BlockState state)
     {
         worldPos = NormalizeWorldBlockPosition(worldPos);
