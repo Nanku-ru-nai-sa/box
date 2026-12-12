@@ -1124,8 +1124,7 @@ public partial class ItemPickup : Node3D
                 }
             }
 
-            if (_bombFuseTimer >= 0f)
-                return;
+            return;
         }
 
         // ========================================================
