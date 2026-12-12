@@ -8,6 +8,9 @@ public partial class Player : CharacterBody3D
     // Two inventory rows including their five-pixel gaps (2 * (56 + 5)).
     private const float InventoryVerticalShift = 46.5f;
     private int _hoveredInventorySlotIndex = -1;
+    private bool _skillTreeTransitioning = false;
+    private Tween _skillTreeTransitionTween;
+    private const float SkillTreeSlideDuration = 0.80f;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -468,10 +471,17 @@ else
             OnContainerSlotInput(ev, idx);
 
         slotPanel.MouseEntered += () =>
+        {
+            _hoveredInventorySlotIndex = TotalSlots + idx;
             OnSlotMouseEntered(TotalSlots + idx);
+        };
 
         slotPanel.MouseExited += () =>
+        {
+            if (_hoveredInventorySlotIndex == TotalSlots + idx)
+                _hoveredInventorySlotIndex = -1;
             _invTooltip?.HideTooltip();
+        };
 
         slotPanel.MouseFilter =
             Control.MouseFilterEnum.Stop;
@@ -548,6 +558,47 @@ private void RefreshContainerSlotVisuals()
 }
 
     
+private static string BuildCreativeStateCopyInfo(BlockState state)
+{
+    var lines = new List<string>
+    {
+        $"Rotation: {state.Rotation}",
+        $"Mask: 0x{state.BitMask:X2}"
+    };
+
+    if (state.Features != null)
+    {
+        foreach (string feature in state.Features)
+        {
+            if (string.IsNullOrWhiteSpace(feature))
+                continue;
+
+            if (feature.StartsWith("ore:", StringComparison.OrdinalIgnoreCase))
+            {
+                OverlayResource overlay = OverlayRegistry.Instance?.GetOverlay(feature);
+                if (overlay != null)
+                {
+                    lines.Add($"Overlay: {overlay.DisplayName}");
+                }
+                else
+                {
+                    string ore = feature.Substring(4);
+                    string displayOre = string.IsNullOrWhiteSpace(ore)
+                        ? "Unknown"
+                        : char.ToUpperInvariant(ore[0]) + ore.Substring(1);
+                    lines.Add($"Overlay: {displayOre}");
+                }
+            }
+            else
+            {
+                lines.Add($"Feature: {feature}");
+            }
+        }
+    }
+
+    return string.Join("\n", lines);
+}
+
 private void OnSlotMouseEntered(int slotIndex)
 {
     if (_invTooltip == null)
@@ -572,10 +623,24 @@ private void OnSlotMouseEntered(int slotIndex)
         return;
     }
 
+    bool isCopiedSpecial = false;
+    string copiedInfo = null;
+    int copiedHotbarIndex = slotIndex - MainInvSize;
+    if (copiedHotbarIndex >= 0 &&
+        copiedHotbarIndex < HotbarSize &&
+        _creativePickedBlockStates.TryGetValue(copiedHotbarIndex, out BlockState copiedState) &&
+        copiedState.BlockId == slot.ItemId)
+    {
+        isCopiedSpecial = true;
+        copiedInfo = BuildCreativeStateCopyInfo(copiedState);
+    }
+
     _invTooltip.ShowFor(
         item,
         control,
-        slot.CurrentDurability
+        slot.CurrentDurability,
+        isCopiedSpecial,
+        copiedInfo
     );
 }
 
@@ -957,21 +1022,26 @@ private void OnSlotMouseEntered(int slotIndex)
 
         var style = new StyleBoxFlat
         {
-            BgColor = new Color(0.05f, 0.08f, 0.10f, 0.97f),
+            BgColor = new Color(0.05f, 0.08f, 0.10f, 0.96f),
             BorderColor = new Color(0.35f, 0.35f, 0.40f),
-            BorderWidthTop = 1,
-            BorderWidthBottom = 1,
-            BorderWidthLeft = 1,
-            BorderWidthRight = 1
+            BorderWidthTop = 2,
+            BorderWidthBottom = 2,
+            BorderWidthLeft = 2,
+            BorderWidthRight = 2,
+            CornerRadiusTopLeft = 4,
+            CornerRadiusTopRight = 4,
+            CornerRadiusBottomLeft = 4,
+            CornerRadiusBottomRight = 4
         };
         _stationTooltip.AddThemeStyleboxOverride("panel", style);
 
         _stationTooltipLabel = new BitmapFontLabel();
-        _stationTooltipLabel.PixelScale = 2;
-        _stationTooltipLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _stationTooltipLabel.PixelScale = 3;
+        _stationTooltipLabel.HorizontalAlignment = HorizontalAlignment.Left;
         _stationTooltipLabel.VerticalAlignment = VerticalAlignment.Center;
         _stationTooltipLabel.FontColor = new Color(0.82f, 0.82f, 0.82f);
-        _stationTooltipLabel.Position = new Vector2(6f, 3f);
+        _stationTooltipLabel.AddThemeFontSizeOverride("font_size", 10);
+        _stationTooltipLabel.Position = new Vector2(8f, 6f);
         _stationTooltip.AddChild(_stationTooltipLabel);
 
         _craftingLayer.AddChild(_stationTooltip);
@@ -987,14 +1057,33 @@ private void OnSlotMouseEntered(int slotIndex)
             return;
 
         _stationTooltipLabel.Text = label;
-        float width = Mathf.Max(48f, label.Length * 12f - 2f);
-        _stationTooltip.Size = new Vector2(width + 12f, 22f);
-        _stationTooltipLabel.Size = new Vector2(width, 16f);
+
+        // Match the item tooltip's color behavior: use the station item's
+        // icon color when enabled, and the standard cyan/neutral palette off.
+        Color stationColor = new Color(0.4f, 0.85f, 0.95f);
+        string stationId = _stationSlotIds[index];
+        var stationItem = !string.IsNullOrEmpty(stationId) && stationId != "default"
+            ? ItemRegistry.Instance?.GetItem(stationId)
+            : null;
+        if (stationItem != null)
+            stationColor = ItemTooltip.GetItemTitleColor(stationItem);
+
+        bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
+        Color titleColor = useColorText ? stationColor : new Color(0.4f, 0.85f, 0.95f);
+        _stationTooltipLabel.FontColor = titleColor;
+        if (_stationTooltip.GetThemeStylebox("panel") is StyleBoxFlat stationStyle)
+            stationStyle.BorderColor = titleColor;
+
+        Vector2 contentSize = _stationTooltipLabel.GetCombinedMinimumSize();
+        float width = Mathf.Max(1f, contentSize.X);
+        float height = Mathf.Max(1f, contentSize.Y);
+        _stationTooltip.Size = new Vector2(width + 16f, height + 12f);
+        _stationTooltipLabel.Size = new Vector2(width, height);
 
         Vector2 slotPos = _stationSlots[index].GlobalPosition;
         Vector2 slotSize = _stationSlots[index].Size;
         Vector2 viewport = GetViewport().GetVisibleRect().Size;
-        float x = slotPos.X + (slotSize.X - _stationTooltip.Size.X) * 0.5f;
+        float x = slotPos.X;
         float y = slotPos.Y + slotSize.Y + 4f;
         if (y + _stationTooltip.Size.Y > viewport.Y - 4f)
             y = slotPos.Y - _stationTooltip.Size.Y - 4f;
@@ -1094,28 +1183,47 @@ private void OnSlotMouseEntered(int slotIndex)
     private void RefreshInventorySidePanelVisibility()
     {
         bool open = _inventoryOpen;
+        bool normalInventory = open && !_skillTreeMode && !_skillTreeTransitioning;
+        bool showSkillTrees = open && _skillTreeMode && !_skillTreeTransitioning;
 
         if (_craftingLayer != null)
-            _craftingLayer.Visible = open;
+            _craftingLayer.Visible = normalInventory;
 
         if (_equipmentLayer != null)
             _equipmentLayer.Visible = open;
 
+        if (_inventoryScreen != null)
+            _inventoryScreen.Visible = normalInventory;
+
         if (_craftingPanel != null)
-            _craftingPanel.Visible = open &&
+            _craftingPanel.Visible = normalInventory &&
                 (_activeStation == "default" || _activeStation == "crafter");
 
         if (_equipmentPanel != null)
             _equipmentPanel.Visible = open;
 
         if (_toolBenchPanel != null)
-            _toolBenchPanel.Visible = open && _activeStation == "tool_bench";
+            _toolBenchPanel.Visible = normalInventory && _activeStation == "tool_bench";
 
         if (_kilnPanel != null)
-            _kilnPanel.Visible = open && _activeStation == "kiln";
+            _kilnPanel.Visible = normalInventory && _activeStation == "kiln";
 
         if (_stationTabBar != null)
-            _stationTabBar.Visible = open;
+            _stationTabBar.Visible = normalInventory;
+
+        if (_skillTreePanel != null)
+            _skillTreePanel.Visible = showSkillTrees;
+
+        if (_baPointsPanel != null)
+            _baPointsPanel.Visible = showSkillTrees;
+
+        if (_skillTreeModeButton != null)
+            _skillTreeModeButton.Visible = open;
+
+        // Reapply the exact resting layout whenever inventory visibility changes.
+        // Do not touch positions while the slide tween is running.
+        if (open && !_skillTreeTransitioning)
+            ApplySkillTreeModeLayout();
     }
 
     private void RefreshStationSlotStyles()
@@ -1172,8 +1280,7 @@ private void OnSlotMouseEntered(int slotIndex)
             _equipmentLayer
         );
 
-        _equipmentPanel =
-            new EquipmentPanel();
+        _equipmentPanel = new EquipmentPanel();
         _equipmentPanel.GearSlotInput += OnGearSlotInput;
 
         float gridW =
@@ -1181,37 +1288,150 @@ private void OnSlotMouseEntered(int slotIndex)
             (HotbarSize - 1) * SlotGap;
 
         float pad = 16f;
+        float totalW = gridW + pad * 2f;
+        float invHalfW = totalW / 2f;
 
-        float totalW =
-            gridW +
-            pad * 2f;
-
-        float invHalfW =
-            totalW / 2f;
-
-        _equipmentPanel.AnchorLeft   = 0.5f;
-        _equipmentPanel.AnchorRight  = 0.5f;
-        _equipmentPanel.AnchorTop    = 0.5f;
+        _equipmentPanel.AnchorLeft = 0.5f;
+        _equipmentPanel.AnchorRight = 0.5f;
+        _equipmentPanel.AnchorTop = 0.5f;
         _equipmentPanel.AnchorBottom = 0.5f;
-
-        _equipmentPanel.OffsetLeft =
-            invHalfW + 10f;
-
-        _equipmentPanel.OffsetRight =
-            invHalfW + 10f + WorkbenchPanelWidth;
-
-        _equipmentPanel.OffsetTop =
-            -180f + InventoryVerticalShift;
-
-        _equipmentPanel.OffsetBottom =
-            159f + InventoryVerticalShift;
-
+        _equipmentPanel.OffsetLeft = invHalfW + 10f;
+        _equipmentPanel.OffsetRight = invHalfW + 10f + WorkbenchPanelWidth;
+        _equipmentPanel.OffsetTop = -180f + InventoryVerticalShift;
+        _equipmentPanel.OffsetBottom = 159f + InventoryVerticalShift;
         _equipmentPanel.Visible = false;
 
-        _equipmentLayer.CallDeferred(
-            "add_child",
-            _equipmentPanel
-        );
+        _equipmentLayer.CallDeferred("add_child", _equipmentPanel);
+
+        _skillTreePanel = new SkillTreePanel { Visible = false };
+        _equipmentLayer.CallDeferred("add_child", _skillTreePanel);
+
+        _baPointsPanel = new BAPointsPanel { Visible = false };
+        _equipmentLayer.CallDeferred("add_child", _baPointsPanel);
+
+        // Half-height switch button: a 56x28 rectangle occupying the lower half of its slot-sized position.
+        float hatSlotCenterX = invHalfW + 10f + (271f - SlotSize - 8f) + SlotSize * 0.5f;
+        _skillTreeModeButton = new BitmapFontButton
+        {
+            Text = "ST",
+            PixelScale = 1,
+            FocusMode = Control.FocusModeEnum.None,
+            CustomMinimumSize = new Vector2(56f, 28f),
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 0.5f,
+            AnchorBottom = 0.5f,
+            OffsetLeft = hatSlotCenterX - 28f,
+            OffsetRight = hatSlotCenterX + 28f,
+            // Place the 56x28 switch in the lower half of the 56x56 hat-slot area.
+            OffsetTop = -180f - 82f + InventoryVerticalShift + 28f,
+            OffsetBottom = -180f - 82f + InventoryVerticalShift + 56f,
+            Visible = false
+        };
+        _skillTreeModeButton.AddThemeFontSizeOverride("font_size", 8);
+        _skillTreeModeButton.Pressed += ToggleSkillTreeMode;
+        _equipmentLayer.CallDeferred("add_child", _skillTreeModeButton);
+    }
+
+    private void ApplySkillTreeModeLayout()
+    {
+        float gridW = HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
+        float invHalfW = (gridW + 32f) / 2f;
+        float panelLeft = _skillTreeMode
+            ? -invHalfW - 10f - WorkbenchPanelWidth
+            : invHalfW + 10f;
+        float panelRight = panelLeft + WorkbenchPanelWidth;
+
+        if (_equipmentPanel != null)
+        {
+            _equipmentPanel.OffsetLeft = panelLeft;
+            _equipmentPanel.OffsetRight = panelRight;
+        }
+
+        if (_skillTreeModeButton != null)
+        {
+            float hatSlotCenterX = panelLeft + (271f - SlotSize - 8f) + SlotSize * 0.5f;
+            // Keep the button full slot width (56px); only its height is halved.
+            _skillTreeModeButton.OffsetLeft = hatSlotCenterX - 28f;
+            _skillTreeModeButton.OffsetRight = hatSlotCenterX + 28f;
+            _skillTreeModeButton.OffsetTop = -180f - 82f + InventoryVerticalShift + 28f;
+            _skillTreeModeButton.OffsetBottom = -180f - 82f + InventoryVerticalShift + 56f;
+            _skillTreeModeButton.Text = _skillTreeMode ? "IN" : "ST";
+        }
+    }
+
+    private void ToggleSkillTreeMode()
+    {
+        if (!_inventoryOpen || _skillTreeTransitioning)
+            return;
+
+        bool enteringSkillTrees = !_skillTreeMode;
+        _skillTreeMode = enteringSkillTrees;
+        _skillTreeTransitioning = true;
+
+        // Hide every non-equipment panel before the equipment panel starts crossing
+        // the screen. The destination view is restored only after the slide finishes.
+        if (_inventoryScreen != null) _inventoryScreen.Visible = false;
+        if (_containerPanel != null) _containerPanel.Visible = false;
+        if (_containerTitle != null) _containerTitle.Visible = false;
+        if (_craftingLayer != null) _craftingLayer.Visible = false;
+        if (_craftingPanel != null) _craftingPanel.Visible = false;
+        if (_toolBenchPanel != null) _toolBenchPanel.Visible = false;
+        if (_kilnPanel != null) _kilnPanel.Visible = false;
+        if (_stationTabBar != null) _stationTabBar.Visible = false;
+        if (_skillTreePanel != null) _skillTreePanel.Visible = false;
+        if (_baPointsPanel != null) _baPointsPanel.Visible = false;
+
+        float gridW = HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
+        float invHalfW = (gridW + 32f) / 2f;
+        float targetLeft = enteringSkillTrees
+            ? -invHalfW - 10f - WorkbenchPanelWidth
+            : invHalfW + 10f;
+        float targetRight = targetLeft + WorkbenchPanelWidth;
+
+        // Keep the outgoing view visible until the equipment panel reaches the other side.
+        if (_equipmentPanel != null)
+            _equipmentPanel.Visible = true;
+
+        if (_skillTreeTransitionTween != null && _skillTreeTransitionTween.IsRunning())
+            _skillTreeTransitionTween.Kill();
+
+        _skillTreeTransitionTween = CreateTween();
+        _skillTreeTransitionTween.SetParallel(true);
+        _skillTreeTransitionTween.SetTrans(Tween.TransitionType.Cubic);
+        _skillTreeTransitionTween.SetEase(Tween.EaseType.Out);
+
+        if (_equipmentPanel != null)
+        {
+            _skillTreeTransitionTween.TweenProperty(
+                _equipmentPanel, "offset_left", targetLeft, SkillTreeSlideDuration);
+            _skillTreeTransitionTween.TweenProperty(
+                _equipmentPanel, "offset_right", targetRight, SkillTreeSlideDuration);
+        }
+
+        if (_skillTreeModeButton != null)
+        {
+            float hatSlotCenterX = targetLeft + (271f - SlotSize - 8f) + SlotSize * 0.5f;
+            _skillTreeModeButton.Text = enteringSkillTrees ? "IN" : "ST";
+            _skillTreeTransitionTween.TweenProperty(
+                _skillTreeModeButton, "offset_left", hatSlotCenterX - 28f, SkillTreeSlideDuration);
+            _skillTreeTransitionTween.TweenProperty(
+                _skillTreeModeButton, "offset_right", hatSlotCenterX + 28f, SkillTreeSlideDuration);
+            _skillTreeTransitionTween.TweenProperty(
+                _skillTreeModeButton, "offset_top",
+                -180f - 82f + InventoryVerticalShift + 28f, SkillTreeSlideDuration);
+            _skillTreeTransitionTween.TweenProperty(
+                _skillTreeModeButton, "offset_bottom",
+                -180f - 82f + InventoryVerticalShift + 56f, SkillTreeSlideDuration);
+        }
+
+        _skillTreeTransitionTween.Finished += () =>
+        {
+            _skillTreeTransitioning = false;
+            RefreshInventorySidePanelVisibility();
+            if (!_skillTreeMode)
+                UpdateCraftingProximity();
+        };
     }
 
     // =========================================================================
@@ -1587,10 +1807,21 @@ private Control GetSlotControl(int slotIndex)
                 slot.ItemId
             );
 
+        bool isCopiedSpecial = false;
+        string copiedInfo = null;
+        if (_creativePickedBlockStates.TryGetValue(hotbarIdx, out BlockState copiedState) &&
+            copiedState.BlockId == slot.ItemId)
+        {
+            isCopiedSpecial = true;
+            copiedInfo = BuildCreativeStateCopyInfo(copiedState);
+        }
+
         _hotbarTooltip.ShowFor(
             item,
             _hotbarSlots[hotbarIdx],
-            slot.CurrentDurability
+            slot.CurrentDurability,
+            isCopiedSpecial,
+            copiedInfo
         );
     }
 

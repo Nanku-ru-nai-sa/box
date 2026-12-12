@@ -1,37 +1,155 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 public partial class Player : CharacterBody3D
 {
+    // Temporary creative-only block-state copies, indexed by hotbar slot.
+    // These preserve bit masks, rotation, ore/door features and liquid state.
+    private readonly Dictionary<int, BlockState> _creativePickedBlockStates = new();
+    private readonly Dictionary<int, List<InventorySlot>> _creativePickedContainerContents = new();
+
     // =========================================================================
     // BLOCK OUTLINE
     // =========================================================================
 
+    private string _blockOutlineShapeKey = "";
+
     private void UpdateBlockOutline()
     {
-        if (!_rayCast.IsColliding())
+        if (_rayCast == null || !_rayCast.IsColliding())
         {
             _blockOutline.Visible = false;
             return;
         }
 
-        var col = _rayCast.GetCollider() as Node;
-
-        if (col == null || !col.HasMeta("chunk"))
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
         {
             _blockOutline.Visible = false;
             return;
         }
 
-        Vector3 inside =
-            _rayCast.GetCollisionPoint()
-            - _rayCast.GetCollisionNormal() * 0.5f;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+        {
+            _blockOutline.Visible = false;
+            return;
+        }
 
-        _blockOutline.GlobalPosition = new Vector3(
-            Mathf.Floor(inside.X),
-            Mathf.Floor(inside.Y),
-            Mathf.Floor(inside.Z)
-        );
+        // Use a tiny inward offset, not half a block. Custom shapes such as
+        // doors are thin, so a 0.5 offset can select the neighboring cell.
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        BlockState block = chunk.GetBlock(cell.X, cell.Y, cell.Z);
+        if (block.IsAir())
+        {
+            _blockOutline.Visible = false;
+            return;
+        }
 
+        BlockResource resource = BlockRegistry.Instance?.GetBlock(block.BlockId);
+        Vector3 min = Vector3.Zero;
+        Vector3 max = Vector3.One;
+
+        if (resource != null && resource.IsCustomShape)
+        {
+            Vector3 size = resource.CustomShapeSize;
+            float width = Mathf.Clamp(size.X, 0.001f, 1f);
+            float height = Mathf.Clamp(size.Y, 0.001f, 1f);
+            float depth = Mathf.Clamp(size.Z, 0.001f, 1f);
+
+            if (block.BlockId == "oak_door" && (block.Rotation & 1) != 0)
+                (width, depth) = (depth, width);
+
+            if (resource.IsAxisOrientedLog)
+            {
+                int axis = block.Rotation % 3;
+                if (axis == 1)
+                    (width, height) = (height, width);
+                else if (axis == 2)
+                    (height, depth) = (depth, height);
+            }
+
+            float x = (1f - width) * 0.5f;
+            float y = resource.IsAxisOrientedLog ? (1f - height) * 0.5f : 0f;
+            float z = (1f - depth) * 0.5f;
+
+            if (block.BlockId == "oak_door")
+            {
+                bool hingeLeft = !block.HasFeature("door:hinge:right");
+                bool open = block.HasFeature("door:open");
+                string facing = block.HasFeature("door:facing:east") ? "east" :
+                    block.HasFeature("door:facing:south") ? "south" :
+                    block.HasFeature("door:facing:west") ? "west" : "north";
+                const float thickness = 3f / 16f;
+
+                if (!open)
+                {
+                    if (facing == "north") z = 1f - thickness;
+                    else if (facing == "south") z = 0f;
+                    else if (facing == "east") { x = 0f; z = 0f; }
+                    else { x = 1f - thickness; z = 0f; }
+                }
+                else if (facing == "north")
+                {
+                    width = thickness; depth = 1f;
+                    x = hingeLeft ? 0f : 1f - thickness; z = 0f;
+                }
+                else if (facing == "south")
+                {
+                    width = thickness; depth = 1f;
+                    x = hingeLeft ? 1f - thickness : 0f; z = 0f;
+                }
+                else if (facing == "east")
+                {
+                    width = 1f; depth = thickness;
+                    x = 0f; z = hingeLeft ? 0f : 1f - thickness;
+                }
+                else
+                {
+                    width = 1f; depth = thickness;
+                    x = 0f; z = hingeLeft ? 1f - thickness : 0f;
+                }
+            }
+
+            min = new Vector3(x, y, z);
+            max = min + new Vector3(width, height, depth);
+        }
+
+        string shapeKey = $"{block.BlockId}:{min}:{max}:{block.Rotation}:{string.Join(",", block.Features ?? Array.Empty<string>())}";
+        if (_blockOutlineShapeKey != shapeKey)
+        {
+            _blockOutlineShapeKey = shapeKey;
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Lines);
+            Vector3[] corners =
+            {
+                new(min.X,min.Y,min.Z), new(max.X,min.Y,min.Z),
+                new(max.X,min.Y,max.Z), new(min.X,min.Y,max.Z),
+                new(min.X,max.Y,min.Z), new(max.X,max.Y,min.Z),
+                new(max.X,max.Y,max.Z), new(min.X,max.Y,max.Z)
+            };
+            int[][] edges =
+            {
+                new[]{0,1}, new[]{1,2}, new[]{2,3}, new[]{3,0},
+                new[]{4,5}, new[]{5,6}, new[]{6,7}, new[]{7,4},
+                new[]{0,4}, new[]{1,5}, new[]{2,6}, new[]{3,7}
+            };
+            foreach (int[] edge in edges)
+            {
+                st.AddVertex(corners[edge[0]]);
+                st.AddVertex(corners[edge[1]]);
+            }
+            _blockOutline.Mesh = st.Commit();
+        }
+
+        _blockOutline.GlobalPosition = chunk.GlobalPosition +
+            new Vector3(cell.X, cell.Y, cell.Z);
         _blockOutline.Visible = true;
     }
 
@@ -39,8 +157,20 @@ public partial class Player : CharacterBody3D
     // BLOCK DROPS
     // =========================================================================
 
-    private (string ItemId, int Count) GetDrop(string blockId)
+    private (string ItemId, int Count) GetDrop(string blockId, string heldItemId = "")
     {
+        // Hammer has a refining drop table, but still uses the normal mining flow.
+        // Stone keeps its existing rock drop; rock -> gravel -> sand -> dust.
+        if (ToolDefinition.GetToolType(heldItemId) == ToolDefinition.ToolType.Hammer)
+        {
+            if (blockId is "rock" or "soft_rock" or "denser_rock" or "deep_rock")
+                return ("gravel", 1);
+            if (blockId == "gravel") return ("sand", 1);
+            if (blockId == "sand") return ("dust", 1);
+            if (blockId is "oak_log" or "birch_log" or "pine_log")
+                return (blockId.Replace("_log", "_planks"), 4);
+        }
+
         if (BlockDropManager.Instance != null &&
             BlockDropManager.Instance.TryRollDrop(
                 blockId,
@@ -155,6 +285,158 @@ public partial class Player : CharacterBody3D
     // =========================================================================
     // BREAK BLOCK
     // =========================================================================
+
+    // Right-click either half to toggle the entire door.
+    private bool TryToggleDoorAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk hitChunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager cm = hitChunk?.GetParent() as ChunkManager;
+        if (cm == null)
+            return false;
+
+        // Door panels are only 3 pixels thick. A half-block offset can
+        // jump across the panel and resolve the wrong world cell.
+        Vector3 hit = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3I pos = new Vector3I(
+            Mathf.FloorToInt(hit.X),
+            Mathf.FloorToInt(hit.Y),
+            Mathf.FloorToInt(hit.Z));
+
+        BlockState door = cm.GetBlockAtWorld(pos);
+        if (door.BlockId != "oak_door")
+            return false;
+
+        Vector3I bottomPos = door.HasFeature("door:upper") ? pos + Vector3I.Down : pos;
+        Vector3I topPos = bottomPos + Vector3I.Up;
+        BlockState lower = cm.GetBlockAtWorld(bottomPos);
+        BlockState upper = cm.GetBlockAtWorld(topPos);
+        if (lower.BlockId != "oak_door" || upper.BlockId != "oak_door")
+            return true;
+
+        bool opening = !lower.HasFeature("door:open");
+
+        // A traditional double door is two adjacent panels in the same
+        // wall, both facing the same direction. Pair by checking the cells
+        // to the left and right of this door (relative to its facing).
+        string facing = lower.HasFeature("door:facing:east") ? "east" :
+            lower.HasFeature("door:facing:south") ? "south" :
+            lower.HasFeature("door:facing:west") ? "west" : "north";
+        Vector3I leftOffset = facing switch
+        {
+            "north" => new Vector3I(-1, 0, 0),
+            "south" => new Vector3I(1, 0, 0),
+            "east" => new Vector3I(0, 0, -1),
+            _ => new Vector3I(0, 0, 1)
+        };
+        Vector3I rightOffset = -leftOffset;
+
+        Vector3I pairedBottomPos = bottomPos + leftOffset;
+        BlockState pairedLower = cm.GetBlockAtWorld(pairedBottomPos);
+        if (pairedLower.BlockId != "oak_door" ||
+            !pairedLower.HasFeature($"door:facing:{facing}") ||
+            pairedLower.HasFeature("door:upper"))
+        {
+            pairedBottomPos = bottomPos + rightOffset;
+            pairedLower = cm.GetBlockAtWorld(pairedBottomPos);
+        }
+
+        Vector3I pairedTopPos = pairedBottomPos + Vector3I.Up;
+        BlockState pairedUpper = cm.GetBlockAtWorld(pairedTopPos);
+        bool partnerIsLeft = pairedBottomPos == bottomPos + leftOffset;
+        bool hasSideBySidePartner =
+            pairedLower.BlockId == "oak_door" &&
+            pairedUpper.BlockId == "oak_door" &&
+            pairedLower.HasFeature($"door:facing:{facing}") &&
+            pairedUpper.HasFeature($"door:facing:{facing}") &&
+            !pairedLower.HasFeature("door:upper");
+
+        void SetDoorOpenState(ref BlockState doorLower, ref BlockState doorUpper)
+        {
+            if (opening)
+            {
+                doorLower.AddFeature("door:open");
+                doorUpper.AddFeature("door:open");
+            }
+            else
+            {
+                doorLower.RemoveFeature("door:open");
+                doorUpper.RemoveFeature("door:open");
+            }
+        }
+
+        if (hasSideBySidePartner)
+        {
+            // The hinges belong on the two outside edges so the panels
+            // swing away from the middle when opened.
+            void SetHinge(ref BlockState doorLower, ref BlockState doorUpper, bool hingeLeft)
+            {
+                doorLower.RemoveFeature("door:hinge:left");
+                doorLower.RemoveFeature("door:hinge:right");
+                doorUpper.RemoveFeature("door:hinge:left");
+                doorUpper.RemoveFeature("door:hinge:right");
+                string feature = hingeLeft ? "door:hinge:left" : "door:hinge:right";
+                doorLower.AddFeature(feature);
+                doorUpper.AddFeature(feature);
+            }
+
+            SetHinge(ref lower, ref upper, !partnerIsLeft);
+            SetHinge(ref pairedLower, ref pairedUpper, partnerIsLeft);
+        }
+
+        SetDoorOpenState(ref lower, ref upper);
+        cm.SetBlockAtWorld(bottomPos, lower);
+        cm.SetBlockAtWorld(topPos, upper);
+
+        if (hasSideBySidePartner)
+        {
+            SetDoorOpenState(ref pairedLower, ref pairedUpper);
+            cm.SetBlockAtWorld(pairedBottomPos, pairedLower);
+            cm.SetBlockAtWorld(pairedTopPos, pairedUpper);
+        }
+
+        return true;
+    }
+
+    private static int CountDoorSideSolids(ChunkManager cm, Vector3I sidePosition)
+    {
+        int count = 0;
+        for (int y = 0; y <= 1; y++)
+        {
+            BlockState adjacent = cm.GetBlockAtWorld(sidePosition + new Vector3I(0, y, 0));
+            if (adjacent.IsAir())
+                continue;
+
+            BlockResource resource = BlockRegistry.Instance?.GetBlock(adjacent.BlockId);
+            if (resource == null || resource.IsSolid)
+                count++;
+        }
+        return count;
+    }
+
+    // Breaking either half of a door also removes its matching half.
+    private static void RemoveDoorPartner(Vector3I brokenPosition, BlockState brokenBlock)
+    {
+        if (brokenBlock.BlockId != "oak_door")
+            return;
+
+        ChunkManager cm = ChunkManager.Instance;
+        if (cm == null)
+            return;
+
+        Vector3I partnerPosition = brokenPosition +
+            (brokenBlock.HasFeature("door:upper") ? Vector3I.Down : Vector3I.Up);
+        BlockState partner = cm.GetBlockAtWorld(partnerPosition);
+        if (partner.BlockId == "oak_door")
+            cm.SetBlockAtWorld(partnerPosition, BlockState.Air);
+    }
 
     // Bamboo is a continuous stalk: removing one segment makes every
     // bamboo segment directly above it fall as well.
@@ -397,10 +679,20 @@ public partial class Player : CharacterBody3D
 
         if (col is Mob mob)
         {
-            mob.TakeDamage(
-                UnarmedAttackDamage,
-                GlobalPosition
-            );
+            string mobHeldItemId = _inventory.Slots[MainInvSize + _selectedSlot].IsEmpty
+                ? "" : _inventory.Slots[MainInvSize + _selectedSlot].ItemId;
+            bool wasAlive = mob.Health > 0f;
+            if (wasAlive)
+            {
+                mob.TakeDamage(
+                    ToolDefinition.GetCombatDamage(mobHeldItemId),
+                    GlobalPosition
+                );
+
+                // A sword loses one durability for every attack hit.
+                if (ToolDefinition.GetToolType(mobHeldItemId) == ToolDefinition.ToolType.Sword)
+                    DamageHeldToolDurability(1);
+            }
 
             ResetBreak();
             return;
@@ -448,15 +740,33 @@ public partial class Player : CharacterBody3D
             return;
         }
 
-        // A held chisel removes exactly the 2x2x2 sub-block under the
-        // crosshair. The remaining bit mask is written through Chunk.SetBlock,
-        // so normal chunk persistence saves the sculpted state.
         InventorySlot selectedSlot = _inventory.Slots[MainInvSize + _selectedSlot];
         string heldItemId = selectedSlot.IsEmpty ? "" : selectedSlot.ItemId;
         ItemResource heldItemResource =
             string.IsNullOrEmpty(heldItemId)
                 ? null
                 : ItemRegistry.Instance?.GetItem(heldItemId);
+
+        // Stone-family blocks cannot be mined by hand or with unrelated
+        // tools in Survival. The hammer is explicitly accepted as an
+        // effective pickaxe by ToolDefinition. Creative remains unrestricted.
+        bool isStoneFamilyBlock = b.BlockId is
+            "stone" or "soft_stone" or "denser_stone" or "deep_stone" or
+            "rock" or "soft_rock" or "denser_rock" or "deep_rock";
+
+        if ((gm == null || !gm.IsCreate) &&
+            isStoneFamilyBlock &&
+            !ToolDefinition.IsEffectiveTool(
+                ToolDefinition.GetToolType(heldItemId),
+                ToolDefinition.ToolType.Pickaxe))
+        {
+            ResetBreak();
+            return;
+        }
+
+        // A held chisel removes exactly the 2x2x2 sub-block under the
+        // crosshair. The remaining bit mask is written through Chunk.SetBlock,
+        // so normal chunk persistence saves the sculpted state.
 
         if (heldItemResource != null && heldItemResource.IsChisel)
         {
@@ -507,7 +817,7 @@ public partial class Player : CharacterBody3D
                     _breakOverlay?.ResetTarget();
                     _breakHitCount = 0;
                     _breakTargetBlockId = b.BlockId;
-                    DamageHeldToolDurability();
+                    DamageHeldToolDurability(1);
                 }
 
                 ResetBreak();
@@ -570,6 +880,8 @@ public partial class Player : CharacterBody3D
 
             chunk.SetBlock(bx, by, bz, BlockState.Air);
             _worldStats?.RecordBlockBroken();
+            if (gm == null || !gm.IsCreate)
+                DamageHeldToolDurability(GetBlockToolDurabilityCost(heldItemId, b.BlockId));
             ResetBreak();
             return;
         }
@@ -682,6 +994,7 @@ else if (b.BlockId is "crate" or "barrel")
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
+            RemoveDoorPartner(brokenWorldPosition, b);
             chunk.SetBlock(
                 bx,
                 by,
@@ -755,7 +1068,7 @@ else if (b.BlockId is "crate" or "barrel")
             var (drop, dropCount) =
                 IsTreeLeavesBlock(b.BlockId)
                     ? ((string)null, 0)
-                    : GetDrop(b.BlockId);
+                    : GetDrop(b.BlockId, _inventory.Slots[MainInvSize + _selectedSlot].IsEmpty ? "" : _inventory.Slots[MainInvSize + _selectedSlot].ItemId);
 
             Vector3 dropWorldPos =
                 chunk.GlobalPosition +
@@ -811,6 +1124,7 @@ else if (b.BlockId is "crate" or "barrel")
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
+            RemoveDoorPartner(brokenWorldPosition, b);
             chunk.SetBlock(
                 bx,
                 by,
@@ -819,7 +1133,8 @@ else if (b.BlockId is "crate" or "barrel")
             );
             _worldStats?.RecordBlockBroken();
 
-            DamageHeldToolDurability();
+            DamageHeldToolDurability(
+                GetBlockToolDurabilityCost(heldItemId, b.BlockId));
 
             ResetBreak();
         }
@@ -919,34 +1234,45 @@ else if (b.BlockId is "crate" or "barrel")
     // TOOL DURABILITY
     // =========================================================================
 
-    private void DamageHeldToolDurability()
+    private void DamageHeldToolDurability(int amount = 1)
     {
-        var slot =
-            _inventory.Slots[
-                MainInvSize + _selectedSlot
-            ];
-
-        if (slot.IsEmpty)
+        if (_inventory?.Slots == null)
             return;
 
-        var item =
-            ItemRegistry.Instance.GetItem(
-                slot.ItemId
-            );
-
-        if (item == null ||
-            !item.HasDurability)
-        {
+        var slot = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (slot == null || slot.IsEmpty)
             return;
-        }
 
-        slot.CurrentDurability--;
+        var item = ItemRegistry.Instance?.GetItem(slot.ItemId);
+        if (item == null || !item.HasDurability)
+            return;
 
+        slot.CurrentDurability -= Mathf.Max(1, amount);
         if (slot.CurrentDurability <= 0)
             slot.Clear();
 
         FireChanged();
         RefreshAllSlotVisuals();
+    }
+
+    // Correctly used tools lose one durability; a tool used on the wrong
+    // block loses two. Hand mining does not consume tool durability.
+    private int GetBlockToolDurabilityCost(string heldItemId, string blockId)
+    {
+        var item = ItemRegistry.Instance?.GetItem(heldItemId);
+        if (item == null || !item.HasDurability)
+            return 0;
+
+        BlockResource target = BlockRegistry.Instance?.GetBlock(blockId);
+        if (item.IsChisel)
+            return target != null && target.CanChisel ? 1 : 2;
+
+        ToolDefinition.ToolType heldTool = ToolDefinition.GetToolType(heldItemId);
+        if (heldTool == ToolDefinition.ToolType.Hand)
+            return 2;
+
+        ToolDefinition.ToolType requiredTool = ToolDefinition.GetRequiredTool(blockId);
+        return ToolDefinition.IsEffectiveTool(heldTool, requiredTool) ? 1 : 2;
     }
 
     // =========================================================================
@@ -996,12 +1322,248 @@ else if (b.BlockId is "crate" or "barrel")
         );
     }
 
+    // Shovel right-click converts grass or dirt into a path surface.
+    private bool TryCreatePathAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding()) return false;
+        InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (selected.IsEmpty || ToolDefinition.GetToolType(selected.ItemId) != ToolDefinition.ToolType.Shovel)
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk")) return false;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null) return false;
+        Vector3 hit = _rayCast.GetCollisionPoint() - _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = hit - chunk.GlobalPosition;
+        Vector3I cell = new(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
+        BlockState target = chunk.GetBlock(cell.X, cell.Y, cell.Z);
+        if (target.BlockId != "grass_block" && target.BlockId != "dirt") return false;
+
+        ChunkManager manager = ChunkManager.Instance;
+        if (manager == null) return false;
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+        manager.SetBlockAtWorld(world, new BlockState("path"));
+        DamageHeldToolDurability();
+        return true;
+    }
+
+    // =========================================================================
+    // BUILDER'S WAND
+    // =========================================================================
+
+    // Extends the clicked block's connected face by one layer. The source
+    // blocks are sampled in the plane of the clicked face, and each matching
+    // source state is copied one cell outward along the face normal.
+    private void UseBuildersWand()
+    {
+        _placeSwingTimer = PlaceSwingDuration;
+
+        GameModeManager gameMode = GameModeManager.Instance;
+        if (gameMode != null && gameMode.IsStory)
+            return;
+
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return;
+
+        Chunk hitChunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager chunkManager = hitChunk?.GetParent() as ChunkManager;
+        if (chunkManager == null)
+            return;
+
+        Vector3 hitNormal = _rayCast.GetCollisionNormal();
+        Vector3 insideHit = _rayCast.GetCollisionPoint() - hitNormal * 0.001f;
+        Vector3I clickedPosition = new(
+            Mathf.FloorToInt(insideHit.X),
+            Mathf.FloorToInt(insideHit.Y),
+            Mathf.FloorToInt(insideHit.Z));
+
+        BlockState clickedState = chunkManager.GetBlockAtWorld(clickedPosition);
+        if (clickedState.IsAir())
+            return;
+
+        BlockResource clickedResource =
+            BlockRegistry.Instance?.GetBlock(clickedState.BlockId);
+
+        // The first version is for solid buildable blocks. Liquids, plants,
+        // and multi-cell doors need different placement rules.
+        if (clickedResource == null ||
+            !clickedResource.IsSolid ||
+            clickedResource.IsLiquid ||
+            clickedState.BlockId == "oak_door")
+        {
+            ShowFeedback("Wand needs a solid block face");
+            return;
+        }
+
+        Vector3I faceNormal = GetWandFaceNormal(hitNormal);
+        if (faceNormal == Vector3I.Zero)
+            return;
+
+        bool consumeBlocks = gameMode == null || !gameMode.IsCreate;
+        int availableBlocks = consumeBlocks
+            ? _inventory.GetItemCount(clickedState.BlockId)
+            : int.MaxValue;
+
+        if (availableBlocks <= 0)
+        {
+            ShowFeedback("No matching blocks in inventory");
+            return;
+        }
+
+        // The two axes that lie within the clicked face. Flood-fill only in
+        // these directions, so the wand builds one planar layer rather than
+        // spreading into the wall or floor's depth.
+        Vector3I planeAxisA;
+        Vector3I planeAxisB;
+        if (faceNormal.X != 0)
+        {
+            planeAxisA = Vector3I.Up;
+            planeAxisB = new Vector3I(0, 0, 1);
+        }
+        else if (faceNormal.Y != 0)
+        {
+            planeAxisA = new Vector3I(1, 0, 0);
+            planeAxisB = new Vector3I(0, 0, 1);
+        }
+        else
+        {
+            planeAxisA = new Vector3I(1, 0, 0);
+            planeAxisB = Vector3I.Up;
+        }
+
+        Vector3I[] planeDirections =
+        {
+            planeAxisA, -planeAxisA, planeAxisB, -planeAxisB
+        };
+
+        var pending = new Queue<Vector3I>();
+        var visited = new HashSet<Vector3I>();
+        var placements = new List<(Vector3I Position, BlockState State)>();
+
+        pending.Enqueue(clickedPosition);
+
+        // Bound a pathological scan across enormous uninterrupted surfaces,
+        // while allowing ordinary inventory stacks and large builds to work.
+        int maxVisited = consumeBlocks
+            ? (int)Math.Min(65536L, Math.Max(256L, (long)availableBlocks * 16L))
+            : 65536;
+
+        while (pending.Count > 0 &&
+               visited.Count < maxVisited &&
+               placements.Count < availableBlocks)
+        {
+            Vector3I sourcePosition = pending.Dequeue();
+            if (!visited.Add(sourcePosition))
+                continue;
+
+            BlockState sourceState = chunkManager.GetBlockAtWorld(sourcePosition);
+            if (sourceState.IsAir() ||
+                sourceState.BlockId != clickedState.BlockId)
+                continue;
+
+            Vector3I destination = sourcePosition + faceNormal;
+
+            // Never create blocks in unloaded chunks, replace existing blocks,
+            // or place a block inside the player's immediate space.
+            if (chunkManager.IsWorldPositionLoaded(destination) &&
+                chunkManager.GetBlockAtWorld(destination).IsAir())
+            {
+                Vector3 destinationCenter = new(
+                    destination.X + 0.5f,
+                    destination.Y + 0.5f,
+                    destination.Z + 0.5f);
+
+                if (destinationCenter.DistanceTo(GlobalPosition) >= 0.9f)
+                {
+                    if (sourceState.Features != null)
+                        sourceState.Features = (string[])sourceState.Features.Clone();
+
+                    placements.Add((destination, sourceState));
+                }
+            }
+
+            foreach (Vector3I direction in planeDirections)
+            {
+                Vector3I neighbor = sourcePosition + direction;
+                if (visited.Contains(neighbor))
+                    continue;
+
+                BlockState neighborState = chunkManager.GetBlockAtWorld(neighbor);
+                if (!neighborState.IsAir() &&
+                    neighborState.BlockId == clickedState.BlockId)
+                {
+                    pending.Enqueue(neighbor);
+                }
+            }
+        }
+
+        if (placements.Count == 0)
+        {
+            ShowFeedback("No open space on that face");
+            return;
+        }
+
+        int placedCount = 0;
+        foreach (var placement in placements)
+        {
+            // Recheck the destination in case another system changed it
+            // during the operation.
+            if (!chunkManager.GetBlockAtWorld(placement.Position).IsAir())
+                continue;
+
+            chunkManager.SetBlockAtWorld(placement.Position, placement.State);
+            _worldStats?.RecordBlockPlaced();
+            placedCount++;
+        }
+
+        if (consumeBlocks && placedCount > 0)
+            _inventory.RemoveItem(clickedState.BlockId, placedCount);
+
+        if (placedCount > 0)
+        {
+            string blockName = clickedResource.DisplayName;
+            ShowFeedback($"Wand placed {placedCount} {blockName}");
+        }
+    }
+
+    private static Vector3I GetWandFaceNormal(Vector3 normal)
+    {
+        if (normal.LengthSquared() < 0.0001f)
+            return Vector3I.Zero;
+
+        float x = Mathf.Abs(normal.X);
+        float y = Mathf.Abs(normal.Y);
+        float z = Mathf.Abs(normal.Z);
+
+        if (x >= y && x >= z)
+            return new Vector3I(normal.X >= 0f ? 1 : -1, 0, 0);
+
+        if (y >= x && y >= z)
+            return new Vector3I(0, normal.Y >= 0f ? 1 : -1, 0);
+
+        return new Vector3I(0, 0, normal.Z >= 0f ? 1 : -1);
+    }
+
     // =========================================================================
     // PLACE BLOCK
     // =========================================================================
 
     private void TryPlaceBlock()
     {
+        if (_selectedBlockId == "wand")
+        {
+            UseBuildersWand();
+            return;
+        }
+
         // Restore the quick arm thrust used when attempting to place a block.
         _placeSwingTimer = PlaceSwingDuration;
 
@@ -1053,6 +1615,26 @@ else if (b.BlockId is "crate" or "barrel")
             _ => _selectedBlockId
         };
 
+        string coalOreFeature = null;
+        if (_selectedBlockId.StartsWith("coal_ore_", StringComparison.Ordinal) &&
+            int.TryParse(_selectedBlockId.Substring("coal_ore_".Length), out int coalLevel) &&
+            coalLevel >= 1 && coalLevel <= 4)
+        {
+            int coalMask = OverlayRegistry.GetCoalMaskForLevel(coalLevel);
+            coalOreFeature = OverlayRegistry.GetCoalMaskFeature(coalMask);
+            placementBlockId = "stone";
+        }
+
+        string copperOreFeature = null;
+        if (_selectedBlockId.StartsWith("copper_ore_", StringComparison.Ordinal) &&
+            int.TryParse(_selectedBlockId.Substring("copper_ore_".Length), out int copperLevel) &&
+            copperLevel >= 1 && copperLevel <= 4)
+        {
+            int copperMask = OverlayRegistry.GetCopperMaskForLevel(copperLevel);
+            copperOreFeature = OverlayRegistry.GetCopperMaskFeature(copperMask);
+            placementBlockId = "stone";
+        }
+
         // Seeds: plant on the farmland block being targeted.
         if (_selectedBlockId is "wheat_seed" or "corn_seed" or "tomato_seed")
         {
@@ -1090,6 +1672,113 @@ else if (b.BlockId is "crate" or "barrel")
 
         if (center.DistanceTo(GlobalPosition) < 0.9f)
             return;
+
+        // Doors occupy two vertical cells and use one inventory item.
+        // The upper half is tagged so the mesh uses the matching 16px of
+        // the 16x32 door texture.
+        if (placementBlockId == "oak_door")
+        {
+            Vector3I doorBottom = new Vector3I(
+                Mathf.FloorToInt(worldTarget.X),
+                Mathf.FloorToInt(worldTarget.Y),
+                Mathf.FloorToInt(worldTarget.Z));
+            Vector3I doorTop = doorBottom + Vector3I.Up;
+
+            if (!cm.GetBlockAtWorld(doorBottom).IsAir() ||
+                !cm.GetBlockAtWorld(doorTop).IsAir())
+            {
+                ShowFeedback("Door needs two empty blocks");
+                return;
+            }
+
+            Vector3 topCenter = new Vector3(
+                doorTop.X + 0.5f, doorTop.Y + 0.5f, doorTop.Z + 0.5f);
+            if (center.DistanceTo(GlobalPosition) < 0.9f ||
+                topCenter.DistanceTo(GlobalPosition) < 0.9f)
+                return;
+
+            // Minecraft-style placement: the door faces the direction
+            // the player is looking. Its 3px panel is placed against the
+            // near edge of the cell (6.5px from center).
+            Vector3 facingVector = -GlobalTransform.Basis.Z;
+            facingVector.Y = 0f;
+            facingVector = facingVector.Normalized();
+
+            string facing;
+            byte doorRotation;
+            if (Mathf.Abs(facingVector.X) > Mathf.Abs(facingVector.Z))
+            {
+                facing = facingVector.X >= 0f ? "east" : "west";
+                doorRotation = 1;
+            }
+            else
+            {
+                facing = facingVector.Z >= 0f ? "south" : "north";
+                doorRotation = 0;
+            }
+
+            Vector3I leftOffset = facing switch
+            {
+                "north" => new Vector3I(-1, 0, 0),
+                "south" => new Vector3I(1, 0, 0),
+                "east" => new Vector3I(0, 0, -1),
+                _ => new Vector3I(0, 0, 1)
+            };
+            Vector3I rightOffset = -leftOffset;
+
+            // Match Minecraft's double-door rule first: when a same-facing
+            // door sits beside this one with its handle toward us, use the
+            // opposite hinge so the two handles meet in the middle.
+            BlockState leftDoorNeighbor = cm.GetBlockAtWorld(doorBottom + leftOffset);
+            BlockState rightDoorNeighbor = cm.GetBlockAtWorld(doorBottom + rightOffset);
+            bool leftNeighborMatches = leftDoorNeighbor.BlockId == "oak_door" &&
+                leftDoorNeighbor.HasFeature($"door:facing:{facing}") &&
+                !leftDoorNeighbor.HasFeature("door:hinge:right");
+            bool rightNeighborMatches = rightDoorNeighbor.BlockId == "oak_door" &&
+                rightDoorNeighbor.HasFeature($"door:facing:{facing}") &&
+                rightDoorNeighbor.HasFeature("door:hinge:right");
+
+            int leftSolids = CountDoorSideSolids(cm, doorBottom + leftOffset);
+            int rightSolids = CountDoorSideSolids(cm, doorBottom + rightOffset);
+            bool hingeLeft;
+            if (leftNeighborMatches)
+                hingeLeft = false;
+            else if (rightNeighborMatches)
+                hingeLeft = true;
+            else if (leftSolids != rightSolids)
+                hingeLeft = leftSolids > rightSolids;
+            else
+            {
+                Vector3 toPlayer = GlobalPosition - center;
+                float playerOnLeft = toPlayer.X * leftOffset.X + toPlayer.Z * leftOffset.Z;
+                hingeLeft = playerOnLeft >= 0f;
+            }
+
+            string facingFeature = $"door:facing:{facing}";
+            string hingeFeature = hingeLeft ? "door:hinge:left" : "door:hinge:right";
+
+            BlockState lowerDoor = new BlockState
+            {
+                BlockId = "oak_door",
+                BitMask = 0xFF,
+                Rotation = doorRotation,
+                Features = new[] { facingFeature, hingeFeature }
+            };
+            BlockState upperDoor = new BlockState
+            {
+                BlockId = "oak_door",
+                BitMask = 0xFF,
+                Rotation = doorRotation,
+                Features = new[] { facingFeature, hingeFeature, "door:upper" }
+            };
+
+            cm.SetBlockAtWorld(doorBottom, lowerDoor);
+            cm.SetBlockAtWorld(doorTop, upperDoor);
+            _worldStats?.RecordBlockPlaced();
+            if (consume)
+                _inventory.RemoveItem(_selectedBlockId, 1);
+            return;
+        }
 
         Chunk targetChunk = cm.GetChunk(cm.WorldToChunk(worldTarget));
         if (targetChunk == null) return;
@@ -1164,10 +1853,30 @@ else if (b.BlockId is "crate" or "barrel")
         {
             BlockId = placementBlockId,
             BitMask = 0xFF,
-            Rotation = placementRotation
+            Rotation = placementRotation,
+            Features = !string.IsNullOrEmpty(coalOreFeature)
+                ? new[] { coalOreFeature }
+                : !string.IsNullOrEmpty(copperOreFeature)
+                    ? new[] { copperOreFeature }
+                    : Array.Empty<string>()
         };
 
-        if (placedResource != null && placedResource.IsLiquid)
+        int creativeCopySlot = _selectedSlot;
+        bool hasCreativeStateCopy =
+            _creativePickedBlockStates.TryGetValue(creativeCopySlot, out BlockState copiedState) &&
+            copiedState.BlockId == placementBlockId &&
+            GameModeManager.Instance?.IsCreate == true;
+
+        if (hasCreativeStateCopy)
+        {
+            placedBlock = copiedState;
+            placedBlock.BlockId = placementBlockId;
+            placedBlock.Features = copiedState.Features == null
+                ? Array.Empty<string>()
+                : (string[])copiedState.Features.Clone();
+        }
+
+        if (!hasCreativeStateCopy && placedResource != null && placedResource.IsLiquid)
         {
             placedBlock.LiquidLevel = 16;
             placedBlock.LiquidSource =
@@ -1180,6 +1889,18 @@ else if (b.BlockId is "crate" or "barrel")
             Mathf.FloorToInt(localPosition.Z),
             placedBlock
         );
+
+        if (hasCreativeStateCopy &&
+            _creativePickedContainerContents.TryGetValue(creativeCopySlot, out List<InventorySlot> copiedContents))
+        {
+            Vector3I placedWorldPosition = new(
+                Mathf.FloorToInt(worldTarget.X),
+                Mathf.FloorToInt(worldTarget.Y),
+                Mathf.FloorToInt(worldTarget.Z));
+            ContainerManager.Instance?.SetContainerContents(
+                placedWorldPosition, placementBlockId, copiedContents);
+        }
+
         _worldStats?.RecordBlockPlaced();
 
         if (consume)
@@ -1190,7 +1911,27 @@ else if (b.BlockId is "crate" or "barrel")
     // PICK BLOCK
     // =========================================================================
 
-    private void PickBlock()
+    private static List<InventorySlot> CloneInventorySlots(List<InventorySlot> source)
+    {
+        var copy = new List<InventorySlot>();
+        if (source == null)
+            return copy;
+
+        foreach (InventorySlot slot in source)
+        {
+            copy.Add(slot == null ? new InventorySlot() : new InventorySlot
+            {
+                ItemId = slot.ItemId,
+                Count = slot.Count,
+                CurrentDurability = slot.CurrentDurability,
+                CustomName = slot.CustomName
+            });
+        }
+
+        return copy;
+    }
+
+    private void PickBlock(bool copyBlockState = false)
     {
         // Don't pick through UI.
         if (_inventoryOpen ||
@@ -1259,6 +2000,54 @@ else if (b.BlockId is "crate" or "barrel")
 
         if (string.IsNullOrEmpty(blockId))
             return;
+
+        if (copyBlockState)
+        {
+            // State-copy is intentionally a Create-mode testing tool.
+            if (GameModeManager.Instance?.IsCreate != true ||
+                BlockRegistry.Instance?.BlockExists(blockId) != true)
+                return;
+
+            int hotbarIndex = MainInvSize + _selectedSlot;
+            InventorySlot destination = _inventory.Slots[hotbarIndex];
+            destination.ItemId = blockId;
+            destination.Count = 1;
+            destination.CurrentDurability = 0;
+            destination.CustomName = "";
+
+            _creativePickedBlockStates[_selectedSlot] = new BlockState
+            {
+                BlockId = block.BlockId,
+                BitMask = block.BitMask,
+                Rotation = block.Rotation,
+                Features = block.Features == null
+                    ? Array.Empty<string>()
+                    : (string[])block.Features.Clone(),
+                LiquidLevel = block.LiquidLevel,
+                LiquidFalling = block.LiquidFalling,
+                LiquidSource = block.LiquidSource
+            };
+
+            _creativePickedContainerContents.Remove(_selectedSlot);
+            Vector3I sourceWorldPosition = new(
+                Mathf.FloorToInt(targetPos.X),
+                Mathf.FloorToInt(targetPos.Y),
+                Mathf.FloorToInt(targetPos.Z));
+
+            ContainerManager containers = ContainerManager.Instance;
+            if (containers != null && blockId == ContainerManager.CrateBlockId)
+                _creativePickedContainerContents[_selectedSlot] =
+                    CloneInventorySlots(containers.GetCrateSlots(sourceWorldPosition));
+            else if (containers != null && blockId == ContainerManager.BarrelBlockId)
+                _creativePickedContainerContents[_selectedSlot] =
+                    CloneInventorySlots(containers.GetBarrelSlots(sourceWorldPosition));
+
+            SelectHotbarSlot(_selectedSlot);
+            FireChanged();
+            RefreshAllSlotVisuals();
+            ShowFeedback($"Copied {blockId} with its state");
+            return;
+        }
 
         // ---------------------------------------------------------
         // FIRST: HOTBAR

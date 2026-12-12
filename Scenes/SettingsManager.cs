@@ -28,6 +28,7 @@ public partial class SettingsManager : Node
     public bool ShowPlayerStats { get; private set; } = true;
     public bool UseBitmapFont { get; private set; } = true;
     public bool UseCapitalLetters { get; private set; } = true;
+    public bool UseColorText { get; private set; } = true;
 
     // Accessibility: allow players to use the standard readable UI font.
 
@@ -120,6 +121,13 @@ public partial class SettingsManager : Node
         OnSettingsChanged?.Invoke();
     }
 
+    public void SetUseColorText(bool value)
+    {
+        UseColorText = value;
+        Save();
+        OnSettingsChanged?.Invoke();
+    }
+
     public bool TryUnlockAdmin(string password)
     {
         if (password == AdminPassword)
@@ -194,7 +202,8 @@ public partial class SettingsManager : Node
             ["fullscreen"]        = Fullscreen,
             ["show_player_stats"] = ShowPlayerStats,
             ["use_bitmap_font"] = UseBitmapFont,
-            ["use_capital_letters"] = UseCapitalLetters
+            ["use_capital_letters"] = UseCapitalLetters,
+            ["use_color_text"] = UseColorText
         };
 
         using var file = FileAccess.Open(
@@ -256,6 +265,10 @@ public partial class SettingsManager : Node
         // Older settings files default to capital letters being enabled.
         if (parsed.ContainsKey("use_capital_letters"))
             UseCapitalLetters = (bool)parsed["use_capital_letters"];
+
+        // Older settings files default to colorized item text being enabled.
+        if (parsed.ContainsKey("use_color_text"))
+            UseColorText = (bool)parsed["use_color_text"];
 
         GD.Print("Settings loaded.");
     }

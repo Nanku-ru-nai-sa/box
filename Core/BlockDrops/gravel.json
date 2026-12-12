@@ -1,6 +1,7 @@
 {
   "block": "gravel",
   "drops": [
-	{ "item": "flint", "chance": 0.12 }
+    { "item": "gravel", "chance": 0.80, "min": 1, "max": 1 },
+    { "item": "flint", "chance": 0.20, "min": 2, "max": 4 }
   ]
 }

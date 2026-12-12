@@ -4,9 +4,9 @@ using System.Collections.Generic;
 
 public partial class Player : CharacterBody3D
 {
-    [Export] public float WalkSpeed         { get; set; } = 5f;
-    [Export] public float SprintSpeed       { get; set; } = 8f;
-    [Export] public float CrouchSpeed       { get; set; } = 2.5f;
+    [Export] public float WalkSpeed         { get; set; } = 4.317f;
+    [Export] public float SprintSpeed       { get; set; } = 5.612f;
+    [Export] public float CrouchSpeed       { get; set; } = 1.295f;
     [Export] public float JumpVelocity      { get; set; } = 6f;
     [Export] public float SprintStaminaCost { get; set; } = 1f;
     [Export] public float JumpStaminaCost   { get; set; } = 10f;
@@ -77,7 +77,7 @@ public partial class Player : CharacterBody3D
     private bool _isBreaking = false;
 
     private float _breakTimer = 0f;
-    private const float BreakInterval = 0.4f;
+    private const float BreakInterval = ToolDefinition.MiningSwingInterval;
     private float _breakSwingTimer = 0f;
     private const float BreakSwingDuration = 0.36f;
     private bool _isDropping = false;
@@ -122,7 +122,7 @@ public partial class Player : CharacterBody3D
     private BitmapFontLabel _cursorLabel;
     private TextureRect _cursorTex;
 
-    private enum DragMode { None, LmbWithItem, LmbNoItem, RmbDrag, ShiftLmbNoItem }
+    private enum DragMode { None, LmbWithItem, LmbNoItem, RmbDrag, ShiftLmbNoItem, CreativeDrag }
     private DragMode _dragMode = DragMode.None;
     private List<int> _dragVisited = new List<int>();
     private int _dragOrigCount = 0;
@@ -147,6 +147,10 @@ public partial class Player : CharacterBody3D
 
     private EquipmentPanel _equipmentPanel;
     private CanvasLayer _equipmentLayer;
+    private SkillTreePanel _skillTreePanel;
+    private BAPointsPanel _baPointsPanel;
+    private BitmapFontButton _skillTreeModeButton;
+    private bool _skillTreeMode = false;
 
     private ToolBenchPanel _toolBenchPanel;
     private KilnPanel _kilnPanel;
@@ -2284,10 +2288,38 @@ public bool IsMounted =>
         string itemId,
         int count)
     {
-        AddItemToInventory(
-            itemId,
-            count
-        );
+        if (string.IsNullOrWhiteSpace(itemId))
+            return;
+
+        ItemResource item = ItemRegistry.Instance?.GetItem(itemId);
+        int itemStackLimit = item == null || !item.IsStackable
+            ? 1
+            : Mathf.Max(1, item.MaxStackSize);
+
+        if (count > 1)
+        {
+            // Shift-click places one full stack directly into inventory.
+            AddItemToInventory(itemId, Mathf.Min(count, itemStackLimit));
+            // The press began over the catalog; do not let it turn into a
+            // drag/shift-transfer when the cursor passes over inventory slots.
+            _dragMode = DragMode.None;
+            _dragVisited.Clear();
+            _dragOrigCount = 0;
+        }
+        else if (_heldSlot.IsEmpty)
+        {
+            // Regular creative clicks pick up one item and start a drag.
+            _heldSlot.ItemId = itemId;
+            _heldSlot.Count = 1;
+            _heldSlot.CurrentDurability = item?.MaxDurability ?? 0;
+            _heldSlot.CustomName = "";
+            _heldFromSlot = -1;
+            _dragMode = DragMode.CreativeDrag;
+            _dragOrigCount = 1;
+            _dragVisited.Clear();
+            _dragLastSlot = -1;
+            UpdateCursorVisual();
+        }
 
         FireChanged();
     }
@@ -2314,7 +2346,7 @@ public bool IsMounted =>
         }
     }
 
-    if (_inventoryOpen)
+    if (_inventoryOpen && !_skillTreeMode)
         UpdateCraftingProximity();
 
     if (_kilnPanel != null && _kilnPanel.Visible)
@@ -3513,10 +3545,11 @@ public override void _UnhandledInput(InputEvent @event)
             return;
         }
 
-        // Middle mouse: pick block.
+        // Ctrl + middle mouse: creative state-copy block picker.
+        // Plain middle mouse keeps the existing quick-select behavior.
         if (mb.ButtonIndex == MouseButton.Middle && mb.Pressed)
         {
-            PickBlock();
+            PickBlock(mb.CtrlPressed);
             return;
         }
 
@@ -3573,8 +3606,30 @@ public override void _UnhandledInput(InputEvent @event)
             // Right mouse: harvest special mature crops, mount, interact, or place.
             if (mb.ButtonIndex == MouseButton.Right && mb.Pressed)
             {
+                // The builder's wand uses the block under the crosshair as
+                // its template and must take priority over normal interactions.
+                if (_selectedBlockId == "wand")
+                {
+                    _isPlacing = false;
+                    TryPlaceBlock();
+                    _placeTimer = 0f;
+                    return;
+                }
+
+                if (TryToggleDoorAtCrosshair())
+                {
+                    _isPlacing = false;
+                    return;
+                }
+
                 if (TryRightClickHarvestCrop())
                     return;
+
+                if (TryCreatePathAtCrosshair())
+                {
+                    _isPlacing = false;
+                    return;
+                }
 
                 // Use the selected hotbar slot for mob interactions.
                 Mob targetMob = GetMobUnderCrosshair();
@@ -3767,7 +3822,8 @@ if (key.Keycode == Key.Escape)
         {
             _isDropping = true;
             _dropTimer = 0f;
-            if (DropOneItem())
+            bool dropStack = Input.IsKeyPressed(Key.Ctrl);
+            if (DropOneItem(dropStack))
                 _heldItemThrowTimer = HeldItemThrowDuration;
         }
 
@@ -3887,7 +3943,7 @@ if (key.Keycode == Key.Escape)
 
             cm.Call("SaveModifiedChunks");
             cm.SaveInventory(_inventory);
-            cm.SavePlayerUiState(_craftingPanel, _equipmentPanel);
+            cm.SavePlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
 
             cm.SavePlayerPosition(
                 GlobalPosition,
@@ -3929,6 +3985,15 @@ if (key.Keycode == Key.Escape)
         _inventoryOpen =
             !_inventoryOpen;
 
+        if (!_inventoryOpen)
+        {
+            if (_skillTreeTransitionTween != null && _skillTreeTransitionTween.IsRunning())
+                _skillTreeTransitionTween.Kill();
+            _skillTreeTransitioning = false;
+            _skillTreeMode = false;
+            ApplySkillTreeModeLayout();
+        }
+
         // Apply visibility after deferred panel parenting / proximity updates.
         CallDeferred(nameof(RefreshInventorySidePanelVisibility));
 
@@ -3936,7 +4001,7 @@ if (key.Keycode == Key.Escape)
             _stationTabBar.Visible = _inventoryOpen;
 
         _inventoryScreen.Visible =
-            _inventoryOpen;
+            _inventoryOpen && !_skillTreeMode;
 
         if (_inventoryOpen)
         {
@@ -4252,7 +4317,7 @@ if (key.Keycode == Key.Escape)
         {
             chunkManager.SaveModifiedChunks();
             chunkManager.SaveInventory(_inventory);
-            chunkManager.SavePlayerUiState(_craftingPanel, _equipmentPanel);
+            chunkManager.SavePlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
             chunkManager.SavePlayerPosition(
                 GlobalPosition,
                 Rotation.Y,
@@ -5017,7 +5082,7 @@ if (key.Keycode == Key.Escape)
         ChunkManager cm)
     {
         cm.SaveInventory(_inventory);
-        cm.SavePlayerUiState(_craftingPanel, _equipmentPanel);
+        cm.SavePlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
         _survivalProgression?.SaveProgress();
         _worldStats?.Save();
 
@@ -5043,8 +5108,9 @@ if (key.Keycode == Key.Escape)
         if (gear.GrantsGrapple)
             CanGrapple = true;
 
-        WalkSpeed +=
-            gear.BonusMovementSpeed;
+        WalkSpeed += gear.BonusMovementSpeed;
+        SprintSpeed += gear.BonusSprintSpeed;
+        CrouchSpeed += gear.BonusCrouchSpeed;
     }
 
     public void RemoveGearMovement(
@@ -5062,7 +5128,8 @@ if (key.Keycode == Key.Escape)
         if (gear.GrantsGrapple)
             CanGrapple = false;
 
-        WalkSpeed -=
-            gear.BonusMovementSpeed;
+        WalkSpeed -= gear.BonusMovementSpeed;
+        SprintSpeed -= gear.BonusSprintSpeed;
+        CrouchSpeed -= gear.BonusCrouchSpeed;
     }
 }

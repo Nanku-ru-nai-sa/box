@@ -26,6 +26,7 @@ public partial class EquipmentPanel : Control
     public event Action<InputEvent, int> GearSlotInput;
     private readonly string[] _gearItemIds = new string[4];
     private readonly BitmapFontLabel[] _gearItemLabels = new BitmapFontLabel[4];
+    private readonly TextureRect[] _gearItemIcons = new TextureRect[4];
 
     public string GetGearSlotItem(int index)
     {
@@ -40,13 +41,90 @@ public partial class EquipmentPanel : Control
             return;
 
         _gearItemIds[index] = itemId ?? "";
+        bool hasItem = !string.IsNullOrEmpty(itemId);
+        ItemResource item = hasItem ? ItemRegistry.Instance?.GetItem(itemId) : null;
+        Texture2D icon = GetGearItemIcon(itemId, item);
+
+        if (_gearItemIcons[index] != null)
+        {
+            _gearItemIcons[index].Texture = icon;
+            _gearItemIcons[index].Visible = icon != null;
+        }
+
         if (_gearItemLabels[index] != null)
         {
-            string displayName = string.IsNullOrEmpty(itemId)
+            string displayName = !hasItem
                 ? GearLabels[index]
-                : ItemRegistry.Instance?.GetItem(itemId)?.DisplayName ?? itemId;
+                : item?.DisplayName ?? itemId;
             _gearItemLabels[index].Text = displayName;
+            _gearItemLabels[index].Visible = !hasItem || icon == null;
         }
+    }
+
+    private static Texture2D GetGearItemIcon(string itemId, ItemResource item)
+    {
+        if (item?.Icon != null)
+            return item.Icon;
+
+        if (string.IsNullOrEmpty(itemId))
+            return null;
+
+        // Match Creative Menu's icon lookup: search nested item texture
+        // folders too, then use the shared unknown-item artwork as a fallback.
+        string texturePath = FindItemTexturePath(
+            "res://Assets/Textures/Items",
+            itemId);
+
+        if (!string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath))
+            return ResourceLoader.Load<Texture2D>(texturePath);
+
+        if (itemId == "sapling")
+        {
+            const string plantPath = "res://Assets/Textures/Plants/sapling.png";
+            if (ResourceLoader.Exists(plantPath))
+                return ResourceLoader.Load<Texture2D>(plantPath);
+        }
+
+        const string fallbackPath =
+            "res://Assets/Textures/Items/tool/chalk/unknown.png";
+        return ResourceLoader.Exists(fallbackPath)
+            ? ResourceLoader.Load<Texture2D>(fallbackPath)
+            : null;
+    }
+
+    private static string FindItemTexturePath(string folderPath, string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+            return "";
+
+        using DirAccess dir = DirAccess.Open(folderPath);
+        if (dir == null)
+            return "";
+
+        foreach (string fileName in dir.GetFiles())
+        {
+            if (!fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string baseName = fileName.Substring(0, fileName.Length - 4);
+            if (string.Equals(baseName, itemId, StringComparison.OrdinalIgnoreCase))
+            {
+                string fullPath = $"{folderPath}/{fileName}";
+                if (ResourceLoader.Exists(fullPath))
+                    return fullPath;
+            }
+        }
+
+        foreach (string directoryName in dir.GetDirectories())
+        {
+            string nestedPath = FindItemTexturePath(
+                $"{folderPath}/{directoryName}",
+                itemId);
+            if (!string.IsNullOrEmpty(nestedPath))
+                return nestedPath;
+        }
+
+        return "";
     }
 
     public Godot.Collections.Array GetGearSaveData()
@@ -605,6 +683,14 @@ public partial class EquipmentPanel : Control
                 slot.MouseExited += () => _itemTooltip?.HideTooltip();
             }
             AddChild(slot);
+
+            if (isGearColumn)
+            {
+                var itemIcon = MakeTexRect();
+                itemIcon.Visible = false;
+                slot.AddChild(itemIcon);
+                _gearItemIcons[i] = itemIcon;
+            }
 
             var lbl = new BitmapFontLabel();
             lbl.Text        = labels[i];

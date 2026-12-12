@@ -62,6 +62,8 @@ public partial class ChunkManager : Node3D
     private Dictionary<Vector3I, Chunk> _chunks = new();
     // Dirty neighbor meshes are rebuilt gradually instead of all six
     // neighbors rebuilding together on the frame a chunk appears.
+    private readonly Queue<Chunk> _urgentChunkMeshRebuildQueue = new();
+    private readonly HashSet<Chunk> _urgentChunkMeshRebuildSet = new();
     private readonly Queue<Chunk> _chunkMeshRebuildQueue = new();
     private readonly HashSet<Chunk> _chunkMeshRebuildSet = new();
     // Guaranteed-air chunks are tracked as coordinates only. This avoids
@@ -139,6 +141,8 @@ public partial class ChunkManager : Node3D
     private FastNoiseLite _gravelVeinNoise = new FastNoiseLite();
     // Separate seeded field for coal ore pockets, rendered/dropped through the existing ore overlay system.
     private FastNoiseLite _coalVeinNoise = new FastNoiseLite();
+    // Independent copper deposits use the same split-overlay system as coal.
+    private FastNoiseLite _copperVeinNoise = new FastNoiseLite();
     private FastNoiseLite _cliffNoise = new FastNoiseLite();
     private FastNoiseLite _overhangNoise = new FastNoiseLite();
     private FastNoiseLite _skyIslandNoise = new FastNoiseLite();
@@ -343,6 +347,12 @@ public partial class ChunkManager : Node3D
         _coalVeinNoise.FractalOctaves = 2;
         _coalVeinNoise.Frequency = 1.0f;
         _coalVeinNoise.Seed = Seed + 43;
+
+        _copperVeinNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
+        _copperVeinNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
+        _copperVeinNoise.FractalOctaves = 2;
+        _copperVeinNoise.Frequency = 1.0f;
+        _copperVeinNoise.Seed = Seed + 44;
 
         // Caves: two independent fields, medium-low frequency + a couple
         // of octaves so tunnels bend and branch instead of running dead
@@ -774,12 +784,74 @@ public partial class ChunkManager : Node3D
         GD.Print("Inventory loaded (including saved tool durability).");
     }
 
-    public void SavePlayerUiState(CraftingPanel craftingPanel, EquipmentPanel equipmentPanel)
+    public void SavePlayerUiState(
+        CraftingPanel craftingPanel,
+        EquipmentPanel equipmentPanel,
+        Dictionary<int, BlockState> creativeBlockStateCopies = null,
+        Dictionary<int, List<InventorySlot>> creativeContainerCopies = null)
     {
         DirAccess.MakeDirRecursiveAbsolute(PlayerSaveDirectory);
         var data = new Godot.Collections.Dictionary();
         data["crafting"] = craftingPanel?.GetSaveData() ?? new Godot.Collections.Dictionary();
         data["gear"] = equipmentPanel?.GetGearSaveData() ?? new Godot.Collections.Array();
+
+        var savedStateCopies = new Godot.Collections.Array();
+        if (creativeBlockStateCopies != null)
+        {
+            foreach (var pair in creativeBlockStateCopies)
+            {
+                BlockState state = pair.Value;
+                var saved = new Godot.Collections.Dictionary
+                {
+                    ["slot"] = pair.Key,
+                    ["id"] = state.BlockId ?? "",
+                    ["mask"] = (int)state.BitMask,
+                    ["rotation"] = (int)state.Rotation,
+                    ["liquid_level"] = (int)state.LiquidLevel,
+                    ["liquid_falling"] = state.LiquidFalling,
+                    ["liquid_source"] = state.LiquidSource
+                };
+                var features = new Godot.Collections.Array();
+                if (state.Features != null)
+                {
+                    foreach (string feature in state.Features)
+                        features.Add(feature ?? "");
+                }
+                saved["features"] = features;
+                savedStateCopies.Add(saved);
+            }
+        }
+        data["creative_state_copies"] = savedStateCopies;
+
+        var savedContainerCopies = new Godot.Collections.Array();
+        if (creativeContainerCopies != null)
+        {
+            foreach (var pair in creativeContainerCopies)
+            {
+                var savedCopy = new Godot.Collections.Dictionary
+                {
+                    ["slot"] = pair.Key
+                };
+                var savedSlots = new Godot.Collections.Array();
+                if (pair.Value != null)
+                {
+                    foreach (InventorySlot slot in pair.Value)
+                    {
+                        var savedSlot = new Godot.Collections.Dictionary
+                        {
+                            ["id"] = slot == null || slot.IsEmpty ? "" : slot.ItemId,
+                            ["count"] = slot == null || slot.IsEmpty ? 0 : slot.Count,
+                            ["durability"] = slot == null || slot.IsEmpty ? 0 : slot.CurrentDurability,
+                            ["custom_name"] = slot == null || slot.IsEmpty ? "" : slot.CustomName
+                        };
+                        savedSlots.Add(savedSlot);
+                    }
+                }
+                savedCopy["contents"] = savedSlots;
+                savedContainerCopies.Add(savedCopy);
+            }
+        }
+        data["creative_container_copies"] = savedContainerCopies;
 
         string path = PlayerSaveDirectory + "inventory_ui.json";
         using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
@@ -789,11 +861,18 @@ public partial class ChunkManager : Node3D
             return;
         }
         file.StoreString(Json.Stringify(data));
-        GD.Print("Crafting grid and equipped gear saved.");
+        GD.Print("Crafting, equipment, and creative block-copy data saved.");
     }
 
-    public void LoadPlayerUiState(CraftingPanel craftingPanel, EquipmentPanel equipmentPanel)
+    public void LoadPlayerUiState(
+        CraftingPanel craftingPanel,
+        EquipmentPanel equipmentPanel,
+        Dictionary<int, BlockState> creativeBlockStateCopies = null,
+        Dictionary<int, List<InventorySlot>> creativeContainerCopies = null)
     {
+        creativeBlockStateCopies?.Clear();
+        creativeContainerCopies?.Clear();
+
         string path = PlayerSaveDirectory + "inventory_ui.json";
         if (!FileAccess.FileExists(path)) return;
         using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
@@ -811,7 +890,90 @@ public partial class ChunkManager : Node3D
             data["gear"].VariantType == Variant.Type.Array)
             equipmentPanel.LoadGearSaveData(data["gear"].AsGodotArray());
 
-        GD.Print("Crafting grid and equipped gear loaded.");
+        if (creativeBlockStateCopies != null &&
+            data.ContainsKey("creative_state_copies") &&
+            data["creative_state_copies"].VariantType == Variant.Type.Array)
+        {
+            foreach (Variant value in data["creative_state_copies"].AsGodotArray())
+            {
+                if (value.VariantType != Variant.Type.Dictionary)
+                    continue;
+
+                var saved = value.AsGodotDictionary();
+                int slot = saved.ContainsKey("slot") ? (int)saved["slot"] : -1;
+                string id = saved.ContainsKey("id") ? (string)saved["id"] : "";
+                if (slot < 0 || string.IsNullOrEmpty(id))
+                    continue;
+
+                string[] features = System.Array.Empty<string>();
+                if (saved.ContainsKey("features") &&
+                    saved["features"].VariantType == Variant.Type.Array)
+                {
+                    var savedFeatures = saved["features"].AsGodotArray();
+                    var featureList = new List<string>();
+                    foreach (Variant feature in savedFeatures)
+                        featureList.Add((string)feature);
+                    features = featureList.ToArray();
+                }
+
+                creativeBlockStateCopies[slot] = new BlockState
+                {
+                    BlockId = id,
+                    BitMask = saved.ContainsKey("mask") ? (byte)(int)saved["mask"] : (byte)0xFF,
+                    Rotation = saved.ContainsKey("rotation") ? (byte)(int)saved["rotation"] : (byte)0,
+                    Features = features,
+                    LiquidLevel = saved.ContainsKey("liquid_level") ? (byte)(int)saved["liquid_level"] : (byte)0,
+                    LiquidFalling = saved.ContainsKey("liquid_falling") && (bool)saved["liquid_falling"],
+                    LiquidSource = saved.ContainsKey("liquid_source") && (bool)saved["liquid_source"]
+                };
+            }
+        }
+
+        if (creativeContainerCopies != null &&
+            data.ContainsKey("creative_container_copies") &&
+            data["creative_container_copies"].VariantType == Variant.Type.Array)
+        {
+            foreach (Variant value in data["creative_container_copies"].AsGodotArray())
+            {
+                if (value.VariantType != Variant.Type.Dictionary)
+                    continue;
+
+                var savedCopy = value.AsGodotDictionary();
+                int slot = savedCopy.ContainsKey("slot") ? (int)savedCopy["slot"] : -1;
+                if (slot < 0 || !savedCopy.ContainsKey("contents") ||
+                    savedCopy["contents"].VariantType != Variant.Type.Array)
+                    continue;
+
+                var contents = new List<InventorySlot>();
+                foreach (Variant slotValue in savedCopy["contents"].AsGodotArray())
+                {
+                    if (slotValue.VariantType != Variant.Type.Dictionary)
+                    {
+                        contents.Add(new InventorySlot());
+                        continue;
+                    }
+
+                    var savedSlot = slotValue.AsGodotDictionary();
+                    string itemId = savedSlot.ContainsKey("id") ? (string)savedSlot["id"] : "";
+                    int count = savedSlot.ContainsKey("count") ? (int)savedSlot["count"] : 0;
+                    var restored = new InventorySlot();
+                    if (!string.IsNullOrEmpty(itemId) && count > 0)
+                    {
+                        restored.ItemId = itemId;
+                        restored.Count = count;
+                        restored.CurrentDurability =
+                            savedSlot.ContainsKey("durability") ? (int)savedSlot["durability"] : 0;
+                        restored.CustomName =
+                            savedSlot.ContainsKey("custom_name") ? (string)savedSlot["custom_name"] : "";
+                    }
+                    contents.Add(restored);
+                }
+
+                creativeContainerCopies[slot] = contents;
+            }
+        }
+
+        GD.Print("Crafting, equipment, and creative block-copy data loaded.");
     }
 
 public void SavePlayerPosition(
@@ -1418,11 +1580,21 @@ public Vector2? LoadPlayerLook()
         UpdateLoadedChunkDisplayPositions();
     }
 
-    public void QueueChunkMeshRebuild(Chunk chunk)
+    public void QueueChunkMeshRebuild(Chunk chunk, bool urgent = false)
     {
         if (chunk == null ||
             !GodotObject.IsInstanceValid(chunk) ||
             !chunk.HasPendingMeshRebuild)
+            return;
+
+        if (urgent)
+        {
+            if (_urgentChunkMeshRebuildSet.Add(chunk))
+                _urgentChunkMeshRebuildQueue.Enqueue(chunk);
+            return;
+        }
+
+        if (_urgentChunkMeshRebuildSet.Contains(chunk))
             return;
 
         if (_chunkMeshRebuildSet.Add(chunk))
@@ -1431,9 +1603,23 @@ public Vector2? LoadPlayerLook()
 
     private void ProcessChunkMeshRebuildQueue()
     {
-        // At most one queued neighbor/edit mesh is rebuilt per frame. A
-        // single chunk upload can still take work, but a boundary arrival
-        // can no longer trigger six full mesh builds on the same frame.
+        // Player edits are rebuilt before background neighbor/streaming work.
+        // This bypasses the batching cooldown for the directly edited chunk,
+        // so a placed or broken block appears on the next render frame.
+        while (_urgentChunkMeshRebuildQueue.Count > 0)
+        {
+            Chunk urgent = _urgentChunkMeshRebuildQueue.Dequeue();
+            _urgentChunkMeshRebuildSet.Remove(urgent);
+
+            if (urgent == null || !GodotObject.IsInstanceValid(urgent) ||
+                !urgent.HasPendingMeshRebuild)
+                continue;
+
+            urgent.BuildMesh();
+            return;
+        }
+
+        // Keep background neighbor rebuilds throttled to one per frame.
         int queuedAtStart = _chunkMeshRebuildQueue.Count;
         for (int i = 0; i < queuedAtStart; i++)
         {
@@ -1441,7 +1627,8 @@ public Vector2? LoadPlayerLook()
             _chunkMeshRebuildSet.Remove(chunk);
 
             if (chunk == null || !GodotObject.IsInstanceValid(chunk) ||
-                !chunk.HasPendingMeshRebuild)
+                !chunk.HasPendingMeshRebuild ||
+                _urgentChunkMeshRebuildSet.Contains(chunk))
                 continue;
 
             if (!chunk.IsMeshRebuildReady)
@@ -2574,10 +2761,19 @@ public Vector3 GetWorldSpawnPosition()
                             block = new BlockState { BlockId = "gravel", BitMask = 0xFF };
                         }
 
-                        // Coal keeps the host-rock texture beneath its flecks and uses
-                        // the existing ore overlay/drop system.
+                        // Coal and copper keep their host-rock texture beneath
+                        // 1-4 visible 8x8 ore pieces. Each cell receives at most
+                        // one ore feature so overlays and drops remain unambiguous.
                         if (ShouldGenerateCoalPocket(worldX, worldY, worldZ, block.BlockId))
-                            block.AddFeature("ore:coal");
+                        {
+                            int coalMask = GetCoalOreMask(worldX, worldY, worldZ);
+                            block.AddFeature(OverlayRegistry.GetCoalMaskFeature(coalMask));
+                        }
+                        else if (ShouldGenerateCopperPocket(worldX, worldY, worldZ, block.BlockId, depthToAir))
+                        {
+                            int copperMask = GetCopperOreMask(worldX, worldY, worldZ);
+                            block.AddFeature(OverlayRegistry.GetCopperMaskFeature(copperMask));
+                        }
 
                         // Clay forms broad, flattened veins in beach soil and
                         // submerged ocean-floor sediment. This runs after the
@@ -2735,6 +2931,109 @@ public Vector3 GetWorldSpawnPosition()
             worldY * 0.25f,
             worldZ * 0.20f);
         return vein > 0.48f;
+    }
+
+    // Copper pockets are about twice the physical size of coal pockets by
+    // sampling the same seeded 3D noise at half the coordinate frequency.
+    // Underground copper keeps coal's normal threshold. Only an exposed
+    // top-surface rock block uses the much stricter outcrop threshold.
+    private bool ShouldGenerateCopperPocket(
+        int worldX, int worldY, int worldZ, string hostBlockId, int depthToAir)
+    {
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock || worldY <= 3)
+            return false;
+
+        bool validHost = hostBlockId == "soft_stone" ||
+            hostBlockId == "stone" ||
+            hostBlockId == "denser_stone" ||
+            hostBlockId == "deep_stone" ||
+            hostBlockId == "smooth_sandstone" ||
+            hostBlockId == "sandstone";
+        if (!validHost)
+            return false;
+
+        float vein = GetWrappedNoise3D(
+            _copperVeinNoise,
+            worldX * 0.10f,
+            worldY * 0.125f,
+            worldZ * 0.10f);
+
+        // depthToAir == 1 means this rock block has air immediately above it.
+        // The higher threshold makes surface copper a rare outcrop; all blocks
+        // below the surface retain the regular underground copper frequency.
+        float threshold = depthToAir == 1 ? 0.82f : 0.48f;
+        return vein > threshold;
+    }
+
+    private int GetCopperOreMask(int worldX, int worldY, int worldZ)
+    {
+        uint state = unchecked((uint)(
+            (worldX * 73856093) ^
+            (worldY * 19349663) ^
+            (worldZ * 83492791) ^
+            (Seed + 7919)));
+        if (state == 0)
+            state = 0xC2B2AE35u;
+
+        uint NextRandom()
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return state;
+        }
+
+        int pieceCount = (int)(NextRandom() % 4u) + 1;
+        int[] quadrants = { 0, 1, 2, 3 };
+        for (int i = quadrants.Length - 1; i > 0; i--)
+        {
+            int j = (int)(NextRandom() % (uint)(i + 1));
+            (quadrants[i], quadrants[j]) = (quadrants[j], quadrants[i]);
+        }
+
+        int mask = 0;
+        for (int i = 0; i < pieceCount; i++)
+            mask |= 1 << quadrants[i];
+
+        return mask;
+    }
+
+    // Choose one to four visible coal texture quadrants deterministically.
+    // The same world coordinate and seed always produce the same mask, so
+    // chunk rebuilds and save/load never change the displayed pieces.
+    private int GetCoalOreMask(int worldX, int worldY, int worldZ)
+    {
+        uint state = unchecked((uint)(
+            (worldX * 73856093) ^
+            (worldY * 19349663) ^
+            (worldZ * 83492791) ^
+            Seed));
+        if (state == 0)
+            state = 0xA341316Cu;
+
+        uint NextRandom()
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return state;
+        }
+
+        int pieceCount = (int)(NextRandom() % 4u) + 1;
+        int[] quadrants = { 0, 1, 2, 3 };
+
+        // Shuffle the four quadrant indices, then keep exactly 1-4.
+        for (int i = quadrants.Length - 1; i > 0; i--)
+        {
+            int j = (int)(NextRandom() % (uint)(i + 1));
+            (quadrants[i], quadrants[j]) = (quadrants[j], quadrants[i]);
+        }
+
+        int mask = 0;
+        for (int i = 0; i < pieceCount; i++)
+            mask |= 1 << quadrants[i];
+
+        return mask;
     }
 
     // Underground generation is intentionally limited to the four planned

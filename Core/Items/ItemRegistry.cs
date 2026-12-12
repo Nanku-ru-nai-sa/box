@@ -54,7 +54,7 @@ public partial class ItemRegistry : Node
                 item.DisplayName  = block.DisplayName;
                 item.Icon         = block.TextureSide;
                 item.IsStackable  = true;
-                item.MaxStackSize = 64;
+                item.MaxStackSize = 100;
                 item.PlacesBlockId = block.BlockId;
                 item.FuelBurnSeconds = block.IsFlammable ? 10f : 0f;
                 if (block.BlockId == "log") item.FuelBurnSeconds = 20f;
@@ -66,6 +66,17 @@ public partial class ItemRegistry : Node
         else
         {
             GD.PrintErr("ItemRegistry: BlockRegistry.Instance was still null on deferred init - block items were not registered.");
+        }
+
+        // The door has a dedicated inventory artwork separate from its
+        // world-block texture. Keep the world mesh texture untouched and
+        // use this artwork for the placeable door item icon.
+        const string oakDoorItemIconPath =
+            "res://Assets/Textures/Items/block item/oak_door.png";
+        if (_items.TryGetValue("oak_door", out ItemResource oakDoorItem) &&
+            ResourceLoader.Exists(oakDoorItemIconPath))
+        {
+            oakDoorItem.Icon = ResourceLoader.Load<Texture2D>(oakDoorItemIconPath);
         }
 
         foreach (string id in ItemCatalog.GetAllItemIds())
@@ -81,7 +92,7 @@ public partial class ItemRegistry : Node
             else if (ResourceLoader.Exists(seedIconPath))
                 item.Icon = ResourceLoader.Load<Texture2D>(seedIconPath);
             item.IsStackable   = true;
-            item.MaxStackSize  = 64;
+            item.MaxStackSize  = 100;
             item.PlacesBlockId = ""; // no matching block - not placeable, just a held/crafting item
             if (id == "stick") item.FuelBurnSeconds = 5f;
             _items[id] = item;
@@ -107,6 +118,11 @@ public partial class ItemRegistry : Node
         RegisterBasicFlintTools();
         RegisterPilotHelmet();
         RegisterChiselItem();
+        RegisterCoalOreCreativeItems();
+        RegisterCopperOreItem();
+        RegisterCopperOreCreativeItems();
+        RegisterWand();
+        RegisterLightSpeedShoes();
     }
 
     // Make the basic flint-and-stick versions available to the normal
@@ -143,6 +159,109 @@ public partial class ItemRegistry : Node
         helmet.GrantsWallClimb = true;
         helmet.GrantsDoubleJump = true;
         _items[helmet.ItemId] = helmet;
+    }
+
+    private void RegisterCoalOreCreativeItems()
+    {
+        const string coalIconPath = "res://Assets/Textures/Overlay/coal_ore.png";
+        Texture2D coalIcon = ResourceLoader.Exists(coalIconPath)
+            ? ResourceLoader.Load<Texture2D>(coalIconPath)
+            : null;
+
+        for (int level = 1; level <= 4; level++)
+        {
+            string id = $"coal_ore_{level}";
+            int pieces = level;
+            var item = new ItemResource();
+            item.ItemId = id;
+            item.DisplayName = $"Coal Ore ({pieces} Piece{(pieces == 1 ? "" : "s")})";
+            item.Description = $"Test block showing {pieces} visible 8x8 coal texture piece{(pieces == 1 ? "" : "s")}. Break it to receive {pieces} coal.";
+            item.Icon = coalIcon;
+            item.IsStackable = true;
+            item.MaxStackSize = 100;
+            item.PlacesBlockId = "stone";
+            _items[id] = item;
+        }
+    }
+
+    private void RegisterCopperOreItem()
+    {
+        if (!_items.TryGetValue("copper", out ItemResource copper))
+            copper = new ItemResource();
+
+        copper.ItemId = "copper";
+        copper.DisplayName = "Copper";
+        copper.Description = "Copper ore collected from copper deposits.";
+        copper.IsStackable = true;
+        copper.MaxStackSize = 100;
+        copper.PlacesBlockId = "";
+
+        const string iconPath = "res://Assets/Textures/Items/Copper_ore.png";
+        if (ResourceLoader.Exists(iconPath))
+            copper.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
+        _items[copper.ItemId] = copper;
+    }
+
+    // Matching the coal test entries, these let us spawn copper-bearing
+    // stone samples with one through four visible ore quadrants in Creative.
+    private void RegisterCopperOreCreativeItems()
+    {
+        const string copperIconPath = "res://Assets/Textures/Overlay/copper_ore.png";
+        Texture2D copperIcon = ResourceLoader.Exists(copperIconPath)
+            ? ResourceLoader.Load<Texture2D>(copperIconPath)
+            : null;
+
+        for (int level = 1; level <= 4; level++)
+        {
+            string id = $"copper_ore_{level}";
+            int pieces = level;
+            var item = new ItemResource();
+            item.ItemId = id;
+            item.DisplayName = $"Copper Ore ({pieces} Piece{(pieces == 1 ? "" : "s")})";
+            item.Description = $"Test block showing {pieces} visible 8x8 copper texture piece{(pieces == 1 ? "" : "s")}. Break it to receive {pieces} copper.";
+            item.Icon = copperIcon;
+            item.IsStackable = true;
+            item.MaxStackSize = 100;
+            item.PlacesBlockId = "stone";
+            _items[id] = item;
+        }
+    }
+
+    private void RegisterWand()
+    {
+        if (!_items.TryGetValue("wand", out ItemResource wand))
+            return;
+
+        wand.DisplayName = "Wand";
+        wand.Description =
+            "Right-click a solid block face to extend connected matching blocks by one layer.";
+        wand.ToolType = "Wand";
+    }
+
+    private void RegisterLightSpeedShoes()
+    {
+        var shoes = new ItemResource();
+        shoes.ItemId = "light_speed_shoes";
+        shoes.DisplayName = "Light Speed Shoes";
+        shoes.Description =
+            "Restores the faster movement speeds used before the standard movement adjustment.";
+        shoes.IsEquippable = true;
+        shoes.EquipSlot = "Boots";
+        shoes.IsStackable = false;
+        shoes.MaxStackSize = 1;
+
+        // Base movement is now Minecraft-like. These bonuses restore the
+        // exact previous Box movement values while the shoes are equipped.
+        shoes.BonusMovementSpeed = 0.683f; // 4.317 -> 5.0
+        shoes.BonusSprintSpeed = 2.388f;  // 5.612 -> 8.0
+        shoes.BonusCrouchSpeed = 1.205f;  // 1.295 -> 2.5
+
+        const string iconPath = "res://Assets/Textures/Items/drop/boot.png";
+        if (ResourceLoader.Exists(iconPath))
+            shoes.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
+        _items[shoes.ItemId] = shoes;
     }
 
     private void RegisterChiselItem()

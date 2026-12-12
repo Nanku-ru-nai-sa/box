@@ -264,6 +264,15 @@ public partial class Player : CharacterBody3D
 
         switch (_dragMode)
         {
+            case DragMode.CreativeDrag:
+            {
+                // Creative catalog drags place exactly one picked-up item
+                // without replacing an existing matching stack.
+                if (!_heldSlot.IsEmpty)
+                    PlaceOneIntoSlot(slotIndex);
+                break;
+            }
+
             case DragMode.LmbWithItem:
             {
                 if (_heldSlot.IsEmpty)
@@ -709,11 +718,21 @@ public partial class Player : CharacterBody3D
     private void OnGearSlotInput(InputEvent ev, int slotIndex)
     {
         if (!_inventoryOpen ||
-            slotIndex != 0 ||
+            slotIndex < 0 ||
+            slotIndex >= 4 ||
             ev is not InputEventMouseButton mb ||
             !mb.Pressed ||
             mb.ButtonIndex != MouseButton.Left)
             return;
+
+        string requiredEquipSlot = slotIndex switch
+        {
+            0 => "Helmet",
+            1 => "Armor",
+            2 => "Belt",
+            3 => "Boots",
+            _ => ""
+        };
 
         string equippedId = _equipmentPanel?.GetGearSlotItem(slotIndex) ?? "";
 
@@ -739,7 +758,7 @@ public partial class Player : CharacterBody3D
             ItemResource heldGear = ItemRegistry.Instance?.GetItem(_heldSlot.ItemId);
             if (heldGear == null ||
                 !heldGear.IsEquippable ||
-                !string.Equals(heldGear.EquipSlot, "Helmet", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(heldGear.EquipSlot, requiredEquipSlot, StringComparison.OrdinalIgnoreCase))
                 return;
 
             if (!string.IsNullOrEmpty(equippedId))
@@ -781,7 +800,13 @@ public partial class Player : CharacterBody3D
             return count;
 
         int remaining = count;
-        bool stackable = IsStackableItem(itemId);
+        ItemResource itemResource = ItemRegistry.Instance?.GetItem(itemId);
+        bool stackable = itemResource == null || itemResource.IsStackable;
+        int itemStackLimit = stackable
+            ? Mathf.Max(1, Mathf.Min(
+                _inventory.MaxStackSize,
+                itemResource?.MaxStackSize ?? _inventory.MaxStackSize))
+            : 1;
 
         void TryAdd(int start, int end, bool stackOnly)
         {
@@ -795,7 +820,7 @@ public partial class Player : CharacterBody3D
                         continue;
 
                     int add = Mathf.Min(
-                        _inventory.MaxStackSize - slot.Count,
+                        itemStackLimit - slot.Count,
                         remaining
                     );
 
@@ -811,7 +836,7 @@ public partial class Player : CharacterBody3D
                         continue;
 
                     int add = stackable
-                        ? Mathf.Min(_inventory.MaxStackSize, remaining)
+                        ? Mathf.Min(itemStackLimit, remaining)
                         : 1;
 
                     slot.ItemId = itemId;
@@ -944,7 +969,7 @@ public partial class Player : CharacterBody3D
         return true;
     }
 
-    private bool DropOneItem()
+    private bool DropOneItem(bool dropWholeStack = false)
     {
         var gm = GameModeManager.Instance;
 
@@ -961,8 +986,9 @@ public partial class Player : CharacterBody3D
             return false;
 
         string itemId = slot.ItemId;
+        int dropCount = dropWholeStack ? slot.Count : 1;
 
-        slot.Count--;
+        slot.Count -= dropCount;
 
         if (slot.Count <= 0)
             slot.Clear();
@@ -980,7 +1006,7 @@ public partial class Player : CharacterBody3D
             forward * DropForwardSpeed +
             Vector3.Up * DropUpSpeed;
 
-        SpawnItemDrop(itemId, 1, spawnPos, tossVel);
+        SpawnItemDrop(itemId, dropCount, spawnPos, tossVel);
         return true;
     }
 
@@ -1165,7 +1191,7 @@ public partial class Player : CharacterBody3D
             return;
 
         cm.LoadInventory(_inventory);
-        cm.LoadPlayerUiState(_craftingPanel, _equipmentPanel);
+        cm.LoadPlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
         _survivalProgression?.CheckInventory();
 
         // Re-apply movement bonuses from saved equipment (for example the

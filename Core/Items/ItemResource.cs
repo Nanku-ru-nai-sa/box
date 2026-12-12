@@ -14,7 +14,7 @@ public partial class ItemResource : Resource
     [Export] public int GridHeight { get; set; } = 1;
     [Export] public bool CanRotate { get; set; } = true;
     [Export] public bool IsStackable { get; set; } = true;
-    [Export] public int MaxStackSize { get; set; } = 64;
+    [Export] public int MaxStackSize { get; set; } = 100;
     // Zero means this item cannot be used as kiln fuel.
     [Export] public float FuelBurnSeconds { get; set; } = 0f;
     [Export] public string[] Tags { get; set; } = new string[0];
@@ -26,6 +26,8 @@ public partial class ItemResource : Resource
     [Export] public float BonusStamina { get; set; } = 0f;
     [Export] public float BonusMana { get; set; } = 0f;
     [Export] public float BonusMovementSpeed { get; set; } = 0f;
+    [Export] public float BonusSprintSpeed { get; set; } = 0f;
+    [Export] public float BonusCrouchSpeed { get; set; } = 0f;
     [Export] public bool GrantsDoubleJump { get; set; } = false;
     [Export] public bool GrantsWallClimb { get; set; } = false;
     [Export] public bool GrantsSwimming { get; set; } = false;

@@ -39,12 +39,15 @@ public partial class MainMenu : Control
     private static readonly string[] KeepInvOptions    = { "Off", "On" };
     private static readonly string[] GamemodeOptions   = { "Survival", "Create", "Story" };
     private static readonly string[] DifficultyOptions = { "Peaceful", "Easy", "Normal", "Hard" };
+    private static readonly string[] RaceOptions = { "???", "Cat", "Bunny", "Bear" };
+    private static readonly string[] ClassOptions = { "Saber", "Ranger", "Weaver" };
 
     private VBoxContainer _buttonCol;
     private Control _settingsPanel;
     private VBoxContainer _characterPanel;
     private VBoxContainer _worldSelectPanel;
-    private VBoxContainer _characterSelectPanel;
+    private Control _characterSelectPanel;
+    private CharacterSelectWheelPanel _characterWheelPanel;
     private VBoxContainer _newWorldOptionsPanel;
     private VBoxContainer _newCharacterOptionsPanel;
     private Control _adventuresPanel;
@@ -53,6 +56,7 @@ public partial class MainMenu : Control
     private VBoxContainer _characterListContainer;
 
     private BitmapFontLabel _activeCharacterName;
+    private BitmapFontLabel _activeCharacterDetails;
     private SubViewportContainer _activeCharacterPreviewContainer;
     private SubViewport _activeCharacterPreviewViewport;
     private Camera3D _activeCharacterPreviewCamera;
@@ -80,6 +84,8 @@ public partial class MainMenu : Control
     private CycleSelector _keepInvSelector        = new CycleSelector();
     private CycleSelector _charGamemodeSelector   = new CycleSelector();
     private CycleSelector _charDifficultySelector = new CycleSelector();
+    private CycleSelector _raceSelector = new CycleSelector();
+    private CycleSelector _classSelector = new CycleSelector();
 
     public override void _Ready()
     {
@@ -472,6 +478,15 @@ public partial class MainMenu : Control
 
         vbox.AddChild(_activeCharacterName);
 
+        _activeCharacterDetails = new BitmapFontLabel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _activeCharacterDetails.AddThemeFontSizeOverride("font_size", 9);
+        _activeCharacterDetails.AddThemeColorOverride("font_color", new Color(0.68f, 0.76f, 0.86f));
+        vbox.AddChild(_activeCharacterDetails);
+
         var switchBtn = MakeButton("Switch");
 
         switchBtn.Pressed += () =>
@@ -774,6 +789,8 @@ public partial class MainMenu : Control
                 SaveManager.Instance.ActiveCharacterId))
         {
             _activeCharacterName.Text = "No Character";
+            if (_activeCharacterDetails != null)
+                _activeCharacterDetails.Text = "";
 
             return;
         }
@@ -782,7 +799,24 @@ public partial class MainMenu : Control
             SaveManager.Instance.ActiveCharacterId
         );
 
+        if (meta == null)
+        {
+            _activeCharacterName.Text = "No Character";
+            if (_activeCharacterDetails != null)
+                _activeCharacterDetails.Text = "";
+            return;
+        }
+
         _activeCharacterName.Text = meta.DisplayName;
+        if (_activeCharacterDetails != null)
+        {
+            string race = string.IsNullOrWhiteSpace(meta.Race) ? "Human" : meta.Race;
+            string characterClass = string.IsNullOrWhiteSpace(meta.Class) ? "Saber" : meta.Class;
+            if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
+                characterClass = "Ranger";
+            string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
+            _activeCharacterDetails.Text = $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}";
+        }
 
     }
 
@@ -1334,7 +1368,31 @@ public partial class MainMenu : Control
             )
         );
 
+        grid.AddChild(
+            _raceSelector.Build(
+                "Race",
+                RaceOptions
+            )
+        );
+
+        grid.AddChild(
+            _classSelector.Build(
+                "Class",
+                ClassOptions
+            )
+        );
+
         vbox.AddChild(grid);
+
+        var identityNote = new BitmapFontLabel
+        {
+            Text = "RACE SHAPES YOUR LOOK  |  CLASS PROVIDES PERKS, NOT RESTRICTIONS",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        identityNote.AddThemeFontSizeOverride("font_size", 9);
+        identityNote.AddThemeColorOverride("font_color", new Color(0.68f, 0.72f, 0.78f));
+        vbox.AddChild(identityNote);
 
         // Bottom buttons
         var bottomRow = new HBoxContainer();
@@ -1379,6 +1437,8 @@ public partial class MainMenu : Control
         _keepInvSelector.Reset();
         _charGamemodeSelector.Reset();
         _charDifficultySelector.Reset();
+        _raceSelector.Reset();
+        _classSelector.Reset();
 
         _characterSelectPanel.Visible = false;
         _newCharacterOptionsPanel.Visible = true;
@@ -1399,7 +1459,9 @@ public partial class MainMenu : Control
                 _cheatSelector.CurrentValue,
                 _keepInvSelector.CurrentValue,
                 _charGamemodeSelector.CurrentValue,
-                _charDifficultySelector.CurrentValue
+                _charDifficultySelector.CurrentValue,
+                _raceSelector.CurrentValue == "???" ? "Human" : _raceSelector.CurrentValue,
+                _classSelector.CurrentValue
             );
 
         SaveManager.Instance.SetActiveCharacter(
@@ -1557,163 +1619,57 @@ public partial class MainMenu : Control
 
     // ── Character select ─────────────────────────────────────────────────────
 
-    private VBoxContainer BuildCharacterSelectPanel()
+    private Control BuildCharacterSelectPanel()
     {
-        var vbox = new VBoxContainer();
-
-        vbox.AnchorLeft = 0.5f;
-        vbox.AnchorRight = 0.5f;
-        vbox.AnchorTop = 0.5f;
-        vbox.AnchorBottom = 0.5f;
-
-        vbox.OffsetLeft = -260f;
-        vbox.OffsetRight = 260f;
-        vbox.OffsetTop = -220f;
-        vbox.OffsetBottom = 220f;
-
-        vbox.AddThemeConstantOverride(
-            "separation",
-            12
-        );
-
-        var title = new BitmapFontLabel();
-
-        title.Text = "Select Character";
-
-        title.HorizontalAlignment =
-            HorizontalAlignment.Center;
-
-        title.AddThemeFontSizeOverride(
-            "font_size",
-            20
-        );
-
-        vbox.AddChild(title);
-
-        _characterListContainer =
-            new VBoxContainer();
-
-        _characterListContainer.AddThemeConstantOverride(
-            "separation",
-            8
-        );
-
-        vbox.AddChild(
-            _characterListContainer
-        );
-
-        var bottomRow =
-            new HBoxContainer();
-
-        bottomRow.AddThemeConstantOverride(
-            "separation",
-            8
-        );
-
-        var backBtn = MakeButton("Back");
-
-        backBtn.Pressed += () =>
+        _characterWheelPanel = new CharacterSelectWheelPanel();
+        _characterWheelPanel.BackRequested += () =>
         {
             _characterSelectPanel.Visible = false;
-
             SetMainScreenVisible(true);
-
             RefreshCharacterPanel();
         };
 
-        var spacer = new Control();
+        _characterWheelPanel.NewCharacterRequested += () =>
+        {
+            OnNewCharacterPressed();
+        };
 
-        spacer.SizeFlagsHorizontal =
-            Control.SizeFlags.ExpandFill;
+        _characterWheelPanel.CharacterPicked += character =>
+        {
+            if (character == null)
+                return;
 
-        var newCharBtn =
-            MakeButton("New Character");
+            SaveManager.Instance.SetActiveCharacter(character.Id);
+            _characterSelectPanel.Visible = false;
+            SetMainScreenVisible(true);
+            RefreshCharacterPanel();
+        };
 
-        newCharBtn.Pressed +=
-            OnNewCharacterPressed;
+        _characterWheelPanel.DeleteRequested += character =>
+        {
+            if (character == null)
+                return;
 
-        bottomRow.AddChild(backBtn);
-        bottomRow.AddChild(spacer);
-        bottomRow.AddChild(newCharBtn);
+            ConfirmDelete(character.DisplayName, () =>
+            {
+                SaveManager.Instance.DeleteCharacter(character.Id);
+                RefreshCharacterList();
+                RefreshCharacterPanel();
+            });
+        };
 
-        vbox.AddChild(bottomRow);
-
-        return vbox;
+        return _characterWheelPanel;
     }
 
     private void RefreshCharacterList()
     {
-        foreach (
-            Node child
-            in _characterListContainer.GetChildren())
-        {
-            child.QueueFree();
-        }
+        if (_characterWheelPanel == null)
+            return;
 
-        foreach (
-            CharacterMeta character
-            in SaveManager.Instance.ListCharacters())
-        {
-            var row = new HBoxContainer();
-
-            row.AddThemeConstantOverride(
-                "separation",
-                8
-            );
-
-            var nameBtn =
-                MakeButton(character.DisplayName);
-
-            nameBtn.SizeFlagsHorizontal =
-                Control.SizeFlags.ExpandFill;
-
-            nameBtn.Pressed += () =>
-            {
-                SaveManager.Instance.SetActiveCharacter(
-                    character.Id
-                );
-
-                _characterSelectPanel.Visible =
-                    false;
-
-                SetMainScreenVisible(true);
-
-                RefreshCharacterPanel();
-            };
-
-            var deleteBtn = new BitmapFontButton();
-
-            deleteBtn.Text = "X";
-
-            deleteBtn.CustomMinimumSize =
-                new Vector2(44f, 44f);
-
-            deleteBtn.AddThemeFontSizeOverride(
-                "font_size",
-                16
-            );
-
-            deleteBtn.Pressed += () =>
-            {
-                ConfirmDelete(
-                    character.DisplayName,
-                    () =>
-                    {
-                        SaveManager.Instance.DeleteCharacter(
-                            character.Id
-                        );
-
-                        RefreshCharacterList();
-                        RefreshCharacterPanel();
-                    }
-                );
-            };
-
-            row.AddChild(nameBtn);
-            row.AddChild(deleteBtn);
-
-            _characterListContainer.AddChild(row);
-        }
+        _characterWheelPanel.SetCharacters(
+            SaveManager.Instance.ListCharacters(),
+            SaveManager.Instance.ActiveCharacterId
+        );
     }
 
     // ── Delete confirmation ──────────────────────────────────────────────────

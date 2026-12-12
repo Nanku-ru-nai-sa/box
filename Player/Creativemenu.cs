@@ -11,7 +11,7 @@ using System.Collections.Generic;
 // Create mode; see Player.cs's ToggleCreativeMenu().
 public partial class CreativeMenu : Panel
 {
-    // itemId, count. Left-click on a slot = full stack, right-click = one.
+    // itemId, count. Click picks up one item for dragging; Shift-click grants a full stack.
     public event Action<string, int> OnItemChosen;
 
     // Match the main inventory exactly: 12 columns by 4 visible rows.
@@ -42,6 +42,7 @@ public partial class CreativeMenu : Panel
     private string _searchText     = "";
 
     private readonly Dictionary<string, Texture2D> _iconCache = new();
+    private ItemTooltip _itemTooltip;
 
     public void Init()
     {
@@ -81,6 +82,11 @@ public partial class CreativeMenu : Panel
         _grid.AddThemeConstantOverride("h_separation", SlotGap);
         _grid.AddThemeConstantOverride("v_separation", SlotGap);
         _scroll.AddChild(_grid);
+
+        
+        // Reuse the exact same styled hover tooltip as inventory and hotbar.
+        _itemTooltip = new ItemTooltip();
+        AddChild(_itemTooltip);
     }
 
     private void RefreshTabs()
@@ -115,6 +121,7 @@ public partial class CreativeMenu : Panel
 
     private void RefreshGrid()
     {
+        _itemTooltip?.HideTooltip();
         foreach (Node child in _grid.GetChildren()) child.QueueFree();
 
         foreach (var item in ItemRegistry.Instance.GetAllItems())
@@ -139,24 +146,40 @@ public partial class CreativeMenu : Panel
         string itemId = item.ItemId;
         var slot = new Panel();
         slot.CustomMinimumSize = new Vector2(SlotSize, SlotSize);
-        slot.TooltipText       = item.DisplayName; // was the raw itemId - now the real display name
+        slot.TooltipText       = "";
         slot.MouseFilter       = Control.MouseFilterEnum.Stop;
         slot.AddThemeStyleboxOverride("panel",
             MakePanelStyle(new Color(0.15f, 0.15f, 0.15f, 0.85f), new Color(0.4f, 0.4f, 0.4f)));
-        slot.MouseEntered += () => slot.AddThemeStyleboxOverride("panel",
-            MakePanelStyle(new Color(0.2f, 0.2f, 0.2f, 0.85f), new Color(0.75f, 0.75f, 0.75f)));
-        slot.MouseExited += () => slot.AddThemeStyleboxOverride("panel",
-            MakePanelStyle(new Color(0.15f, 0.15f, 0.15f, 0.85f), new Color(0.4f, 0.4f, 0.4f)));
+        slot.MouseEntered += () =>
+        {
+            slot.AddThemeStyleboxOverride("panel",
+                MakePanelStyle(new Color(0.2f, 0.2f, 0.2f, 0.85f), new Color(0.75f, 0.75f, 0.75f)));
+            _itemTooltip?.ShowFor(item, slot);
+        };
+        slot.MouseExited += () =>
+        {
+            slot.AddThemeStyleboxOverride("panel",
+                MakePanelStyle(new Color(0.15f, 0.15f, 0.15f, 0.85f), new Color(0.4f, 0.4f, 0.4f)));
+            _itemTooltip?.HideTooltip();
+        };
 
         var tex = new TextureRect();
-        tex.Texture        = GetIcon(item);
-        tex.ExpandMode     = TextureRect.ExpandModeEnum.IgnoreSize;
-        tex.StretchMode    = TextureRect.StretchModeEnum.KeepAspectCentered;
-        tex.TextureFilter  = CanvasItem.TextureFilterEnum.Nearest;
-        tex.AnchorRight    = 1f; tex.AnchorBottom = 1f;
-        tex.OffsetLeft     = 6;  tex.OffsetTop    = 6;
-        tex.OffsetRight    = -6; tex.OffsetBottom = -6;
-        tex.MouseFilter    = Control.MouseFilterEnum.Ignore;
+        tex.Texture       = GetIcon(item);
+        tex.ExpandMode    = TextureRect.ExpandModeEnum.IgnoreSize;
+        tex.StretchMode   = TextureRect.StretchModeEnum.Scale;
+        tex.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
+        tex.MouseFilter   = Control.MouseFilterEnum.Ignore;
+
+        // Keep source pixels on whole-number boundaries. Stretching a 16px
+        // icon to the available 44px area scales each source pixel by 2.75,
+        // which makes the art look uneven/warped. Use the largest integer
+        // scale that fits and center the result in the slot instead.
+        int sourceWidth = tex.Texture == null ? 16 : Mathf.Max(1, tex.Texture.GetWidth());
+        int sourceHeight = tex.Texture == null ? 16 : Mathf.Max(1, tex.Texture.GetHeight());
+        int pixelScale = Mathf.Max(1,
+            Mathf.FloorToInt(44f / Mathf.Max(sourceWidth, sourceHeight)));
+        tex.Size = new Vector2(sourceWidth * pixelScale, sourceHeight * pixelScale);
+        tex.Position = (new Vector2(SlotSize, SlotSize) - tex.Size) * 0.5f;
         slot.AddChild(tex);
 
         string capturedId = itemId;
@@ -169,9 +192,15 @@ public partial class CreativeMenu : Panel
         if (ev is InputEventMouseButton mb && mb.Pressed)
         {
             if (mb.ButtonIndex == MouseButton.Left)
-                OnItemChosen?.Invoke(itemId, 100);   // full stack — Minecraft-creative-style left-click
+            {
+                // A normal click picks up one item for cursor dragging.
+                // Shift-click grants a full stack, as requested.
+                OnItemChosen?.Invoke(itemId, Input.IsKeyPressed(Key.Shift) ? 100 : 1);
+            }
             else if (mb.ButtonIndex == MouseButton.Right)
+            {
                 OnItemChosen?.Invoke(itemId, 1);
+            }
         }
     }
 

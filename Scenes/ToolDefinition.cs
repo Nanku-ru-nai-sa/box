@@ -16,6 +16,9 @@ using System.Collections.Generic;
 
 public static class ToolDefinition
 {
+    // The real interval used by continuous mining in Player.cs.
+    public const float MiningSwingInterval = 0.4f;
+
     public enum ToolType
     {
         Hand,
@@ -42,8 +45,14 @@ public static class ToolDefinition
     {
         // Pickaxe blocks
         { "stone",       ToolType.Pickaxe },
+        { "soft_stone",  ToolType.Pickaxe },
+        { "denser_stone",ToolType.Pickaxe },
+        { "deep_stone",  ToolType.Pickaxe },
         { "cobblestone", ToolType.Pickaxe },
         { "rock",        ToolType.Pickaxe },
+        { "soft_rock",   ToolType.Pickaxe },
+        { "denser_rock", ToolType.Pickaxe },
+        { "deep_rock",   ToolType.Pickaxe },
         { "obsidian",    ToolType.Pickaxe },
         { "gravel",      ToolType.Pickaxe },
         { "clay",        ToolType.Pickaxe },
@@ -52,6 +61,9 @@ public static class ToolDefinition
 
         // Axe blocks
         { "log",         ToolType.Axe },
+        { "oak_log",     ToolType.Axe },
+        { "birch_log",   ToolType.Axe },
+        { "pine_log",    ToolType.Axe },
         { "leaves",      ToolType.Axe },
         { "wood",        ToolType.Axe },
 
@@ -59,6 +71,8 @@ public static class ToolDefinition
         { "dirt",        ToolType.Shovel },
         { "grass_block", ToolType.Shovel },
         { "sand",        ToolType.Shovel },
+        { "path",        ToolType.Shovel },
+        { "dust",        ToolType.Shovel },
 
         // Hand blocks (no tool bonus, hand is always fine)
         { "rose",        ToolType.Hand },
@@ -110,7 +124,7 @@ public static class ToolDefinition
         // Hand-only blocks and wrong-tool swings both mine at the same
         // baseline pace: 1 pixel per hit.
         if (requiredTool == ToolType.Hand) return 1;
-        if (heldTool != requiredTool) return 1;
+        if (!IsEffectiveTool(heldTool, requiredTool)) return 1;
 
         var item = ItemRegistry.Instance?.GetItem(heldItemId);
         return (item != null && item.MiningPower > 0) ? item.MiningPower : 1;
@@ -126,7 +140,7 @@ public static class ToolDefinition
         if (requiredTool == ToolType.Hand) return _toolHits[ToolType.Hand];
 
         // Wrong tool — always hand speed
-        if (heldTool != requiredTool) return _toolHits[ToolType.Hand];
+        if (!IsEffectiveTool(heldTool, requiredTool)) return _toolHits[ToolType.Hand];
 
         int baseHits = _toolHits[heldTool];
 
@@ -138,6 +152,29 @@ public static class ToolDefinition
         float speedMod = (item != null && item.ToolSpeed > 0f) ? item.ToolSpeed : 1f;
 
         return Mathf.Max(1, Mathf.RoundToInt(baseHits / speedMod));
+    }
+
+    public static bool IsEffectiveTool(ToolType heldTool, ToolType requiredTool)
+    {
+        return heldTool == requiredTool || (heldTool == ToolType.Hammer && requiredTool != ToolType.Hand);
+    }
+
+    public static float GetCombatDamage(string heldItemId)
+    {
+        ToolType type = GetToolType(heldItemId);
+        float baseDamage = type switch
+        {
+            ToolType.Sword => 4f,
+            ToolType.Pickaxe => 2f,
+            ToolType.Shovel => 2f,
+            ToolType.Scythe => 1f,
+            ToolType.Hammer => 3f,
+            ToolType.Axe => 4f,
+            _ => 2f
+        };
+        var item = ItemRegistry.Instance?.GetItem(heldItemId);
+        float materialModifier = item != null && item.AttackDamage > 0f ? item.AttackDamage : 1f;
+        return baseDamage * materialModifier;
     }
 
     // What tool type does this block require?

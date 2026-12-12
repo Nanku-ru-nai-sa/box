@@ -53,7 +53,8 @@ public partial class RecipeManager : Node
             "flint_shovel",
             "flint_sword",
             "flint_scythe",
-            "flint_hammer"
+            "flint_hammer",
+            "gravel_to_flint"
         };
 
         bool changed = false;

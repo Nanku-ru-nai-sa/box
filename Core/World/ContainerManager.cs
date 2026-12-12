@@ -354,6 +354,53 @@ public List<InventorySlot> GetBarrelSlots(Vector3I worldPosition)
     return _containers[worldPosition];
 }
 
+// Replace a newly placed creative-copied container's storage with a
+// snapshot from the source block. The snapshot is cloned so the two
+// containers remain independent after placement.
+public void SetContainerContents(
+    Vector3I worldPosition,
+    string blockId,
+    List<InventorySlot> snapshot)
+{
+    List<InventorySlot> destination;
+    if (blockId == CrateBlockId)
+    {
+        if (!RegisterCrate(worldPosition))
+            return;
+        destination = GetCrateSlots(worldPosition);
+    }
+    else if (blockId == BarrelBlockId)
+    {
+        if (!RegisterBarrel(worldPosition))
+            return;
+        destination = GetBarrelSlots(worldPosition);
+    }
+    else
+    {
+        return;
+    }
+
+    for (int i = 0; i < destination.Count; i++)
+    {
+        InventorySlot source = snapshot != null && i < snapshot.Count
+            ? snapshot[i]
+            : null;
+
+        if (source == null || source.IsEmpty)
+        {
+            destination[i].Clear();
+            continue;
+        }
+
+        destination[i].ItemId = source.ItemId;
+        destination[i].Count = source.Count;
+        destination[i].CurrentDurability = source.CurrentDurability;
+        destination[i].CustomName = source.CustomName;
+    }
+
+    SaveContainers();
+}
+
     // --------------------------------------------------------
     // SAVING
     // Uses the SaveManager methods already in your project.

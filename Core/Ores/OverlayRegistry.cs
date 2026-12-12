@@ -51,13 +51,18 @@ public partial class OverlayRegistry : Node
                 "res://Assets/Textures/Overlay/mithril_ore.png");
 
 
+        // Legacy saves using "ore:coal" keep the full texture. New coal
+        // blocks use one of 15 quadrant masks, where each visible 8x8
+        // quadrant represents one piece of coal.
         Register(new OverlayResource
         {
             OverlayId = "ore:coal",
             DisplayName = "Coal",
             OverlayTexture = coalTex,
-            ItemId = "coal"
+            ItemId = "coal",
+            DropCount = 4
         });
+        RegisterOreMaskOverlays(coalTex, "coal", "Coal", "coal");
 
         Register(new OverlayResource
         {
@@ -82,6 +87,7 @@ public partial class OverlayRegistry : Node
             OverlayTexture = copperTex,
             ItemId = "copper"
         });
+        RegisterOreMaskOverlays(copperTex, "copper", "Copper", "copper");
 
         Register(new OverlayResource
         {
@@ -190,6 +196,99 @@ public partial class OverlayRegistry : Node
         }
 
         GD.Print("Overlays registered.");
+    }
+
+    public static string GetCoalMaskFeature(int mask)
+    {
+        return GetOreMaskFeature("coal", mask);
+    }
+
+    public static string GetCopperMaskFeature(int mask)
+    {
+        return GetOreMaskFeature("copper", mask);
+    }
+
+    private static string GetOreMaskFeature(string oreId, int mask)
+    {
+        return $"ore:{oreId}:mask:{Mathf.Clamp(mask, 1, 15)}";
+    }
+
+    public static int GetCoalMaskForLevel(int level)
+    {
+        return level switch
+        {
+            1 => 0b0001,
+            2 => 0b1001,
+            3 => 0b0111,
+            _ => 0b1111
+        };
+    }
+
+    public static int GetCopperMaskForLevel(int level)
+    {
+        return GetCoalMaskForLevel(level);
+    }
+
+    private void RegisterOreMaskOverlays(
+        Texture2D sourceTexture,
+        string oreId,
+        string displayName,
+        string itemId)
+    {
+        if (sourceTexture == null)
+        {
+            GD.PrintErr($"OverlayRegistry: {oreId}_ore.png could not be loaded; split overlays are unavailable.");
+            return;
+        }
+
+        Image sourceImage = sourceTexture.GetImage();
+        if (sourceImage == null || sourceImage.IsEmpty() ||
+            sourceImage.GetWidth() != 16 || sourceImage.GetHeight() != 16)
+        {
+            GD.PrintErr($"OverlayRegistry: {oreId}_ore.png must be exactly 16x16 for split overlays.");
+            return;
+        }
+
+        for (int mask = 1; mask <= 15; mask++)
+        {
+            Image variantImage = Image.CreateEmpty(
+                sourceImage.GetWidth(),
+                sourceImage.GetHeight(),
+                false,
+                Image.Format.Rgba8);
+
+            for (int py = 0; py < sourceImage.GetHeight(); py++)
+            {
+                for (int px = 0; px < sourceImage.GetWidth(); px++)
+                {
+                    int quadrant = (py < 8 ? 0 : 2) + (px < 8 ? 0 : 1);
+                    bool visible = (mask & (1 << quadrant)) != 0;
+                    Color pixel = visible
+                        ? sourceImage.GetPixel(px, py)
+                        : new Color(0, 0, 0, 0);
+                    variantImage.SetPixel(px, py, pixel);
+                }
+            }
+
+            int pieceCount = CountMaskPieces(mask);
+            Register(new OverlayResource
+            {
+                OverlayId = GetOreMaskFeature(oreId, mask),
+                DisplayName = pieceCount == 1 ? displayName : $"{displayName} x{pieceCount}",
+                OverlayTexture = ImageTexture.CreateFromImage(variantImage),
+                ItemId = itemId,
+                DropCount = pieceCount
+            });
+        }
+    }
+
+    private static int CountMaskPieces(int mask)
+    {
+        int count = 0;
+        for (int bit = 0; bit < 4; bit++)
+            if ((mask & (1 << bit)) != 0)
+                count++;
+        return count;
     }
 
     private void Register(OverlayResource overlay)

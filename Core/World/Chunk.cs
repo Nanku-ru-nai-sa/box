@@ -156,6 +156,10 @@ public partial class Chunk : Node3D
         // chunk. Queue only that neighbor for a mesh rebuild.
         NotifyBoundaryMeshChanged(x, y, z);
 
+        // Player-facing edits should not wait behind background chunk mesh
+        // rebuilds or the normal 100ms batching cooldown.
+        _chunkManager?.QueueChunkMeshRebuild(this, urgent: true);
+
         NotifyLiquidAt(x, y, z, block);
 
         TryDecayGrassBelow(x, y, z, block);
@@ -819,6 +823,30 @@ public partial class Chunk : Node3D
     // those updates (especially flowing water).
     private static bool CollisionGeometryChanged(BlockState previous, BlockState next)
     {
+        if (previous.BlockId == "oak_door" && next.BlockId == "oak_door")
+        {
+            // Door state changes alter the actual panel geometry. Keep the
+            // physics mesh in sync with the visual swing, not at its old pose.
+            string[] doorGeometryFeatures =
+            {
+                "door:open",
+                "door:upper",
+                "door:hinge:right",
+                "door:facing:north",
+                "door:facing:east",
+                "door:facing:south",
+                "door:facing:west"
+            };
+
+            foreach (string feature in doorGeometryFeatures)
+            {
+                if (previous.HasFeature(feature) != next.HasFeature(feature))
+                    return true;
+            }
+
+            return false;
+        }
+
         if (previous.BlockId == next.BlockId &&
             previous.BitMask == next.BitMask &&
             previous.Rotation == next.Rotation)
@@ -1343,6 +1371,15 @@ private void AddCustomShapeFaces(
     float height = Mathf.Clamp(size.Y, 0.001f, 1.0f);
     float depth = Mathf.Clamp(size.Z, 0.001f, 1.0f);
 
+    // Door rotation stores the Minecraft-style facing axis:
+    // even = north/south (panel spans X), odd = east/west (panel spans Z).
+    if (block.BlockId == "oak_door" && (block.Rotation & 1) != 0)
+    {
+        float swap = width;
+        width = depth;
+        depth = swap;
+    }
+
     if (resource.IsAxisOrientedLog && logAxis == 1)
     {
         width = size.Y;
@@ -1357,6 +1394,85 @@ private void AddCustomShapeFaces(
     float shapeX = x + (1.0f - width) * 0.5f;
     float shapeY = y + (resource.IsAxisOrientedLog ? (1.0f - height) * 0.5f : 0f);
     float shapeZ = z + (1.0f - depth) * 0.5f;
+
+    // Minecraft-style door state: facing, hinge, and open. The panel
+    // keeps its original 16-pixel length and 3-pixel thickness. Instead of
+    // rotating vertices beyond the cell, the open state selects the matching
+    // perpendicular 3/16 x 16-pixel shape inside this same block.
+    bool doorOpen = false;
+    bool doorHingeLeft = true;
+    string doorFacing = "north";
+
+    if (block.BlockId == "oak_door")
+    {
+        doorOpen = block.HasFeature("door:open");
+        doorHingeLeft = !block.HasFeature("door:hinge:right");
+
+        if (block.HasFeature("door:facing:east")) doorFacing = "east";
+        else if (block.HasFeature("door:facing:south")) doorFacing = "south";
+        else if (block.HasFeature("door:facing:west")) doorFacing = "west";
+
+        const float thickness = 3f / 16f;
+
+        if (!doorOpen)
+        {
+            // Original closed placement and full 16-pixel panel length.
+            if (doorFacing == "north")
+            {
+                shapeX = x;
+                shapeZ = z + 1f - thickness;
+            }
+            else if (doorFacing == "south")
+            {
+                shapeX = x;
+                shapeZ = z;
+            }
+            else if (doorFacing == "east")
+            {
+                shapeX = x;
+                shapeZ = z;
+            }
+            else // west
+            {
+                shapeX = x + 1f - thickness;
+                shapeZ = z;
+            }
+        }
+        else
+        {
+            // Minecraft-style open shape: rotate the panel onto the
+            // perpendicular block edge, but keep its complete footprint
+            // inside this cell. The hinge chooses which side it occupies.
+            if (doorFacing == "north")
+            {
+                width = thickness;
+                depth = 1f;
+                shapeX = doorHingeLeft ? x : x + 1f - thickness;
+                shapeZ = z;
+            }
+            else if (doorFacing == "south")
+            {
+                width = thickness;
+                depth = 1f;
+                shapeX = doorHingeLeft ? x + 1f - thickness : x;
+                shapeZ = z;
+            }
+            else if (doorFacing == "east")
+            {
+                width = 1f;
+                depth = thickness;
+                shapeX = x;
+                shapeZ = doorHingeLeft ? z : z + 1f - thickness;
+            }
+            else // west
+            {
+                width = 1f;
+                depth = thickness;
+                shapeX = x;
+                shapeZ = doorHingeLeft ? z + 1f - thickness : z;
+            }
+        }
+    }
 
     Texture2D topTexture = resource.TextureTop;
     Texture2D bottomTexture = resource.TextureBottom;
@@ -1407,6 +1523,28 @@ private void AddCustomShapeFaces(
     float sideVMin = 0.0f;
     float sideVMax = height;
 
+    Vector4 topUV = resource.CustomShapeUseExplicitUVs
+        ? resource.CustomShapeTopUV
+        : new Vector4(uMin, vMin, uMax, vMax);
+    Vector4 bottomUV = resource.CustomShapeUseExplicitUVs
+        ? resource.CustomShapeBottomUV
+        : new Vector4(uMin, vMin, uMax, vMax);
+
+    // Door sides use only the leftmost three source pixels. The two
+    // horizontal end faces use the topmost and bottommost three rows.
+    if (block.BlockId == "oak_door")
+    {
+        sideUMin = 0.0f;
+        sideUMax = 3.0f / 16.0f;
+        // The 16x32 door texture is laid out top-half first:
+        // the upper door block samples rows 0-15, and the lower block
+        // samples rows 16-31. Keep the two block halves in that order.
+        sideVMin = block.HasFeature("door:upper") ? 0.0f : 0.5f;
+        sideVMax = block.HasFeature("door:upper") ? 0.5f : 1.0f;
+        topUV = new Vector4(0f, 0f, 1f, 3f / 32f);
+        bottomUV = new Vector4(0f, 29f / 32f, 1f, 1f);
+    }
+
     if (resource.CustomShapeUseExplicitUVs)
     {
         sideUMin = resource.CustomShapeSideUV.X;
@@ -1414,13 +1552,6 @@ private void AddCustomShapeFaces(
         sideVMin = resource.CustomShapeSideUV.Y;
         sideVMax = resource.CustomShapeSideUV.W;
     }
-
-    Vector4 topUV = resource.CustomShapeUseExplicitUVs
-        ? resource.CustomShapeTopUV
-        : new Vector4(uMin, vMin, uMax, vMax);
-    Vector4 bottomUV = resource.CustomShapeUseExplicitUVs
-        ? resource.CustomShapeBottomUV
-        : new Vector4(uMin, vMin, uMax, vMax);
 
 
     bool topIsEnd = !resource.IsAxisOrientedLog || logAxis == 0;
@@ -1453,8 +1584,78 @@ private void AddCustomShapeFaces(
             else
             {
                 Vector4 uv = positiveEnd ? topUV : bottomUV;
+                // East/west doors have their 3px thickness along X and
+                // their 16px length along Z. Rotate the end-face UV region
+                // so the 16x3 texture strip follows the long axis instead
+                // of being squeezed into the narrow edge.
+                bool rotateDoorEndUv = block.BlockId == "oak_door" &&
+                    (doorFacing == "east" || doorFacing == "west");
                 AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
-                    uv.X, uv.Z, uv.Y, uv.W);
+                    uv.X, uv.Z, uv.Y, uv.W,
+                    rotateUV90: rotateDoorEndUv);
+            }
+        }
+        else if (block.BlockId == "oak_door")
+        {
+            // The broad front/back faces use the complete door texture.
+            // Only the narrow 3-pixel thickness faces use the edge strip.
+            bool broadFace =
+                (depth < width &&
+                    (face == FaceDirection.North || face == FaceDirection.South)) ||
+                (width < depth &&
+                    (face == FaceDirection.East || face == FaceDirection.West));
+
+            if (broadFace)
+            {
+                // Keep the door artwork upright on both sides. The back is
+                // mirrored horizontally so the hinge edge stays on the same
+                // physical side when viewed from either face.
+                bool hingeRight = block.HasFeature("door:hinge:right");
+                bool backFace;
+
+                if (doorOpen)
+                {
+                    // Once open, the broad faces rotate onto the side
+                    // edges. The face on the hinge/open-block side needs
+                    // the opposite horizontal artwork orientation.
+                    backFace = doorFacing switch
+                    {
+                        "north" => face == (hingeRight ? FaceDirection.East : FaceDirection.West),
+                        "south" => face == (hingeRight ? FaceDirection.West : FaceDirection.East),
+                        "east"  => face == (hingeRight ? FaceDirection.South : FaceDirection.North),
+                        "west"  => face == (hingeRight ? FaceDirection.North : FaceDirection.South),
+                        _ => false
+                    };
+                }
+                else
+                {
+                    backFace = doorFacing switch
+                    {
+                        "north" => face == FaceDirection.South,
+                        "south" => face == FaceDirection.North,
+                        "east"  => face == FaceDirection.West,
+                        "west"  => face == FaceDirection.East,
+                        _ => false
+                    };
+                }
+
+                bool flipDoorTexture = backFace ^ hingeRight;
+
+                // The open panel's broad faces are viewed along a
+                // perpendicular axis compared with the closed panel.
+                // Reverse the horizontal UV choice for both open faces;
+                // keep the closed-door mapping unchanged.
+                if (doorOpen)
+                    flipDoorTexture = !flipDoorTexture;
+
+                AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                    0f, 1f, sideVMin, sideVMax,
+                    flipDoorTexture);
+            }
+            else
+            {
+                AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                    sideUMin, sideUMax, sideVMin, sideVMax, true);
             }
         }
         else
@@ -3601,7 +3802,9 @@ private void AddQuadUV(
     float uMax,
     float vMin,
     float vMax,
-    bool flipU = false)
+    bool flipU = false,
+    bool flipV = false,
+    bool rotateUV90 = false)
 {
     Vector2[] uvs =
     {
@@ -3611,10 +3814,28 @@ private void AddQuadUV(
         new Vector2(uMin, vMin)
     };
 
-    if (flipU)
+    if (rotateUV90)
+    {
+        float uRange = uMax - uMin;
+        float vRange = vMax - vMin;
+        for (int i = 0; i < uvs.Length; i++)
+        {
+            float normalizedU = (uvs[i].X - uMin) / uRange;
+            float normalizedV = (uvs[i].Y - vMin) / vRange;
+            uvs[i] = new Vector2(
+                uMin + normalizedV * uRange,
+                vMin + normalizedU * vRange);
+        }
+    }
+
+    if (flipU || flipV)
     {
         for (int i = 0; i < uvs.Length; i++)
-            uvs[i] = new Vector2(uMin + uMax - uvs[i].X, uvs[i].Y);
+        {
+            float u = flipU ? uMin + uMax - uvs[i].X : uvs[i].X;
+            float v = flipV ? vMin + vMax - uvs[i].Y : uvs[i].Y;
+            uvs[i] = new Vector2(u, v);
+        }
     }
 
     surface.SetUV(uvs[0]);

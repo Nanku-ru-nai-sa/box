@@ -275,6 +275,28 @@ public partial class SettingsPanel : Panel
         capitalsRow.AddChild(capitalsToggle);
         vbox.AddChild(capitalsRow);
 
+        // ------------------------------------------------------------
+        // Colorized Item Text
+        // ------------------------------------------------------------
+
+        var colorTextRow = new HBoxContainer();
+        colorTextRow.AddThemeConstantOverride("separation", 12);
+
+        var colorTextLabel = new BitmapFontLabel();
+        colorTextLabel.PixelScale = 2;
+        colorTextLabel.Text = "Color Item Text";
+        colorTextLabel.CustomMinimumSize = new Vector2(180f, 0f);
+
+        var colorTextToggle = new CheckButton();
+        colorTextToggle.ButtonPressed = sm.UseColorText;
+        colorTextToggle.TooltipText = "Use each hovered item's color for its tooltip and tool information.";
+
+        colorTextLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        colorTextRow.AddChild(colorTextLabel);
+        colorTextRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        colorTextRow.AddChild(colorTextToggle);
+        vbox.AddChild(colorTextRow);
+
         // Show Player Stats
         // ------------------------------------------------------------
 
@@ -342,6 +364,11 @@ public partial class SettingsPanel : Panel
         statsToggle.Toggled += v =>
         {
             SettingsManager.Instance?.SetShowPlayerStats(v);
+        };
+
+        colorTextToggle.Toggled += v =>
+        {
+            SettingsManager.Instance?.SetUseColorText(v);
         };
 
         return vbox;

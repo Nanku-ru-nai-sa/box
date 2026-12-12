@@ -10,11 +10,16 @@
 //    ShowFor() now takes an optional currentDurability parameter for that.
 
 using Godot;
+using System;
+using System.Collections.Generic;
 
 public partial class ItemTooltip : Control
 {
+    private static readonly Dictionary<string, Color> ItemTitleColorCache = new();
+    private static readonly Color SpecialTitleColor = new Color(0.72f, 0.38f, 1.0f);
     private CanvasLayer     _tooltipLayer;
     private Panel           _bg;
+    private StyleBoxFlat    _tooltipStyle;
     private VBoxContainer   _vbox;
     private BitmapFontLabel _titleLabel;
     private BitmapFontLabel _miningRow;
@@ -22,6 +27,7 @@ public partial class ItemTooltip : Control
     private BitmapFontLabel _damageRow;
     private BitmapFontLabel _durabilityRow;
     private BitmapFontLabel _descriptionRow;
+    private readonly List<BitmapFontLabel> _extraDescriptionRows = new();
 
     public override void _Ready()
     {
@@ -40,6 +46,7 @@ public partial class ItemTooltip : Control
         // No CustomMinimumSize here - size is set explicitly after content
         // updates, in ResizeBackground(), based on what the text actually needs.
         var s = new StyleBoxFlat();
+        _tooltipStyle = s;
         s.BgColor         = new Color(0.05f, 0.08f, 0.10f, 0.96f);
         s.BorderColor     = new Color(0.25f, 0.65f, 0.75f); // cyan-ish, matches the reference image
         s.BorderWidthTop  = 2; s.BorderWidthBottom = 2;
@@ -58,6 +65,7 @@ public partial class ItemTooltip : Control
 
         _titleLabel = new BitmapFontLabel();
         _titleLabel.AddThemeFontSizeOverride("font_size", 10);
+        _titleLabel.HorizontalAlignment = HorizontalAlignment.Left;
         _titleLabel.AddThemeColorOverride("font_color", new Color(0.4f, 0.85f, 0.95f));
         _vbox.AddChild(_titleLabel);
 
@@ -72,6 +80,7 @@ public partial class ItemTooltip : Control
     private BitmapFontLabel MakeRow(VBoxContainer parent)
     {
         var lbl = new BitmapFontLabel();
+        lbl.HorizontalAlignment = HorizontalAlignment.Left;
         lbl.AddThemeFontSizeOverride("font_size", 10);
         lbl.AddThemeColorOverride("font_color", new Color(0.85f, 0.85f, 0.85f));
         parent.AddChild(lbl);
@@ -97,28 +106,50 @@ public partial class ItemTooltip : Control
     // InventorySlot) - pass null (or omit) when there isn't a specific
     // instance yet (like a fresh Tool Bench craft preview), which shows
     // max/max.
-    public void ShowFor(ItemResource item, Control anchor, int? currentDurability = null)
+    public void ShowFor(ItemResource item, Control anchor, int? currentDurability = null, bool specialOverride = false, string specialInfo = null)
     {
         if (item == null) { HideTooltip(); return; }
         _anchor = anchor;
 
         _titleLabel.Text = item.DisplayName;
-        _descriptionRow.Visible = false;
+        bool isSpecial = specialOverride || IsSpecialItem(item);
+        _titleLabel.FontColor = isSpecial ? SpecialTitleColor : GetItemTitleColor(item);
+        Color itemTextColor = _titleLabel.FontColor;
+        bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
+        // Creative state copies always retain their purple identity, even when
+        // ordinary item color text is disabled.
+        Color displayTitleColor = (useColorText || isSpecial) ? itemTextColor : new Color(0.4f, 0.85f, 0.95f);
+        Color displayInfoColor = useColorText ? itemTextColor : new Color(0.85f, 0.85f, 0.85f);
+        _titleLabel.FontColor = displayTitleColor;
+        if (_tooltipStyle != null)
+            _tooltipStyle.BorderColor = displayTitleColor;
+        _miningRow.FontColor = displayInfoColor;
+        _cooldownRow.FontColor = displayInfoColor;
+        _damageRow.FontColor = displayInfoColor;
+        _durabilityRow.FontColor = displayInfoColor;
+        _descriptionRow.FontColor = displayInfoColor;
+        string descriptionText = isSpecial
+            ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description)
+            : "";
+        SetDescriptionText(descriptionText);
 
         // Only tools show mining/cooldown/damage rows - a raw material
         // (like flint sitting in a socket) just shows its name.
-        bool isTool = item.HasDurability && !string.IsNullOrEmpty(item.ToolType);
+        bool isTool = ToolDefinition.IsTool(item.ItemId);
 
         _miningRow.Visible   = isTool;
         _cooldownRow.Visible = isTool;
         _damageRow.Visible   = isTool;
         if (isTool)
         {
-            // Row label uses the tool's own family name (e.g. "Pickaxe: 2")
-            // rather than a generic "Pixels" label - matches the reference image.
-            _miningRow.Text   = $"{ "Pixels".PadRight(8)}: {item.MiningPower}";
-            _cooldownRow.Text = $"{ "Cooldown".PadRight(8)}: {item.CooldownSeconds:0.00}s";
-            _damageRow.Text   = $"{ "Damage".PadRight(8)}: {item.AttackDamage:0.0}";
+            // Show the same values the gameplay systems actually use.
+            // MiningPower is pixels advanced per swing with the correct tool;
+            // mining cooldown is the shared continuous-mining interval;
+            // combat damage includes the tool family's base damage and the
+            // crafted material's damage modifier.
+            _miningRow.Text   = $"{ "Pixels".PadRight(8)}: {Mathf.Max(1, item.MiningPower)}";
+            _cooldownRow.Text = $"{ "Cooldown".PadRight(8)}: {ToolDefinition.MiningSwingInterval:0.00}s";
+            _damageRow.Text   = $"{ "Damage".PadRight(8)}: {ToolDefinition.GetCombatDamage(item.ItemId):0.0}";
         }
 
         _durabilityRow.Visible = item.HasDurability;
@@ -136,6 +167,117 @@ public partial class ItemTooltip : Control
         // ResizeBackground both sizes the box AND positions it relative to
         // the anchor, since it needs the real size to decide above-vs-below.
         CallDeferred(nameof(ResizeBackground));
+    }
+
+    private static bool IsSpecialItem(ItemResource item)
+    {
+        if (item?.Tags == null)
+            return false;
+
+        foreach (string tag in item.Tags)
+        {
+            if (string.Equals(tag, "special", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "rarity:special", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "type:special", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    public static Color GetItemTitleColor(ItemResource item)
+    {
+        if (item == null)
+            return new Color(0.4f, 0.85f, 0.95f);
+
+        // Tomato is deliberately vivid red even if its resource has no icon
+        // assigned during runtime registration.
+        if (string.Equals(item.ItemId, "tomato", StringComparison.OrdinalIgnoreCase))
+        {
+            Color tomatoRed = new Color(0.95f, 0.20f, 0.17f);
+            ItemTitleColorCache[item.ItemId] = tomatoRed;
+            return tomatoRed;
+        }
+
+        if (item.Icon == null)
+            return new Color(0.4f, 0.85f, 0.95f);
+
+        if (ItemTitleColorCache.TryGetValue(item.ItemId ?? "", out Color cached))
+            return cached;
+
+        Color result = new Color(0.4f, 0.85f, 0.95f);
+        Image image = item.Icon.GetImage();
+        if (image != null && !image.IsEmpty())
+        {
+            double red = 0, green = 0, blue = 0, weightTotal = 0;
+            int stepX = Math.Max(1, image.GetWidth() / 32);
+            int stepY = Math.Max(1, image.GetHeight() / 32);
+
+            for (int y = 0; y < image.GetHeight(); y += stepY)
+            {
+                for (int x = 0; x < image.GetWidth(); x += stepX)
+                {
+                    Color pixel = image.GetPixel(x, y);
+                    if (pixel.A < 0.35f)
+                        continue;
+
+                    float max = Mathf.Max(pixel.R, Mathf.Max(pixel.G, pixel.B));
+                    float min = Mathf.Min(pixel.R, Mathf.Min(pixel.G, pixel.B));
+                    float saturation = max <= 0.001f ? 0f : (max - min) / max;
+                    if (saturation < 0.22f || max < 0.22f)
+                        continue;
+
+                    double weight = pixel.A * saturation * max;
+                    red += pixel.R * weight;
+                    green += pixel.G * weight;
+                    blue += pixel.B * weight;
+                    weightTotal += weight;
+                }
+            }
+
+            if (weightTotal > 0)
+            {
+                result = new Color(
+                    (float)(red / weightTotal),
+                    (float)(green / weightTotal),
+                    (float)(blue / weightTotal)
+                );
+                result = result.Lerp(Colors.White, 0.16f);
+            }
+            else
+            {
+                // Neutral icons (stone, paper, bone, etc.) still get a
+                // matching grey/white tint instead of falling back to cyan.
+                double neutralR = 0, neutralG = 0, neutralB = 0, neutralWeight = 0;
+                for (int y = 0; y < image.GetHeight(); y += stepY)
+                {
+                    for (int x = 0; x < image.GetWidth(); x += stepX)
+                    {
+                        Color pixel = image.GetPixel(x, y);
+                        if (pixel.A < 0.35f)
+                            continue;
+
+                        neutralR += pixel.R * pixel.A;
+                        neutralG += pixel.G * pixel.A;
+                        neutralB += pixel.B * pixel.A;
+                        neutralWeight += pixel.A;
+                    }
+                }
+
+                if (neutralWeight > 0)
+                {
+                    result = new Color(
+                        (float)(neutralR / neutralWeight),
+                        (float)(neutralG / neutralWeight),
+                        (float)(neutralB / neutralWeight)
+                    );
+                    result = result.Lerp(Colors.White, 0.2f);
+                }
+            }
+        }
+
+        ItemTitleColorCache[item.ItemId ?? ""] = result;
+        return result;
     }
 
     private void ResizeBackground()
@@ -162,19 +304,57 @@ public partial class ItemTooltip : Control
         _bg.Position = new Vector2(x, y);
     }
 
-    public void ShowText(string title, string description, Control anchor)
+    public void ShowText(string title, string description, Control anchor, Color? preferredColor = null)
     {
         _anchor = anchor;
         _titleLabel.Text = title ?? "";
+        bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
+        Color itemTextColor = preferredColor ?? new Color(0.4f, 0.85f, 0.95f);
+        Color textColor = useColorText ? itemTextColor : new Color(0.4f, 0.85f, 0.95f);
+        _titleLabel.FontColor = textColor;
+        if (_tooltipStyle != null)
+            _tooltipStyle.BorderColor = textColor;
+        _descriptionRow.FontColor = useColorText ? itemTextColor : new Color(0.85f, 0.85f, 0.85f);
+        _miningRow.FontColor = _descriptionRow.FontColor;
+        _cooldownRow.FontColor = _descriptionRow.FontColor;
+        _damageRow.FontColor = _descriptionRow.FontColor;
+        _durabilityRow.FontColor = _descriptionRow.FontColor;
         _miningRow.Visible = false;
         _cooldownRow.Visible = false;
         _damageRow.Visible = false;
         _durabilityRow.Visible = false;
-        _descriptionRow.Visible = !string.IsNullOrEmpty(description);
-        _descriptionRow.Text = description ?? "";
+        SetDescriptionText(description);
         Visible = true;
         _bg.Visible = true;
         CallDeferred(nameof(ResizeBackground));
+    }
+
+    private void SetDescriptionText(string text)
+    {
+        foreach (var row in _extraDescriptionRows)
+        {
+            if (GodotObject.IsInstanceValid(row))
+            {
+                _vbox.RemoveChild(row);
+                row.QueueFree();
+            }
+        }
+        _extraDescriptionRows.Clear();
+
+        string[] lines = (text ?? "").Replace("\r", "").Split('\n');
+        _descriptionRow.Text = lines.Length > 0 ? lines[0] : "";
+        _descriptionRow.Visible = !string.IsNullOrWhiteSpace(_descriptionRow.Text);
+
+        for (int i = 1; i < lines.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(lines[i]))
+                continue;
+
+            var row = MakeRow(_vbox);
+            row.FontColor = _descriptionRow.FontColor;
+            row.Text = lines[i];
+            _extraDescriptionRows.Add(row);
+        }
     }
 
     public void HideTooltip()
