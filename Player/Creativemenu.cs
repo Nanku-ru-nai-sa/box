@@ -192,9 +192,15 @@ public partial class CreativeMenu : Panel
         if (ev is InputEventMouseButton mb && mb.Pressed)
         {
             if (mb.ButtonIndex == MouseButton.Left)
-                OnItemChosen?.Invoke(itemId, 100);   // full stack — Minecraft-creative-style left-click
+            {
+                // A normal click picks up one item for cursor dragging.
+                // Shift-click grants a full stack, as requested.
+                OnItemChosen?.Invoke(itemId, Input.IsKeyPressed(Key.Shift) ? 100 : 1);
+            }
             else if (mb.ButtonIndex == MouseButton.Right)
+            {
                 OnItemChosen?.Invoke(itemId, 1);
+            }
         }
     }
 
