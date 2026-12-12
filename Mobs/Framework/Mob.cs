@@ -359,7 +359,7 @@ private float _stepTargetY = 0f;
     private const float BombTriggerDistance = 2.5f;
     private const float BombFuseDuration = 1.5f;
     private const float BombExplosionRadius = 3f;
-    private const float BombExplosionDamage = 8f;
+    private const float BombExplosionDamage = 12f;
     private readonly StandardMaterial3D _bombFlashMaterial = new()
     {
         AlbedoColor = new Color(1f, 0.05f, 0.05f, 0.85f),
@@ -3971,7 +3971,7 @@ private void RollAppearance()
                 Mathf.FloorToInt(GlobalPosition.X),
                 Mathf.FloorToInt(GlobalPosition.Y),
                 Mathf.FloorToInt(GlobalPosition.Z)),
-            Mathf.RoundToInt(BombExplosionRadius),
+            BombExplosionRadius,
             BombExplosionDamage);
 
         QueueFree();
