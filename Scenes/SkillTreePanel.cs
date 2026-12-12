@@ -7,7 +7,7 @@ public partial class SkillTreePanel : Panel
     private const float SlotGap = 5f;
     private const float TreeWidth = SlotSize * 3f + SlotGap * 2f;
     private const float FrameOutset = 3f;
-    private const float FrameGap = SlotGap + FrameOutset * 2f;
+    private const float FrameGap = SlotGap;
     private const float TreeHeight = 339f;
 
     private static readonly Color RaceAccent = new Color(0.38f, 0.78f, 0.43f);
@@ -50,21 +50,22 @@ public partial class SkillTreePanel : Panel
             _ => SaberOptions
         };
 
-        float contentWidth = TreeWidth * 4f + FrameGap * 3f + FrameOutset * 2f;
-        float panelWidth = contentWidth + 32f;
+        // The four framed trees fill the exact horizontal space between the
+        // equipment panel (when switched to Skill Trees) and the BA Points panel.
+        // Each frame keeps the same five-pixel gap used between inventory slots.
+        float contentWidth = (TreeWidth + FrameOutset * 2f) * 4f + FrameGap * 3f;
 
         AnchorLeft = 0.5f;
         AnchorRight = 0.5f;
         AnchorTop = 0.5f;
         AnchorBottom = 0.5f;
-        OffsetLeft = -panelWidth / 2f;
-        OffsetRight = panelWidth / 2f;
+        OffsetLeft = -361.75f;
+        OffsetRight = 389.75f;
         OffsetTop = -180f + 46.5f;
         OffsetBottom = 159f + 46.5f;
 
-        AddThemeStyleboxOverride("panel", MakeStyle(
-            new Color(0.055f, 0.065f, 0.075f, 0.97f),
-            new Color(0.45f, 0.48f, 0.52f), 2));
+        // Keep only the four colored tree frames; remove the large dark backing panel.
+        AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
 
         for (int treeIndex = 0; treeIndex < 4; treeIndex++)
         {
@@ -75,7 +76,7 @@ public partial class SkillTreePanel : Panel
 
             var tree = new Panel
             {
-                Position = new Vector2(16f + treeIndex * (TreeWidth + FrameGap), 0f),
+                Position = new Vector2(treeIndex * (TreeWidth + FrameOutset * 2f + FrameGap), 0f),
                 Size = new Vector2(TreeWidth + FrameOutset * 2f, TreeHeight),
                 MouseFilter = MouseFilterEnum.Ignore
             };
