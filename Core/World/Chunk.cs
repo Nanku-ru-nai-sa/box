@@ -1519,11 +1519,28 @@ private void AddCustomModelFaces(
             Vector3[] vertices = GetCustomShapeFaceVertices(
                 x0, y0, z0, sx, sy, sz, face);
 
+            // The vertical bark faces on each long pile log need their
+            // grain turned so it runs along the length of that cuboid.
+            bool isVerticalSide =
+                face == FaceDirection.North ||
+                face == FaceDirection.South ||
+                face == FaceDirection.East ||
+                face == FaceDirection.West;
+            int uvRotation = modelFace.Rotation;
+            if (!isEnd && isVerticalSide)
+                uvRotation = (uvRotation + 90) % 360;
+
+            // End-grain faces sample the centered 4x4 area of the 16x16
+            // log texture, rather than the corner patch used by the model JSON.
+            Vector4 faceUv = isEnd
+                ? new Vector4(6f, 6f, 10f, 10f)
+                : modelFace.Uv;
+
             AddCustomModelQuad(
                 GetOrCreateSurface(surfaces, texture),
                 vertices,
-                modelFace.Uv,
-                modelFace.Rotation);
+                faceUv,
+                uvRotation);
         }
     }
 }
