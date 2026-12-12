@@ -8,6 +8,9 @@ public partial class Player : CharacterBody3D
     // Two inventory rows including their five-pixel gaps (2 * (56 + 5)).
     private const float InventoryVerticalShift = 46.5f;
     private int _hoveredInventorySlotIndex = -1;
+    private bool _skillTreeTransitioning = false;
+    private Tween _skillTreeTransitionTween;
+    private const float SkillTreeSlideDuration = 0.18f;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -1197,7 +1200,7 @@ private void OnSlotMouseEntered(int slotIndex)
                 (_activeStation == "default" || _activeStation == "crafter");
 
         if (_equipmentPanel != null)
-            _equipmentPanel.Visible = open;
+            _equipmentPanel.Visible = normalInventory;
 
         if (_toolBenchPanel != null)
             _toolBenchPanel.Visible = normalInventory && _activeStation == "tool_bench";
@@ -1301,34 +1304,32 @@ private void OnSlotMouseEntered(int slotIndex)
         _baPointsPanel = new BAPointsPanel { Visible = false };
         _equipmentLayer.CallDeferred("add_child", _baPointsPanel);
 
+        // Compact half-slot switch above the Hat slot, level with the crafter selector.
+        float hatSlotCenterX = invHalfW + 10f + (271f - SlotSize - 8f) + SlotSize * 0.5f;
         _skillTreeModeButton = new BitmapFontButton
         {
-            Text = "SKILL TREES",
-            PixelScale = 2,
-            CustomMinimumSize = new Vector2(WorkbenchPanelWidth, 30f),
+            Text = "ST",
+            PixelScale = 1,
+            CustomMinimumSize = new Vector2(28f, 28f),
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
             AnchorTop = 0.5f,
             AnchorBottom = 0.5f,
-            OffsetLeft = invHalfW + 10f,
-            OffsetRight = invHalfW + 10f + WorkbenchPanelWidth,
-            OffsetTop = -215f + InventoryVerticalShift,
-            OffsetBottom = -185f + InventoryVerticalShift,
+            OffsetLeft = hatSlotCenterX - 14f,
+            OffsetRight = hatSlotCenterX + 14f,
+            OffsetTop = -180f - 82f + InventoryVerticalShift,
+            OffsetBottom = -180f - 82f + InventoryVerticalShift + 28f,
             Visible = false
         };
-        _skillTreeModeButton.AddThemeFontSizeOverride("font_size", 10);
+        _skillTreeModeButton.AddThemeFontSizeOverride("font_size", 8);
         _skillTreeModeButton.Pressed += ToggleSkillTreeMode;
         _equipmentLayer.CallDeferred("add_child", _skillTreeModeButton);
     }
 
     private void ApplySkillTreeModeLayout()
     {
-        float gridW =
-            HotbarSize * SlotSize +
-            (HotbarSize - 1) * SlotGap;
-        float totalW = gridW + 32f;
-        float invHalfW = totalW / 2f;
-
+        float gridW = HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
+        float invHalfW = (gridW + 32f) / 2f;
         float panelLeft = _skillTreeMode
             ? -invHalfW - 10f - WorkbenchPanelWidth
             : invHalfW + 10f;
@@ -1342,27 +1343,77 @@ private void OnSlotMouseEntered(int slotIndex)
 
         if (_skillTreeModeButton != null)
         {
-            _skillTreeModeButton.OffsetLeft = panelLeft;
-            _skillTreeModeButton.OffsetRight = panelRight;
-            _skillTreeModeButton.Text = _skillTreeMode ? "INVENTORY" : "SKILL TREES";
+            float hatSlotCenterX = panelLeft + (271f - SlotSize - 8f) + SlotSize * 0.5f;
+            _skillTreeModeButton.OffsetLeft = hatSlotCenterX - 14f;
+            _skillTreeModeButton.OffsetRight = hatSlotCenterX + 14f;
+            _skillTreeModeButton.Text = _skillTreeMode ? "IN" : "ST";
         }
     }
 
     private void ToggleSkillTreeMode()
     {
-        if (!_inventoryOpen)
+        if (!_inventoryOpen || _skillTreeTransitioning)
             return;
 
-        _skillTreeMode = !_skillTreeMode;
-        ApplySkillTreeModeLayout();
+        bool enteringSkillTrees = !_skillTreeMode;
+        _skillTreeMode = enteringSkillTrees;
+        _skillTreeTransitioning = true;
 
-        if (_inventoryScreen != null)
-            _inventoryScreen.Visible = !_skillTreeMode;
+        float gridW = HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
+        float invHalfW = (gridW + 32f) / 2f;
+        float targetLeft = enteringSkillTrees
+            ? -invHalfW - 10f - WorkbenchPanelWidth
+            : invHalfW + 10f;
+        float targetRight = targetLeft + WorkbenchPanelWidth;
 
-        if (!_skillTreeMode)
-            UpdateCraftingProximity();
+        // Keep the outgoing view visible until the equipment panel reaches the other side.
+        if (_equipmentPanel != null)
+            _equipmentPanel.Visible = true;
 
-        CallDeferred(nameof(RefreshInventorySidePanelVisibility));
+        if (enteringSkillTrees)
+        {
+            if (_skillTreePanel != null) _skillTreePanel.Visible = false;
+            if (_baPointsPanel != null) _baPointsPanel.Visible = false;
+        }
+        else
+        {
+            if (_skillTreePanel != null) _skillTreePanel.Visible = true;
+            if (_baPointsPanel != null) _baPointsPanel.Visible = true;
+        }
+
+        if (_skillTreeTransitionTween != null && _skillTreeTransitionTween.IsRunning())
+            _skillTreeTransitionTween.Kill();
+
+        _skillTreeTransitionTween = CreateTween();
+        _skillTreeTransitionTween.SetParallel(true);
+        _skillTreeTransitionTween.SetTrans(Tween.TransitionType.Cubic);
+        _skillTreeTransitionTween.SetEase(Tween.EaseType.Out);
+
+        if (_equipmentPanel != null)
+        {
+            _skillTreeTransitionTween.TweenProperty(
+                _equipmentPanel, "offset_left", targetLeft, SkillTreeSlideDuration);
+            _skillTreeTransitionTween.TweenProperty(
+                _equipmentPanel, "offset_right", targetRight, SkillTreeSlideDuration);
+        }
+
+        if (_skillTreeModeButton != null)
+        {
+            float hatSlotCenterX = targetLeft + (271f - SlotSize - 8f) + SlotSize * 0.5f;
+            _skillTreeModeButton.Text = enteringSkillTrees ? "IN" : "ST";
+            _skillTreeTransitionTween.TweenProperty(
+                _skillTreeModeButton, "offset_left", hatSlotCenterX - 14f, SkillTreeSlideDuration);
+            _skillTreeTransitionTween.TweenProperty(
+                _skillTreeModeButton, "offset_right", hatSlotCenterX + 14f, SkillTreeSlideDuration);
+        }
+
+        _skillTreeTransitionTween.Finished += () =>
+        {
+            _skillTreeTransitioning = false;
+            RefreshInventorySidePanelVisibility();
+            if (!_skillTreeMode)
+                UpdateCraftingProximity();
+        };
     }
 
     // =========================================================================
