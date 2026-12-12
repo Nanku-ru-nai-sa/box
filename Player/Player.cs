@@ -2288,17 +2288,34 @@ public bool IsMounted =>
         string itemId,
         int count)
     {
+        if (string.IsNullOrWhiteSpace(itemId))
+            return;
+
         ItemResource item = ItemRegistry.Instance?.GetItem(itemId);
         int itemStackLimit = item == null || !item.IsStackable
             ? 1
             : Mathf.Max(1, item.MaxStackSize);
 
-        // Left-click requests one configured stack; right-click requests one.
-        int grantCount = count <= 1
-            ? 1
-            : Mathf.Min(count, itemStackLimit);
+        if (count > 1)
+        {
+            // Shift-click places one full stack directly into inventory.
+            AddItemToInventory(itemId, Mathf.Min(count, itemStackLimit));
+        }
+        else if (_heldSlot.IsEmpty)
+        {
+            // Regular creative clicks pick up one item and start a drag.
+            _heldSlot.ItemId = itemId;
+            _heldSlot.Count = 1;
+            _heldSlot.CurrentDurability = item?.MaxDurability ?? 0;
+            _heldSlot.CustomName = "";
+            _heldFromSlot = -1;
+            _dragMode = DragMode.LmbWithItem;
+            _dragOrigCount = 1;
+            _dragVisited.Clear();
+            _dragLastSlot = -1;
+            UpdateCursorVisual();
+        }
 
-        AddItemToInventory(itemId, grantCount);
         FireChanged();
     }
 
