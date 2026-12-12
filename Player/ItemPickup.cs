@@ -138,7 +138,8 @@ public partial class ItemPickup : Node3D
 
     public override void _Ready()
     {
-        _isArmedBomb = string.Equals(ItemId, "bomb", StringComparison.OrdinalIgnoreCase);
+        // Only a bomb item that has actually been dropped into the world
+        // arms itself. Primed placed blocks use PrimedBomb instead.
         // --------------------------------------------------------
         // Build possible texture paths.
         // --------------------------------------------------------
@@ -1092,7 +1093,8 @@ public partial class ItemPickup : Node3D
         // Every bomb item left in the world arms after its final bounce,
         // flashes red, and counts down. A bomb activated by right-clicking a
         // placed block is primed (ArmAsBomb) and cannot be picked up.
-        if (_isArmedBomb && !_bombExploded && _settled)
+        if (string.Equals(ItemId, "bomb", StringComparison.OrdinalIgnoreCase) &&
+            !_bombExploded && _settled)
         {
             if (_bombFuseTimer < 0f)
                 _bombFuseTimer = DroppedBombFuseDuration;
