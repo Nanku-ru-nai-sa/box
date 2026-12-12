@@ -1146,7 +1146,9 @@ else if (b.BlockId is "crate" or "barrel")
 
     private void ExplodeBomb(Vector3I center, int radius = 3)
     {
-        ChunkManager.Instance?.ExplodeAtWorld(center, radius);
+        // Bomb blocks use the same radius, terrain destruction, and player
+        // damage rules as Bomb Bomb creatures.
+        ChunkManager.Instance?.ExplodeAtWorld(center, radius, 8f);
     }
 
     // =========================================================================
