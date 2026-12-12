@@ -1219,6 +1219,11 @@ private void OnSlotMouseEntered(int slotIndex)
 
         if (_skillTreeModeButton != null)
             _skillTreeModeButton.Visible = open;
+
+        // Reapply the exact resting layout whenever inventory visibility changes.
+        // Do not touch positions while the slide tween is running.
+        if (open && !_skillTreeTransitioning)
+            ApplySkillTreeModeLayout();
     }
 
     private void RefreshStationSlotStyles()
@@ -1318,8 +1323,9 @@ private void OnSlotMouseEntered(int slotIndex)
             AnchorBottom = 0.5f,
             OffsetLeft = hatSlotCenterX - 28f,
             OffsetRight = hatSlotCenterX + 28f,
-            OffsetTop = -180f - 82f + InventoryVerticalShift + 14f,
-            OffsetBottom = -180f - 82f + InventoryVerticalShift + 42f,
+            // Place the 56x28 switch in the lower half of the 56x56 hat-slot area.
+            OffsetTop = -180f - 82f + InventoryVerticalShift + 28f,
+            OffsetBottom = -180f - 82f + InventoryVerticalShift + 56f,
             Visible = false
         };
         _skillTreeModeButton.AddThemeFontSizeOverride("font_size", 8);
@@ -1345,8 +1351,11 @@ private void OnSlotMouseEntered(int slotIndex)
         if (_skillTreeModeButton != null)
         {
             float hatSlotCenterX = panelLeft + (271f - SlotSize - 8f) + SlotSize * 0.5f;
-            _skillTreeModeButton.OffsetLeft = hatSlotCenterX - 14f;
-            _skillTreeModeButton.OffsetRight = hatSlotCenterX + 14f;
+            // Keep the button full slot width (56px); only its height is halved.
+            _skillTreeModeButton.OffsetLeft = hatSlotCenterX - 28f;
+            _skillTreeModeButton.OffsetRight = hatSlotCenterX + 28f;
+            _skillTreeModeButton.OffsetTop = -180f - 82f + InventoryVerticalShift + 28f;
+            _skillTreeModeButton.OffsetBottom = -180f - 82f + InventoryVerticalShift + 56f;
             _skillTreeModeButton.Text = _skillTreeMode ? "IN" : "ST";
         }
     }
@@ -1408,6 +1417,12 @@ private void OnSlotMouseEntered(int slotIndex)
                 _skillTreeModeButton, "offset_left", hatSlotCenterX - 28f, SkillTreeSlideDuration);
             _skillTreeTransitionTween.TweenProperty(
                 _skillTreeModeButton, "offset_right", hatSlotCenterX + 28f, SkillTreeSlideDuration);
+            _skillTreeTransitionTween.TweenProperty(
+                _skillTreeModeButton, "offset_top",
+                -180f - 82f + InventoryVerticalShift + 28f, SkillTreeSlideDuration);
+            _skillTreeTransitionTween.TweenProperty(
+                _skillTreeModeButton, "offset_bottom",
+                -180f - 82f + InventoryVerticalShift + 56f, SkillTreeSlideDuration);
         }
 
         _skillTreeTransitionTween.Finished += () =>
