@@ -26,6 +26,7 @@ public partial class ItemPickup : Node3D
     // "popped out of a broken block" toss.
     public Vector3? TossVelocity = null;
     public bool IsPlayerDropped = false;
+    public bool ArmAsBomb = false;
 
 
     // ============================================================
@@ -137,7 +138,7 @@ public partial class ItemPickup : Node3D
 
     public override void _Ready()
     {
-        _isArmedBomb = IsPlayerDropped && string.Equals(ItemId, "bomb", StringComparison.OrdinalIgnoreCase);
+        _isArmedBomb = (IsPlayerDropped || ArmAsBomb) && string.Equals(ItemId, "bomb", StringComparison.OrdinalIgnoreCase);
         // --------------------------------------------------------
         // Build possible texture paths.
         // --------------------------------------------------------
