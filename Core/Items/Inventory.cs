@@ -8,7 +8,7 @@ using System;
 public partial class Inventory : Node
 {
     [Export] public int SlotCount { get; set; } = 40;
-    [Export] public int MaxStackSize { get; set; } = 1024;
+    [Export] public int MaxStackSize { get; set; } = 100;
 
     public InventorySlot[] Slots { get; private set; }
 
