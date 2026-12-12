@@ -926,10 +926,13 @@ public partial class Player : CharacterBody3D
                 BlockState.Air
             );
 
-            ExplodeBomb(
-                bombWorldPosition,
-                3
-            );
+            // Breaking a placed bomb starts its fuse instead of exploding
+            // instantly. It drops in place, settles, flashes red, then blasts.
+            Vector3 bombDropPosition = new Vector3(
+                bombWorldPosition.X + 0.5f,
+                bombWorldPosition.Y + 0.5f,
+                bombWorldPosition.Z + 0.5f);
+            SpawnItemDrop("bomb", 1, bombDropPosition, null, true);
 
             ResetBreak();
             return;
