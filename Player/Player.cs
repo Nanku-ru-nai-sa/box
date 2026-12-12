@@ -122,7 +122,7 @@ public partial class Player : CharacterBody3D
     private BitmapFontLabel _cursorLabel;
     private TextureRect _cursorTex;
 
-    private enum DragMode { None, LmbWithItem, LmbNoItem, RmbDrag, ShiftLmbNoItem }
+    private enum DragMode { None, LmbWithItem, LmbNoItem, RmbDrag, ShiftLmbNoItem, CreativeDrag }
     private DragMode _dragMode = DragMode.None;
     private List<int> _dragVisited = new List<int>();
     private int _dragOrigCount = 0;
@@ -2314,7 +2314,7 @@ public bool IsMounted =>
             _heldSlot.CurrentDurability = item?.MaxDurability ?? 0;
             _heldSlot.CustomName = "";
             _heldFromSlot = -1;
-            _dragMode = DragMode.LmbWithItem;
+            _dragMode = DragMode.CreativeDrag;
             _dragOrigCount = 1;
             _dragVisited.Clear();
             _dragLastSlot = -1;
