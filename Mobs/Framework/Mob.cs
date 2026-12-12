@@ -766,10 +766,18 @@ private void RollAppearance()
         // collider even if its imported mesh bounds are unusually narrow.
         if (string.Equals(_definition?.id, "bomb_bomb", StringComparison.OrdinalIgnoreCase))
         {
+            // Expand the collider without assuming the imported model's
+            // feet are exactly at local Y=0. Keep its lower face anchored
+            // to the real mesh bounds so it cannot be shifted into terrain.
+            float originalHeight = size.Y;
+
             size.X = Mathf.Max(size.X, 0.55f);
             size.Y = Mathf.Max(size.Y, 0.9f);
             size.Z = Mathf.Max(size.Z, 0.55f);
-            collisionCenter.Y = size.Y * 0.5f;
+
+            collisionCenter.Y =
+                combinedBounds.Position.Y +
+                (size.Y * 0.5f);
         }
 
         var box =
