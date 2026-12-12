@@ -168,10 +168,15 @@ public partial class SkillTreePanel : Panel
 
     private static void AddConnector(Node2D parent, Vector2 from, Vector2 to, Color accent)
     {
+        // Thicken the connector by one pixel and pull each end one pixel
+        // farther from its slot so the line stays cleanly in the gap.
+        Vector2 direction = (to - from).Normalized();
+        Vector2 inset = direction * 1f;
+
         var line = new Line2D
         {
-            Points = new Vector2[] { from, to },
-            Width = 2f,
+            Points = new Vector2[] { from + inset, to - inset },
+            Width = 3f,
             DefaultColor = new Color(accent.R, accent.G, accent.B, 0.62f),
             Antialiased = false
         };
