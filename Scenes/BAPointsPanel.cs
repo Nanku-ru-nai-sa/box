@@ -22,7 +22,7 @@ public partial class BAPointsPanel : Panel
         OffsetBottom = 205.5f;
 
         AddThemeStyleboxOverride("panel", MakeStyle(
-            new Color(0.075f, 0.07f, 0.055f, 0.97f),
+            new Color(0.16f, 0.115f, 0.045f, 0.98f),
             new Color(0.72f, 0.59f, 0.29f), 2));
 
         var title = new BitmapFontLabel
