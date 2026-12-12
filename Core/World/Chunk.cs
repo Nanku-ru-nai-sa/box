@@ -1545,17 +1545,15 @@ private void AddCustomModelQuad(
         for (int i = 0; i < uvs.Length; i++)
             uvs[i].Y = vMin + vMax - uvs[i].Y;
 
+    // Model UV rotation turns the four corner assignments. Rotating the
+    // corner order (rather than stretching a rotated rectangle back into
+    // itself) keeps narrow 16x4 bark strips perfectly pixel-proportioned.
     int turns = ((rotationDegrees / 90) % 4 + 4) % 4;
-    for (int turn = 0; turn < turns; turn++)
+    if (turns > 0)
     {
+        Vector2[] originalUvs = (Vector2[])uvs.Clone();
         for (int i = 0; i < uvs.Length; i++)
-        {
-            float normalizedU = (uvs[i].X - uMin) / Mathf.Max(0.0001f, uMax - uMin);
-            float normalizedV = (uvs[i].Y - vMin) / Mathf.Max(0.0001f, vMax - vMin);
-            uvs[i] = new Vector2(
-                uMin + normalizedV * (uMax - uMin),
-                vMin + (1f - normalizedU) * (vMax - vMin));
-        }
+            uvs[i] = originalUvs[(i + turns) % 4];
     }
 
     surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
