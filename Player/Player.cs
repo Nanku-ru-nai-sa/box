@@ -3982,6 +3982,9 @@ if (key.Keycode == Key.Escape)
 
         if (!_inventoryOpen)
         {
+            if (_skillTreeTransitionTween != null && _skillTreeTransitionTween.IsRunning())
+                _skillTreeTransitionTween.Kill();
+            _skillTreeTransitioning = false;
             _skillTreeMode = false;
             ApplySkillTreeModeLayout();
         }
