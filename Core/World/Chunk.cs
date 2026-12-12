@@ -1519,22 +1519,17 @@ private void AddCustomModelFaces(
             Vector3[] vertices = GetCustomShapeFaceVertices(
                 x0, y0, z0, sx, sy, sz, face);
 
-            // The vertical bark faces on each long pile log need their
-            // grain turned so it runs along the length of that cuboid.
-            bool isVerticalSide =
-                face == FaceDirection.North ||
-                face == FaceDirection.South ||
-                face == FaceDirection.East ||
-                face == FaceDirection.West;
-            int uvRotation = modelFace.Rotation;
-            if (!isEnd && isVerticalSide)
-                uvRotation = (uvRotation + 90) % 360;
+            // Rotate every bark face so the grain follows the log's length,
+            // including the broad top/bottom faces as well as the vertical sides.
+            int uvRotation = isEnd ? modelFace.Rotation : (modelFace.Rotation + 90) % 360;
 
-            // End-grain faces sample the centered 4x4 area of the 16x16
-            // log texture, rather than the corner patch used by the model JSON.
+            // End-grain faces keep the centered 4x4 sample.
+            // Bark faces use a centered crop whose pixel dimensions match the
+            // face after rotation. This keeps texels 1:1 instead of stretching
+            // a 16x4 strip across a 4x16 (or vice versa) surface.
             Vector4 faceUv = isEnd
                 ? new Vector4(6f, 6f, 10f, 10f)
-                : modelFace.Uv;
+                : GetCenteredLogBarkUv(sx, sy, sz, face, uvRotation);
 
             AddCustomModelQuad(
                 GetOrCreateSurface(surfaces, texture),
@@ -1543,6 +1538,47 @@ private void AddCustomModelFaces(
                 uvRotation);
         }
     }
+}
+
+private static Vector4 GetCenteredLogBarkUv(
+    float sx,
+    float sy,
+    float sz,
+    FaceDirection face,
+    int rotationDegrees)
+{
+    float faceWidth;
+    float faceHeight;
+
+    switch (face)
+    {
+        case FaceDirection.Top:
+        case FaceDirection.Bottom:
+            faceWidth = sx;
+            faceHeight = sz;
+            break;
+        case FaceDirection.North:
+        case FaceDirection.South:
+            faceWidth = sx;
+            faceHeight = sy;
+            break;
+        default: // East / West
+            faceWidth = sz;
+            faceHeight = sy;
+            break;
+    }
+
+    // UV rotation swaps the source rectangle's width and height.
+    bool quarterTurn = ((rotationDegrees / 90) & 1) != 0;
+    float cropWidth = (quarterTurn ? faceHeight : faceWidth) * 16f;
+    float cropHeight = (quarterTurn ? faceWidth : faceHeight) * 16f;
+
+    cropWidth = Mathf.Clamp(cropWidth, 1f, 16f);
+    cropHeight = Mathf.Clamp(cropHeight, 1f, 16f);
+
+    float uMin = (16f - cropWidth) * 0.5f;
+    float vMin = (16f - cropHeight) * 0.5f;
+    return new Vector4(uMin, vMin, uMin + cropWidth, vMin + cropHeight);
 }
 
 private void AddCustomModelQuad(
