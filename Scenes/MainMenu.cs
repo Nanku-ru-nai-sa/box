@@ -812,6 +812,8 @@ public partial class MainMenu : Control
         {
             string race = string.IsNullOrWhiteSpace(meta.Race) ? "Human" : meta.Race;
             string characterClass = string.IsNullOrWhiteSpace(meta.Class) ? "Saber" : meta.Class;
+            if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
+                characterClass = "Ranger";
             string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
             _activeCharacterDetails.Text = $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}";
         }
