@@ -1310,6 +1310,7 @@ private void OnSlotMouseEntered(int slotIndex)
         {
             Text = "ST",
             PixelScale = 1,
+            FocusMode = Control.FocusModeEnum.None,
             CustomMinimumSize = new Vector2(28f, 28f),
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
