@@ -67,7 +67,7 @@ public partial class BlockRegistry : Node
         var oakLeavesTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/oak_leaves.png");
         var oakPlanksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/oak_planks.png");
 
-        var birchLogTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_top.png");
+        var birchLogTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_log_top.png");
         var birchLogSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_log.png");
         var birchLeavesTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_leaves.png");
         var birchPlanksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_planks.png");
@@ -351,6 +351,23 @@ public partial class BlockRegistry : Node
         log.IsAxisOrientedLog = true;
         log.Drops = new[] { "oak_log" };
         Register(log);
+
+        // Oak log pile: the editable multi-cuboid source model is loaded by Chunk.
+        var oakLogPile = new BlockResource();
+        oakLogPile.BlockId = "oak_log_pile";
+        oakLogPile.DisplayName = "Oak Log Pile";
+        oakLogPile.IsSolid = true;
+        oakLogPile.CanChisel = false;
+        oakLogPile.Hardness = 1.0f;
+        oakLogPile.IsFlammable = true;
+        oakLogPile.IsCustomShape = true;
+        oakLogPile.CustomShapeSize = Vector3.One;
+        oakLogPile.CustomModelPath = "res://Assets/Models/Custom/oakpile.json";
+        oakLogPile.TextureTop = oakLogTopTex;
+        oakLogPile.TextureSide = oakLogSideTex;
+        oakLogPile.TextureBottom = oakLogTopTex;
+        oakLogPile.Drops = new[] { "oak_log" };
+        Register(oakLogPile);
 
         // ============================================================
         // SMALL LOG MATERIALS
