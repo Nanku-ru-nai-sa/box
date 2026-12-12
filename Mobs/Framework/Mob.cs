@@ -352,6 +352,20 @@ private float _stepTargetY = 0f;
 
     private float _flashTimer;
 
+    // Bomb Bomb fuse state.
+    private float _bombFuseTimer = -1f;
+    private float _bombFlashTimer = 0f;
+    private bool _bombExploded = false;
+    private const float BombTriggerDistance = 2.5f;
+    private const float BombFuseDuration = 1.5f;
+    private const float BombExplosionRadius = 3f;
+    private const float BombExplosionDamage = 8f;
+    private readonly StandardMaterial3D _bombFlashMaterial = new()
+    {
+        AlbedoColor = new Color(1f, 0.05f, 0.05f, 0.85f),
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+    };
+
 
     // =========================================================
     // HEALTH BAR
@@ -646,18 +660,6 @@ private void RollAppearance()
 
     private void CreateCollision()
     {
-        // Bomb Bomb has an imported model with nested offsets and a
-        // non-standard root origin. Never derive its physics from glTF mesh
-        // bounds: create a dedicated grounded collider first and return.
-        if (string.Equals(
-                _definition?.id,
-                "bomb_bomb",
-                StringComparison.OrdinalIgnoreCase))
-        {
-            CreateBombCollisionFallback();
-            return;
-        }
-
         if (_mobModel == null)
         {
             GD.PrintErr(
@@ -779,54 +781,6 @@ private void RollAppearance()
             $"{LogPrefix} {Name}: Automatic collision created. " +
             $"Size={_adultCollisionSize} " +
             $"Position={_adultCollisionPosition}"
-        );
-    }
-
-
-    // Bomb Bomb uses a dedicated capsule that is independent of imported
-    // mesh bounds and reliably overlaps the terrain surface when spawned.
-    private void CreateBombCollisionFallback()
-    {
-        if (_collisionBuilt)
-            return;
-
-        // Terrain chunk bodies are on layer 1. Set these explicitly rather
-        // than relying on CharacterBody3D defaults or inherited scene values.
-        CollisionLayer = 1u;
-        CollisionMask = 1u;
-
-        const float radius = 0.4f;
-        const float height = 1.5f;
-
-        var capsule = new CapsuleShape3D
-        {
-            Radius = radius,
-            Height = height
-        };
-
-        _modelCollision = new CollisionShape3D
-        {
-            Shape = capsule,
-            Position = new Vector3(0f, height * 0.5f, 0f)
-        };
-
-        AddChild(_modelCollision);
-
-        // A slightly larger safe margin and floor snap help the capsule
-        // maintain contact with the voxel world's concave chunk surfaces.
-        SafeMargin = 0.04f;
-        FloorSnapLength = 0.25f;
-
-        _adultCollisionSize = new Vector3(radius * 2f, height, radius * 2f);
-        _adultCollisionPosition = _modelCollision.Position;
-        _collisionBuilt = true;
-
-        GD.Print(
-            $"{LogPrefix} {Name}: Dedicated Bomb Bomb capsule created. " +
-            $"Radius={radius} Height={height} " +
-            $"Position={_adultCollisionPosition} " +
-            $"Layer={CollisionLayer} Mask={CollisionMask} " +
-            $"FloorSnap={FloorSnapLength} SafeMargin={SafeMargin}"
         );
     }
 
@@ -1150,8 +1104,11 @@ private void RollAppearance()
 
     private bool IsNaturallyHostile()
     {
+        // Bomb Bombs are active during daylight; their hostile behavior is
+        // used only for target acquisition and chase steering.
         return _definition != null &&
                _definition.behavior != null &&
+               !string.Equals(_definition.id, "bomb_bomb", StringComparison.OrdinalIgnoreCase) &&
                string.Equals(
                    _definition.behavior.type,
                    "hostile",
@@ -2123,6 +2080,9 @@ private void RollAppearance()
         }
 
         UpdateMobFallAndVoidDamage(dt);
+
+        if (UpdateBombBehavior(dt))
+            return;
 
         if (UpdateDayDespawn(dt))
             return;
@@ -3946,6 +3906,70 @@ private void RollAppearance()
     // =========================================================
     // STATE MACHINE
     // =========================================================
+
+    private bool IsBombBomb =>
+        string.Equals(_definition?.id, "bomb_bomb", StringComparison.OrdinalIgnoreCase);
+
+    private bool UpdateBombBehavior(float dt)
+    {
+        if (!IsBombBomb || _bombExploded || _health <= 0f)
+            return false;
+
+        if (_bombFuseTimer < 0f)
+        {
+            if (_player == null || !GodotObject.IsInstanceValid(_player))
+                return false;
+
+            Vector3 toPlayer = _player.GlobalPosition - GlobalPosition;
+            toPlayer.Y = 0f;
+            if (toPlayer.LengthSquared() > BombTriggerDistance * BombTriggerDistance)
+                return false;
+
+            _bombFuseTimer = BombFuseDuration;
+            _bombFlashTimer = 0f;
+            _state = State.Idle;
+            _hasMovementTarget = false;
+            Velocity = new Vector3(0f, Velocity.Y, 0f);
+        }
+
+        _bombFuseTimer -= dt;
+        _bombFlashTimer -= dt;
+        if (_bombFlashTimer <= 0f)
+        {
+            _bombFlashTimer = 0.12f;
+            bool showRed = ((int)Mathf.Ceil(_bombFuseTimer / 0.12f) & 1) == 0;
+            if (_mobModel != null)
+            {
+                foreach (Node node in _mobModel.FindChildren("*", "MeshInstance3D", true, false))
+                {
+                    if (node is MeshInstance3D mesh)
+                        mesh.MaterialOverlay = showRed ? _bombFlashMaterial : null;
+                }
+            }
+        }
+
+        if (_bombFuseTimer <= 0f)
+            ExplodeBombBomb();
+
+        return true;
+    }
+
+    private void ExplodeBombBomb()
+    {
+        if (_bombExploded)
+            return;
+
+        _bombExploded = true;
+        ChunkManager.Instance?.ExplodeAtWorld(
+            new Vector3I(
+                Mathf.FloorToInt(GlobalPosition.X),
+                Mathf.FloorToInt(GlobalPosition.Y),
+                Mathf.FloorToInt(GlobalPosition.Z)),
+            Mathf.RoundToInt(BombExplosionRadius),
+            BombExplosionDamage);
+
+        QueueFree();
+    }
 
     private void UpdateState(
         float dt)
