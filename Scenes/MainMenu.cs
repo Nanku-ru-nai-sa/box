@@ -40,7 +40,7 @@ public partial class MainMenu : Control
     private static readonly string[] GamemodeOptions   = { "Survival", "Create", "Story" };
     private static readonly string[] DifficultyOptions = { "Peaceful", "Easy", "Normal", "Hard" };
     private static readonly string[] RaceOptions = { "???", "Cat", "Bunny", "Bear" };
-    private static readonly string[] ClassOptions = { "Saber", "Archer", "Weaver" };
+    private static readonly string[] ClassOptions = { "Saber", "Ranger", "Weaver" };
 
     private VBoxContainer _buttonCol;
     private Control _settingsPanel;
