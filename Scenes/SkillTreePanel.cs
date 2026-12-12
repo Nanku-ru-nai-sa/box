@@ -59,8 +59,8 @@ public partial class SkillTreePanel : Panel
         AnchorRight = 0.5f;
         AnchorTop = 0.5f;
         AnchorBottom = 0.5f;
-        OffsetLeft = -361.75f;
-        OffsetRight = 405.75f;
+        OffsetLeft = -375.5f;
+        OffsetRight = 391.5f;
         OffsetTop = -180f + 46.5f;
         OffsetBottom = 159f + 46.5f;
 
