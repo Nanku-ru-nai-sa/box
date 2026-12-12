@@ -406,6 +406,8 @@ public partial class CharacterSelectWheelPanel : Control
             CharacterMeta character = _characters[_selectedIndex];
             string race = string.IsNullOrWhiteSpace(character.Race) ? "Human" : character.Race;
             string characterClass = string.IsNullOrWhiteSpace(character.Class) ? "Saber" : character.Class;
+            if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
+                characterClass = "Ranger";
             _selectedName.Text = character.DisplayName;
             string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
             _selectedDetails.Text = $"RACE: {raceDisplay.ToUpper()}    CLASS: {characterClass.ToUpper()}";
