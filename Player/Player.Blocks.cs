@@ -1144,90 +1144,9 @@ else if (b.BlockId is "crate" or "barrel")
     // BOMB
     // =========================================================================
 
-    private void ExplodeBomb(
-        Vector3I center,
-        int radius = 3)
+    private void ExplodeBomb(Vector3I center, int radius = 3)
     {
-        ChunkManager chunkManager =
-            GetTree().GetFirstNodeInGroup(
-                "chunk_manager"
-            ) as ChunkManager;
-
-        if (chunkManager == null)
-        {
-            GD.PrintErr(
-                "[Bomb] Could not find ChunkManager."
-            );
-
-            return;
-        }
-
-        int radiusSquared =
-            radius * radius;
-
-        for (
-            int x = center.X - radius;
-            x <= center.X + radius;
-            x++)
-        {
-            for (
-                int y = center.Y - radius;
-                y <= center.Y + radius;
-                y++)
-            {
-                for (
-                    int z = center.Z - radius;
-                    z <= center.Z + radius;
-                    z++)
-                {
-                    int dx =
-                        x - center.X;
-
-                    int dy =
-                        y - center.Y;
-
-                    int dz =
-                        z - center.Z;
-
-                    if (
-                        (dx * dx) +
-                        (dy * dy) +
-                        (dz * dz)
-                        > radiusSquared)
-                    {
-                        continue;
-                    }
-
-                    Vector3I worldPos =
-                        new Vector3I(
-                            x,
-                            y,
-                            z
-                        );
-
-                    BlockState block =
-                        chunkManager.GetBlockAtWorld(
-                            worldPos
-                        );
-
-                    if (block.IsAir())
-                        continue;
-
-                    if (block.BlockId == "bedrock")
-                        continue;
-
-                    chunkManager.SetBlockAtWorld(
-                        worldPos,
-                        BlockState.Air
-                    );
-                    _worldStats?.RecordBlockBroken();
-                }
-            }
-        }
-
-        GD.Print(
-            $"[Bomb] Explosion at {center} radius {radius}"
-        );
+        ChunkManager.Instance?.ExplodeAtWorld(center, radius);
     }
 
     // =========================================================================
