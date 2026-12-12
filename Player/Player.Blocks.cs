@@ -1625,6 +1625,16 @@ else if (b.BlockId is "crate" or "barrel")
             placementBlockId = "stone";
         }
 
+        string copperOreFeature = null;
+        if (_selectedBlockId.StartsWith("copper_ore_", StringComparison.Ordinal) &&
+            int.TryParse(_selectedBlockId.Substring("copper_ore_".Length), out int copperLevel) &&
+            copperLevel >= 1 && copperLevel <= 4)
+        {
+            int copperMask = OverlayRegistry.GetCopperMaskForLevel(copperLevel);
+            copperOreFeature = OverlayRegistry.GetCopperMaskFeature(copperMask);
+            placementBlockId = "stone";
+        }
+
         // Seeds: plant on the farmland block being targeted.
         if (_selectedBlockId is "wheat_seed" or "corn_seed" or "tomato_seed")
         {
@@ -1844,9 +1854,11 @@ else if (b.BlockId is "crate" or "barrel")
             BlockId = placementBlockId,
             BitMask = 0xFF,
             Rotation = placementRotation,
-            Features = string.IsNullOrEmpty(coalOreFeature)
-                ? Array.Empty<string>()
-                : new[] { coalOreFeature }
+            Features = !string.IsNullOrEmpty(coalOreFeature)
+                ? new[] { coalOreFeature }
+                : !string.IsNullOrEmpty(copperOreFeature)
+                    ? new[] { copperOreFeature }
+                    : Array.Empty<string>()
         };
 
         int creativeCopySlot = _selectedSlot;
