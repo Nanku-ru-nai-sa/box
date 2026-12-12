@@ -759,6 +759,19 @@ private void RollAppearance()
                 0.1f
             );
 
+        Vector3 collisionCenter =
+            combinedBounds.Position + combinedBounds.Size * 0.5f;
+
+        // Bomb Bomb is a compact legacy model. Keep a full body-sized
+        // collider even if its imported mesh bounds are unusually narrow.
+        if (string.Equals(_definition?.id, "bomb_bomb", StringComparison.OrdinalIgnoreCase))
+        {
+            size.X = Mathf.Max(size.X, 0.55f);
+            size.Y = Mathf.Max(size.Y, 0.9f);
+            size.Z = Mathf.Max(size.Z, 0.55f);
+            collisionCenter.Y = size.Y * 0.5f;
+        }
+
         var box =
             new BoxShape3D();
 
@@ -772,8 +785,7 @@ private void RollAppearance()
             box;
 
         _modelCollision.Position =
-            combinedBounds.Position +
-            combinedBounds.Size * 0.5f;
+            collisionCenter;
 
         AddChild(
             _modelCollision
