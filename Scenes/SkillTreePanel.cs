@@ -11,6 +11,13 @@ public partial class SkillTreePanel : Panel
     private static readonly Color ClassColor = new Color(0.30f, 0.57f, 0.92f);
     private static readonly Color BorderlandsGold = new Color(0.82f, 0.62f, 0.25f);
 
+    private static readonly string[][] ClassBranches =
+    {
+        new[] { "Saber", "Paladin", "Knight" },
+        new[] { "Ranger", "Beastling", "Sniper" },
+        new[] { "Weaver", "Cleric", "Aged" }
+    };
+
     public SkillTreePanel()
     {
         MouseFilter = MouseFilterEnum.Stop;
@@ -19,6 +26,16 @@ public partial class SkillTreePanel : Panel
 
     private void Build()
     {
+        CharacterMeta character = SaveManager.Instance == null
+            ? null
+            : SaveManager.Instance.LoadCharacterMeta(SaveManager.Instance.ActiveCharacterId);
+
+        string race = string.IsNullOrWhiteSpace(character?.Race) ? "Human" : character.Race;
+        string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race.ToUpperInvariant();
+        string selectedClass = string.IsNullOrWhiteSpace(character?.Class) ? "SABER" : character.Class.ToUpperInvariant();
+        if (selectedClass == "ARCHER")
+            selectedClass = "RANGER";
+
         float contentWidth = TreeWidth * 4f + SlotGap * 3f;
         float panelWidth = contentWidth + 32f;
 
@@ -38,14 +55,10 @@ public partial class SkillTreePanel : Panel
         for (int i = 0; i < 4; i++)
         {
             bool isRace = i == 0;
+            string className = i > 0 ? new[] { "SABER", "RANGER", "WEAVER" }[i - 1] : "";
             Color accent = isRace ? RaceColor : ClassColor;
-            string title = i switch
-            {
-                0 => "RACE",
-                1 => "CLASS I",
-                2 => "CLASS II",
-                _ => "CLASS III"
-            };
+            bool isSelectedClass = !isRace && selectedClass == className;
+            string title = isRace ? $"RACE: {raceDisplay}" : className;
 
             var tree = new Panel
             {
@@ -54,7 +67,8 @@ public partial class SkillTreePanel : Panel
                 MouseFilter = MouseFilterEnum.Ignore
             };
             tree.AddThemeStyleboxOverride("panel", MakeStyle(
-                new Color(0.075f, 0.085f, 0.095f, 0.98f), accent, 2));
+                new Color(0.075f, 0.085f, 0.095f, 0.98f),
+                isSelectedClass ? BorderlandsGold : accent, isSelectedClass ? 3 : 2));
             AddChild(tree);
 
             var header = new Panel
@@ -76,19 +90,18 @@ public partial class SkillTreePanel : Panel
                 VerticalAlignment = VerticalAlignment.Center,
                 MouseFilter = MouseFilterEnum.Ignore
             };
-            titleLabel.AddThemeFontSizeOverride("font_size", 10);
+            titleLabel.AddThemeFontSizeOverride("font_size", 9);
             titleLabel.AddThemeColorOverride("font_color", accent);
             header.AddChild(titleLabel);
 
-            // Fine connector paths sit behind the blank skill nodes, giving
-            // the trees the linked, tiered look of a Borderlands-style layout.
-            var connectors = new Node2D
-            {
-                Position = new Vector2(0f, 28f)
-            };
+            var connectors = new Node2D { Position = new Vector2(0f, 28f) };
             tree.AddChild(connectors);
-            float[] xs = { SlotSize * 0.5f, SlotSize + SlotGap + SlotSize * 0.5f,
-                           (SlotSize + SlotGap) * 2f + SlotSize * 0.5f };
+            float[] xs =
+            {
+                SlotSize * 0.5f,
+                SlotSize + SlotGap + SlotSize * 0.5f,
+                (SlotSize + SlotGap) * 2f + SlotSize * 0.5f
+            };
             float[] ys = new float[5];
             for (int row = 0; row < 5; row++)
                 ys[row] = row * (SlotSize + SlotGap) + SlotSize * 0.5f;
@@ -114,32 +127,45 @@ public partial class SkillTreePanel : Panel
             };
             grid.AddThemeConstantOverride("h_separation", (int)SlotGap);
             grid.AddThemeConstantOverride("v_separation", (int)SlotGap);
-            for (int slot = 0; slot < 15; slot++)
+
+            for (int slotIndex = 0; slotIndex < 15; slotIndex++)
             {
+                string nodeText = "";
+                if (isRace && slotIndex == 7)
+                    nodeText = raceDisplay;
+                else if (!isRace && slotIndex < 3)
+                    nodeText = ClassBranches[i - 1][slotIndex];
+
                 var node = new Panel
                 {
                     CustomMinimumSize = new Vector2(SlotSize, SlotSize),
-                    MouseFilter = Control.MouseFilterEnum.Ignore
+                    Size = new Vector2(SlotSize, SlotSize),
+                    MouseFilter = MouseFilterEnum.Ignore
                 };
+                // Match the 56x56 inventory slot footprint and framed pixel-slot look.
                 node.AddThemeStyleboxOverride("panel", MakeStyle(
-                    new Color(0.035f, 0.045f, 0.055f, 0.98f),
-                    new Color(accent.R * 0.55f, accent.G * 0.55f, accent.B * 0.55f, 0.9f), 2));
+                    new Color(0.15f, 0.15f, 0.15f, 0.85f),
+                    new Color(0.4f, 0.4f, 0.4f), 2));
 
-                // Small inset gives each empty node a framed, icon-ready face.
-                var inset = new Panel
+                if (!string.IsNullOrEmpty(nodeText))
                 {
-                    AnchorLeft = 0.12f,
-                    AnchorRight = 0.88f,
-                    AnchorTop = 0.12f,
-                    AnchorBottom = 0.88f,
-                    MouseFilter = Control.MouseFilterEnum.Ignore
-                };
-                inset.AddThemeStyleboxOverride("panel", MakeStyle(
-                    new Color(0.10f, 0.12f, 0.14f, 0.9f),
-                    new Color(accent.R * 0.32f, accent.G * 0.32f, accent.B * 0.32f, 0.65f), 1));
-                node.AddChild(inset);
+                    var label = new BitmapFontLabel
+                    {
+                        Text = nodeText,
+                        AnchorRight = 1f,
+                        AnchorBottom = 1f,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        MouseFilter = MouseFilterEnum.Ignore
+                    };
+                    label.AddThemeFontSizeOverride("font_size", 8);
+                    label.AddThemeColorOverride("font_color", new Color(0.82f, 0.84f, 0.86f));
+                    node.AddChild(label);
+                }
+
                 grid.AddChild(node);
             }
+
             tree.AddChild(grid);
         }
     }
@@ -166,10 +192,10 @@ public partial class SkillTreePanel : Panel
             BorderWidthBottom = width,
             BorderWidthLeft = width,
             BorderWidthRight = width,
-            CornerRadiusTopLeft = 2,
-            CornerRadiusTopRight = 2,
-            CornerRadiusBottomLeft = 2,
-            CornerRadiusBottomRight = 2
+            CornerRadiusTopLeft = 3,
+            CornerRadiusTopRight = 3,
+            CornerRadiusBottomLeft = 3,
+            CornerRadiusBottomRight = 3
         };
     }
 }
