@@ -1304,20 +1304,20 @@ private void OnSlotMouseEntered(int slotIndex)
         _baPointsPanel = new BAPointsPanel { Visible = false };
         _equipmentLayer.CallDeferred("add_child", _baPointsPanel);
 
-        // Compact half-slot switch above the Hat slot, level with the crafter selector.
+        // Half-height switch button: a 56x28 rectangle occupying the lower half of its slot-sized position.
         float hatSlotCenterX = invHalfW + 10f + (271f - SlotSize - 8f) + SlotSize * 0.5f;
         _skillTreeModeButton = new BitmapFontButton
         {
             Text = "ST",
             PixelScale = 1,
             FocusMode = Control.FocusModeEnum.None,
-            CustomMinimumSize = new Vector2(28f, 28f),
+            CustomMinimumSize = new Vector2(56f, 28f),
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
             AnchorTop = 0.5f,
             AnchorBottom = 0.5f,
-            OffsetLeft = hatSlotCenterX - 14f,
-            OffsetRight = hatSlotCenterX + 14f,
+            OffsetLeft = hatSlotCenterX - 28f,
+            OffsetRight = hatSlotCenterX + 28f,
             OffsetTop = -180f - 82f + InventoryVerticalShift + 14f,
             OffsetBottom = -180f - 82f + InventoryVerticalShift + 42f,
             Visible = false
@@ -1405,9 +1405,9 @@ private void OnSlotMouseEntered(int slotIndex)
             float hatSlotCenterX = targetLeft + (271f - SlotSize - 8f) + SlotSize * 0.5f;
             _skillTreeModeButton.Text = enteringSkillTrees ? "IN" : "ST";
             _skillTreeTransitionTween.TweenProperty(
-                _skillTreeModeButton, "offset_left", hatSlotCenterX - 14f, SkillTreeSlideDuration);
+                _skillTreeModeButton, "offset_left", hatSlotCenterX - 28f, SkillTreeSlideDuration);
             _skillTreeTransitionTween.TweenProperty(
-                _skillTreeModeButton, "offset_right", hatSlotCenterX + 14f, SkillTreeSlideDuration);
+                _skillTreeModeButton, "offset_right", hatSlotCenterX + 28f, SkillTreeSlideDuration);
         }
 
         _skillTreeTransitionTween.Finished += () =>
