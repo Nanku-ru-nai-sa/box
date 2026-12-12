@@ -6,7 +6,8 @@ public partial class SkillTreePanel : Panel
     private const float SlotSize = 56f;
     private const float SlotGap = 5f;
     private const float TreeWidth = SlotSize * 3f + SlotGap * 2f;
-    private const float FrameOutset = SlotGap;
+    // The frame border is 2px thick, so add it to the desired 5px visible inset.
+    private const float FrameOutset = SlotGap + 2f;
     private const float FrameGap = SlotGap;
     private const float TreeHeight = 339f;
 
@@ -52,15 +53,15 @@ public partial class SkillTreePanel : Panel
 
         // The four framed trees fill the exact horizontal space between the
         // equipment panel (when switched to Skill Trees) and the BA Points panel.
-        // Each frame keeps the same five-pixel gap used between inventory slots.
+        // Each frame keeps a five-pixel visible gap between the slot edges and the inside edge of its 2px border.
         float contentWidth = (TreeWidth + FrameOutset * 2f) * 4f + FrameGap * 3f;
 
         AnchorLeft = 0.5f;
         AnchorRight = 0.5f;
         AnchorTop = 0.5f;
         AnchorBottom = 0.5f;
-        OffsetLeft = -375.5f;
-        OffsetRight = 391.5f;
+        OffsetLeft = -383.5f;
+        OffsetRight = 399.5f;
         OffsetTop = -180f + 46.5f;
         OffsetBottom = 159f + 46.5f;
 
