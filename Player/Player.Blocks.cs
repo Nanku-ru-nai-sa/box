@@ -1177,15 +1177,15 @@ else if (b.BlockId is "crate" or "barrel")
             chunk.ChunkPosition.Y * Chunk.HEIGHT + by,
             chunk.ChunkPosition.Z * Chunk.SIZE + bz);
 
-        // Right-click activates the placed bomb, like primed Minecraft TNT:
-        // remove the block and leave a non-pickupable primed bomb to fall,
-        // flash red, and explode after its fuse.
+        // Right-click primes the placed block in place. It remains a full
+        // block-sized visual entity while flashing, then explodes.
         ChunkManager.Instance?.SetBlockAtWorld(worldPosition, BlockState.Air);
-        Vector3 bombDropPosition = new Vector3(
+        var primedBomb = new PrimedBomb();
+        GetTree().CurrentScene.AddChild(primedBomb);
+        primedBomb.GlobalPosition = new Vector3(
             worldPosition.X + 0.5f,
             worldPosition.Y + 0.5f,
             worldPosition.Z + 0.5f);
-        SpawnItemDrop("bomb", 1, bombDropPosition, null, true);
         ResetBreak();
         return true;
     }
