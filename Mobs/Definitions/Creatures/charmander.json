@@ -1,0 +1,64 @@
+{
+  "id": "charmander",
+  "displayName": "Charmander",
+  "model": "res://Assets/Models/Mobs/Bonus/charmander.gltf",
+  "stats": {
+    "maxHealth": 10,
+    "moveSpeed": 2.5,
+    "turnSpeed": 8
+  },
+  "behavior": {
+    "type": "passive",
+    "wanderRadius": 7,
+    "minIdleTime": 2,
+    "maxIdleTime": 5,
+    "detectionRange": 0,
+    "attackRange": 1.2,
+    "attackDamage": 0,
+    "attackInterval": 1.2
+  },
+  "flee": {
+    "enabled": false,
+    "distance": 6,
+    "speedMultiplier": 1.5
+  },
+  "gender": {
+    "enabled": false,
+    "maleChance": 0.5,
+    "femaleChance": 0.5,
+    "maleModel": "",
+    "femaleModel": "",
+    "maleTexture": "",
+    "femaleTexture": ""
+  },
+  "spawning": {
+    "enabled": false,
+    "minGroupSize": 1,
+    "maxGroupSize": 2,
+    "minSpawnDistance": 12,
+    "maxSpawnDistance": 40,
+    "maxWorldCount": 8,
+    "seasons": []
+  },
+  "breeding": {
+    "enabled": false,
+    "foodItems": [],
+    "litterMin": 1,
+    "litterMax": 1,
+    "breedCooldown": 600,
+    "babyGrowthMin": 300,
+    "babyGrowthMax": 600,
+    "seasons": []
+  },
+  "appearance": {
+    "shinyEnabled": false,
+    "shinyChance": 0,
+    "bigEnabled": false,
+    "bigChance": 0,
+    "bigScale": 1
+  },
+  "drops": {
+    "enabled": false,
+    "items": []
+  }
+}
