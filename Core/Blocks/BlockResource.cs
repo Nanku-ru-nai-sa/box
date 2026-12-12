@@ -66,6 +66,9 @@ public partial class BlockResource : Resource
 
     [Export] public bool IsCustomShape { get; set; } = false;
 
+    // Optional Minecraft-style multi-cuboid JSON model used by custom block shapes.
+    [Export] public string CustomModelPath { get; set; } = "";
+
     [Export] public Vector3 CustomShapeSize { get; set; } = Vector3.One;
 
     // When enabled, custom-shape side faces use the entire side texture
