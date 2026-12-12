@@ -10,7 +10,7 @@ public partial class Player : CharacterBody3D
     private int _hoveredInventorySlotIndex = -1;
     private bool _skillTreeTransitioning = false;
     private Tween _skillTreeTransitionTween;
-    private const float SkillTreeSlideDuration = 0.18f;
+    private const float SkillTreeSlideDuration = 0.36f;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -1200,7 +1200,7 @@ private void OnSlotMouseEntered(int slotIndex)
                 (_activeStation == "default" || _activeStation == "crafter");
 
         if (_equipmentPanel != null)
-            _equipmentPanel.Visible = normalInventory;
+            _equipmentPanel.Visible = open;
 
         if (_toolBenchPanel != null)
             _toolBenchPanel.Visible = normalInventory && _activeStation == "tool_bench";
