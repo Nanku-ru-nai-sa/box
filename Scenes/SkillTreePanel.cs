@@ -6,6 +6,8 @@ public partial class SkillTreePanel : Panel
     private const float SlotSize = 56f;
     private const float SlotGap = 5f;
     private const float TreeWidth = SlotSize * 3f + SlotGap * 2f;
+    private const float FrameOutset = 3f;
+    private const float FrameGap = SlotGap + FrameOutset * 2f;
     private const float TreeHeight = 339f;
 
     private static readonly Color RaceAccent = new Color(0.38f, 0.78f, 0.43f);
@@ -48,7 +50,7 @@ public partial class SkillTreePanel : Panel
             _ => SaberOptions
         };
 
-        float contentWidth = TreeWidth * 4f + SlotGap * 3f;
+        float contentWidth = TreeWidth * 4f + FrameGap * 3f + FrameOutset * 2f;
         float panelWidth = contentWidth + 32f;
 
         AnchorLeft = 0.5f;
@@ -73,8 +75,8 @@ public partial class SkillTreePanel : Panel
 
             var tree = new Panel
             {
-                Position = new Vector2(16f + treeIndex * (TreeWidth + SlotGap), 0f),
-                Size = new Vector2(TreeWidth, TreeHeight),
+                Position = new Vector2(16f + treeIndex * (TreeWidth + FrameGap), 0f),
+                Size = new Vector2(TreeWidth + FrameOutset * 2f, TreeHeight),
                 MouseFilter = MouseFilterEnum.Ignore
             };
             tree.AddThemeStyleboxOverride("panel", MakeStyle(
@@ -85,7 +87,7 @@ public partial class SkillTreePanel : Panel
             var titleLabel = new BitmapFontLabel
             {
                 Text = treeTitle,
-                Position = new Vector2(0f, -14f),
+                Position = new Vector2(FrameOutset, -14f),
                 Size = new Vector2(TreeWidth, 14f),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -95,7 +97,7 @@ public partial class SkillTreePanel : Panel
             titleLabel.AddThemeColorOverride("font_color", accent);
             tree.AddChild(titleLabel);
 
-            var connectors = new Node2D { Position = new Vector2(0f, 14f) };
+            var connectors = new Node2D { Position = new Vector2(FrameOutset, 14f) };
             tree.AddChild(connectors);
 
             float[] xs =
@@ -124,7 +126,7 @@ public partial class SkillTreePanel : Panel
             var grid = new GridContainer
             {
                 Columns = 3,
-                Position = new Vector2(0f, 14f),
+                Position = new Vector2(FrameOutset, 14f),
                 MouseFilter = Control.MouseFilterEnum.Ignore
             };
             grid.AddThemeConstantOverride("h_separation", (int)SlotGap);
@@ -168,15 +170,10 @@ public partial class SkillTreePanel : Panel
 
     private static void AddConnector(Node2D parent, Vector2 from, Vector2 to, Color accent)
     {
-        // Thicken the connector by one pixel and pull each end one pixel
-        // farther from its slot so the line stays cleanly in the gap.
-        Vector2 direction = (to - from).Normalized();
-        Vector2 inset = direction * 1f;
-
         var line = new Line2D
         {
-            Points = new Vector2[] { from + inset, to - inset },
-            Width = 3f,
+            Points = new Vector2[] { from, to },
+            Width = 2f,
             DefaultColor = new Color(accent.R, accent.G, accent.B, 0.62f),
             Antialiased = false
         };
