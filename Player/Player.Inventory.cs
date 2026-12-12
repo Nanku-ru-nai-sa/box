@@ -264,6 +264,15 @@ public partial class Player : CharacterBody3D
 
         switch (_dragMode)
         {
+            case DragMode.CreativeDrag:
+            {
+                // Creative catalog drags place exactly one picked-up item
+                // without replacing an existing matching stack.
+                if (!_heldSlot.IsEmpty)
+                    PlaceOneIntoSlot(slotIndex);
+                break;
+            }
+
             case DragMode.LmbWithItem:
             {
                 if (_heldSlot.IsEmpty)
