@@ -10,7 +10,7 @@ public partial class Player : CharacterBody3D
     private int _hoveredInventorySlotIndex = -1;
     private bool _skillTreeTransitioning = false;
     private Tween _skillTreeTransitionTween;
-    private const float SkillTreeSlideDuration = 0.50f;
+    private const float SkillTreeSlideDuration = 0.80f;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -1359,10 +1359,16 @@ private void OnSlotMouseEntered(int slotIndex)
         _skillTreeMode = enteringSkillTrees;
         _skillTreeTransitioning = true;
 
-        // Hide the inventory immediately before the side panel begins moving.
-        // The skill-tree mode must never leave clickable inventory slots behind it.
-        if (enteringSkillTrees && _inventoryScreen != null)
-            _inventoryScreen.Visible = false;
+        // Hide every non-equipment panel before the equipment panel starts crossing
+        // the screen. The destination view is restored only after the slide finishes.
+        if (_inventoryScreen != null) _inventoryScreen.Visible = false;
+        if (_craftingLayer != null) _craftingLayer.Visible = false;
+        if (_craftingPanel != null) _craftingPanel.Visible = false;
+        if (_toolBenchPanel != null) _toolBenchPanel.Visible = false;
+        if (_kilnPanel != null) _kilnPanel.Visible = false;
+        if (_stationTabBar != null) _stationTabBar.Visible = false;
+        if (_skillTreePanel != null) _skillTreePanel.Visible = false;
+        if (_baPointsPanel != null) _baPointsPanel.Visible = false;
 
         float gridW = HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
         float invHalfW = (gridW + 32f) / 2f;
@@ -1374,17 +1380,6 @@ private void OnSlotMouseEntered(int slotIndex)
         // Keep the outgoing view visible until the equipment panel reaches the other side.
         if (_equipmentPanel != null)
             _equipmentPanel.Visible = true;
-
-        if (enteringSkillTrees)
-        {
-            if (_skillTreePanel != null) _skillTreePanel.Visible = false;
-            if (_baPointsPanel != null) _baPointsPanel.Visible = false;
-        }
-        else
-        {
-            if (_skillTreePanel != null) _skillTreePanel.Visible = true;
-            if (_baPointsPanel != null) _baPointsPanel.Visible = true;
-        }
 
         if (_skillTreeTransitionTween != null && _skillTreeTransitionTween.IsRunning())
             _skillTreeTransitionTween.Kill();
