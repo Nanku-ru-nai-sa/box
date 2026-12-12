@@ -119,8 +119,8 @@ public partial class ItemPickup : Node3D
     private float _bombFlashTimer;
     private bool _bombExploded;
     private const float DroppedBombFuseDuration = 1.5f;
-    private const float DroppedBombExplosionRadius = 1.5f;
-    private const float DroppedBombExplosionDamage = 4f;
+    private const float DroppedBombExplosionRadius = 2f;
+    private const float DroppedBombExplosionDamage = 8f;
     private readonly StandardMaterial3D _bombFlashMaterial = new()
     {
         AlbedoColor = new Color(1f, 0.05f, 0.05f, 0.9f),
@@ -1089,42 +1089,38 @@ public partial class ItemPickup : Node3D
         }
 
 
-        // A bomb block manually dropped with Q arms only after it has
-        // finished bouncing and comes to rest. It cannot be collected once
-        // the fuse starts.
-        if (_isArmedBomb && !_bombExploded)
+        // Q-dropped bombs arm after their final bounce, then flash and count
+        // down. Keep the normal pickup check active during the fuse so a
+        // player can safely recover the bomb before it detonates.
+        if (_isArmedBomb && !_bombExploded && _settled)
         {
-            if (_settled)
+            if (_bombFuseTimer < 0f)
+                _bombFuseTimer = DroppedBombFuseDuration;
+
+            _bombFuseTimer -= dt;
+            _bombFlashTimer -= dt;
+            if (_bombFlashTimer <= 0f)
             {
-                if (_bombFuseTimer < 0f)
-                    _bombFuseTimer = DroppedBombFuseDuration;
-
-                _bombFuseTimer -= dt;
-                _bombFlashTimer -= dt;
-                if (_bombFlashTimer <= 0f)
-                {
-                    _bombFlashTimer = 0.12f;
-                    bool showRed = ((int)Mathf.Ceil(_bombFuseTimer / 0.12f) & 1) == 0;
-                    if (_visual != null)
-                        _visual.MaterialOverlay = showRed ? _bombFlashMaterial : null;
-                }
-
-                if (_bombFuseTimer <= 0f)
-                {
-                    _bombExploded = true;
-                    Vector3I explosionCell = new Vector3I(
-                        Mathf.FloorToInt(GlobalPosition.X),
-                        Mathf.FloorToInt(GlobalPosition.Y - _restHeight),
-                        Mathf.FloorToInt(GlobalPosition.Z));
-                    cm?.ExplodeAtWorld(
-                        explosionCell,
-                        DroppedBombExplosionRadius,
-                        DroppedBombExplosionDamage);
-                    QueueFree();
-                }
+                _bombFlashTimer = 0.12f;
+                bool showRed = ((int)Mathf.Ceil(_bombFuseTimer / 0.12f) & 1) == 0;
+                if (_visual != null)
+                    _visual.MaterialOverlay = showRed ? _bombFlashMaterial : null;
             }
 
-            return;
+            if (_bombFuseTimer <= 0f)
+            {
+                _bombExploded = true;
+                Vector3I explosionCell = new Vector3I(
+                    Mathf.FloorToInt(GlobalPosition.X),
+                    Mathf.FloorToInt(GlobalPosition.Y - _restHeight),
+                    Mathf.FloorToInt(GlobalPosition.Z));
+                cm?.ExplodeAtWorld(
+                    explosionCell,
+                    DroppedBombExplosionRadius,
+                    DroppedBombExplosionDamage);
+                QueueFree();
+                return;
+            }
         }
 
         // ========================================================
