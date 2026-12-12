@@ -6,7 +6,7 @@ public partial class SkillTreePanel : Panel
     private const float SlotSize = 56f;
     private const float SlotGap = 5f;
     private const float TreeWidth = SlotSize * 3f + SlotGap * 2f;
-    private const float FrameOutset = 3f;
+    private const float FrameOutset = SlotGap;
     private const float FrameGap = SlotGap;
     private const float TreeHeight = 339f;
 
@@ -60,7 +60,7 @@ public partial class SkillTreePanel : Panel
         AnchorTop = 0.5f;
         AnchorBottom = 0.5f;
         OffsetLeft = -361.75f;
-        OffsetRight = 389.75f;
+        OffsetRight = 405.75f;
         OffsetTop = -180f + 46.5f;
         OffsetBottom = 159f + 46.5f;
 
