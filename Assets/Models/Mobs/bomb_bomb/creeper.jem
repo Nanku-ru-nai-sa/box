@@ -1,0 +1,219 @@
+{
+	"textureSize": [64, 32],
+	"models": [
+		{
+			"part": "head",
+			"id": "head",
+			"invertAxis": "xy",
+			"translate": [0, -18, 0],
+			"boxes": [
+				{
+					"coordinates": [-4, 18, -4, 8, 8, 8],
+					"uvNorth": [8, 8, 16, 16],
+					"uvEast": [0, 8, 8, 16],
+					"uvSouth": [24, 8, 32, 16],
+					"uvWest": [16, 8, 24, 16],
+					"uvUp": [16, 8, 8, 0],
+					"uvDown": [24, 0, 16, 8]
+				}
+			]
+		},
+		{
+			"part": "body",
+			"id": "body",
+			"invertAxis": "xy",
+			"translate": [0, -18, 0],
+			"boxes": [
+				{
+					"coordinates": [-4, 6, -2, 8, 12, 4],
+					"uvNorth": [20, 20, 28, 32],
+					"uvEast": [16, 20, 20, 32],
+					"uvSouth": [32, 20, 40, 32],
+					"uvWest": [28, 20, 32, 32],
+					"uvUp": [28, 20, 20, 16],
+					"uvDown": [36, 16, 28, 20]
+				}
+			],
+			"submodels": [
+				{
+					"id": "body2",
+					"invertAxis": "xy",
+					"translate": [0, 26.5, 0],
+					"submodels": [
+						{
+							"id": "head2",
+							"invertAxis": "xy",
+							"translate": [0, -23.75, 0],
+							"boxes": [
+								{
+									"coordinates": [-1, 9.5, -1, 2, 3, 2],
+									"uvNorth": [58, 16, 60, 19],
+									"uvEast": [58, 16, 60, 19],
+									"uvSouth": [58, 16, 60, 19],
+									"uvWest": [58, 16, 60, 19],
+									"uvUp": [60, 16, 58, 14],
+									"uvDown": [60, 14, 58, 16]
+								},
+								{
+									"coordinates": [-4, 0.5, -4, 8, 8, 8],
+									"uvNorth": [38, 0, 46, 8],
+									"uvEast": [38, 0, 46, 8],
+									"uvSouth": [38, 0, 46, 8],
+									"uvWest": [38, 0, 46, 8],
+									"uvUp": [46, 8, 38, 0],
+									"uvDown": [46, 0, 38, 8]
+								},
+								{
+									"coordinates": [-2, 8.5, -2, 4, 1, 4],
+									"uvNorth": [60, 13, 64, 14],
+									"uvEast": [60, 14, 64, 15],
+									"uvSouth": [60, 12, 64, 13],
+									"uvWest": [60, 11, 64, 12],
+									"uvUp": [64, 15, 60, 11],
+									"uvDown": [64, 11, 60, 15]
+								},
+								{
+									"coordinates": [-4.5, 0, -4.5, 9, 9, 9],
+									"uvNorth": [46, 0, 55, 9],
+									"uvEast": [55, 0, 64, 9],
+									"uvSouth": [55, 0, 64, 9],
+									"uvWest": [55, 0, 64, 9],
+									"uvUp": [64, 9, 55, 0],
+									"uvDown": [64, 0, 55, 9]
+								}
+							],
+							"submodels": [
+								{
+									"id": "windup",
+									"invertAxis": "xy",
+									"translate": [0, 4.5, 4],
+									"boxes": [
+										{
+											"coordinates": [0, -3, 0, 0, 6, 4],
+											"uvNorth": [52, 11, 52, 17],
+											"uvEast": [52, 17, 52, 11],
+											"uvSouth": [52, 11, 52, 17],
+											"uvWest": [60, 16, 64, 22],
+											"uvUp": [52, 16, 52, 12],
+											"uvDown": [52, 12, 52, 16]
+										}
+									]
+								}
+							]
+						},
+						{
+							"id": "leg",
+							"invertAxis": "xy",
+							"translate": [-3, -23.5, 1],
+							"boxes": [
+								{
+									"coordinates": [-2.5, -3, -4, 5, 3, 6],
+									"uvNorth": [48, 29, 53, 32],
+									"uvEast": [42, 29, 48, 32],
+									"uvSouth": [59, 29, 64, 32],
+									"uvWest": [53, 29, 59, 32],
+									"uvUp": [53, 29, 48, 23],
+									"uvDown": [58, 23, 53, 29]
+								}
+							]
+						},
+						{
+							"id": "leg5",
+							"invertAxis": "xy",
+							"translate": [4, -23.5, 1],
+							"boxes": [
+								{
+									"coordinates": [-3.5, -3, -4, 5, 3, 6],
+									"uvNorth": [48, 29, 53, 32],
+									"uvEast": [42, 29, 48, 32],
+									"uvSouth": [59, 29, 64, 32],
+									"uvWest": [53, 29, 59, 32],
+									"uvUp": [53, 29, 48, 23],
+									"uvDown": [58, 23, 53, 29]
+								}
+							]
+						}
+					]
+				}
+			],
+			"animations": [
+				{
+					"head2.rx": "head.rx",
+					"head2.ry": "head.ry",
+					"head2.rz": "head.rz",
+					"windup.rz": "tan(time/5)/5",
+					"leg.rx": "leg1.rx",
+					"leg5.rx": "leg2.rx"
+				}
+			]
+		},
+		{
+			"part": "leg1",
+			"id": "leg1",
+			"invertAxis": "xy",
+			"translate": [-2, -6, -4],
+			"boxes": [
+				{
+					"coordinates": [0, 0, 2, 4, 6, 4],
+					"uvNorth": [4, 20, 8, 26],
+					"uvEast": [0, 20, 4, 26],
+					"uvSouth": [12, 20, 16, 26],
+					"uvWest": [8, 20, 12, 26],
+					"uvUp": [8, 20, 4, 16],
+					"uvDown": [12, 16, 8, 20]
+				}
+			]
+		},
+		{
+			"part": "leg2",
+			"id": "leg2",
+			"invertAxis": "xy",
+			"translate": [2, -6, -4],
+			"boxes": [
+				{
+					"coordinates": [-4, 0, 2, 4, 6, 4],
+					"uvNorth": [4, 20, 8, 26],
+					"uvEast": [0, 20, 4, 26],
+					"uvSouth": [12, 20, 16, 26],
+					"uvWest": [8, 20, 12, 26],
+					"uvUp": [8, 20, 4, 16],
+					"uvDown": [12, 16, 8, 20]
+				}
+			]
+		},
+		{
+			"part": "leg3",
+			"id": "leg3",
+			"invertAxis": "xy",
+			"translate": [-2, -6, 4],
+			"boxes": [
+				{
+					"coordinates": [0, 0, -6, 4, 6, 4],
+					"uvNorth": [4, 20, 8, 26],
+					"uvEast": [0, 20, 4, 26],
+					"uvSouth": [12, 20, 16, 26],
+					"uvWest": [8, 20, 12, 26],
+					"uvUp": [8, 20, 4, 16],
+					"uvDown": [12, 16, 8, 20]
+				}
+			]
+		},
+		{
+			"part": "leg4",
+			"id": "leg4",
+			"invertAxis": "xy",
+			"translate": [2, -6, 4],
+			"boxes": [
+				{
+					"coordinates": [-4, 0, -6, 4, 6, 4],
+					"uvNorth": [4, 20, 8, 26],
+					"uvEast": [0, 20, 4, 26],
+					"uvSouth": [12, 20, 16, 26],
+					"uvWest": [8, 20, 12, 26],
+					"uvUp": [8, 20, 4, 16],
+					"uvDown": [12, 16, 8, 20]
+				}
+			]
+		}
+	]
+}
