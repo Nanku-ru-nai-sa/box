@@ -33,11 +33,6 @@ public partial class SkillTreePanel : Panel
             ? null
             : SaveManager.Instance.LoadCharacterMeta(SaveManager.Instance.ActiveCharacterId);
 
-        string race = string.IsNullOrWhiteSpace(character?.Race) ? "Human" : character.Race;
-        string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase)
-            ? "???"
-            : race.ToUpperInvariant();
-
         string selectedClass = string.IsNullOrWhiteSpace(character?.Class)
             ? "SABER"
             : character.Class.ToUpperInvariant();
@@ -71,7 +66,7 @@ public partial class SkillTreePanel : Panel
         for (int treeIndex = 0; treeIndex < 4; treeIndex++)
         {
             bool isRace = treeIndex == 0;
-            string treeTitle = isRace ? $"RACE: {raceDisplay}" : activeOptions[treeIndex - 1];
+            string treeTitle = isRace ? "RACE" : activeOptions[treeIndex - 1];
             Color accent = isRace ? RaceAccent : ClassAccent;
             Color fill = isRace ? RaceFill : ClassFill;
 
@@ -136,8 +131,6 @@ public partial class SkillTreePanel : Panel
 
             for (int slotIndex = 0; slotIndex < 15; slotIndex++)
             {
-                string nodeText = isRace && slotIndex == 7 ? raceDisplay : "";
-
                 var node = new Panel
                 {
                     CustomMinimumSize = new Vector2(SlotSize, SlotSize),
@@ -146,22 +139,6 @@ public partial class SkillTreePanel : Panel
                 };
                 node.AddThemeStyleboxOverride("panel", MakeStyle(
                     SlotFill, new Color(accent.R, accent.G, accent.B, 0.68f), 2));
-
-                if (!string.IsNullOrEmpty(nodeText))
-                {
-                    var label = new BitmapFontLabel
-                    {
-                        Text = nodeText,
-                        AnchorRight = 1f,
-                        AnchorBottom = 1f,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        MouseFilter = MouseFilterEnum.Ignore
-                    };
-                    label.AddThemeFontSizeOverride("font_size", 8);
-                    label.AddThemeColorOverride("font_color", new Color(0.86f, 0.9f, 0.88f));
-                    node.AddChild(label);
-                }
 
                 grid.AddChild(node);
             }
