@@ -119,8 +119,8 @@ public partial class ItemPickup : Node3D
     private float _bombFlashTimer;
     private bool _bombExploded;
     private const float DroppedBombFuseDuration = 1.5f;
-    private const float DroppedBombExplosionRadius = 2f;
-    private const float DroppedBombExplosionDamage = 8f;
+    private const float DroppedBombExplosionRadius = 3f;
+    private const float DroppedBombExplosionDamage = 12f;
     private readonly StandardMaterial3D _bombFlashMaterial = new()
     {
         AlbedoColor = new Color(1f, 0.05f, 0.05f, 0.9f),
@@ -138,7 +138,7 @@ public partial class ItemPickup : Node3D
 
     public override void _Ready()
     {
-        _isArmedBomb = (IsPlayerDropped || ArmAsBomb) && string.Equals(ItemId, "bomb", StringComparison.OrdinalIgnoreCase);
+        _isArmedBomb = string.Equals(ItemId, "bomb", StringComparison.OrdinalIgnoreCase);
         // --------------------------------------------------------
         // Build possible texture paths.
         // --------------------------------------------------------
@@ -1089,9 +1089,9 @@ public partial class ItemPickup : Node3D
         }
 
 
-        // Q-dropped bombs arm after their final bounce, then flash and count
-        // down. Keep the normal pickup check active during the fuse so a
-        // player can safely recover the bomb before it detonates.
+        // Every bomb item left in the world arms after its final bounce,
+        // flashes red, and counts down. A bomb activated by right-clicking a
+        // placed block is primed (ArmAsBomb) and cannot be picked up.
         if (_isArmedBomb && !_bombExploded && _settled)
         {
             if (_bombFuseTimer < 0f)
@@ -1126,6 +1126,9 @@ public partial class ItemPickup : Node3D
         // ========================================================
         // PICKUP
         // ========================================================
+
+        if (ArmAsBomb)
+            return;
 
         if (_age < PickupDelay)
             return;
