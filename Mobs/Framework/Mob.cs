@@ -2081,8 +2081,7 @@ private void RollAppearance()
 
         UpdateMobFallAndVoidDamage(dt);
 
-        if (UpdateBombBehavior(dt))
-            return;
+        bool bombFusing = UpdateBombBehavior(dt);
 
         if (UpdateDayDespawn(dt))
             return;
@@ -2366,7 +2365,7 @@ private void RollAppearance()
             // AI
             // -------------------------------------------------
 
-            if (runAiThink)
+            if (runAiThink && !bombFusing)
             {
                 UpdateState(aiDt);
 
@@ -2376,6 +2375,13 @@ private void RollAppearance()
                     aiDt,
                     ref velocity
                 );
+            }
+            else if (bombFusing)
+            {
+                // Keep normal gravity and MoveAndSlide active during the fuse,
+                // but stop steering so the creature holds its ground.
+                velocity.X = 0f;
+                velocity.Z = 0f;
             }
         }
 
