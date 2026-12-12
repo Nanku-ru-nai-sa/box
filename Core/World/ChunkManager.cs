@@ -3580,17 +3580,18 @@ public Vector3 GetWorldSpawnPosition()
 
 
 
-    public void ExplodeAtWorld(Vector3I center, int radius = 3, float playerDamage = 0f)
+    public void ExplodeAtWorld(Vector3I center, float radius = 3f, float playerDamage = 0f)
     {
-        int radiusSquared = radius * radius;
-        for (int x = center.X - radius; x <= center.X + radius; x++)
-        for (int y = center.Y - radius; y <= center.Y + radius; y++)
-        for (int z = center.Z - radius; z <= center.Z + radius; z++)
+        int extent = Mathf.CeilToInt(radius);
+        float radiusSquared = radius * radius;
+        for (int x = center.X - extent; x <= center.X + extent; x++)
+        for (int y = center.Y - extent; y <= center.Y + extent; y++)
+        for (int z = center.Z - extent; z <= center.Z + extent; z++)
         {
             int dx = x - center.X;
             int dy = y - center.Y;
             int dz = z - center.Z;
-            int distanceSquared = dx * dx + dy * dy + dz * dz;
+            float distanceSquared = dx * dx + dy * dy + dz * dz;
             if (distanceSquared > radiusSquared)
                 continue;
 
