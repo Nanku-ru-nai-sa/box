@@ -1409,8 +1409,22 @@ private static List<CustomModelElement> LoadCustomModelElements(string path)
                     {
                         foreach (JsonProperty faceProperty in faces.EnumerateObject())
                         {
-                            if (!Enum.TryParse(faceProperty.Name, true, out FaceDirection direction))
-                                continue;
+                            // Minecraft block-model JSON calls these faces
+                            // "up" and "down"; the voxel renderer calls them Top/Bottom.
+                            FaceDirection direction;
+                            switch (faceProperty.Name.ToLowerInvariant())
+                            {
+                                case "up": direction = FaceDirection.Top; break;
+                                case "down": direction = FaceDirection.Bottom; break;
+                                case "north": direction = FaceDirection.North; break;
+                                case "south": direction = FaceDirection.South; break;
+                                case "east": direction = FaceDirection.East; break;
+                                case "west": direction = FaceDirection.West; break;
+                                default:
+                                    if (!Enum.TryParse(faceProperty.Name, true, out direction))
+                                        continue;
+                                    break;
+                            }
 
                             JsonElement faceData = faceProperty.Value;
                             if (!faceData.TryGetProperty("uv", out JsonElement uv) ||
@@ -1545,15 +1559,15 @@ private void AddCustomModelQuad(
         for (int i = 0; i < uvs.Length; i++)
             uvs[i].Y = vMin + vMax - uvs[i].Y;
 
-    // Model UV rotation turns the four corner assignments. Rotating the
-    // corner order (rather than stretching a rotated rectangle back into
-    // itself) keeps narrow 16x4 bark strips perfectly pixel-proportioned.
+    // Minecraft model UV rotation is clockwise when viewed from outside
+    // the face. Apply it to the corner assignment, never to the rectangle
+    // dimensions, so 16x4 strips remain crisp and correctly cropped.
     int turns = ((rotationDegrees / 90) % 4 + 4) % 4;
     if (turns > 0)
     {
         Vector2[] originalUvs = (Vector2[])uvs.Clone();
         for (int i = 0; i < uvs.Length; i++)
-            uvs[i] = originalUvs[(i + turns) % 4];
+            uvs[i] = originalUvs[(i - turns + 4) % 4];
     }
 
     surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
@@ -3011,6 +3025,27 @@ private void AddQuadCropped(
             : resource.TextureTop;
     }
 
+    private static int GetLogBarkUvRotation(
+        BlockResource resource,
+        BlockState block,
+        FaceDirection face)
+    {
+        if (resource == null || !resource.IsAxisOrientedLog)
+            return 0;
+
+        int axis = block.Rotation % 3;
+        bool isEndFace = axis switch
+        {
+            0 => face == FaceDirection.Top || face == FaceDirection.Bottom,
+            1 => face == FaceDirection.East || face == FaceDirection.West,
+            _ => face == FaceDirection.North || face == FaceDirection.South
+        };
+
+        // End-grain stays upright. Bark is turned so its grain follows
+        // the length of a horizontal log on every visible side.
+        return axis != 0 && !isEndFace ? 1 : 0;
+    }
+
     private void AddFullBlockFaces(
         Dictionary<Texture2D, SurfaceTool> surfaces,
         BlockState block,
@@ -3037,15 +3072,15 @@ private void AddQuadCropped(
                     FaceDirection.Top,
                     1.0f
                 ),
-                resource.IsAxisOrientedLog && block.Rotation % 3 == 2
-                    ? 1 // Rotate bark grain onto the Z axis for horizontal logs.
+                GetLogBarkUvRotation(resource, block, FaceDirection.Top) != 0
+                    ? GetLogBarkUvRotation(resource, block, FaceDirection.Top)
                     : resource.CanRotate
                         ? (block.Rotation % 4) switch
                         {
-                            0 => 2, // North-facing: rotate the top texture toward South.
-                            1 => 1, // East-facing: keep East; do not mirror to West.
-                            2 => 0, // South-facing: rotate the top texture toward North.
-                            _ => 3  // West-facing: keep West; do not mirror to East.
+                            0 => 2,
+                            1 => 1,
+                            2 => 0,
+                            _ => 3
                         }
                         : 0
             );
@@ -3069,7 +3104,7 @@ private void AddQuadCropped(
                     FaceDirection.Bottom,
                     1.0f
                 ),
-                resource.IsAxisOrientedLog && block.Rotation % 3 == 2 ? 1 : 0
+                GetLogBarkUvRotation(resource, block, FaceDirection.Bottom)
             );
         }
 
@@ -3091,7 +3126,7 @@ private void AddQuadCropped(
                     FaceDirection.North,
                     1.0f
                 ),
-                0,
+                GetLogBarkUvRotation(resource, block, FaceDirection.North),
                 true
             );
         }
@@ -3114,7 +3149,7 @@ private void AddQuadCropped(
                     FaceDirection.South,
                     1.0f
                 ),
-                0,
+                GetLogBarkUvRotation(resource, block, FaceDirection.South),
                 true
             );
         }
@@ -3137,7 +3172,7 @@ private void AddQuadCropped(
                     FaceDirection.West,
                     1.0f
                 ),
-                0,
+                GetLogBarkUvRotation(resource, block, FaceDirection.West),
                 true
             );
         }
@@ -3160,7 +3195,7 @@ private void AddQuadCropped(
                     FaceDirection.East,
                     1.0f
                 ),
-                0,
+                GetLogBarkUvRotation(resource, block, FaceDirection.East),
                 true
             );
         }
