@@ -224,6 +224,11 @@ public partial class OverlayRegistry : Node
         };
     }
 
+    public static int GetCopperMaskForLevel(int level)
+    {
+        return GetCoalMaskForLevel(level);
+    }
+
     private void RegisterOreMaskOverlays(
         Texture2D sourceTexture,
         string oreId,
