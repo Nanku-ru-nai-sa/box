@@ -825,6 +825,11 @@ public partial class Chunk : Node3D
     // those updates (especially flowing water).
     private static bool CollisionGeometryChanged(BlockState previous, BlockState next)
     {
+        // Oak pile count changes alter the individual log cuboids, so their
+        // physical collision must be rebuilt alongside the visible model.
+        if (previous.BlockId == "oak_log_pile" && next.BlockId == "oak_log_pile")
+            return GetOakLogPileCollisionCount(previous) != GetOakLogPileCollisionCount(next);
+
         if (previous.BlockId == "oak_door" && next.BlockId == "oak_door")
         {
             // Door state changes alter the actual panel geometry. Keep the
@@ -875,6 +880,24 @@ public partial class Chunk : Node3D
         return previous.BlockId != next.BlockId ||
                previous.BitMask != next.BitMask ||
                previous.Rotation != next.Rotation;
+    }
+
+    private static int GetOakLogPileCollisionCount(BlockState state)
+    {
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+            {
+                const string prefix = "oakpile:count=";
+                if (feature != null &&
+                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                    int.TryParse(feature.Substring(prefix.Length), out int count))
+                    return Mathf.Clamp(count, 0, 8);
+            }
+        }
+
+        // Older saved piles contain all eight logs.
+        return 8;
     }
 
     private static int GetBlockLightLevel(BlockState state)
@@ -1472,27 +1495,30 @@ private void AddCustomModelFaces(
 {
     List<CustomModelElement> elements = LoadCustomModelElements(resource.CustomModelPath);
 
-    // The oak pile model contains eight separate log cuboids. Its saved
-    // count feature controls how many are drawn; older saves keep all eight.
+    // Oak pile cuboids are stored in pairs at each height. Sort them from
+    // the lowest Y level upward so adding fills the bottom first and reducing
+    // the count always removes the topmost logs first.
+    List<CustomModelElement> drawElements = elements;
     int visibleElementCount = elements.Count;
-    if (block.BlockId == "oak_log_pile" && block.Features != null)
+    if (block.BlockId == "oak_log_pile")
     {
-        foreach (string feature in block.Features)
+        drawElements = new List<CustomModelElement>(elements);
+        drawElements.Sort((a, b) =>
         {
-            const string prefix = "oakpile:count=";
-            if (feature != null &&
-                feature.StartsWith(prefix, StringComparison.Ordinal) &&
-                int.TryParse(feature.Substring(prefix.Length), out int count))
-            {
-                visibleElementCount = Mathf.Clamp(count, 0, elements.Count);
-                break;
-            }
-        }
+            int byY = a.From.Y.CompareTo(b.From.Y);
+            if (byY != 0) return byY;
+            int byX = a.From.X.CompareTo(b.From.X);
+            if (byX != 0) return byX;
+            return a.From.Z.CompareTo(b.From.Z);
+        });
+
+        visibleElementCount = GetOakLogPileCollisionCount(block);
+        visibleElementCount = Mathf.Clamp(visibleElementCount, 0, drawElements.Count);
     }
 
     for (int elementIndex = 0; elementIndex < visibleElementCount; elementIndex++)
     {
-        CustomModelElement element = elements[elementIndex];
+        CustomModelElement element = drawElements[elementIndex];
         float x0 = x + element.From.X / 16f;
         float y0 = y + element.From.Y / 16f;
         float z0 = z + element.From.Z / 16f;
@@ -2856,10 +2882,18 @@ private void AddQuadCropped(
     private void BuildCollision(
         ArrayMesh mesh)
     {
-        var faces = mesh.GetFaces();
+        var faces = mesh?.GetFaces() ?? Array.Empty<Vector3>();
 
+        // A chunk can become completely empty after its last custom-shape
+        // block is removed. Remove the previous collider instead of leaving
+        // an invisible, stale wall behind.
         if (faces.Length < 3)
+        {
+            if (_collisionBody != null && IsInstanceValid(_collisionBody))
+                _collisionBody.QueueFree();
+            _collisionBody = null;
             return;
+        }
 
         var newCollisionBody =
             new StaticBody3D();
