@@ -1342,6 +1342,129 @@ else if (b.BlockId is "crate" or "barrel")
     }
 
     // =========================================================================
+    // OAK LOG PILE
+    // =========================================================================
+
+    private static int GetOakLogPileCount(BlockState state)
+    {
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+            {
+                const string prefix = "oakpile:count=";
+                if (feature != null &&
+                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                    int.TryParse(feature.Substring(prefix.Length), out int count))
+                    return Mathf.Clamp(count, 0, 8);
+            }
+        }
+
+        // Compatibility for piles saved before individual log counts existed.
+        return 8;
+    }
+
+    private static void SetOakLogPileCount(ref BlockState state, int count)
+    {
+        var features = new List<string>();
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+            {
+                if (feature == null ||
+                    !feature.StartsWith("oakpile:count=", StringComparison.Ordinal))
+                    features.Add(feature);
+            }
+        }
+
+        features.Add($"oakpile:count={Mathf.Clamp(count, 0, 8)}");
+        state.Features = features.ToArray();
+    }
+
+    // Sneak-right-click adds one log to a pile; an empty hand removes one.
+    // All oak log sizes add one cuboid, while removal always yields Oak Tiny Log.
+    private bool TryInteractOakLogPile()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding() ||
+            !(Input.IsActionPressed("crouch") || _toggleSneakActive))
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager manager = chunk?.GetParent() as ChunkManager;
+        if (chunk == null || manager == null)
+            return false;
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+
+        BlockState pile = manager.GetBlockAtWorld(world);
+        if (pile.BlockId != "oak_log_pile")
+            return false;
+
+        InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
+        int count = GetOakLogPileCount(pile);
+
+        if (hand.IsEmpty)
+        {
+            if (count <= 0)
+                return true;
+
+            if (AddItemToInventory("oak_tiny_log", 1) > 0)
+            {
+                ShowFeedback("No inventory space for an Oak Tiny Log");
+                return true;
+            }
+
+            count--;
+            if (count == 0)
+                manager.SetBlockAtWorld(world, BlockState.Air);
+            else
+            {
+                SetOakLogPileCount(ref pile, count);
+                manager.SetBlockAtWorld(world, pile);
+            }
+
+            ShowFeedback("Removed 1 Oak Tiny Log");
+            return true;
+        }
+
+        bool isOakPileLog = hand.ItemId is
+            "oak_tiny_log" or "tiny_log" or "oak_small_log" or "small_log" or
+            "oak_log" or "log";
+
+        if (!isOakPileLog)
+            return true;
+
+        if (count >= 8)
+        {
+            ShowFeedback("Oak Log Pile is full");
+            return true;
+        }
+
+        if (_inventory.RemoveItem(hand.ItemId, 1) != 1)
+            return true;
+
+        count++;
+        SetOakLogPileCount(ref pile, count);
+        manager.SetBlockAtWorld(world, pile);
+        ShowFeedback($"Oak Log Pile: {count}/8");
+        return true;
+    }
+
+    // =========================================================================
     // BUILDER'S WAND
     // =========================================================================
 
@@ -1844,11 +1967,13 @@ else if (b.BlockId is "crate" or "barrel")
             BlockId = placementBlockId,
             BitMask = 0xFF,
             Rotation = placementRotation,
-            Features = !string.IsNullOrEmpty(coalOreFeature)
-                ? new[] { coalOreFeature }
-                : !string.IsNullOrEmpty(copperOreFeature)
-                    ? new[] { copperOreFeature }
-                    : Array.Empty<string>()
+            Features = placementBlockId == "oak_log_pile"
+                ? new[] { "oakpile:count=4" }
+                : !string.IsNullOrEmpty(coalOreFeature)
+                    ? new[] { coalOreFeature }
+                    : !string.IsNullOrEmpty(copperOreFeature)
+                        ? new[] { copperOreFeature }
+                        : Array.Empty<string>()
         };
 
         int creativeCopySlot = _selectedSlot;
