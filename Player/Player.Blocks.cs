@@ -1454,8 +1454,18 @@ else if (b.BlockId is "crate" or "barrel")
             return true;
         }
 
-        if (_inventory.RemoveItem(hand.ItemId, 1) != 1)
-            return true;
+        bool consumeLog = GameModeManager.Instance?.IsCreate != true;
+        if (consumeLog)
+        {
+            if (hand.Count <= 0)
+                return true;
+
+            hand.Count--;
+            if (hand.Count <= 0)
+                hand.Clear();
+
+            FireChanged();
+        }
 
         count++;
         SetOakLogPileCount(ref pile, count);
