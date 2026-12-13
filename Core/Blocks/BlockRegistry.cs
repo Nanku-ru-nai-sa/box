@@ -332,6 +332,7 @@ public partial class BlockRegistry : Node
             RegisterStage("small_log", 8f);
         }
 
+        RegisterTreeStageSet("oak", oakLogSideTex, oakLogTopTex);
         RegisterTreeStageSet("birch", birchLogSideTex, birchLogTopTex);
         RegisterTreeStageSet("pine", pineLogSideTex, pineLogTopTex);
 
