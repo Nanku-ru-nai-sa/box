@@ -1464,6 +1464,7 @@ private static List<CustomModelElement> LoadCustomModelElements(string path)
 
 private void AddCustomModelFaces(
     Dictionary<Texture2D, SurfaceTool> surfaces,
+    BlockState block,
     BlockResource resource,
     int x,
     int y,
@@ -1471,8 +1472,27 @@ private void AddCustomModelFaces(
 {
     List<CustomModelElement> elements = LoadCustomModelElements(resource.CustomModelPath);
 
-    foreach (CustomModelElement element in elements)
+    // The oak pile model contains eight separate log cuboids. Its saved
+    // count feature controls how many are drawn; older saves keep all eight.
+    int visibleElementCount = elements.Count;
+    if (block.BlockId == "oak_log_pile" && block.Features != null)
     {
+        foreach (string feature in block.Features)
+        {
+            const string prefix = "oakpile:count=";
+            if (feature != null &&
+                feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(feature.Substring(prefix.Length), out int count))
+            {
+                visibleElementCount = Mathf.Clamp(count, 0, elements.Count);
+                break;
+            }
+        }
+    }
+
+    for (int elementIndex = 0; elementIndex < visibleElementCount; elementIndex++)
+    {
+        CustomModelElement element = elements[elementIndex];
         float x0 = x + element.From.X / 16f;
         float y0 = y + element.From.Y / 16f;
         float z0 = z + element.From.Z / 16f;
@@ -1641,7 +1661,7 @@ private void AddCustomShapeFaces(
 {
     if (!string.IsNullOrWhiteSpace(resource.CustomModelPath))
     {
-        AddCustomModelFaces(surfaces, resource, x, y, z);
+        AddCustomModelFaces(surfaces, block, resource, x, y, z);
         return;
     }
 
