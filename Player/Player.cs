@@ -3623,6 +3623,12 @@ public override void _UnhandledInput(InputEvent @event)
                     return;
                 }
 
+                if (TryIgniteOakLogPileAtCrosshair())
+                {
+                    _isPlacing = false;
+                    return;
+                }
+
                 if (TryInteractOakLogPile())
                 {
                     _isPlacing = false;
