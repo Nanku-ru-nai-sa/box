@@ -3852,7 +3852,7 @@ public Vector3 GetWorldSpawnPosition()
 
             bool hasNearbyFuel = nearbyFuelTargets.Count > 0;
             // Limit each flame to at most one new ignition per update. With
-            // 2.5-second updates and a 45% chance, dense wood spreads steadily
+            // 2.25-second updates and a 60% chance, dense wood spreads steadily
             // without racing through a forest as quickly as vanilla fire.
             if (hasNearbyFuel && GD.Randf() < 0.60f)
             {
