@@ -3896,12 +3896,14 @@ public Vector3 GetWorldSpawnPosition()
         centerZ = (slot / 2) == 0 ? 0.1875f : 0.8125f;
     }
 
-    private static int GetCampfireSlotTopPixels(int slot, int pileCount)
+    public static int GetCampfireSlotTopPixels(int slot, int pileCount)
     {
         bool nearXLog = (slot % 2) == 0;
         bool nearZLog = (slot / 2) == 0;
-        int topPixels = 4;
+        int topPixels = 0;
 
+        if (pileCount >= 1 && nearXLog) topPixels = 4;
+        if (pileCount >= 2) topPixels = 4;
         if (pileCount >= 3 && nearZLog) topPixels = 8;
         if (pileCount >= 4) topPixels = 8;
         if (pileCount >= 5 && nearXLog) topPixels = 12;
