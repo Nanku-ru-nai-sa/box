@@ -1529,7 +1529,6 @@ else if (b.BlockId is "crate" or "barrel")
             return false;
 
         var fire = new BlockState("fire");
-        fire.AddFeature("fire:age=0");
         BlockResource targetResource = BlockRegistry.Instance?.GetBlock(target.BlockId);
         if (targetResource != null && targetResource.IsFlammable &&
             !(target.BlockId == "oak_log_pile" && target.HasFeature("oakpile:lit")))
@@ -1538,6 +1537,8 @@ else if (b.BlockId is "crate" or "barrel")
         }
 
         manager.SetBlockAtWorld(firePosition, fire);
+        if (manager.GetBlockAtWorld(firePosition).BlockId != "fire")
+            return false;
         if (GameModeManager.Instance?.IsCreate != true)
             DamageHeldToolDurability(1);
         ShowFeedback("Fire started!");
