@@ -1880,14 +1880,24 @@ private void AddCampfireFoodFaces(
             continue;
 
         Texture2D icon = ItemRegistry.Instance?.GetItem(itemId)?.Icon;
-        // A few simple materials are registered from their root item texture;
-        // use that texture directly as a fallback so a missing registry icon
-        // never makes a cooking spot appear empty.
+        // Item icons are stored in a few different folders. Resolve the
+        // actual item texture here rather than silently skipping the mesh
+        // when an ItemResource has no icon assigned.
         if (icon == null)
         {
-            string iconPath = $"res://Assets/Textures/Items/{itemId}.png";
-            if (ResourceLoader.Exists(iconPath))
+            string[] iconPaths =
+            {
+                $"res://Assets/Textures/Items/{itemId}.png",
+                $"res://Assets/Textures/Items/stick/{itemId}.png"
+            };
+            foreach (string iconPath in iconPaths)
+            {
+                if (!ResourceLoader.Exists(iconPath))
+                    continue;
                 icon = ResourceLoader.Load<Texture2D>(iconPath);
+                if (icon != null)
+                    break;
+            }
         }
         if (icon == null)
             continue;
@@ -1898,23 +1908,18 @@ private void AddCampfireFoodFaces(
         int topPixels = GetCampfireSlotTopPixels(slot, pileCount);
         if (topPixels <= 0)
             continue;
-        float topY = y + topPixels / 16f + 0.035f;
-        // Make the cooking item large enough to read clearly at normal
-        // gameplay distance while keeping it inside its own log-top quadrant.
-        const float halfSize = 0.17f;
 
-        Vector3 v0 = new(centerX - halfSize, topY, centerZ - halfSize);
-        Vector3 v1 = new(centerX - halfSize, topY, centerZ + halfSize);
-        Vector3 v2 = new(centerX + halfSize, topY, centerZ + halfSize);
-        Vector3 v3 = new(centerX + halfSize, topY, centerZ - halfSize);
+        // Render each food item as two upright, crossed mini item-sprites.
+        // This gives it a small 3D presence and keeps it visible from every
+        // side, rather than laying an almost invisible icon flat on the logs.
+        float baseY = y + topPixels / 16f + 0.035f;
+        const float itemHeight = 0.34f;
+        float aspect = (float)icon.GetWidth() / Mathf.Max(1, icon.GetHeight());
+        float itemWidth = Mathf.Clamp(itemHeight * aspect, 0.18f, 0.42f);
 
         SurfaceTool surface = GetOrCreateSurface(surfaces, icon);
-        surface.SetUV(new Vector2(0, 0)); surface.AddVertex(v0);
-        surface.SetUV(new Vector2(0, 1)); surface.AddVertex(v1);
-        surface.SetUV(new Vector2(1, 1)); surface.AddVertex(v2);
-        surface.SetUV(new Vector2(0, 0)); surface.AddVertex(v0);
-        surface.SetUV(new Vector2(1, 1)); surface.AddVertex(v2);
-        surface.SetUV(new Vector2(1, 0)); surface.AddVertex(v3);
+        AddCampfireFoodPlane(surface, centerX, baseY, centerZ, itemWidth, itemHeight, true);
+        AddCampfireFoodPlane(surface, centerX, baseY, centerZ, itemWidth, itemHeight, false);
     }
 }
 
@@ -2415,24 +2420,52 @@ private void AddQuadCropped(
         if (texture == null)
             return;
 
-        // Keep the campfire's crossed flame planes in the center of the
-        // logs, leaving the four outer log intersections clear for food.
+        // Keep the complete 16-pixel animation frame on each crossed
+        // plane. The old 6-pixel-wide geometry compressed the full texture
+        // horizontally; these are now full 16x16 planes with 1:1 proportions.
         SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
-        // Lower the entire campfire flame by two pixels so its base sits
-        // down into the crossed logs instead of appearing to float above them.
         float baseY = y;
-        float topY = y + 1.175f;
-        float minX = x + 0.31f;
-        float maxX = x + 0.69f;
-        float minZ = z + 0.31f;
-        float maxZ = z + 0.69f;
+        float topY = y + 1f;
 
         AddFireQuad(surface,
-            new Vector3(minX, topY, minZ), new Vector3(maxX, topY, maxZ),
-            new Vector3(maxX, baseY, maxZ), new Vector3(minX, baseY, minZ));
+            new Vector3(x, topY, z), new Vector3(x + 1f, topY, z + 1f),
+            new Vector3(x + 1f, baseY, z + 1f), new Vector3(x, baseY, z));
         AddFireQuad(surface,
-            new Vector3(maxX, topY, minZ), new Vector3(minX, topY, maxZ),
-            new Vector3(minX, baseY, maxZ), new Vector3(maxX, baseY, minZ));
+            new Vector3(x + 1f, topY, z), new Vector3(x, topY, z + 1f),
+            new Vector3(x, baseY, z + 1f), new Vector3(x + 1f, baseY, z));
+    }
+
+    private static void AddCampfireFoodPlane(
+        SurfaceTool surface,
+        float centerX,
+        float baseY,
+        float centerZ,
+        float width,
+        float height,
+        bool alongX)
+    {
+        float halfWidth = width * 0.5f;
+        Vector3 topLeft, topRight, bottomRight, bottomLeft;
+
+        if (alongX)
+        {
+            topLeft = new Vector3(centerX - halfWidth, baseY + height, centerZ);
+            topRight = new Vector3(centerX + halfWidth, baseY + height, centerZ);
+            bottomRight = new Vector3(centerX + halfWidth, baseY, centerZ);
+            bottomLeft = new Vector3(centerX - halfWidth, baseY, centerZ);
+        }
+        else
+        {
+            topLeft = new Vector3(centerX, baseY + height, centerZ - halfWidth);
+            topRight = new Vector3(centerX, baseY + height, centerZ + halfWidth);
+            bottomRight = new Vector3(centerX, baseY, centerZ + halfWidth);
+            bottomLeft = new Vector3(centerX, baseY, centerZ - halfWidth);
+        }
+
+        // Front face.
+        AddFireQuad(surface, topLeft, topRight, bottomRight, bottomLeft);
+        // Back face, so the icon remains visible from either side.
+        AddFireQuad(surface, topRight, topLeft, bottomLeft, bottomRight);
     }
 
     private void AddCrossTextureFaces(
