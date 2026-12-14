@@ -1380,19 +1380,16 @@ else if (b.BlockId is "crate" or "barrel")
         state.Features = features.ToArray();
     }
 
-    // Right-click a wood pile with any registered fire starter to light it.
-    // The lit state is stored as a block feature, so it survives saves and reloads.
-    private bool TryIgniteOakLogPileAtCrosshair()
+    // Place one cookable item into the first available campfire position.
+    // Each slot and its timer are saved directly on the wood-pile block.
+    private bool TryPlaceCampfireFoodAtCrosshair()
     {
         if (_rayCast == null || !_rayCast.IsColliding() || _inventory?.Slots == null)
             return false;
 
         InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
-        if (hand == null || hand.IsEmpty)
-            return false;
-
-        ItemResource heldItem = ItemRegistry.Instance?.GetItem(hand.ItemId);
-        if (heldItem == null || !heldItem.CanIgnite)
+        if (hand == null || hand.IsEmpty ||
+            !RecipeManager.Instance.TryGetCampfireCookingRecipe(hand.ItemId, out _, out _))
             return false;
 
         Node collider = _rayCast.GetCollider() as Node;
@@ -1400,7 +1397,7 @@ else if (b.BlockId is "crate" or "barrel")
             return false;
 
         Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
-        ChunkManager manager = chunk?.GetParent() as ChunkManager;
+        ChunkManager manager = ChunkManager.Instance;
         if (chunk == null || manager == null)
             return false;
 
@@ -1420,19 +1417,130 @@ else if (b.BlockId is "crate" or "barrel")
         if (pile.BlockId != "oak_log_pile")
             return false;
 
-        if (pile.HasFeature("oakpile:lit"))
+        int freeSlot = -1;
+        for (int i = 0; i < 4; i++)
         {
-            ShowFeedback("This wood pile is already burning");
+            string prefix = $"campfire:slot{i}=";
+            bool occupied = false;
+            if (pile.Features != null)
+                foreach (string feature in pile.Features)
+                    if (feature != null && feature.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        occupied = true;
+                        break;
+                    }
+            if (!occupied)
+            {
+                freeSlot = i;
+                break;
+            }
+        }
+
+        if (freeSlot < 0)
+        {
+            ShowFeedback("All four cooking spots are occupied");
             return true;
         }
 
-        pile.AddFeature("oakpile:lit");
+        pile.AddFeature($"campfire:slot{freeSlot}={hand.ItemId}");
+        pile.AddFeature($"campfire:time{freeSlot}=0");
         manager.SetBlockAtWorld(world, pile);
 
+        hand.Count--;
+        if (hand.Count <= 0)
+            hand.Clear();
+        FireChanged();
+        RefreshAllSlotVisuals();
+        ShowFeedback("Placed on the campfire");
+        return true;
+    }
+
+    // Fire starters light a wood pile as a non-spreading campfire. Used
+    // anywhere else, they place an ordinary fire block in the adjacent air cell.
+    private bool TryIgniteOakLogPileAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding() || _inventory?.Slots == null)
+            return false;
+
+        InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (hand == null || hand.IsEmpty)
+            return false;
+
+        ItemResource heldItem = ItemRegistry.Instance?.GetItem(hand.ItemId);
+        if (heldItem == null || !heldItem.CanIgnite)
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager manager = ChunkManager.Instance;
+        if (chunk == null || manager == null)
+            return false;
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+
+        BlockState target = manager.GetBlockAtWorld(world);
+        if (target.BlockId == "oak_log_pile")
+        {
+            if (target.HasFeature("oakpile:lit"))
+            {
+                ShowFeedback("This wood pile is already burning");
+                return true;
+            }
+
+            target.AddFeature("oakpile:lit");
+            manager.SetBlockAtWorld(world, target);
+            if (GameModeManager.Instance?.IsCreate != true)
+                DamageHeldToolDurability(1);
+            ShowFeedback("Campfire lit!");
+            return true;
+        }
+
+        // The fire item also works on ordinary blocks. Place the flame in
+        // the cell immediately outside the face that was clicked.
+        Vector3 normal = _rayCast.GetCollisionNormal();
+        Vector3I face = new(
+            Mathf.RoundToInt(normal.X),
+            Mathf.RoundToInt(normal.Y),
+            Mathf.RoundToInt(normal.Z));
+        if (face == Vector3I.Zero)
+            face = Vector3I.Up;
+
+        Vector3I firePosition = world + face;
+        BlockState destination = manager.GetBlockAtWorld(firePosition);
+        if (destination.BlockId == "fire")
+        {
+            ShowFeedback("Already burning");
+            return true;
+        }
+        if (!destination.IsAir())
+            return false;
+
+        var fire = new BlockState("fire");
+        fire.AddFeature("fire:age=0");
+        BlockResource targetResource = BlockRegistry.Instance?.GetBlock(target.BlockId);
+        if (targetResource != null && targetResource.IsFlammable &&
+            !(target.BlockId == "oak_log_pile" && target.HasFeature("oakpile:lit")))
+        {
+            fire.AddFeature($"fire:burn={world.X},{world.Y},{world.Z}");
+        }
+
+        manager.SetBlockAtWorld(firePosition, fire);
         if (GameModeManager.Instance?.IsCreate != true)
             DamageHeldToolDurability(1);
-
-        ShowFeedback("Campfire lit!");
+        ShowFeedback("Fire started!");
         return true;
     }
 
