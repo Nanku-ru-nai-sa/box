@@ -282,6 +282,7 @@ public partial class BlockRegistry : Node
             speciesLeaves.IsSolid = true;
             speciesLeaves.CanChisel = true;
             speciesLeaves.Hardness = 0.2f;
+            speciesLeaves.IsFlammable = true;
             speciesLeaves.IsTransparent = false;
             speciesLeaves.TextureTop = leaves;
             speciesLeaves.TextureSide = leaves;
@@ -577,6 +578,7 @@ Register(root);
         var leaves = new BlockResource();
         leaves.BlockId = "leaves"; leaves.DisplayName = "Oak Leaves";
         leaves.IsSolid = true; leaves.CanChisel = true; leaves.Hardness = 0.2f; leaves.IsTransparent = false;
+        leaves.IsFlammable = true;
         leaves.TextureTop = oakLeavesTex; leaves.TextureSide = oakLeavesTex; leaves.TextureBottom = oakLeavesTex;
         leaves.Drops = new[] { "oak_leaves" };
         Register(leaves);
