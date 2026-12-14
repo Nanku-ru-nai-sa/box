@@ -1418,8 +1418,12 @@ else if (b.BlockId is "crate" or "barrel")
             return false;
 
         int freeSlot = -1;
+        int pileCount = GetOakLogPileCount(pile);
         for (int i = 0; i < 4; i++)
         {
+            if (ChunkManager.GetCampfireSlotTopPixels(i, pileCount) <= 0)
+                continue;
+
             string prefix = $"campfire:slot{i}=";
             bool occupied = false;
             if (pile.Features != null)
