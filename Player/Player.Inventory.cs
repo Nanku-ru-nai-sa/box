@@ -890,7 +890,8 @@ public partial class Player : CharacterBody3D
         string itemId,
         int count,
         Vector3 worldPosition,
-        Vector3? tossVelocity = null)
+        Vector3? tossVelocity = null,
+        bool armBomb = false)
     {
         if (string.IsNullOrEmpty(itemId) || count <= 0)
             return;
@@ -900,6 +901,8 @@ public partial class Player : CharacterBody3D
         pickup.ItemId = itemId;
         pickup.Count = count;
         pickup.TossVelocity = tossVelocity;
+        pickup.IsPlayerDropped = tossVelocity.HasValue;
+        pickup.ArmAsBomb = armBomb;
 
         GetTree().Root.AddChild(pickup);
         pickup.GlobalPosition = worldPosition;

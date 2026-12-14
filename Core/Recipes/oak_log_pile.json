@@ -1,0 +1,11 @@
+{
+  "id": "oak_log_pile",
+  "result": "oak_log_pile",
+  "count": 1,
+  "shaped": true,
+  "pattern": ["SS", "LL"],
+  "key": {
+    "S": "stick",
+    "L": "oak_log"
+  }
+}

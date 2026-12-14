@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System;
 using Godot;
 using System.Collections.Generic;
 
@@ -823,6 +825,11 @@ public partial class Chunk : Node3D
     // those updates (especially flowing water).
     private static bool CollisionGeometryChanged(BlockState previous, BlockState next)
     {
+        // Oak pile count changes alter the individual log cuboids, so their
+        // physical collision must be rebuilt alongside the visible model.
+        if (previous.BlockId == "oak_log_pile" && next.BlockId == "oak_log_pile")
+            return GetOakLogPileCollisionCount(previous) != GetOakLogPileCollisionCount(next);
+
         if (previous.BlockId == "oak_door" && next.BlockId == "oak_door")
         {
             // Door state changes alter the actual panel geometry. Keep the
@@ -873,6 +880,24 @@ public partial class Chunk : Node3D
         return previous.BlockId != next.BlockId ||
                previous.BitMask != next.BitMask ||
                previous.Rotation != next.Rotation;
+    }
+
+    private static int GetOakLogPileCollisionCount(BlockState state)
+    {
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+            {
+                const string prefix = "oakpile:count=";
+                if (feature != null &&
+                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                    int.TryParse(feature.Substring(prefix.Length), out int count))
+                    return Mathf.Clamp(count, 0, 8);
+            }
+        }
+
+        // Older saved piles contain all eight logs.
+        return 8;
     }
 
     private static int GetBlockLightLevel(BlockState state)
@@ -1356,6 +1381,302 @@ public partial class Chunk : Node3D
     // block next to a full block still has visible faces.
     // ============================================================
 
+private sealed class CustomModelFace
+{
+    public Vector4 Uv;
+    public int Rotation;
+}
+
+private sealed class CustomModelElement
+{
+    public Vector3 From;
+    public Vector3 To;
+    public readonly Dictionary<FaceDirection, CustomModelFace> Faces = new();
+}
+
+private static readonly Dictionary<string, List<CustomModelElement>> _customModelElementCache = new();
+
+private static List<CustomModelElement> LoadCustomModelElements(string path)
+{
+    if (_customModelElementCache.TryGetValue(path, out var cached))
+        return cached;
+
+    var elements = new List<CustomModelElement>();
+
+    if (Godot.FileAccess.FileExists(path))
+    {
+        try
+        {
+            using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read);
+            using var document = JsonDocument.Parse(file.GetAsText());
+
+            if (document.RootElement.TryGetProperty("elements", out JsonElement array) &&
+                array.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement element in array.EnumerateArray())
+                {
+                    if (!element.TryGetProperty("from", out JsonElement from) ||
+                        !element.TryGetProperty("to", out JsonElement to) ||
+                        from.GetArrayLength() < 3 || to.GetArrayLength() < 3)
+                        continue;
+
+                    var parsedElement = new CustomModelElement
+                    {
+                        From = new Vector3(from[0].GetSingle(), from[1].GetSingle(), from[2].GetSingle()),
+                        To = new Vector3(to[0].GetSingle(), to[1].GetSingle(), to[2].GetSingle())
+                    };
+
+                    // Preserve per-face pixel UV rectangles and quarter-turn rotations.
+                    if (element.TryGetProperty("faces", out JsonElement faces) &&
+                        faces.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (JsonProperty faceProperty in faces.EnumerateObject())
+                        {
+                            // Minecraft block-model JSON calls these faces
+                            // "up" and "down"; the voxel renderer calls them Top/Bottom.
+                            FaceDirection direction;
+                            switch (faceProperty.Name.ToLowerInvariant())
+                            {
+                                case "up": direction = FaceDirection.Top; break;
+                                case "down": direction = FaceDirection.Bottom; break;
+                                case "north": direction = FaceDirection.North; break;
+                                case "south": direction = FaceDirection.South; break;
+                                case "east": direction = FaceDirection.East; break;
+                                case "west": direction = FaceDirection.West; break;
+                                default:
+                                    if (!Enum.TryParse(faceProperty.Name, true, out direction))
+                                        continue;
+                                    break;
+                            }
+
+                            JsonElement faceData = faceProperty.Value;
+                            if (!faceData.TryGetProperty("uv", out JsonElement uv) ||
+                                uv.ValueKind != JsonValueKind.Array ||
+                                uv.GetArrayLength() < 4)
+                                continue;
+
+                            parsedElement.Faces[direction] = new CustomModelFace
+                            {
+                                Uv = new Vector4(
+                                    uv[0].GetSingle(), uv[1].GetSingle(),
+                                    uv[2].GetSingle(), uv[3].GetSingle()),
+                                Rotation = faceData.TryGetProperty("rotation", out JsonElement rotation)
+                                    ? rotation.GetInt32()
+                                    : 0
+                            };
+                        }
+                    }
+
+                    elements.Add(parsedElement);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"[Chunk] Could not load custom block model '{path}': {e.Message}");
+        }
+    }
+    else
+    {
+        GD.PrintErr($"[Chunk] Custom block model file not found: {path}");
+    }
+
+    _customModelElementCache[path] = elements;
+    return elements;
+}
+
+private void AddCustomModelFaces(
+    Dictionary<Texture2D, SurfaceTool> surfaces,
+    BlockState block,
+    BlockResource resource,
+    int x,
+    int y,
+    int z)
+{
+    List<CustomModelElement> elements = LoadCustomModelElements(resource.CustomModelPath);
+
+    // Oak pile cuboids are stored in pairs at each height. Sort them from
+    // the lowest Y level upward so adding fills the bottom first and reducing
+    // the count always removes the topmost logs first.
+    List<CustomModelElement> drawElements = elements;
+    int visibleElementCount = elements.Count;
+    if (block.BlockId == "oak_log_pile")
+    {
+        drawElements = new List<CustomModelElement>(elements);
+        drawElements.Sort((a, b) =>
+        {
+            int byY = a.From.Y.CompareTo(b.From.Y);
+            if (byY != 0) return byY;
+            int byX = a.From.X.CompareTo(b.From.X);
+            if (byX != 0) return byX;
+            return a.From.Z.CompareTo(b.From.Z);
+        });
+
+        visibleElementCount = GetOakLogPileCollisionCount(block);
+        visibleElementCount = Mathf.Clamp(visibleElementCount, 0, drawElements.Count);
+    }
+
+    for (int elementIndex = 0; elementIndex < visibleElementCount; elementIndex++)
+    {
+        CustomModelElement element = drawElements[elementIndex];
+        float x0 = x + element.From.X / 16f;
+        float y0 = y + element.From.Y / 16f;
+        float z0 = z + element.From.Z / 16f;
+        float x1 = x + element.To.X / 16f;
+        float y1 = y + element.To.Y / 16f;
+        float z1 = z + element.To.Z / 16f;
+
+        float sx = x1 - x0;
+        float sy = y1 - y0;
+        float sz = z1 - z0;
+
+        // The longest dimension is the log's length. Its two end faces use
+        // the end-grain texture; the remaining faces use the bark texture.
+        bool alongX = sx >= sy && sx >= sz;
+        bool alongZ = sz >= sx && sz >= sy;
+
+        foreach (FaceDirection face in new[]
+        {
+            FaceDirection.Top, FaceDirection.Bottom,
+            FaceDirection.North, FaceDirection.South,
+            FaceDirection.East, FaceDirection.West
+        })
+        {
+            if (!element.Faces.TryGetValue(face, out CustomModelFace modelFace))
+                continue;
+
+            bool isEnd =
+                (alongX && (face == FaceDirection.East || face == FaceDirection.West)) ||
+                (alongZ && (face == FaceDirection.North || face == FaceDirection.South)) ||
+                (!alongX && !alongZ && (face == FaceDirection.Top || face == FaceDirection.Bottom));
+
+            bool positiveEnd =
+                face == FaceDirection.Top ||
+                face == FaceDirection.South ||
+                face == FaceDirection.East;
+
+            Texture2D texture = isEnd
+                ? (positiveEnd ? resource.TextureTop : resource.TextureBottom)
+                : resource.TextureSide;
+
+            if (texture == null)
+                continue;
+
+            Vector3[] vertices = GetCustomShapeFaceVertices(
+                x0, y0, z0, sx, sy, sz, face);
+
+            // Rotate every bark face so the grain follows the log's length,
+            // including the broad top/bottom faces as well as the vertical sides.
+            int uvRotation = isEnd ? modelFace.Rotation : (modelFace.Rotation + 90) % 360;
+
+            // End-grain faces keep the centered 4x4 sample.
+            // Bark faces use a centered crop whose pixel dimensions match the
+            // face after rotation. This keeps texels 1:1 instead of stretching
+            // a 16x4 strip across a 4x16 (or vice versa) surface.
+            Vector4 faceUv = isEnd
+                ? new Vector4(6f, 6f, 10f, 10f)
+                : GetCenteredLogBarkUv(sx, sy, sz, face, uvRotation);
+
+            AddCustomModelQuad(
+                GetOrCreateSurface(surfaces, texture),
+                vertices,
+                faceUv,
+                uvRotation);
+        }
+    }
+}
+
+private static Vector4 GetCenteredLogBarkUv(
+    float sx,
+    float sy,
+    float sz,
+    FaceDirection face,
+    int rotationDegrees)
+{
+    float faceWidth;
+    float faceHeight;
+
+    switch (face)
+    {
+        case FaceDirection.Top:
+        case FaceDirection.Bottom:
+            faceWidth = sx;
+            faceHeight = sz;
+            break;
+        case FaceDirection.North:
+        case FaceDirection.South:
+            faceWidth = sx;
+            faceHeight = sy;
+            break;
+        default: // East / West
+            faceWidth = sz;
+            faceHeight = sy;
+            break;
+    }
+
+    // UV rotation swaps the source rectangle's width and height.
+    bool quarterTurn = ((rotationDegrees / 90) & 1) != 0;
+    float cropWidth = (quarterTurn ? faceHeight : faceWidth) * 16f;
+    float cropHeight = (quarterTurn ? faceWidth : faceHeight) * 16f;
+
+    cropWidth = Mathf.Clamp(cropWidth, 1f, 16f);
+    cropHeight = Mathf.Clamp(cropHeight, 1f, 16f);
+
+    float uMin = (16f - cropWidth) * 0.5f;
+    float vMin = (16f - cropHeight) * 0.5f;
+    return new Vector4(uMin, vMin, uMin + cropWidth, vMin + cropHeight);
+}
+
+private void AddCustomModelQuad(
+    SurfaceTool surface,
+    Vector3[] vertices,
+    Vector4 pixelUv,
+    int rotationDegrees)
+{
+    float u1 = pixelUv.X / 16f;
+    float u2 = pixelUv.Z / 16f;
+    float v1 = 1f - pixelUv.Y / 16f;
+    float v2 = 1f - pixelUv.W / 16f;
+
+    float uMin = Mathf.Min(u1, u2);
+    float uMax = Mathf.Max(u1, u2);
+    float vMin = Mathf.Min(v1, v2);
+    float vMax = Mathf.Max(v1, v2);
+
+    Vector2[] uvs =
+    {
+        new Vector2(uMin, vMax),
+        new Vector2(uMax, vMax),
+        new Vector2(uMax, vMin),
+        new Vector2(uMin, vMin)
+    };
+
+    if (u2 < u1)
+        for (int i = 0; i < uvs.Length; i++)
+            uvs[i].X = uMin + uMax - uvs[i].X;
+    if (v2 < v1)
+        for (int i = 0; i < uvs.Length; i++)
+            uvs[i].Y = vMin + vMax - uvs[i].Y;
+
+    // Minecraft model UV rotation is clockwise when viewed from outside
+    // the face. Apply it to the corner assignment, never to the rectangle
+    // dimensions, so 16x4 strips remain crisp and correctly cropped.
+    int turns = ((rotationDegrees / 90) % 4 + 4) % 4;
+    if (turns > 0)
+    {
+        Vector2[] originalUvs = (Vector2[])uvs.Clone();
+        for (int i = 0; i < uvs.Length; i++)
+            uvs[i] = originalUvs[(i + turns) % 4];
+    }
+
+    surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
+    surface.SetUV(uvs[1]); surface.AddVertex(vertices[1]);
+    surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
+    surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
+    surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
+    surface.SetUV(uvs[3]); surface.AddVertex(vertices[3]);
+}
+
 private void AddCustomShapeFaces(
     Dictionary<Texture2D, SurfaceTool> surfaces,
     BlockState block,
@@ -1364,6 +1685,12 @@ private void AddCustomShapeFaces(
     int y,
     int z)
 {
+    if (!string.IsNullOrWhiteSpace(resource.CustomModelPath))
+    {
+        AddCustomModelFaces(surfaces, block, resource, x, y, z);
+        return;
+    }
+
     Vector3 size = resource.CustomShapeSize;
     int logAxis = resource.IsAxisOrientedLog ? block.Rotation % 3 : 0;
 
@@ -2555,10 +2882,18 @@ private void AddQuadCropped(
     private void BuildCollision(
         ArrayMesh mesh)
     {
-        var faces = mesh.GetFaces();
+        var faces = mesh?.GetFaces() ?? Array.Empty<Vector3>();
 
+        // A chunk can become completely empty after its last custom-shape
+        // block is removed. Remove the previous collider instead of leaving
+        // an invisible, stale wall behind.
         if (faces.Length < 3)
+        {
+            if (_collisionBody != null && IsInstanceValid(_collisionBody))
+                _collisionBody.QueueFree();
+            _collisionBody = null;
             return;
+        }
 
         var newCollisionBody =
             new StaticBody3D();
@@ -2797,6 +3132,27 @@ private void AddQuadCropped(
             : resource.TextureTop;
     }
 
+    private static int GetLogBarkUvRotation(
+        BlockResource resource,
+        BlockState block,
+        FaceDirection face)
+    {
+        if (resource == null || !resource.IsAxisOrientedLog)
+            return 0;
+
+        int axis = block.Rotation % 3;
+        bool isEndFace = axis switch
+        {
+            0 => face == FaceDirection.Top || face == FaceDirection.Bottom,
+            1 => face == FaceDirection.East || face == FaceDirection.West,
+            _ => face == FaceDirection.North || face == FaceDirection.South
+        };
+
+        // End-grain stays upright. Bark is turned so its grain follows
+        // the length of a horizontal log on every visible side.
+        return axis != 0 && !isEndFace ? 1 : 0;
+    }
+
     private void AddFullBlockFaces(
         Dictionary<Texture2D, SurfaceTool> surfaces,
         BlockState block,
@@ -2823,15 +3179,17 @@ private void AddQuadCropped(
                     FaceDirection.Top,
                     1.0f
                 ),
-                resource.CanRotate
-                    ? (block.Rotation % 4) switch
-                    {
-                        0 => 2, // North-facing: rotate the top texture toward South.
-                        1 => 1, // East-facing: keep East; do not mirror to West.
-                        2 => 0, // South-facing: rotate the top texture toward North.
-                        _ => 3  // West-facing: keep West; do not mirror to East.
-                    }
-                    : 0
+                GetLogBarkUvRotation(resource, block, FaceDirection.Top) != 0
+                    ? GetLogBarkUvRotation(resource, block, FaceDirection.Top)
+                    : resource.CanRotate
+                        ? (block.Rotation % 4) switch
+                        {
+                            0 => 2,
+                            1 => 1,
+                            2 => 0,
+                            _ => 3
+                        }
+                        : 0
             );
         }
 
@@ -2852,7 +3210,8 @@ private void AddQuadCropped(
                     z,
                     FaceDirection.Bottom,
                     1.0f
-                )
+                ),
+                GetLogBarkUvRotation(resource, block, FaceDirection.Bottom)
             );
         }
 
@@ -2874,7 +3233,7 @@ private void AddQuadCropped(
                     FaceDirection.North,
                     1.0f
                 ),
-                0,
+                GetLogBarkUvRotation(resource, block, FaceDirection.North),
                 true
             );
         }
@@ -2897,7 +3256,7 @@ private void AddQuadCropped(
                     FaceDirection.South,
                     1.0f
                 ),
-                0,
+                GetLogBarkUvRotation(resource, block, FaceDirection.South),
                 true
             );
         }
@@ -2920,7 +3279,7 @@ private void AddQuadCropped(
                     FaceDirection.West,
                     1.0f
                 ),
-                0,
+                GetLogBarkUvRotation(resource, block, FaceDirection.West),
                 true
             );
         }
@@ -2943,7 +3302,7 @@ private void AddQuadCropped(
                     FaceDirection.East,
                     1.0f
                 ),
-                0,
+                GetLogBarkUvRotation(resource, block, FaceDirection.East),
                 true
             );
         }

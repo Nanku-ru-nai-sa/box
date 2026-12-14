@@ -926,10 +926,14 @@ public partial class Player : CharacterBody3D
                 BlockState.Air
             );
 
-            ExplodeBomb(
-                bombWorldPosition,
-                3
-            );
+            // Mining the block behaves like normal block breaking: it drops
+            // an ordinary bomb item. Like any bomb item left on the ground,
+            // it will arm itself after it settles.
+            Vector3 bombDropPosition = new Vector3(
+                bombWorldPosition.X + 0.5f,
+                bombWorldPosition.Y + 0.5f,
+                bombWorldPosition.Z + 0.5f);
+            SpawnItemDrop("bomb", 1, bombDropPosition);
 
             ResetBreak();
             return;
@@ -1144,90 +1148,76 @@ else if (b.BlockId is "crate" or "barrel")
     // BOMB
     // =========================================================================
 
-    private void ExplodeBomb(
-        Vector3I center,
-        int radius = 3)
+    public bool TryDetonateBombAtCrosshair()
     {
-        ChunkManager chunkManager =
-            GetTree().GetFirstNodeInGroup(
-                "chunk_manager"
-            ) as ChunkManager;
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return false;
 
-        if (chunkManager == null)
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+            return false;
+
+        Vector3 blockPoint = _rayCast.GetCollisionPoint()
+            - _rayCast.GetCollisionNormal() * 0.5f
+            - chunk.GlobalPosition;
+
+        int bx = Mathf.FloorToInt(blockPoint.X);
+        int by = Mathf.FloorToInt(blockPoint.Y);
+        int bz = Mathf.FloorToInt(blockPoint.Z);
+        BlockState target = chunk.GetBlock(bx, by, bz);
+        if (target.BlockId != "bomb")
+            return false;
+
+        Vector3I worldPosition = new Vector3I(
+            chunk.ChunkPosition.X * Chunk.SIZE + bx,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + by,
+            chunk.ChunkPosition.Z * Chunk.SIZE + bz);
+
+        // Right-click primes the placed block in place. It remains a full
+        // block-sized visual entity while flashing, then explodes.
+        ChunkManager.Instance?.SetBlockAtWorld(worldPosition, BlockState.Air);
+        var primedBomb = new PrimedBomb();
+        GetTree().CurrentScene.AddChild(primedBomb);
+        primedBomb.GlobalPosition = new Vector3(
+            worldPosition.X + 0.5f,
+            worldPosition.Y + 0.5f,
+            worldPosition.Z + 0.5f);
+        ResetBreak();
+        return true;
+    }
+
+    // Explosion destruction uses the same drop tables as normal mining.
+    // This keeps ore/stone conversion and custom JSON drops consistent.
+    public void SpawnExplosionBlockDrop(BlockState block, Vector3 dropPosition)
+    {
+        if (block.IsAir() || block.BlockId == "bedrock")
+            return;
+
+        if (IsTreeLeavesBlock(block.BlockId))
         {
-            GD.PrintErr(
-                "[Bomb] Could not find ChunkManager."
-            );
-
+            RollLeafDrops(block.BlockId, dropPosition, false);
             return;
         }
 
-        int radiusSquared =
-            radius * radius;
+        var (dropId, dropCount) = GetDrop(block.BlockId);
+        if (!string.IsNullOrEmpty(dropId) && dropCount > 0 &&
+            dropId is not ("rose" or "dandelion" or "clover"))
+            SpawnItemDrop(dropId, dropCount, dropPosition);
 
-        for (
-            int x = center.X - radius;
-            x <= center.X + radius;
-            x++)
-        {
-            for (
-                int y = center.Y - radius;
-                y <= center.Y + radius;
-                y++)
-            {
-                for (
-                    int z = center.Z - radius;
-                    z <= center.Z + radius;
-                    z++)
-                {
-                    int dx =
-                        x - center.X;
+        RollBambooLeafBonus(block, dropPosition, false);
 
-                    int dy =
-                        y - center.Y;
+        var overlay = OverlayRegistry.Instance?.GetOverlayFromBlockState(block);
+        if (overlay != null && !string.IsNullOrEmpty(overlay.ItemId))
+            SpawnItemDrop(overlay.ItemId, Mathf.Max(1, overlay.DropCount), dropPosition);
+    }
 
-                    int dz =
-                        z - center.Z;
-
-                    if (
-                        (dx * dx) +
-                        (dy * dy) +
-                        (dz * dz)
-                        > radiusSquared)
-                    {
-                        continue;
-                    }
-
-                    Vector3I worldPos =
-                        new Vector3I(
-                            x,
-                            y,
-                            z
-                        );
-
-                    BlockState block =
-                        chunkManager.GetBlockAtWorld(
-                            worldPos
-                        );
-
-                    if (block.IsAir())
-                        continue;
-
-                    if (block.BlockId == "bedrock")
-                        continue;
-
-                    chunkManager.SetBlockAtWorld(
-                        worldPos,
-                        BlockState.Air
-                    );
-                    _worldStats?.RecordBlockBroken();
-                }
-            }
-        }
-
-        GD.Print(
-            $"[Bomb] Explosion at {center} radius {radius}"
-        );
+    private void ExplodeBomb(Vector3I center, int radius = 3)
+    {
+        ChunkManager.Instance?.ExplodeAtWorld(center, radius, 12f);
     }
 
     // =========================================================================
@@ -1348,6 +1338,139 @@ else if (b.BlockId is "crate" or "barrel")
             chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
         manager.SetBlockAtWorld(world, new BlockState("path"));
         DamageHeldToolDurability();
+        return true;
+    }
+
+    // =========================================================================
+    // OAK LOG PILE
+    // =========================================================================
+
+    private static int GetOakLogPileCount(BlockState state)
+    {
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+            {
+                const string prefix = "oakpile:count=";
+                if (feature != null &&
+                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                    int.TryParse(feature.Substring(prefix.Length), out int count))
+                    return Mathf.Clamp(count, 0, 8);
+            }
+        }
+
+        // Compatibility for piles saved before individual log counts existed.
+        return 8;
+    }
+
+    private static void SetOakLogPileCount(ref BlockState state, int count)
+    {
+        var features = new List<string>();
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+            {
+                if (feature == null ||
+                    !feature.StartsWith("oakpile:count=", StringComparison.Ordinal))
+                    features.Add(feature);
+            }
+        }
+
+        features.Add($"oakpile:count={Mathf.Clamp(count, 0, 8)}");
+        state.Features = features.ToArray();
+    }
+
+    // Sneak-right-click adds one log to a pile; an empty hand removes one.
+    // All oak log sizes add one cuboid, while removal always yields Oak Tiny Log.
+    private bool TryInteractOakLogPile()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding() ||
+            !(Input.IsActionPressed("crouch") || _toggleSneakActive))
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager manager = chunk?.GetParent() as ChunkManager;
+        if (chunk == null || manager == null)
+            return false;
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+
+        BlockState pile = manager.GetBlockAtWorld(world);
+        if (pile.BlockId != "oak_log_pile")
+            return false;
+
+        InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
+        int count = GetOakLogPileCount(pile);
+
+        if (hand.IsEmpty)
+        {
+            if (count <= 0)
+                return true;
+
+            if (AddItemToInventory("oak_tiny_log", 1) > 0)
+            {
+                ShowFeedback("No inventory space for an Oak Tiny Log");
+                return true;
+            }
+
+            count--;
+            if (count == 0)
+                manager.SetBlockAtWorld(world, BlockState.Air);
+            else
+            {
+                SetOakLogPileCount(ref pile, count);
+                manager.SetBlockAtWorld(world, pile);
+            }
+
+            ShowFeedback("Removed 1 Oak Tiny Log");
+            return true;
+        }
+
+        bool isOakPileLog = hand.ItemId is
+            "oak_tiny_log" or "tiny_log" or "oak_small_log" or "small_log" or
+            "oak_log" or "log";
+
+        if (!isOakPileLog)
+            return true;
+
+        if (count >= 8)
+        {
+            ShowFeedback("Oak Log Pile is full");
+            return true;
+        }
+
+        bool consumeLog = GameModeManager.Instance?.IsCreate != true;
+        if (consumeLog)
+        {
+            if (hand.Count <= 0)
+                return true;
+
+            hand.Count--;
+            if (hand.Count <= 0)
+                hand.Clear();
+
+            FireChanged();
+        }
+
+        count++;
+        SetOakLogPileCount(ref pile, count);
+        manager.SetBlockAtWorld(world, pile);
+        ShowFeedback($"Oak Log Pile: {count}/8");
         return true;
     }
 
@@ -1854,11 +1977,13 @@ else if (b.BlockId is "crate" or "barrel")
             BlockId = placementBlockId,
             BitMask = 0xFF,
             Rotation = placementRotation,
-            Features = !string.IsNullOrEmpty(coalOreFeature)
-                ? new[] { coalOreFeature }
-                : !string.IsNullOrEmpty(copperOreFeature)
-                    ? new[] { copperOreFeature }
-                    : Array.Empty<string>()
+            Features = placementBlockId == "oak_log_pile"
+                ? new[] { "oakpile:count=4" }
+                : !string.IsNullOrEmpty(coalOreFeature)
+                    ? new[] { coalOreFeature }
+                    : !string.IsNullOrEmpty(copperOreFeature)
+                        ? new[] { copperOreFeature }
+                        : Array.Empty<string>()
         };
 
         int creativeCopySlot = _selectedSlot;

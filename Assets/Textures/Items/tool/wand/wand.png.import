@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://n74y4crkf4m5"
-path="res://.godot/imported/wand.png-668c61c0f8b2d19bbd56b06674a43467.ctex"
+path="res://.godot/imported/wand.png-cf62b007189bc4526c772704b6b0f981.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/tool/wand.png"
-dest_files=["res://.godot/imported/wand.png-668c61c0f8b2d19bbd56b06674a43467.ctex"]
+source_file="res://Assets/Textures/Items/tool/wand/wand.png"
+dest_files=["res://.godot/imported/wand.png-cf62b007189bc4526c772704b6b0f981.ctex"]
 
 [params]
 

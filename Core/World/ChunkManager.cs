@@ -3580,6 +3580,64 @@ public Vector3 GetWorldSpawnPosition()
 
 
 
+    public void ExplodeAtWorld(Vector3I center, float radius = 3f, float playerDamage = 0f)
+    {
+        int extent = Mathf.CeilToInt(radius);
+        float radiusSquared = radius * radius;
+        Player dropOwner = GetTree().GetFirstNodeInGroup("player") as Player;
+        for (int x = center.X - extent; x <= center.X + extent; x++)
+        for (int y = center.Y - extent; y <= center.Y + extent; y++)
+        for (int z = center.Z - extent; z <= center.Z + extent; z++)
+        {
+            int dx = x - center.X;
+            int dy = y - center.Y;
+            int dz = z - center.Z;
+            float distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (distanceSquared > radiusSquared)
+                continue;
+
+            Vector3I worldPos = new Vector3I(x, y, z);
+            BlockState block = GetBlockAtWorld(worldPos);
+            if (block.IsAir() || block.BlockId == "bedrock")
+                continue;
+
+            // Explosions drop the same item(s) the block would yield when
+            // mined, before the terrain cell is cleared.
+            if (dropOwner != null && GodotObject.IsInstanceValid(dropOwner))
+            {
+                Vector3 dropPosition = new Vector3(
+                    worldPos.X + 0.5f,
+                    worldPos.Y + 0.5f,
+                    worldPos.Z + 0.5f);
+                dropOwner.SpawnExplosionBlockDrop(block, dropPosition);
+            }
+
+            SetBlockAtWorld(worldPos, BlockState.Air);
+        }
+
+        if (playerDamage > 0f)
+        {
+            foreach (Node node in GetTree().GetNodesInGroup("player"))
+            {
+                if (node is not Player player || !GodotObject.IsInstanceValid(player))
+                    continue;
+
+                Vector3 explosionCenter = new Vector3(
+                    center.X + 0.5f,
+                    center.Y + 0.5f,
+                    center.Z + 0.5f);
+                float distance = player.GlobalPosition.DistanceTo(explosionCenter);
+                if (distance >= radius)
+                    continue;
+
+                float damageScale = 1f - Mathf.Clamp(distance / radius, 0f, 1f);
+                player.TakeDamage(playerDamage * damageScale);
+            }
+        }
+
+        GD.Print($"[Explosion] At {center}, radius {radius}, player damage {playerDamage}.");
+    }
+
     public void SetBlockAtWorld(Vector3I worldPos, BlockState state)
     {
         worldPos = NormalizeWorldBlockPosition(worldPos);

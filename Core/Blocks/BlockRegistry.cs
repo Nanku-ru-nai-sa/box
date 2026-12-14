@@ -67,7 +67,7 @@ public partial class BlockRegistry : Node
         var oakLeavesTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/oak_leaves.png");
         var oakPlanksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/oak_planks.png");
 
-        var birchLogTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_top.png");
+        var birchLogTopTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_log_top.png");
         var birchLogSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_log.png");
         var birchLeavesTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_leaves.png");
         var birchPlanksTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/birch_planks.png");
@@ -161,13 +161,6 @@ public partial class BlockRegistry : Node
         var softStoneTex   = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/soft_stone.png");
         var softRockTex    = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/soft_rock.png");
         var chalkTex       = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/chalk.png");
-
-        // Ore Hint Rocks
-        var rockFlintTex  = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Items/flint.png");
-        var rockCoalTex   = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Items/coal_ore.png");
-        var rockIronTex   = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Items/iron_ore.png");
-        var rockTinTex    = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Items/Tin_ore.png");
-        var rockCopperTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Items/Copper_ore.png");
 
         var air = new BlockResource();
         air.BlockId = "air"; air.DisplayName = "Air";
@@ -339,6 +332,7 @@ public partial class BlockRegistry : Node
             RegisterStage("small_log", 8f);
         }
 
+        RegisterTreeStageSet("oak", oakLogSideTex, oakLogTopTex);
         RegisterTreeStageSet("birch", birchLogSideTex, birchLogTopTex);
         RegisterTreeStageSet("pine", pineLogSideTex, pineLogTopTex);
 
@@ -351,6 +345,23 @@ public partial class BlockRegistry : Node
         log.IsAxisOrientedLog = true;
         log.Drops = new[] { "oak_log" };
         Register(log);
+
+        // Oak log pile: the editable multi-cuboid source model is loaded by Chunk.
+        var oakLogPile = new BlockResource();
+        oakLogPile.BlockId = "oak_log_pile";
+        oakLogPile.DisplayName = "Oak Log Pile";
+        oakLogPile.IsSolid = true;
+        oakLogPile.CanChisel = false;
+        oakLogPile.Hardness = 1.0f;
+        oakLogPile.IsFlammable = true;
+        oakLogPile.IsCustomShape = true;
+        oakLogPile.CustomShapeSize = Vector3.One;
+        oakLogPile.CustomModelPath = "res://Assets/Models/Custom/oakpile.json";
+        oakLogPile.TextureTop = oakLogTopTex;
+        oakLogPile.TextureSide = oakLogSideTex;
+        oakLogPile.TextureBottom = oakLogTopTex;
+        oakLogPile.Drops = new[] { "oak_log" };
+        Register(oakLogPile);
 
         // ============================================================
         // SMALL LOG MATERIALS
@@ -675,37 +686,6 @@ Register(root);
         beefaloGrass.IsCross = true; beefaloGrass.CrossHeight = 2f; beefaloGrass.Hardness = 0f;
         beefaloGrass.TextureTop = beefaloGrassTex; beefaloGrass.TextureSide = beefaloGrassTex; beefaloGrass.TextureBottom = beefaloGrassTex;
         Register(beefaloGrass);
-
-        // Ore Hint Rocks
-        var rockFlint = new BlockResource();
-        rockFlint.BlockId = "rock_flint"; rockFlint.DisplayName = "Flint";
-        rockFlint.IsSolid = false; rockFlint.CanChisel = false; rockFlint.IsTransparent = true; rockFlint.IsFlatGround = true; rockFlint.IsThinItem = true; rockFlint.Hardness = 0f;
-        rockFlint.TextureTop = rockFlintTex; rockFlint.TextureSide = rockFlintTex; rockFlint.TextureBottom = rockFlintTex;
-        Register(rockFlint);
-
-        var rockCoal = new BlockResource();
-        rockCoal.BlockId = "rock_coal"; rockCoal.DisplayName = "Coal Bit";
-        rockCoal.IsSolid = false; rockCoal.CanChisel = false; rockCoal.IsTransparent = true; rockCoal.IsFlatGround = true; rockCoal.IsThinItem = true; rockCoal.Hardness = 0f;
-        rockCoal.TextureTop = rockCoalTex; rockCoal.TextureSide = rockCoalTex; rockCoal.TextureBottom = rockCoalTex;
-        Register(rockCoal);
-
-        var rockIron = new BlockResource();
-        rockIron.BlockId = "rock_iron"; rockIron.DisplayName = "Iron Bit";
-        rockIron.IsSolid = false; rockIron.CanChisel = false; rockIron.IsTransparent = true; rockIron.IsFlatGround = true; rockIron.IsThinItem = true; rockIron.Hardness = 0f;
-        rockIron.TextureTop = rockIronTex; rockIron.TextureSide = rockIronTex; rockIron.TextureBottom = rockIronTex;
-        Register(rockIron);
-
-        var rockTin = new BlockResource();
-        rockTin.BlockId = "rock_tin"; rockTin.DisplayName = "Tin Bit";
-        rockTin.IsSolid = false; rockTin.CanChisel = false; rockTin.IsTransparent = true; rockTin.IsFlatGround = true; rockTin.IsThinItem = true; rockTin.Hardness = 0f;
-        rockTin.TextureTop = rockTinTex; rockTin.TextureSide = rockTinTex; rockTin.TextureBottom = rockTinTex;
-        Register(rockTin);
-
-        var rockCopper = new BlockResource();
-        rockCopper.BlockId = "rock_copper"; rockCopper.DisplayName = "Copper Bit";
-        rockCopper.IsSolid = false; rockCopper.CanChisel = false; rockCopper.IsTransparent = true; rockCopper.IsFlatGround = true; rockCopper.IsThinItem = true; rockCopper.Hardness = 0f;
-        rockCopper.TextureTop = rockCopperTex; rockCopper.TextureSide = rockCopperTex; rockCopper.TextureBottom = rockCopperTex;
-        Register(rockCopper);
 
         // ---- Geology Layer rocks ----
 

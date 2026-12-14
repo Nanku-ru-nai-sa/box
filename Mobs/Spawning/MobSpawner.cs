@@ -50,6 +50,11 @@ public partial class MobSpawner : Node3D
     private string[] DaytimeDefinitionPaths =
         Array.Empty<string>();
 
+    // Only definitions with spawning.enabled participate in the automatic pool.
+    // Disabled definitions remain available to explicit spawn commands.
+    private string[] SpawnableDefinitionPaths =
+        Array.Empty<string>();
+
     private readonly Dictionary<string, MobDefinition> _definitionCache =
         new Dictionary<string, MobDefinition>();
 
@@ -298,6 +303,7 @@ public partial class MobSpawner : Node3D
     private void BuildDefinitionCache()
     {
         var daytime = new List<string>();
+        var spawnable = new List<string>();
 
         foreach (string path in DefinitionPaths)
         {
@@ -315,14 +321,21 @@ public partial class MobSpawner : Node3D
                     StringComparison.OrdinalIgnoreCase
                 );
 
-            if (!hostile)
-                daytime.Add(path);
+            if (definition.spawning != null && definition.spawning.enabled)
+            {
+                spawnable.Add(path);
+
+                if (!hostile)
+                    daytime.Add(path);
+            }
         }
 
+        SpawnableDefinitionPaths = spawnable.ToArray();
         DaytimeDefinitionPaths = daytime.ToArray();
 
         GD.Print(
             $"[MobSpawner] Cached {_definitionCache.Count} mob definitions; " +
+            $"{SpawnableDefinitionPaths.Length} are enabled for natural spawning, " +
             $"{DaytimeDefinitionPaths.Length} are eligible during daytime."
         );
     }
@@ -331,7 +344,7 @@ public partial class MobSpawner : Node3D
     {
         bool isNight = IsDarkForHostileSpawn();
         string[] eligiblePaths = isNight
-            ? DefinitionPaths
+            ? SpawnableDefinitionPaths
             : DaytimeDefinitionPaths;
 
         if (eligiblePaths == null || eligiblePaths.Length == 0)

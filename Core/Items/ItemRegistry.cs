@@ -79,6 +79,23 @@ public partial class ItemRegistry : Node
             oakDoorItem.Icon = ResourceLoader.Load<Texture2D>(oakDoorItemIconPath);
         }
 
+        // Give the oak-specific small log stages the matching crafting icons.
+        foreach (var stage in new[]
+        {
+            ("oak_twig", "twig.png", "Oak Twig"),
+            ("oak_tiny_log", "tiny_log.png", "Oak Tiny Log"),
+            ("oak_small_log", "small_log.png", "Oak Small Log")
+        })
+        {
+            if (!_items.TryGetValue(stage.Item1, out ItemResource stageItem))
+                continue;
+
+            stageItem.DisplayName = stage.Item3;
+            string stageIconPath = $"res://Assets/Textures/Items/stick/{stage.Item2}";
+            if (ResourceLoader.Exists(stageIconPath))
+                stageItem.Icon = ResourceLoader.Load<Texture2D>(stageIconPath);
+        }
+
         foreach (string id in ItemCatalog.GetAllItemIds())
         {
             if (_items.ContainsKey(id)) continue;

@@ -3606,6 +3606,13 @@ public override void _UnhandledInput(InputEvent @event)
             // Right mouse: harvest special mature crops, mount, interact, or place.
             if (mb.ButtonIndex == MouseButton.Right && mb.Pressed)
             {
+                // Right-clicking a placed bomb detonates it immediately.
+                if (TryDetonateBombAtCrosshair())
+                {
+                    _isPlacing = false;
+                    return;
+                }
+
                 // The builder's wand uses the block under the crosshair as
                 // its template and must take priority over normal interactions.
                 if (_selectedBlockId == "wand")
@@ -3613,6 +3620,12 @@ public override void _UnhandledInput(InputEvent @event)
                     _isPlacing = false;
                     TryPlaceBlock();
                     _placeTimer = 0f;
+                    return;
+                }
+
+                if (TryInteractOakLogPile())
+                {
+                    _isPlacing = false;
                     return;
                 }
 
