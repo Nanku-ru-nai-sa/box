@@ -1312,7 +1312,7 @@ void fragment() {
                                 x,
                                 y,
                                 z,
-                                0.9f
+                                1.3f
                             );
                         }
 
@@ -1827,6 +1827,41 @@ private void AddCustomModelQuad(
     surface.SetUV(uvs[3]); surface.AddVertex(vertices[3]);
 }
 
+private static void GetCampfireSlotCenter(int slot, int pileCount, out float centerX, out float centerZ)
+{
+    int topLayer = Mathf.Max(0, Mathf.CeilToInt(pileCount / 2f) - 1);
+    bool topLogsRunAlongX = (topLayer % 2) == 1;
+
+    if ((pileCount % 2) != 0)
+    {
+        // With a partially filled top layer, keep all four items in a row
+        // along the single exposed log rather than floating between logs.
+        float[] alongLog = { 0.16f, 0.39f, 0.61f, 0.84f };
+        if (topLogsRunAlongX)
+        {
+            centerX = alongLog[Mathf.Clamp(slot, 0, 3)];
+            centerZ = 0.1875f;
+        }
+        else
+        {
+            centerX = 0.1875f;
+            centerZ = alongLog[Mathf.Clamp(slot, 0, 3)];
+        }
+        return;
+    }
+
+    if (topLogsRunAlongX)
+    {
+        centerX = (slot % 2) == 0 ? 0.25f : 0.75f;
+        centerZ = (slot / 2) == 0 ? 0.1875f : 0.8125f;
+    }
+    else
+    {
+        centerX = (slot / 2) == 0 ? 0.1875f : 0.8125f;
+        centerZ = (slot % 2) == 0 ? 0.25f : 0.75f;
+    }
+}
+
 private void AddCampfireFoodFaces(
     Dictionary<Texture2D, SurfaceTool> surfaces,
     BlockState block,
@@ -1862,9 +1897,10 @@ private void AddCampfireFoodFaces(
         if (icon == null)
             continue;
 
-        float centerX = x + ((slot % 2) == 0 ? 0.34f : 0.66f);
-        float centerZ = z + ((slot / 2) == 0 ? 0.34f : 0.66f);
-        const float halfSize = 0.095f;
+        GetCampfireSlotCenter(slot, pileCount, out float offsetX, out float offsetZ);
+        float centerX = x + offsetX;
+        float centerZ = z + offsetZ;
+        const float halfSize = 0.075f;
 
         Vector3 v0 = new(centerX - halfSize, topY, centerZ - halfSize);
         Vector3 v1 = new(centerX - halfSize, topY, centerZ + halfSize);
