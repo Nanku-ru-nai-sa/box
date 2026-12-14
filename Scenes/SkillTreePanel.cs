@@ -49,7 +49,6 @@ public partial class SkillTreePanel : Panel
         // The four framed trees fill the exact horizontal space between the
         // equipment panel (when switched to Skill Trees) and the BA Points panel.
         // Each frame keeps a five-pixel visible gap between the slot edges and the inside edge of its 2px border.
-        float contentWidth = (TreeWidth + FrameOutset * 2f) * 4f + FrameGap * 3f;
 
         AnchorLeft = 0.5f;
         AnchorRight = 0.5f;
