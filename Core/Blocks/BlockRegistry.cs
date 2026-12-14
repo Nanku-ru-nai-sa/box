@@ -424,7 +424,6 @@ public partial class BlockRegistry : Node
         fire.IsSolid = false;
         fire.CanChisel = false;
         fire.IsTransparent = true;
-        fire.IsCross = true; // Enables the invisible plant-style selection target.
         fire.IsFire = true;
         fire.CanHaveFeatures = false;
         fire.GrassCanGrow = false;
