@@ -1306,13 +1306,12 @@ void fragment() {
                         if (block.BlockId == "oak_log_pile" && block.HasFeature("oakpile:lit"))
                         {
                             Texture2D campfireTexture = BlockRegistry.Instance?.GetBlock("fire")?.TextureSide;
-                            AddCrossTextureFaces(
+                            AddCampfireCrossFlames(
                                 cutoutSurfaces,
                                 campfireTexture,
                                 x,
                                 y,
-                                z,
-                                1.3f
+                                z
                             );
                         }
 
@@ -2393,6 +2392,34 @@ private void AddQuadCropped(
         surface.SetUV(new Vector2(0, 0)); surface.AddVertex(topLeft);
         surface.SetUV(new Vector2(1, 1)); surface.AddVertex(bottomRight);
         surface.SetUV(new Vector2(0, 1)); surface.AddVertex(bottomLeft);
+    }
+
+    private void AddCampfireCrossFlames(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        Texture2D texture,
+        int x,
+        int y,
+        int z)
+    {
+        if (texture == null)
+            return;
+
+        // Keep the campfire's crossed flame planes in the center of the
+        // logs, leaving the four outer log intersections clear for food.
+        SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
+        float baseY = y + 0.12f;
+        float topY = y + 1.3f;
+        float minX = x + 0.28f;
+        float maxX = x + 0.72f;
+        float minZ = z + 0.28f;
+        float maxZ = z + 0.72f;
+
+        AddFireQuad(surface,
+            new Vector3(minX, topY, minZ), new Vector3(maxX, topY, maxZ),
+            new Vector3(maxX, baseY, maxZ), new Vector3(minX, baseY, minZ));
+        AddFireQuad(surface,
+            new Vector3(maxX, topY, minZ), new Vector3(minX, topY, maxZ),
+            new Vector3(minX, baseY, maxZ), new Vector3(maxX, baseY, minZ));
     }
 
     private void AddCrossTextureFaces(
