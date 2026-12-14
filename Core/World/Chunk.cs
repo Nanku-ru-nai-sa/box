@@ -14,6 +14,9 @@ public partial class Chunk : Node3D
     private static readonly Dictionary<Texture2D, StandardMaterial3D> _solidMaterialCache = new();
     private static readonly Dictionary<Texture2D, StandardMaterial3D> _transparentMaterialCache = new();
     private static readonly Dictionary<Texture2D, StandardMaterial3D> _cutoutMaterialCache = new();
+    private static readonly Dictionary<Texture2D, ShaderMaterial> _animatedMaterialCache = new();
+    private static readonly HashSet<Texture2D> _checkedAnimationTextures = new();
+    private static Shader _animationShader;
     private static StandardMaterial3D _solidFallbackMaterial;
     private static StandardMaterial3D _transparentFallbackMaterial;
     private static StandardMaterial3D _cutoutFallbackMaterial;
@@ -800,7 +803,7 @@ public partial class Chunk : Node3D
         if (state.IsAir() || resource == null)
             return false;
 
-        if (resource.IsLiquid || resource.IsCross || resource.IsFlatGround)
+        if (resource.IsLiquid || resource.IsCross || resource.IsFlatGround || resource.IsFire)
             return false;
 
         if (resource.IsCustomShape)
@@ -817,6 +820,7 @@ public partial class Chunk : Node3D
         return (resource.IsLiquid && resource.IsLiquidSource) ||
                resource.IsCross ||
                resource.IsFlatGround ||
+               resource.IsFire ||
                (resource.IsCustomShape && !resource.IsSolid);
     }
 
@@ -1010,6 +1014,86 @@ public partial class Chunk : Node3D
         );
     }
 
+    // Animated textures use a vertical frame strip and a companion .mcmeta
+    // file. The same renderer can animate any future block/plant texture that
+    // supplies this note; no per-texture animation code is needed.
+    private static ShaderMaterial GetAnimatedMaterial(Texture2D texture)
+    {
+        if (texture == null || string.IsNullOrEmpty(texture.ResourcePath))
+            return null;
+
+        if (_animatedMaterialCache.TryGetValue(texture, out ShaderMaterial cached))
+            return cached;
+
+        if (_checkedAnimationTextures.Contains(texture))
+            return null;
+
+        _checkedAnimationTextures.Add(texture);
+        string metadataPath = texture.ResourcePath + ".mcmeta";
+        if (!FileAccess.FileExists(metadataPath))
+            return null;
+
+        int frameCount = Mathf.Max(1, texture.GetHeight() / Mathf.Max(1, texture.GetWidth()));
+        int frameTimeTicks = 2;
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(FileAccess.GetFileAsString(metadataPath));
+            JsonElement root = document.RootElement;
+            JsonElement animation = root.TryGetProperty("animation", out JsonElement value)
+                ? value
+                : root;
+
+            if (animation.TryGetProperty("frames", out JsonElement frames) &&
+                frames.TryGetInt32(out int configuredFrames))
+                frameCount = Mathf.Clamp(configuredFrames, 1, 256);
+            else if (animation.TryGetProperty("frame_count", out frames) &&
+                     frames.TryGetInt32(out configuredFrames))
+                frameCount = Mathf.Clamp(configuredFrames, 1, 256);
+
+            if (animation.TryGetProperty("frametime", out JsonElement frametime) &&
+                frametime.TryGetInt32(out int configuredTime))
+                frameTimeTicks = Mathf.Clamp(configuredTime, 1, 200);
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"[Chunk] Could not read animation metadata '{metadataPath}': {e.Message}");
+        }
+
+        _animationShader ??= new Shader
+        {
+            Code = @"shader_type spatial;
+render_mode blend_mix, cull_disabled, unshaded;
+
+uniform sampler2D frame_texture : source_color, filter_nearest, repeat_disable;
+uniform int frame_count = 6;
+uniform float frame_duration = 0.1;
+
+void fragment() {
+    float safe_count = max(float(frame_count), 1.0);
+    float frame_index = mod(floor(TIME / max(frame_duration, 0.001)), safe_count);
+    vec2 frame_uv = UV;
+    frame_uv.y = (UV.y + frame_index) / safe_count;
+    vec4 frame_color = texture(frame_texture, frame_uv);
+    if (frame_color.a <= 0.01) {
+        discard;
+    }
+    ALBEDO = frame_color.rgb;
+    EMISSION = frame_color.rgb * 0.35;
+    ALPHA = frame_color.a;
+}"
+        };
+
+        var material = new ShaderMaterial { Shader = _animationShader };
+        material.SetShaderParameter("frame_texture", texture);
+        material.SetShaderParameter("frame_count", frameCount);
+        // Minecraft-style frametime is measured in 20 Hz game ticks.
+        material.SetShaderParameter("frame_duration", frameTimeTicks / 20.0f);
+        _animatedMaterialCache[texture] = material;
+        GD.Print($"[Chunk] Animated texture '{texture.ResourcePath}': {frameCount} frames, {frameTimeTicks} ticks/frame.");
+        return material;
+    }
+
     public void BuildMesh()
     {
         var solidSurfaces =
@@ -1095,6 +1179,24 @@ public partial class Chunk : Node3D
                                 y,
                                 z
                             );
+                            hasPlantTargets = true;
+                        }
+                    }
+                    else if (resource.IsFire)
+                    {
+                        AddFireFaces(
+                            cutoutSurfaces,
+                            resource.TextureSide ?? resource.TextureTop,
+                            x,
+                            y,
+                            z,
+                            resource.CrossHeight
+                        );
+
+                        // Fire is non-solid but remains selectable/breakable.
+                        if (rebuildCollision)
+                        {
+                            AddPlantTargetCube(plantTargetSurface, x, y, z);
                             hasPlantTargets = true;
                         }
                     }
@@ -1273,7 +1375,10 @@ public partial class Chunk : Node3D
 
             int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
-                arrayMesh.SurfaceSetMaterial(surfIdx, GetCutoutMaterial(kvp.Key));
+                arrayMesh.SurfaceSetMaterial(
+                    surfIdx,
+                    GetAnimatedMaterial(kvp.Key) as Material ?? GetCutoutMaterial(kvp.Key)
+                );
         }
 
         foreach (var kvp in solidSurfaces)
@@ -1285,7 +1390,10 @@ public partial class Chunk : Node3D
 
             int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
-                arrayMesh.SurfaceSetMaterial(surfIdx, GetSolidMaterial(kvp.Key));
+                arrayMesh.SurfaceSetMaterial(
+                    surfIdx,
+                    GetAnimatedMaterial(kvp.Key) as Material ?? GetSolidMaterial(kvp.Key)
+                );
         }
 
         foreach (var kvp in transparentSurfaces)
@@ -1295,7 +1403,10 @@ public partial class Chunk : Node3D
 
             int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
-                arrayMesh.SurfaceSetMaterial(surfIdx, GetTransparentMaterial(kvp.Key));
+                arrayMesh.SurfaceSetMaterial(
+                    surfIdx,
+                    GetAnimatedMaterial(kvp.Key) as Material ?? GetTransparentMaterial(kvp.Key)
+                );
         }
 
         _meshInstance.Mesh = arrayMesh.GetSurfaceCount() > 0
@@ -2113,6 +2224,55 @@ private void AddQuadCropped(
     {
         Texture2D tex = resource.TextureSide ?? resource.TextureTop;
         AddCrossTextureFaces(surfaces, tex, x, y, z, resource.CrossHeight);
+    }
+
+    // Fire combines four vertical perimeter planes with the familiar crossed
+    // plant planes. The animated shader preserves every PNG alpha pixel.
+    private void AddFireFaces(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        Texture2D texture,
+        int x,
+        int y,
+        int z,
+        float fireHeight)
+    {
+        if (texture == null)
+            return;
+
+        float topY = y + Mathf.Max(1f, fireHeight);
+        SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
+
+        AddFireQuad(surface,
+            new Vector3(x, topY, z), new Vector3(x + 1, topY, z),
+            new Vector3(x + 1, y, z), new Vector3(x, y, z));
+        AddFireQuad(surface,
+            new Vector3(x + 1, topY, z + 1), new Vector3(x, topY, z + 1),
+            new Vector3(x, y, z + 1), new Vector3(x + 1, y, z + 1));
+        AddFireQuad(surface,
+            new Vector3(x, topY, z + 1), new Vector3(x, topY, z),
+            new Vector3(x, y, z), new Vector3(x, y, z + 1));
+        AddFireQuad(surface,
+            new Vector3(x + 1, topY, z), new Vector3(x + 1, topY, z + 1),
+            new Vector3(x + 1, y, z + 1), new Vector3(x + 1, y, z));
+
+        // Add the two diagonal planes on the same animated texture surface.
+        AddCrossTextureFaces(surfaces, texture, x, y, z, fireHeight);
+    }
+
+    private static void AddFireQuad(
+        SurfaceTool surface,
+        Vector3 topLeft,
+        Vector3 topRight,
+        Vector3 bottomRight,
+        Vector3 bottomLeft)
+    {
+        surface.SetUV(new Vector2(0, 0)); surface.AddVertex(topLeft);
+        surface.SetUV(new Vector2(1, 0)); surface.AddVertex(topRight);
+        surface.SetUV(new Vector2(1, 1)); surface.AddVertex(bottomRight);
+
+        surface.SetUV(new Vector2(0, 0)); surface.AddVertex(topLeft);
+        surface.SetUV(new Vector2(1, 1)); surface.AddVertex(bottomRight);
+        surface.SetUV(new Vector2(0, 1)); surface.AddVertex(bottomLeft);
     }
 
     private void AddCrossTextureFaces(

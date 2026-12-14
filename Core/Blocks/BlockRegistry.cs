@@ -35,6 +35,7 @@ public partial class BlockRegistry : Node
         // Load all textures
         var dirtTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/dirt.png");
         var torchTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/torch.png");
+        var fireTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Element/fire.png");
         if (torchTex == null)
         {
             GD.PrintErr(
@@ -413,6 +414,27 @@ public partial class BlockRegistry : Node
         torch.LightLevel = 14;
         torch.Drops = new[] { "torch" };
         Register(torch);
+
+        // Fire: animated transparent flame planes, both around the block
+        // perimeter and crossed through the center. Frame timing/count live
+        // beside the PNG in fire.png.mcmeta.
+        var fire = new BlockResource();
+        fire.BlockId = "fire";
+        fire.DisplayName = "Fire";
+        fire.IsSolid = false;
+        fire.CanChisel = false;
+        fire.IsTransparent = true;
+        fire.IsFire = true;
+        fire.CanHaveFeatures = false;
+        fire.GrassCanGrow = false;
+        fire.Hardness = 0.0f;
+        fire.LightLevel = 14;
+        fire.CrossHeight = 1.0f;
+        fire.TextureTop = fireTex;
+        fire.TextureSide = fireTex;
+        fire.TextureBottom = fireTex;
+        fire.Drops = new[] { "fire" };
+        Register(fire);
 
         // Tiny Log - 4x16x4 pixels
         var tinyLog = new BlockResource();

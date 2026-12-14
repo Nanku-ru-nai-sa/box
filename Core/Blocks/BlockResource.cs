@@ -42,6 +42,8 @@ public partial class BlockResource : Resource
     [Export] public bool IsFlammable { get; set; } = false;
 
     [Export] public bool IsCross { get; set; } = false;
+    // Fire uses animated transparent quads on the four block sides plus crossed planes.
+    [Export] public bool IsFire { get; set; } = false;
     [Export] public bool IsFlatGround { get; set; } = false;
     [Export] public bool IsThinItem { get; set; } = false;
 
