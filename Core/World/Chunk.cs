@@ -2409,10 +2409,10 @@ private void AddQuadCropped(
         SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
         float baseY = y + 0.12f;
         float topY = y + 1.3f;
-        float minX = x + 0.28f;
-        float maxX = x + 0.72f;
-        float minZ = z + 0.28f;
-        float maxZ = z + 0.72f;
+        float minX = x + 0.31f;
+        float maxX = x + 0.69f;
+        float minZ = z + 0.31f;
+        float maxZ = z + 0.69f;
 
         AddFireQuad(surface,
             new Vector3(minX, topY, minZ), new Vector3(maxX, topY, maxZ),
