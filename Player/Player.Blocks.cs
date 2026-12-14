@@ -1388,7 +1388,7 @@ else if (b.BlockId is "crate" or "barrel")
             return false;
 
         InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
-        if (hand == null || hand.IsEmpty ||
+        if (hand == null || hand.IsEmpty || RecipeManager.Instance == null ||
             !RecipeManager.Instance.TryGetCampfireCookingRecipe(hand.ItemId, out _, out _))
             return false;
 
