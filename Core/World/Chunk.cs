@@ -803,7 +803,7 @@ public partial class Chunk : Node3D
         if (state.IsAir() || resource == null)
             return false;
 
-        if (resource.IsLiquid || resource.IsCross || resource.IsFlatGround)
+        if (resource.IsLiquid || resource.IsCross || resource.IsFlatGround || resource.IsFire)
             return false;
 
         if (resource.IsCustomShape)
@@ -820,6 +820,7 @@ public partial class Chunk : Node3D
         return (resource.IsLiquid && resource.IsLiquidSource) ||
                resource.IsCross ||
                resource.IsFlatGround ||
+               resource.IsFire ||
                (resource.IsCustomShape && !resource.IsSolid);
     }
 
