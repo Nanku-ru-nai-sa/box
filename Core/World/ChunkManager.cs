@@ -3794,18 +3794,14 @@ public Vector3 GetWorldSpawnPosition()
     {
         target = Vector3I.Zero;
         string[] parts = value.Split(',');
-        return parts.Length == 3 &&
-               int.TryParse(parts[0], out int x) &&
-               int.TryParse(parts[1], out int y) &&
-               int.TryParse(parts[2], out int z) &&
-               Assign();
+        if (parts.Length != 3 ||
+            !int.TryParse(parts[0], out int x) ||
+            !int.TryParse(parts[1], out int y) ||
+            !int.TryParse(parts[2], out int z))
+            return false;
 
-        bool Assign()
-        {
-            target = new Vector3I(
-                int.Parse(parts[0]), int.Parse(parts[1]), int.Parse(parts[2]));
-            return true;
-        }
+        target = new Vector3I(x, y, z);
+        return true;
     }
 
     private void ProcessNormalFireSpreadTick()
