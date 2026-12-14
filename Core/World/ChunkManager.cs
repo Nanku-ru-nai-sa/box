@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Diagnostics;
 
 public enum WorldGenType { Normal, Flat, SkyIslands, OneBlock, ChunkTest9x9 }
@@ -66,6 +67,16 @@ public partial class ChunkManager : Node3D
     private readonly HashSet<Chunk> _urgentChunkMeshRebuildSet = new();
     private readonly Queue<Chunk> _chunkMeshRebuildQueue = new();
     private readonly HashSet<Chunk> _chunkMeshRebuildSet = new();
+
+    // Only active fire/campfire cells are simulated; we never scan every
+    // voxel in every loaded chunk looking for them.
+    private readonly HashSet<Vector3I> _activeFirePositions = new();
+    private readonly HashSet<Vector3I> _activeCampfirePositions = new();
+    private readonly Dictionary<Vector3I, int> _fireAges = new();
+    private float _fireTickAccumulator;
+    private float _campfireCookAccumulator;
+    private const float FireSpreadTickSeconds = 2.5f;
+    private const float CampfireCookTickSeconds = 1.0f;
     // Guaranteed-air chunks are tracked as coordinates only. This avoids
     // allocating thousands of empty Chunk nodes, voxel arrays, meshes and
     // collision bodies while exploring normal/flat/one-block worlds.
@@ -509,6 +520,8 @@ public partial class ChunkManager : Node3D
         }
 
         WrapPlayerAndWorldScene();
+
+        ProcessFireAndCampfireTicks((float)delta);
 
         // Keep the chunk window centered on the player. New chunks are
         // prioritized by distance, so the player can keep moving while the
@@ -1172,7 +1185,17 @@ public Vector2? LoadPlayerLook()
         }
 
         if (mods.Count > 0)
+        {
             chunk.ApplyModifications(mods);
+            foreach (var entry in mods)
+            {
+                Vector3I worldPos = new(
+                    chunkPos.X * Chunk.SIZE + entry.Key.X,
+                    chunkPos.Y * Chunk.HEIGHT + entry.Key.Y,
+                    chunkPos.Z * Chunk.SIZE + entry.Key.Z);
+                TrackFireAndCampfireState(worldPos, BlockState.Air, entry.Value);
+            }
+        }
     }
 
     private static int PositiveModulo(int value, int modulus)
@@ -3656,7 +3679,284 @@ public Vector3 GetWorldSpawnPosition()
         int localY = worldPos.Y - chunkPos.Y * Chunk.HEIGHT;
         int localZ = worldPos.Z - chunkPos.Z * Chunk.SIZE;
 
+        BlockState previous = chunk.GetBlock(localX, localY, localZ);
         chunk.SetBlock(localX, localY, localZ, state);
+        TrackFireAndCampfireState(worldPos, previous, state);
+    }
+
+    private void TrackFireAndCampfireState(Vector3I worldPos, BlockState previous, BlockState next)
+    {
+        if (next.BlockId == "fire")
+        {
+            _activeFirePositions.Add(worldPos);
+            if (previous.BlockId != "fire" || !_fireAges.ContainsKey(worldPos))
+                _fireAges[worldPos] = 0;
+        }
+        else
+        {
+            _activeFirePositions.Remove(worldPos);
+            _fireAges.Remove(worldPos);
+        }
+
+        if (next.BlockId == "oak_log_pile" && next.HasFeature("oakpile:lit"))
+            _activeCampfirePositions.Add(worldPos);
+        else
+            _activeCampfirePositions.Remove(worldPos);
+    }
+
+    private void ProcessFireAndCampfireTicks(float delta)
+    {
+        _fireTickAccumulator += delta;
+        while (_fireTickAccumulator >= FireSpreadTickSeconds)
+        {
+            _fireTickAccumulator -= FireSpreadTickSeconds;
+            ProcessNormalFireSpreadTick();
+        }
+
+        _campfireCookAccumulator += delta;
+        while (_campfireCookAccumulator >= CampfireCookTickSeconds)
+        {
+            _campfireCookAccumulator -= CampfireCookTickSeconds;
+            ProcessCampfireCookingTick(CampfireCookTickSeconds);
+        }
+    }
+
+    private static bool TryGetFeatureValue(BlockState state, string prefix, out string value)
+    {
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+            {
+                if (feature != null && feature.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    value = feature.Substring(prefix.Length);
+                    return true;
+                }
+            }
+        }
+
+        value = "";
+        return false;
+    }
+
+    private static void SetFeatureValue(ref BlockState state, string prefix, string value)
+    {
+        var features = new List<string>();
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+                if (feature == null || !feature.StartsWith(prefix, StringComparison.Ordinal))
+                    features.Add(feature);
+        }
+        features.Add(prefix + value);
+        state.Features = features.ToArray();
+    }
+
+    private static void RemoveFeatureByPrefix(ref BlockState state, string prefix)
+    {
+        if (state.Features == null)
+            return;
+        var features = new List<string>();
+        foreach (string feature in state.Features)
+            if (feature == null || !feature.StartsWith(prefix, StringComparison.Ordinal))
+                features.Add(feature);
+        state.Features = features.ToArray();
+    }
+
+    private static bool IsFireFlammable(BlockState state)
+    {
+        if (state.IsAir() || state.BlockId == "fire" || state.BlockId == "bedrock")
+            return false;
+        if (state.BlockId == "oak_log_pile" && state.HasFeature("oakpile:lit"))
+            return false;
+        return BlockRegistry.Instance?.GetBlock(state.BlockId)?.IsFlammable == true;
+    }
+
+    private Vector3I FindFireCellBesideFlammableBlock(Vector3I target)
+    {
+        Vector3I[] candidates =
+        {
+            target + Vector3I.Up,
+            target + Vector3I.Left,
+            target + Vector3I.Right,
+            target + new Vector3I(0, 0, -1),
+            target + new Vector3I(0, 0, 1)
+        };
+
+        foreach (Vector3I candidate in candidates)
+            if (GetBlockAtWorld(candidate).IsAir())
+                return candidate;
+
+        return new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+    }
+
+    private static bool TryParseFireTarget(string value, out Vector3I target)
+    {
+        target = Vector3I.Zero;
+        string[] parts = value.Split(',');
+        return parts.Length == 3 &&
+               int.TryParse(parts[0], out int x) &&
+               int.TryParse(parts[1], out int y) &&
+               int.TryParse(parts[2], out int z) &&
+               Assign();
+
+        bool Assign()
+        {
+            target = new Vector3I(
+                int.Parse(parts[0]), int.Parse(parts[1]), int.Parse(parts[2]));
+            return true;
+        }
+    }
+
+    private void ProcessNormalFireSpreadTick()
+    {
+        if (_activeFirePositions.Count == 0)
+            return;
+
+        var fires = new List<Vector3I>(_activeFirePositions);
+        foreach (Vector3I firePos in fires)
+        {
+            BlockState fire = GetBlockAtWorld(firePos);
+            if (fire.BlockId != "fire")
+            {
+                _activeFirePositions.Remove(firePos);
+                _fireAges.Remove(firePos);
+                continue;
+            }
+
+            int age = _fireAges.TryGetValue(firePos, out int previousAge)
+                ? previousAge + 1
+                : 1;
+            _fireAges[firePos] = age;
+
+            bool changedFireFeatures = false;
+            if (age >= 2 && TryGetFeatureValue(fire, "fire:burn=", out string burnValue) &&
+                TryParseFireTarget(burnValue, out Vector3I burnTarget))
+            {
+                BlockState targetBlock = GetBlockAtWorld(burnTarget);
+                if (IsFireFlammable(targetBlock))
+                    SetBlockAtWorld(burnTarget, BlockState.Air);
+                RemoveFeatureByPrefix(ref fire, "fire:burn=");
+                changedFireFeatures = true;
+            }
+
+            bool hasNearbyFuel = false;
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 3; dy++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                if (dx == 0 && dy == 0 && dz == 0)
+                    continue;
+
+                Vector3I targetPos = firePos + new Vector3I(dx, dy, dz);
+                BlockState targetBlock = GetBlockAtWorld(targetPos);
+                if (!IsFireFlammable(targetBlock))
+                    continue;
+
+                hasNearbyFuel = true;
+                // Minecraft's normal fire updates every 1.5-2 seconds.
+                // Box checks every 2.5 seconds and uses a modest ignition
+                // chance so fires travel a little more slowly.
+                if (GD.Randf() > 0.14f)
+                    continue;
+
+                Vector3I newFirePos = FindFireCellBesideFlammableBlock(targetPos);
+                if (newFirePos.X == int.MinValue || newFirePos == firePos)
+                    continue;
+
+                if (!GetBlockAtWorld(newFirePos).IsAir())
+                    continue;
+
+                var newFire = new BlockState("fire");
+                newFire.AddFeature("fire:age=0");
+                newFire.AddFeature($"fire:burn={targetPos.X},{targetPos.Y},{targetPos.Z}");
+                SetBlockAtWorld(newFirePos, newFire);
+            }
+
+            // Fire on its own over non-flammable ground dies out after a
+            // short while. Fire next to wood/leaves remains active and spreads.
+            if (!hasNearbyFuel && age >= 2 && (age >= 5 || GD.Randf() < 0.5f))
+            {
+                SetBlockAtWorld(firePos, BlockState.Air);
+                continue;
+            }
+
+            if (changedFireFeatures)
+                SetBlockAtWorld(firePos, fire);
+        }
+    }
+
+    private static int GetOakPileLogCount(BlockState pile)
+    {
+        if (TryGetFeatureValue(pile, "oakpile:count=", out string countText) &&
+            int.TryParse(countText, out int count))
+            return Mathf.Clamp(count, 0, 8);
+        return 8;
+    }
+
+    private void ProcessCampfireCookingTick(float elapsedSeconds)
+    {
+        if (_activeCampfirePositions.Count == 0)
+            return;
+
+        var campfires = new List<Vector3I>(_activeCampfirePositions);
+        foreach (Vector3I campfirePos in campfires)
+        {
+            BlockState pile = GetBlockAtWorld(campfirePos);
+            if (pile.BlockId != "oak_log_pile" || !pile.HasFeature("oakpile:lit"))
+            {
+                _activeCampfirePositions.Remove(campfirePos);
+                continue;
+            }
+
+            bool changed = false;
+            var completed = new List<(int Slot, string ResultId)>();
+            for (int slot = 0; slot < 4; slot++)
+            {
+                string slotPrefix = $"campfire:slot{slot}=";
+                if (!TryGetFeatureValue(pile, slotPrefix, out string inputId))
+                    continue;
+
+                if (!RecipeManager.Instance.TryGetCampfireCookingRecipe(
+                    inputId, out string resultId, out float cookTimeSeconds))
+                    continue;
+
+                string timePrefix = $"campfire:time{slot}=";
+                float elapsed = 0f;
+                if (TryGetFeatureValue(pile, timePrefix, out string timeText))
+                    float.TryParse(timeText, NumberStyles.Float, CultureInfo.InvariantCulture, out elapsed);
+
+                elapsed += elapsedSeconds;
+                if (elapsed >= cookTimeSeconds)
+                {
+                    RemoveFeatureByPrefix(ref pile, slotPrefix);
+                    RemoveFeatureByPrefix(ref pile, timePrefix);
+                    completed.Add((slot, resultId));
+                }
+                else
+                {
+                    SetFeatureValue(ref pile, timePrefix,
+                        elapsed.ToString("0.###", CultureInfo.InvariantCulture));
+                }
+                changed = true;
+            }
+
+            if (changed)
+                SetBlockAtWorld(campfirePos, pile);
+
+            foreach (var cooked in completed)
+            {
+                int topPixels = Mathf.CeilToInt(GetOakPileLogCount(pile) / 2f) * 4;
+                float x = (cooked.Slot % 2) == 0 ? 0.34f : 0.66f;
+                float z = (cooked.Slot / 2) == 0 ? 0.34f : 0.66f;
+                Vector3 dropPosition = new(
+                    campfirePos.X + x,
+                    campfirePos.Y + topPixels / 16f + 0.16f,
+                    campfirePos.Z + z);
+                if (_player is Player player && GodotObject.IsInstanceValid(player))
+                    player.SpawnCampfireCookedDrop(cooked.ResultId, dropPosition, cooked.Slot);
+            }
+        }
     }
 
     // Used for organic/natural block changes (e.g. grass spreading across
