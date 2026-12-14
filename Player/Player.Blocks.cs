@@ -1022,6 +1022,16 @@ else if (b.BlockId is "crate" or "barrel")
                 Mathf.FloorToInt(tPos.Z)
             );
 
+        // Fire is a transient effect rather than a mined block: remove it
+        // immediately on the first hit and never produce a fire item drop.
+        if (b.BlockId == "fire")
+        {
+            chunk.SetBlock(bx, by, bz, BlockState.Air);
+            _worldStats?.RecordBlockBroken();
+            ResetBreak();
+            return;
+        }
+
         if (blockWorldPos != _breakTargetBlock ||
             b.BlockId != _breakTargetBlockId)
         {
