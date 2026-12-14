@@ -3891,6 +3891,39 @@ public Vector3 GetWorldSpawnPosition()
         return 8;
     }
 
+    private static void GetCampfireSlotCenter(int slot, int pileCount, out float centerX, out float centerZ)
+    {
+        int topLayer = Mathf.Max(0, Mathf.CeilToInt(pileCount / 2f) - 1);
+        bool topLogsRunAlongX = (topLayer % 2) == 1;
+
+        if ((pileCount % 2) != 0)
+        {
+            float[] alongLog = { 0.16f, 0.39f, 0.61f, 0.84f };
+            if (topLogsRunAlongX)
+            {
+                centerX = alongLog[Mathf.Clamp(slot, 0, 3)];
+                centerZ = 0.1875f;
+            }
+            else
+            {
+                centerX = 0.1875f;
+                centerZ = alongLog[Mathf.Clamp(slot, 0, 3)];
+            }
+            return;
+        }
+
+        if (topLogsRunAlongX)
+        {
+            centerX = (slot % 2) == 0 ? 0.25f : 0.75f;
+            centerZ = (slot / 2) == 0 ? 0.1875f : 0.8125f;
+        }
+        else
+        {
+            centerX = (slot / 2) == 0 ? 0.1875f : 0.8125f;
+            centerZ = (slot % 2) == 0 ? 0.25f : 0.75f;
+        }
+    }
+
     private void ProcessCampfireCookingTick(float elapsedSeconds)
     {
         if (_activeCampfirePositions.Count == 0 || RecipeManager.Instance == null)
@@ -3914,8 +3947,9 @@ public Vector3 GetWorldSpawnPosition()
                 if (!TryGetFeatureValue(pile, slotPrefix, out string inputId))
                     continue;
 
-                if (!RecipeManager.Instance.TryGetCampfireCookingRecipe(
-                    inputId, out string resultId, out float cookTimeSeconds))
+                if (RecipeManager.Instance == null ||
+                    !RecipeManager.Instance.TryGetCampfireCookingRecipe(
+                        inputId, out string resultId, out float cookTimeSeconds))
                     continue;
 
                 string timePrefix = $"campfire:time{slot}=";
@@ -3943,9 +3977,9 @@ public Vector3 GetWorldSpawnPosition()
 
             foreach (var cooked in completed)
             {
-                int topPixels = Mathf.CeilToInt(GetOakPileLogCount(pile) / 2f) * 4;
-                float x = (cooked.Slot % 2) == 0 ? 0.34f : 0.66f;
-                float z = (cooked.Slot / 2) == 0 ? 0.34f : 0.66f;
+                int pileCount = GetOakPileLogCount(pile);
+                int topPixels = Mathf.CeilToInt(pileCount / 2f) * 4;
+                GetCampfireSlotCenter(cooked.Slot, pileCount, out float x, out float z);
                 Vector3 dropPosition = new(
                     campfirePos.X + x,
                     campfirePos.Y + topPixels / 16f + 0.16f,
