@@ -1886,7 +1886,7 @@ private void AddCampfireFoodFaces(
         float centerX = x + offsetX;
         float centerZ = z + offsetZ;
         float topY = y + GetCampfireSlotTopPixels(slot, pileCount) / 16f + 0.012f;
-        const float halfSize = 0.075f;
+        const float halfSize = 0.11f;
 
         Vector3 v0 = new(centerX - halfSize, topY, centerZ - halfSize);
         Vector3 v1 = new(centerX - halfSize, topY, centerZ + halfSize);
