@@ -157,6 +157,7 @@ public partial class ItemRegistry : Node
         RegisterCopperOreCreativeItems();
         RegisterWand();
         RegisterLightSpeedShoes();
+        RegisterFireStarterItems();
     }
 
     // Make the basic flint-and-stick versions available to the normal
@@ -260,6 +261,34 @@ public partial class ItemRegistry : Node
             item.PlacesBlockId = "stone";
             _items[id] = item;
         }
+    }
+
+
+    private void RegisterFireStarterItems()
+    {
+        RegisterFireStarter("fire_plough", "Fire Plough", 3,
+            "A simple tool for starting fires.");
+        RegisterFireStarter("flint_charge", "Flint Charge", 32,
+            "A reusable flint fire starter.");
+    }
+
+    private void RegisterFireStarter(string id, string displayName, int durability, string description)
+    {
+        var item = new ItemResource();
+        item.ItemId = id;
+        item.DisplayName = displayName;
+        item.Description = description;
+        item.IsStackable = false;
+        item.MaxStackSize = 1;
+        item.HasDurability = true;
+        item.MaxDurability = durability;
+        item.CanIgnite = true;
+
+        string iconPath = $"res://Assets/Textures/Items/fires/{id}.png";
+        if (ResourceLoader.Exists(iconPath))
+            item.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
+        _items[id] = item;
     }
 
     private void RegisterWand()
