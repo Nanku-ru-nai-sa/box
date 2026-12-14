@@ -1442,7 +1442,7 @@ else if (b.BlockId is "crate" or "barrel")
 
         if (freeSlot < 0)
         {
-            ShowFeedback("All four cooking spots are occupied");
+            ShowFeedback("No open cooking spots");
             return true;
         }
 
