@@ -1389,7 +1389,10 @@ void fragment() {
 
             int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
-                arrayMesh.SurfaceSetMaterial(surfIdx, GetSolidMaterial(kvp.Key));
+                arrayMesh.SurfaceSetMaterial(
+                    surfIdx,
+                    GetAnimatedMaterial(kvp.Key) ?? GetSolidMaterial(kvp.Key)
+                );
         }
 
         foreach (var kvp in transparentSurfaces)
@@ -1399,7 +1402,10 @@ void fragment() {
 
             int surfIdx = arrayMesh.GetSurfaceCount() - 1;
             if (surfIdx >= 0)
-                arrayMesh.SurfaceSetMaterial(surfIdx, GetTransparentMaterial(kvp.Key));
+                arrayMesh.SurfaceSetMaterial(
+                    surfIdx,
+                    GetAnimatedMaterial(kvp.Key) ?? GetTransparentMaterial(kvp.Key)
+                );
         }
 
         _meshInstance.Mesh = arrayMesh.GetSurfaceCount() > 0
