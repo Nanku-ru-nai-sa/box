@@ -1827,39 +1827,28 @@ private void AddCustomModelQuad(
     surface.SetUV(uvs[3]); surface.AddVertex(vertices[3]);
 }
 
-private static void GetCampfireSlotCenter(int slot, int pileCount, out float centerX, out float centerZ)
+private static void GetCampfireSlotCenter(int slot, out float centerX, out float centerZ)
 {
-    int topLayer = Mathf.Max(0, Mathf.CeilToInt(pileCount / 2f) - 1);
-    bool topLogsRunAlongX = (topLayer % 2) == 1;
+    // Four fixed X/Z points sit over the intersections of the alternating
+    // log layers. Only their height changes as the pile gains or loses logs.
+    centerX = (slot % 2) == 0 ? 0.1875f : 0.8125f;
+    centerZ = (slot / 2) == 0 ? 0.1875f : 0.8125f;
+}
 
-    if ((pileCount % 2) != 0)
-    {
-        // With a partially filled top layer, keep all four items in a row
-        // along the single exposed log rather than floating between logs.
-        float[] alongLog = { 0.16f, 0.39f, 0.61f, 0.84f };
-        if (topLogsRunAlongX)
-        {
-            centerX = alongLog[Mathf.Clamp(slot, 0, 3)];
-            centerZ = 0.1875f;
-        }
-        else
-        {
-            centerX = 0.1875f;
-            centerZ = alongLog[Mathf.Clamp(slot, 0, 3)];
-        }
-        return;
-    }
+private static int GetCampfireSlotTopPixels(int slot, int pileCount)
+{
+    bool nearXLog = (slot % 2) == 0;
+    bool nearZLog = (slot / 2) == 0;
+    int topPixels = 4;
 
-    if (topLogsRunAlongX)
-    {
-        centerX = (slot % 2) == 0 ? 0.25f : 0.75f;
-        centerZ = (slot / 2) == 0 ? 0.1875f : 0.8125f;
-    }
-    else
-    {
-        centerX = (slot / 2) == 0 ? 0.1875f : 0.8125f;
-        centerZ = (slot % 2) == 0 ? 0.25f : 0.75f;
-    }
+    if (pileCount >= 3 && nearZLog) topPixels = 8;
+    if (pileCount >= 4) topPixels = 8;
+    if (pileCount >= 5 && nearXLog) topPixels = 12;
+    if (pileCount >= 6) topPixels = 12;
+    if (pileCount >= 7 && nearZLog) topPixels = 16;
+    if (pileCount >= 8) topPixels = 16;
+
+    return topPixels;
 }
 
 private void AddCampfireFoodFaces(
@@ -1872,10 +1861,6 @@ private void AddCampfireFoodFaces(
     int pileCount = GetOakLogPileCollisionCount(block);
     if (pileCount <= 0 || block.Features == null)
         return;
-
-    // Each pair of logs adds another 4-pixel layer. Odd partial counts
-    // still expose the top of their remaining log.
-    float topY = y + (Mathf.CeilToInt(pileCount / 2f) * 4f / 16f) + 0.012f;
 
     for (int slot = 0; slot < 4; slot++)
     {
@@ -1897,9 +1882,10 @@ private void AddCampfireFoodFaces(
         if (icon == null)
             continue;
 
-        GetCampfireSlotCenter(slot, pileCount, out float offsetX, out float offsetZ);
+        GetCampfireSlotCenter(slot, out float offsetX, out float offsetZ);
         float centerX = x + offsetX;
         float centerZ = z + offsetZ;
+        float topY = y + GetCampfireSlotTopPixels(slot, pileCount) / 16f + 0.012f;
         const float halfSize = 0.075f;
 
         Vector3 v0 = new(centerX - halfSize, topY, centerZ - halfSize);
