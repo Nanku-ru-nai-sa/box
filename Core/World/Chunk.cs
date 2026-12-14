@@ -1295,6 +1295,11 @@ void fragment() {
                             z
                         );
 
+                        // Cookable items sit on four small positions over
+                        // the top layer of the crossed logs.
+                        if (block.BlockId == "oak_log_pile")
+                            AddCampfireFoodFaces(cutoutSurfaces, block, x, y, z);
+
                         // A lit wood pile uses only the two crossed flame
                         // planes. The perimeter flames are reserved for a
                         // standalone fire block.
@@ -1820,6 +1825,60 @@ private void AddCustomModelQuad(
     surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
     surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
     surface.SetUV(uvs[3]); surface.AddVertex(vertices[3]);
+}
+
+private void AddCampfireFoodFaces(
+    Dictionary<Texture2D, SurfaceTool> surfaces,
+    BlockState block,
+    int x,
+    int y,
+    int z)
+{
+    int pileCount = GetOakLogPileCollisionCount(block);
+    if (pileCount <= 0 || block.Features == null)
+        return;
+
+    // Each pair of logs adds another 4-pixel layer. Odd partial counts
+    // still expose the top of their remaining log.
+    float topY = y + (Mathf.CeilToInt(pileCount / 2f) * 4f / 16f) + 0.012f;
+
+    for (int slot = 0; slot < 4; slot++)
+    {
+        string prefix = $"campfire:slot{slot}=";
+        string itemId = "";
+        foreach (string feature in block.Features)
+        {
+            if (feature != null && feature.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                itemId = feature.Substring(prefix.Length);
+                break;
+            }
+        }
+
+        if (string.IsNullOrEmpty(itemId))
+            continue;
+
+        Texture2D icon = ItemRegistry.Instance?.GetItem(itemId)?.Icon;
+        if (icon == null)
+            continue;
+
+        float centerX = x + ((slot % 2) == 0 ? 0.34f : 0.66f);
+        float centerZ = z + ((slot / 2) == 0 ? 0.34f : 0.66f);
+        const float halfSize = 0.095f;
+
+        Vector3 v0 = new(centerX - halfSize, topY, centerZ - halfSize);
+        Vector3 v1 = new(centerX - halfSize, topY, centerZ + halfSize);
+        Vector3 v2 = new(centerX + halfSize, topY, centerZ + halfSize);
+        Vector3 v3 = new(centerX + halfSize, topY, centerZ - halfSize);
+
+        SurfaceTool surface = GetOrCreateSurface(surfaces, icon);
+        surface.SetUV(new Vector2(0, 0)); surface.AddVertex(v0);
+        surface.SetUV(new Vector2(0, 1)); surface.AddVertex(v1);
+        surface.SetUV(new Vector2(1, 1)); surface.AddVertex(v2);
+        surface.SetUV(new Vector2(0, 0)); surface.AddVertex(v0);
+        surface.SetUV(new Vector2(1, 1)); surface.AddVertex(v2);
+        surface.SetUV(new Vector2(1, 0)); surface.AddVertex(v3);
+    }
 }
 
 private void AddCustomShapeFaces(
