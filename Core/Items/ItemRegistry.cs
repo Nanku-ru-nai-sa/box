@@ -284,7 +284,7 @@ public partial class ItemRegistry : Node
         item.MaxDurability = durability;
         item.CanIgnite = true;
 
-        string iconPath = $"res://Assets/Textures/Items/fires/{id}.png";
+        string iconPath = $"res://Assets/Textures/Items/tool/fire/{id}.png";
         if (ResourceLoader.Exists(iconPath))
             item.Icon = ResourceLoader.Load<Texture2D>(iconPath);
 
