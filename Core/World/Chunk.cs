@@ -1839,8 +1839,10 @@ private static int GetCampfireSlotTopPixels(int slot, int pileCount)
 {
     bool nearXLog = (slot % 2) == 0;
     bool nearZLog = (slot / 2) == 0;
-    int topPixels = 4;
+    int topPixels = 0;
 
+    if (pileCount >= 1 && nearXLog) topPixels = 4;
+    if (pileCount >= 2) topPixels = 4;
     if (pileCount >= 3 && nearZLog) topPixels = 8;
     if (pileCount >= 4) topPixels = 8;
     if (pileCount >= 5 && nearXLog) topPixels = 12;
@@ -1885,7 +1887,10 @@ private void AddCampfireFoodFaces(
         GetCampfireSlotCenter(slot, out float offsetX, out float offsetZ);
         float centerX = x + offsetX;
         float centerZ = z + offsetZ;
-        float topY = y + GetCampfireSlotTopPixels(slot, pileCount) / 16f + 0.012f;
+        int topPixels = GetCampfireSlotTopPixels(slot, pileCount);
+        if (topPixels <= 0)
+            continue;
+        float topY = y + topPixels / 16f + 0.012f;
         const float halfSize = 0.11f;
 
         Vector3 v0 = new(centerX - halfSize, topY, centerZ - halfSize);
