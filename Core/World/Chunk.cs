@@ -1909,17 +1909,23 @@ private void AddCampfireFoodFaces(
         if (topPixels <= 0)
             continue;
 
-        // Render each food item as two upright, crossed mini item-sprites.
-        // This gives it a small 3D presence and keeps it visible from every
-        // side, rather than laying an almost invisible icon flat on the logs.
-        float baseY = y + topPixels / 16f + 0.035f;
-        const float itemHeight = 0.34f;
-        float aspect = (float)icon.GetWidth() / Mathf.Max(1, icon.GetHeight());
-        float itemWidth = Mathf.Clamp(itemHeight * aspect, 0.18f, 0.42f);
+        // Minecraft-style flat item model: a 4x4-pixel textured top,
+        // extruded by exactly one pixel. The source icon keeps its full UV
+        // range on the top face; the four thin sides sample one-pixel strips
+        // from the matching texture edges so no face is stretched.
+        float bottomY = y + topPixels / 16f + 0.006f;
+        const float faceSize = 4f / 16f;
+        const float thickness = 1f / 16f;
 
         SurfaceTool surface = GetOrCreateSurface(surfaces, icon);
-        AddCampfireFoodPlane(surface, centerX, baseY, centerZ, itemWidth, itemHeight, true);
-        AddCampfireFoodPlane(surface, centerX, baseY, centerZ, itemWidth, itemHeight, false);
+        AddCampfireFoodCuboid(
+            surface,
+            centerX,
+            bottomY,
+            centerZ,
+            faceSize,
+            thickness
+        );
     }
 }
 
@@ -2435,37 +2441,62 @@ private void AddQuadCropped(
             new Vector3(x, baseY, z + 1f), new Vector3(x + 1f, baseY, z));
     }
 
-    private static void AddCampfireFoodPlane(
+    private static void AddCampfireFoodCuboid(
         SurfaceTool surface,
         float centerX,
-        float baseY,
+        float bottomY,
         float centerZ,
-        float width,
-        float height,
-        bool alongX)
+        float faceSize,
+        float thickness)
     {
-        float halfWidth = width * 0.5f;
-        Vector3 topLeft, topRight, bottomRight, bottomLeft;
+        float half = faceSize * 0.5f;
+        float x0 = centerX - half;
+        float x1 = centerX + half;
+        float z0 = centerZ - half;
+        float z1 = centerZ + half;
+        float y0 = bottomY;
+        float y1 = bottomY + thickness;
 
-        if (alongX)
-        {
-            topLeft = new Vector3(centerX - halfWidth, baseY + height, centerZ);
-            topRight = new Vector3(centerX + halfWidth, baseY + height, centerZ);
-            bottomRight = new Vector3(centerX + halfWidth, baseY, centerZ);
-            bottomLeft = new Vector3(centerX - halfWidth, baseY, centerZ);
-        }
-        else
-        {
-            topLeft = new Vector3(centerX, baseY + height, centerZ - halfWidth);
-            topRight = new Vector3(centerX, baseY + height, centerZ + halfWidth);
-            bottomRight = new Vector3(centerX, baseY, centerZ + halfWidth);
-            bottomLeft = new Vector3(centerX, baseY, centerZ - halfWidth);
-        }
+        // Top and underside use the complete item icon.
+        AddQuadUV(surface,
+            new Vector3[] {
+                new Vector3(x0, y1, z0), new Vector3(x1, y1, z0),
+                new Vector3(x1, y1, z1), new Vector3(x0, y1, z1)
+            }, 0f, 1f, 0f, 1f);
+        AddQuadUV(surface,
+            new Vector3[] {
+                new Vector3(x0, y0, z1), new Vector3(x1, y0, z1),
+                new Vector3(x1, y0, z0), new Vector3(x0, y0, z0)
+            }, 0f, 1f, 0f, 1f);
 
-        // Front face.
-        AddFireQuad(surface, topLeft, topRight, bottomRight, bottomLeft);
-        // Back face, so the icon remains visible from either side.
-        AddFireQuad(surface, topRight, topLeft, bottomLeft, bottomRight);
+        // Four one-pixel-high side strips. Each strip samples the matching
+        // outer pixel row/column of the icon instead of squeezing the whole
+        // 16x16 image onto a one-pixel-thick face.
+        float pixel = 1f / 16f;
+
+        // North and south edges (4 pixels wide x 1 pixel thick).
+        AddQuadUV(surface,
+            new Vector3[] {
+                new Vector3(x0, y1, z0), new Vector3(x1, y1, z0),
+                new Vector3(x1, y0, z0), new Vector3(x0, y0, z0)
+            }, 0f, 1f, 0f, pixel);
+        AddQuadUV(surface,
+            new Vector3[] {
+                new Vector3(x1, y1, z1), new Vector3(x0, y1, z1),
+                new Vector3(x0, y0, z1), new Vector3(x1, y0, z1)
+            }, 0f, 1f, 1f - pixel, 1f);
+
+        // West and east edges (4 pixels wide x 1 pixel thick).
+        AddQuadUV(surface,
+            new Vector3[] {
+                new Vector3(x0, y1, z1), new Vector3(x0, y1, z0),
+                new Vector3(x0, y0, z0), new Vector3(x0, y0, z1)
+            }, 0f, pixel, 0f, 1f);
+        AddQuadUV(surface,
+            new Vector3[] {
+                new Vector3(x1, y1, z0), new Vector3(x1, y1, z1),
+                new Vector3(x1, y0, z1), new Vector3(x1, y0, z0)
+            }, 1f - pixel, 1f, 0f, 1f);
     }
 
     private void AddCrossTextureFaces(
