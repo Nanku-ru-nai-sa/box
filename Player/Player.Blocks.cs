@@ -1380,6 +1380,62 @@ else if (b.BlockId is "crate" or "barrel")
         state.Features = features.ToArray();
     }
 
+    // Right-click a wood pile with any registered fire starter to light it.
+    // The lit state is stored as a block feature, so it survives saves and reloads.
+    private bool TryIgniteOakLogPileAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding() || _inventory?.Slots == null)
+            return false;
+
+        InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (hand == null || hand.IsEmpty)
+            return false;
+
+        ItemResource heldItem = ItemRegistry.Instance?.GetItem(hand.ItemId);
+        if (heldItem == null || !heldItem.CanIgnite)
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager manager = chunk?.GetParent() as ChunkManager;
+        if (chunk == null || manager == null)
+            return false;
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+
+        BlockState pile = manager.GetBlockAtWorld(world);
+        if (pile.BlockId != "oak_log_pile")
+            return false;
+
+        if (pile.HasFeature("oakpile:lit"))
+        {
+            ShowFeedback("This wood pile is already burning");
+            return true;
+        }
+
+        pile.AddFeature("oakpile:lit");
+        manager.SetBlockAtWorld(world, pile);
+
+        if (GameModeManager.Instance?.IsCreate != true)
+            DamageHeldToolDurability(1);
+
+        ShowFeedback("Campfire lit!");
+        return true;
+    }
+
     // Sneak-right-click adds one log to a pile; an empty hand removes one.
     // All oak log sizes add one cuboid, while removal always yields Oak Tiny Log.
     private bool TryInteractOakLogPile()
