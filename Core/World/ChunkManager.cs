@@ -3686,6 +3686,7 @@ public Vector3 GetWorldSpawnPosition()
 
     private void TrackFireAndCampfireState(Vector3I worldPos, BlockState previous, BlockState next)
     {
+        worldPos = NormalizeWorldBlockPosition(worldPos);
         if (next.BlockId == "fire")
         {
             _activeFirePositions.Add(worldPos);
@@ -3892,7 +3893,7 @@ public Vector3 GetWorldSpawnPosition()
 
     private void ProcessCampfireCookingTick(float elapsedSeconds)
     {
-        if (_activeCampfirePositions.Count == 0)
+        if (_activeCampfirePositions.Count == 0 || RecipeManager.Instance == null)
             return;
 
         var campfires = new List<Vector3I>(_activeCampfirePositions);
