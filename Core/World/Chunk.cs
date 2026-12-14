@@ -1377,7 +1377,7 @@ void fragment() {
             if (surfIdx >= 0)
                 arrayMesh.SurfaceSetMaterial(
                     surfIdx,
-                    GetAnimatedMaterial(kvp.Key) ?? GetCutoutMaterial(kvp.Key)
+                    GetAnimatedMaterial(kvp.Key) as Material ?? GetCutoutMaterial(kvp.Key)
                 );
         }
 
@@ -1392,7 +1392,7 @@ void fragment() {
             if (surfIdx >= 0)
                 arrayMesh.SurfaceSetMaterial(
                     surfIdx,
-                    GetAnimatedMaterial(kvp.Key) ?? GetSolidMaterial(kvp.Key)
+                    GetAnimatedMaterial(kvp.Key) as Material ?? GetSolidMaterial(kvp.Key)
                 );
         }
 
@@ -1405,7 +1405,7 @@ void fragment() {
             if (surfIdx >= 0)
                 arrayMesh.SurfaceSetMaterial(
                     surfIdx,
-                    GetAnimatedMaterial(kvp.Key) ?? GetTransparentMaterial(kvp.Key)
+                    GetAnimatedMaterial(kvp.Key) as Material ?? GetTransparentMaterial(kvp.Key)
                 );
         }
 
