@@ -1,0 +1,10 @@
+{
+  "id": "flint_charge",
+  "result": "flint_charge",
+  "count": 1,
+  "shaped": true,
+  "pattern": ["F ", " F"],
+  "key": {
+    "F": "flint"
+  }
+}
