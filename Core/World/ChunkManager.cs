@@ -75,7 +75,7 @@ public partial class ChunkManager : Node3D
     private readonly Dictionary<Vector3I, int> _fireAges = new();
     private float _fireTickAccumulator;
     private float _campfireCookAccumulator;
-    private const float FireSpreadTickSeconds = 2.5f;
+    private const float FireSpreadTickSeconds = 2.25f;
     private const float CampfireCookTickSeconds = 1.0f;
     // Guaranteed-air chunks are tracked as coordinates only. This avoids
     // allocating thousands of empty Chunk nodes, voxel arrays, meshes and
@@ -3854,7 +3854,7 @@ public Vector3 GetWorldSpawnPosition()
             // Limit each flame to at most one new ignition per update. With
             // 2.5-second updates and a 45% chance, dense wood spreads steadily
             // without racing through a forest as quickly as vanilla fire.
-            if (hasNearbyFuel && GD.Randf() < 0.45f)
+            if (hasNearbyFuel && GD.Randf() < 0.60f)
             {
                 int pick = Mathf.Clamp((int)(GD.Randf() * nearbyFuelTargets.Count),
                     0, nearbyFuelTargets.Count - 1);
