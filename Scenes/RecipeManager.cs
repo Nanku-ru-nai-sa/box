@@ -261,14 +261,17 @@ public partial class RecipeManager : Node
         {
             for (int colOff = 0; colOff <= gridSize - patCols; colOff++)
             {
-                if (ShapedMatchAt(recipe, grid, gridSize, rowOff, colOff))
+                // Shaped recipes can be mirrored left-to-right, so diagonal
+                // and directional recipes work in either orientation.
+                if (ShapedMatchAt(recipe, grid, gridSize, rowOff, colOff, false) ||
+                    ShapedMatchAt(recipe, grid, gridSize, rowOff, colOff, true))
                     return true;
             }
         }
         return false;
     }
 
-    private bool ShapedMatchAt(Recipe recipe, string[,] grid, int gridSize, int rowOff, int colOff)
+    private bool ShapedMatchAt(Recipe recipe, string[,] grid, int gridSize, int rowOff, int colOff, bool mirrored)
     {
         int patRows = recipe.Pattern.GetLength(0);
         int patCols = recipe.Pattern.GetLength(1);
@@ -281,7 +284,7 @@ public partial class RecipeManager : Node
                 string patItem  = "";
 
                 int pr = r - rowOff;
-                int pc = c - colOff;
+                int pc = mirrored ? patCols - 1 - (c - colOff) : c - colOff;
                 if (pr >= 0 && pr < patRows && pc >= 0 && pc < patCols)
                     patItem = recipe.Pattern[pr, pc] ?? " ";
                 if (patItem == " ") patItem = "";
