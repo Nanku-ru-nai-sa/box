@@ -1880,6 +1880,15 @@ private void AddCampfireFoodFaces(
             continue;
 
         Texture2D icon = ItemRegistry.Instance?.GetItem(itemId)?.Icon;
+        // A few simple materials are registered from their root item texture;
+        // use that texture directly as a fallback so a missing registry icon
+        // never makes a cooking spot appear empty.
+        if (icon == null)
+        {
+            string iconPath = $"res://Assets/Textures/Items/{itemId}.png";
+            if (ResourceLoader.Exists(iconPath))
+                icon = ResourceLoader.Load<Texture2D>(iconPath);
+        }
         if (icon == null)
             continue;
 
@@ -1889,8 +1898,10 @@ private void AddCampfireFoodFaces(
         int topPixels = GetCampfireSlotTopPixels(slot, pileCount);
         if (topPixels <= 0)
             continue;
-        float topY = y + topPixels / 16f + 0.012f;
-        const float halfSize = 0.11f;
+        float topY = y + topPixels / 16f + 0.035f;
+        // Make the cooking item large enough to read clearly at normal
+        // gameplay distance while keeping it inside its own log-top quadrant.
+        const float halfSize = 0.17f;
 
         Vector3 v0 = new(centerX - halfSize, topY, centerZ - halfSize);
         Vector3 v1 = new(centerX - halfSize, topY, centerZ + halfSize);
@@ -2407,8 +2418,10 @@ private void AddQuadCropped(
         // Keep the campfire's crossed flame planes in the center of the
         // logs, leaving the four outer log intersections clear for food.
         SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
-        float baseY = y + 0.12f;
-        float topY = y + 1.3f;
+        // Lower the entire campfire flame by two pixels so its base sits
+        // down into the crossed logs instead of appearing to float above them.
+        float baseY = y;
+        float topY = y + 1.175f;
         float minX = x + 0.31f;
         float maxX = x + 0.69f;
         float minZ = z + 0.31f;
