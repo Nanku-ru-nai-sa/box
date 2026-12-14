@@ -2441,7 +2441,7 @@ private void AddQuadCropped(
             new Vector3(x, baseY, z + 1f), new Vector3(x + 1f, baseY, z));
     }
 
-    private static void AddCampfireFoodCuboid(
+    private void AddCampfireFoodCuboid(
         SurfaceTool surface,
         float centerX,
         float bottomY,
