@@ -3778,8 +3778,8 @@ public Vector3 GetWorldSpawnPosition()
         Vector3I[] candidates =
         {
             target + Vector3I.Up,
-            target + Vector3I.Left,
-            target + Vector3I.Right,
+            target + new Vector3I(-1, 0, 0),
+            target + new Vector3I(1, 0, 0),
             target + new Vector3I(0, 0, -1),
             target + new Vector3I(0, 0, 1)
         };
@@ -3864,7 +3864,6 @@ public Vector3 GetWorldSpawnPosition()
                     GetBlockAtWorld(newFirePos).IsAir())
                 {
                     var newFire = new BlockState("fire");
-                    newFire.AddFeature("fire:age=0");
                     newFire.AddFeature($"fire:burn={targetPos.X},{targetPos.Y},{targetPos.Z}");
                     SetBlockAtWorld(newFirePos, newFire);
                 }
