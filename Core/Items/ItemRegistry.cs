@@ -79,6 +79,23 @@ public partial class ItemRegistry : Node
             oakDoorItem.Icon = ResourceLoader.Load<Texture2D>(oakDoorItemIconPath);
         }
 
+        // Show only fire's first 16x16 animation frame in inventory icons;
+        // the world renderer animates the full vertical strip.
+        if (_items.TryGetValue("fire", out ItemResource fireItem))
+        {
+            Texture2D fireAtlas = ResourceLoader.Load<Texture2D>(
+                "res://Assets/Textures/Element/fire.png");
+            if (fireAtlas != null)
+            {
+                var fireIcon = new AtlasTexture
+                {
+                    Atlas = fireAtlas,
+                    Region = new Rect2(0, 0, 16, 16)
+                };
+                fireItem.Icon = fireIcon;
+            }
+        }
+
         // Give the oak-specific small log stages the matching crafting icons.
         foreach (var stage in new[]
         {
