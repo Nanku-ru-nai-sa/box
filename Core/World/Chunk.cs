@@ -330,6 +330,8 @@ public partial class Chunk : Node3D
         if (IsInBounds(x, y, z))
         {
             BlockState previous = _blocks[x, y, z];
+            if (GetBlockLightLevel(previous) != GetBlockLightLevel(block))
+                _lightsDirty = true;
             if (CollisionGeometryChanged(previous, block))
                 _collisionDirty = true;
 
