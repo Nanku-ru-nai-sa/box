@@ -3869,9 +3869,12 @@ public Vector3 GetWorldSpawnPosition()
                 }
             }
 
-            // Fire on its own over non-flammable ground dies out after a
-            // short while. Fire next to wood/leaves remains active and spreads.
-            if (!hasNearbyFuel && age >= 2 && (age >= 5 || GD.Randf() < 0.5f))
+            // Every ordinary flame has a short lifetime, even when surrounded
+            // by fuel. This lets it spread and burn nearby blocks, then fade
+            // away instead of leaving a permanent fire-shaped copy of a tree.
+            // Flames over empty ground can disappear sooner.
+            if (age >= 5 ||
+                (!hasNearbyFuel && age >= 2 && GD.Randf() < 0.5f))
             {
                 SetBlockAtWorld(firePos, BlockState.Air);
                 continue;
