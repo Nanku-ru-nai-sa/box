@@ -3837,7 +3837,7 @@ public Vector3 GetWorldSpawnPosition()
                 changedFireFeatures = true;
             }
 
-            bool hasNearbyFuel = false;
+            var nearbyFuelTargets = new List<Vector3I>();
             for (int dx = -1; dx <= 1; dx++)
             for (int dy = -1; dy <= 3; dy++)
             for (int dz = -1; dz <= 1; dz++)
@@ -3846,28 +3846,28 @@ public Vector3 GetWorldSpawnPosition()
                     continue;
 
                 Vector3I targetPos = firePos + new Vector3I(dx, dy, dz);
-                BlockState targetBlock = GetBlockAtWorld(targetPos);
-                if (!IsFireFlammable(targetBlock))
-                    continue;
+                if (IsFireFlammable(GetBlockAtWorld(targetPos)))
+                    nearbyFuelTargets.Add(targetPos);
+            }
 
-                hasNearbyFuel = true;
-                // Minecraft's normal fire updates every 1.5-2 seconds.
-                // Box checks every 2.5 seconds and uses a modest ignition
-                // chance so fires travel a little more slowly.
-                if (GD.Randf() > 0.14f)
-                    continue;
-
+            bool hasNearbyFuel = nearbyFuelTargets.Count > 0;
+            // Limit each flame to at most one new ignition per update. With
+            // 2.5-second updates and a 45% chance, dense wood spreads steadily
+            // without racing through a forest as quickly as vanilla fire.
+            if (hasNearbyFuel && GD.Randf() < 0.45f)
+            {
+                int pick = Mathf.Clamp((int)(GD.Randf() * nearbyFuelTargets.Count),
+                    0, nearbyFuelTargets.Count - 1);
+                Vector3I targetPos = nearbyFuelTargets[pick];
                 Vector3I newFirePos = FindFireCellBesideFlammableBlock(targetPos);
-                if (newFirePos.X == int.MinValue || newFirePos == firePos)
-                    continue;
-
-                if (!GetBlockAtWorld(newFirePos).IsAir())
-                    continue;
-
-                var newFire = new BlockState("fire");
-                newFire.AddFeature("fire:age=0");
-                newFire.AddFeature($"fire:burn={targetPos.X},{targetPos.Y},{targetPos.Z}");
-                SetBlockAtWorld(newFirePos, newFire);
+                if (newFirePos.X != int.MinValue && newFirePos != firePos &&
+                    GetBlockAtWorld(newFirePos).IsAir())
+                {
+                    var newFire = new BlockState("fire");
+                    newFire.AddFeature("fire:age=0");
+                    newFire.AddFeature($"fire:burn={targetPos.X},{targetPos.Y},{targetPos.Z}");
+                    SetBlockAtWorld(newFirePos, newFire);
+                }
             }
 
             // Fire on its own over non-flammable ground dies out after a
