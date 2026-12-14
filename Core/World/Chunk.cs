@@ -909,6 +909,11 @@ public partial class Chunk : Node3D
         if (string.IsNullOrEmpty(state.BlockId) || state.IsAir())
             return 0;
 
+        // Lit oak piles are dynamic light sources even though the base pile
+        // remains an ordinary solid, unlit block resource.
+        if (state.BlockId == "oak_log_pile" && state.HasFeature("oakpile:lit"))
+            return 12;
+
         return BlockRegistry.Instance?.GetBlock(state.BlockId)?.LightLevel ?? 0;
     }
 
