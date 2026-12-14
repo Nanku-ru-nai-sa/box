@@ -1153,6 +1153,17 @@ void fragment() {
                         ));
                     }
 
+                    // A burning oak log pile emits campfire light without
+                    // changing its solid block resource or collision.
+                    if (lightSources != null && block.BlockId == "oak_log_pile" &&
+                        block.HasFeature("oakpile:lit"))
+                    {
+                        lightSources.Add((
+                            new Vector3(x + 0.5f, y + 0.55f, z + 0.5f),
+                            12
+                        ));
+                    }
+
                     var surfaces =
                         resource.IsTransparent
                             ? transparentSurfaces
@@ -1276,6 +1287,22 @@ void fragment() {
                             y,
                             z
                         );
+
+                        // A lit wood pile uses only the two crossed flame
+                        // planes. The perimeter flames are reserved for a
+                        // standalone fire block.
+                        if (block.BlockId == "oak_log_pile" && block.HasFeature("oakpile:lit"))
+                        {
+                            Texture2D campfireTexture = BlockRegistry.Instance?.GetBlock("fire")?.TextureSide;
+                            AddCrossTextureFaces(
+                                cutoutSurfaces,
+                                campfireTexture,
+                                x,
+                                y,
+                                z,
+                                0.9f
+                            );
+                        }
 
                         // Non-solid custom shapes (such as torches) still
                         // need a selectable target, without blocking movement.
