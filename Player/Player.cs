@@ -692,15 +692,14 @@ public bool IsMounted =>
                 _playerCamera.Position = _defaultPlayerCameraPosition;
             }
 
-            camera.Position = Vector3.Zero;
-            camera.Rotation = Vector3.Zero;
+            _playerCamera.SetCameraViewTransform(Vector3.Zero, Vector3.Zero);
         }
         else
         {
             _playerCamera.Position = _defaultPlayerCameraPosition;
 
             float direction = _cameraMode == 2 ? -1f : 1f;
-            camera.Position = new Vector3(
+            Vector3 cameraPosition = new Vector3(
                 0f,
                 0f,
                 direction * _cameraZoomDistance
@@ -708,11 +707,12 @@ public bool IsMounted =>
 
             // The front camera sits in front of the character and looks back
             // toward them; the rear camera keeps the normal forward view.
-            camera.Rotation = new Vector3(
+            Vector3 cameraRotation = new Vector3(
                 0f,
                 _cameraMode == 2 ? Mathf.Pi : 0f,
                 0f
             );
+            _playerCamera.SetCameraViewTransform(cameraPosition, cameraRotation);
         }
     }
 
@@ -3231,6 +3231,30 @@ private bool IsPlayerTouchingFire()
             Mathf.FloorToInt(sample.Z)));
         if (block.BlockId == "fire")
             return true;
+
+        // Lit log piles are also hot. A completely full eight-log stack
+        // shields the player from the flame; partially built piles do not.
+        if (block.BlockId == "oak_log_pile" &&
+            block.HasFeature("oakpile:lit"))
+        {
+            int logCount = 8;
+            if (block.Features != null)
+            {
+                foreach (string feature in block.Features)
+                {
+                    if (feature != null &&
+                        feature.StartsWith("oakpile:count=", StringComparison.Ordinal) &&
+                        int.TryParse(feature.Substring("oakpile:count=".Length), out int parsedCount))
+                    {
+                        logCount = Mathf.Clamp(parsedCount, 0, 8);
+                        break;
+                    }
+                }
+            }
+
+            if (logCount < 8)
+                return true;
+        }
     }
     return false;
 }
@@ -5224,7 +5248,7 @@ if (key.Keycode == Key.Escape)
                 Vector3 awayFromSource = GlobalPosition - sourcePosition.Value;
                 awayFromSource.Y = 0f;
                 if (awayFromSource.LengthSquared() > 0.0001f)
-                    ApplyDamageImpulse(awayFromSource.Normalized(), 2.4f, 0.8f);
+                    ApplyDamageImpulse(awayFromSource.Normalized(), 1.2f, 0.8f);
             }
         }
     }
