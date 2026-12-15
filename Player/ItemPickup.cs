@@ -1099,18 +1099,14 @@ public partial class ItemPickup : Node3D
         // this campfire-only behavior.
         if (IsPlayerDropped && CampfireUtils.GetHealingPerTick(ItemId) > 0 && cm != null)
         {
-            if (_settled && TryFindLitCampfireBelow(cm, out Vector3I campfirePosition))
+            // Catch the log as soon as it enters the campfire flame area.
+            // Once ignited, it keeps burning even if its momentum carries it
+            // just beyond the pile; extinguishing that campfire still cancels it.
+            if (!_burningOnCampfire &&
+                TryFindLitCampfireBelow(cm, out Vector3I campfirePosition))
             {
-                if (!_burningOnCampfire || _campfireBurnPosition != campfirePosition)
-                {
-                    _burningOnCampfire = true;
-                    _campfireBurnPosition = campfirePosition;
-                    _campfireBurnTimer = 0f;
-                }
-            }
-            else if (!_settled || _burningOnCampfire)
-            {
-                _burningOnCampfire = false;
+                _burningOnCampfire = true;
+                _campfireBurnPosition = campfirePosition;
                 _campfireBurnTimer = 0f;
             }
 
