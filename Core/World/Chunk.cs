@@ -1912,7 +1912,7 @@ private void AddCampfireFoodFaces(
         // Use the same per-pixel extruded sprite construction as the
         // held item, then scale the complete 16x16x1 model to 4x4x0.25
         // pixels and lay its textured face upward on the logs.
-        float topY = y + topPixels / 16f + (1f / 64f);
+        float topY = y + topPixels / 16f + 0.001f;
         SurfaceTool surface = GetOrCreateSurface(surfaces, icon);
         AddCampfireFoodVoxelModel(surface, icon, centerX, topY, centerZ);
     }
@@ -2442,16 +2442,39 @@ private void AddQuadCropped(
             return;
         image.Convert(Image.Format.Rgba8);
 
-        // The held-item model is 16 source pixels wide/high and one pixel
-        // deep. Scale every axis by 1/4: 4x4 pixels, 1/4-pixel thickness.
+        // A 16x16 item sprite becomes exactly 4x4 world pixels.
+        // Keep a quarter-pixel extrusion so it reads as a tiny voxel model.
         const float modelScale = 0.25f;
         const float sourcePixel = 1f / 16f;
         float pixelSize = sourcePixel * modelScale;
         float depth = sourcePixel * modelScale;
-        float left = centerX - (image.GetWidth() * pixelSize * 0.5f);
-        float near = centerZ - (image.GetHeight() * pixelSize * 0.5f);
+        float width = image.GetWidth() * pixelSize;
+        float height = image.GetHeight() * pixelSize;
+        float left = centerX - width * 0.5f;
+        float right = left + width;
+        float near = centerZ - height * 0.5f;
+        float far = near + height;
         float bottom = topY - depth;
 
+        // Map the complete source texture onto both broad faces. Previously
+        // these faces were assembled from centre-sampled pixel quads, which
+        // could make the front/top texture appear incomplete at this scale.
+        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, topY, far));
+        surface.SetUV(new Vector2(1f, 0f)); surface.AddVertex(new Vector3(right, topY, far));
+        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, topY, near));
+        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, topY, far));
+        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, topY, near));
+        surface.SetUV(new Vector2(0f, 1f)); surface.AddVertex(new Vector3(left, topY, near));
+
+        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, bottom, near));
+        surface.SetUV(new Vector2(1f, 0f)); surface.AddVertex(new Vector3(right, bottom, near));
+        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, bottom, far));
+        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, bottom, near));
+        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, bottom, far));
+        surface.SetUV(new Vector2(0f, 1f)); surface.AddVertex(new Vector3(left, bottom, far));
+
+        // Extrude only the opaque silhouette edges. Side UVs sample the
+        // corresponding source pixel, preserving the icon's pixel-art edges.
         for (int py = 0; py < image.GetHeight(); py++)
         {
             for (int px = 0; px < image.GetWidth(); px++)
@@ -2467,19 +2490,6 @@ private void AddQuadCropped(
                     (px + 0.5f) / image.GetWidth(),
                     (py + 0.5f) / image.GetHeight());
 
-                // The held sprite's front face becomes the upward-facing
-                // cooking surface. One source pixel remains one crisp pixel.
-                AddCampfirePixelQuad(surface,
-                    new Vector3(x0, topY, z1), new Vector3(x1, topY, z1),
-                    new Vector3(x1, topY, z0), new Vector3(x0, topY, z0), uv);
-
-                // The miniature sprite is a complete voxel: give its underside
-                // the same source-pixel texture as the visible top face.
-                AddCampfirePixelQuad(surface,
-                    new Vector3(x0, bottom, z0), new Vector3(x1, bottom, z0),
-                    new Vector3(x1, bottom, z1), new Vector3(x0, bottom, z1), uv);
-
-                // Extruded pixel sides, emitted only at transparent edges.
                 if (px == 0 || image.GetPixel(px - 1, py).A < 0.5f)
                     AddCampfirePixelQuad(surface,
                         new Vector3(x0, topY, z0), new Vector3(x0, topY, z1),
