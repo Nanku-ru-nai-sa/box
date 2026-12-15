@@ -25,6 +25,7 @@ public partial class Player : CharacterBody3D
     private float _fireDamageTimer = 0f;
     private float _burningTimer = 0f;
     private float _terrainDamageTimer = 0f;
+    private Vector3 _damageKnockbackVelocity = Vector3.Zero;
     private BurningEffect _burningEffect;
     private PlayerCamera _playerCamera;
     private Node3D _playerModelRoot;
@@ -3043,6 +3044,18 @@ if (_isBreaking)
     // Let the player walk naturally onto half-height voxel ledges.
     TryWalkUpHalfBlock(ref velocity, dt);
 
+    // A short independent impulse keeps hit knockback readable even
+    // while normal movement input and ground friction are being applied.
+    if (_damageKnockbackVelocity.LengthSquared() > 0.0001f)
+    {
+        velocity += _damageKnockbackVelocity;
+        _damageKnockbackVelocity =
+            _damageKnockbackVelocity.MoveToward(
+                Vector3.Zero,
+                12f * dt
+            );
+    }
+
     Velocity = velocity;
 
     MoveAndSlide();
@@ -3182,6 +3195,7 @@ private void UpdateFireDamage(float dt)
         {
             _fireDamageTimer -= 0.5f;
             TakeDamage(2f);
+            ApplyDamageImpulse(Vector3.Up, 0f, 1.25f);
         }
     }
     else
@@ -5188,7 +5202,7 @@ if (key.Keycode == Key.Escape)
     // DAMAGE
     // =========================================================================
 
-    public void TakeDamage(float amount)
+    public void TakeDamage(float amount, Vector3? sourcePosition = null)
     {
         if (_stats == null ||
             _stats.IsDead)
@@ -5200,11 +5214,32 @@ if (key.Keycode == Key.Escape)
             return;
 
         _stats.TakeDamage(amount);
-        if (!_stats.IsDead && _playerCamera != null &&
-            IsInstanceValid(_playerCamera))
+        if (!_stats.IsDead)
         {
-            _playerCamera.PlayDamageBounce();
+            if (_playerCamera != null && IsInstanceValid(_playerCamera))
+                _playerCamera.PlayDamageBounce();
+
+            if (sourcePosition.HasValue)
+            {
+                Vector3 awayFromSource = GlobalPosition - sourcePosition.Value;
+                awayFromSource.Y = 0f;
+                if (awayFromSource.LengthSquared() > 0.0001f)
+                    ApplyDamageImpulse(awayFromSource.Normalized(), 2.4f, 0.8f);
+            }
         }
+    }
+
+    private void ApplyDamageImpulse(Vector3 direction, float horizontalForce, float upwardForce)
+    {
+        direction.Y = 0f;
+        if (direction.LengthSquared() > 0.0001f)
+            _damageKnockbackVelocity += direction.Normalized() * horizontalForce;
+
+        Velocity = new Vector3(
+            Velocity.X,
+            Mathf.Max(Velocity.Y, upwardForce),
+            Velocity.Z
+        );
     }
 
     public PlayerStats GetStats()
