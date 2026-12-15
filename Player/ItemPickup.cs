@@ -985,10 +985,10 @@ public partial class ItemPickup : Node3D
 
                 if (!below.IsAir())
                 {
-                    nextPos.Y =
-                        belowCoord.Y +
-                        1f +
-                        _restHeight;
+                    float supportHeight = CampfireUtils.IsKindling(below)
+                        ? CampfireUtils.GetTopPixels(CampfireUtils.GetLogCount(below)) / 16f
+                        : 1f;
+                    nextPos.Y = belowCoord.Y + supportHeight + _restHeight;
 
 
                     if (
@@ -1260,13 +1260,14 @@ public partial class ItemPickup : Node3D
         position = Vector3I.Zero;
         int x = Mathf.FloorToInt(GlobalPosition.X);
         int z = Mathf.FloorToInt(GlobalPosition.Z);
-        int topCellY = Mathf.FloorToInt(GlobalPosition.Y - _restHeight) - 1;
+        int supportCellY = Mathf.FloorToInt(GlobalPosition.Y - _restHeight);
 
-        // The drop simulation rests the item on the top face of the supporting
-        // block. Search a couple of cells down to tolerate thin item offsets.
+        // Full-height piles place an item at the next cell's boundary, while
+        // a partially stacked pile's actual top remains inside its own cell.
+        // Check both layouts, then a couple of cells below for small offsets.
         for (int offset = 0; offset <= 2; offset++)
         {
-            Vector3I candidate = new(x, topCellY - offset, z);
+            Vector3I candidate = new(x, supportCellY - offset, z);
             BlockState block = manager.GetBlockAtWorld(candidate);
             if (CampfireUtils.IsLit(block))
             {
