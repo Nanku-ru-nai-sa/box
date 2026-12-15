@@ -102,6 +102,14 @@ public partial class Player : CharacterBody3D
             return;
         }
 
+        if (_campfireRestHoldPending &&
+            (_inventoryOpen || _containerOpen || _creativeMenuOpen || _chatOpen ||
+             _pauseMenu?.IsOpen == true))
+        {
+            _campfireRestHoldPending = false;
+            return;
+        }
+
         bool hasCampfire = TryGetAimedLitCampfire(out Vector3I aimedPosition);
         if (_campfirePromptLabel != null)
         {
