@@ -1561,7 +1561,7 @@ else if (b.BlockId is "crate" or "barrel")
             chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
 
         BlockState pile = manager.GetBlockAtWorld(world);
-        if (pile.BlockId != "oak_log_pile")
+        if (!CampfireUtils.IsKindling(pile))
             return false;
 
         InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
