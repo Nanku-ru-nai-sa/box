@@ -2473,6 +2473,12 @@ private void AddQuadCropped(
                     new Vector3(x0, topY, z1), new Vector3(x1, topY, z1),
                     new Vector3(x1, topY, z0), new Vector3(x0, topY, z0), uv);
 
+                // The miniature sprite is a complete voxel: give its underside
+                // the same source-pixel texture as the visible top face.
+                AddCampfirePixelQuad(surface,
+                    new Vector3(x0, bottom, z0), new Vector3(x1, bottom, z0),
+                    new Vector3(x1, bottom, z1), new Vector3(x0, bottom, z1), uv);
+
                 // Extruded pixel sides, emitted only at transparent edges.
                 if (px == 0 || image.GetPixel(px - 1, py).A < 0.5f)
                     AddCampfirePixelQuad(surface,
