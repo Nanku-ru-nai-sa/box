@@ -5200,6 +5200,11 @@ if (key.Keycode == Key.Escape)
             return;
 
         _stats.TakeDamage(amount);
+        if (!_stats.IsDead && _playerCamera != null &&
+            IsInstanceValid(_playerCamera))
+        {
+            _playerCamera.PlayDamageBounce();
+        }
     }
 
     public PlayerStats GetStats()
