@@ -1912,7 +1912,7 @@ private void AddCampfireFoodFaces(
         // Use the same per-pixel extruded sprite construction as the
         // held item, then scale the complete 16x16x1 model to 4x4x0.25
         // pixels and lay its textured face upward on the logs.
-        float topY = y + topPixels / 16f - (1f / 16f);
+        float topY = y + topPixels / 16f + (1f / 64f);
         SurfaceTool surface = GetOrCreateSurface(surfaces, icon);
         AddCampfireFoodVoxelModel(surface, icon, centerX, topY, centerZ);
     }
