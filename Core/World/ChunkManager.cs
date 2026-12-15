@@ -3701,7 +3701,7 @@ public Vector3 GetWorldSpawnPosition()
                     continue;
 
                 float damageScale = 1f - Mathf.Clamp(distance / radius, 0f, 1f);
-                player.TakeDamage(playerDamage * damageScale);
+                player.TakeDamage(playerDamage * damageScale, null, "Explosion");
             }
         }
 
