@@ -316,10 +316,10 @@ if (chunkManager != null)
         if (CampfireUtils.IsLit(campfire))
         {
             int remainingLogs = Mathf.Max(0, CampfireUtils.GetLogCount(campfire) - 1);
-            // Once the last fuel log is consumed, leave a fresh one-log,
-            // unlit kindling base that can be lit again for the next rest.
+            // Once the last fuel log is consumed, rebuild a fresh four-log
+            // kindling stack at the same spot, extinguished and ready to relight.
             if (remainingLogs <= 0)
-                remainingLogs = 1;
+                remainingLogs = 4;
 
             CampfireUtils.SetLogCount(ref campfire, remainingLogs);
             CampfireUtils.SetLit(ref campfire, false);
