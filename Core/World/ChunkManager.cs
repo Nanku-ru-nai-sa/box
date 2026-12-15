@@ -1473,6 +1473,14 @@ public Vector2? LoadPlayerLook()
             playerChunk.Z
         );
 
+        // Keep the selected campfire's chunk loaded even after the player
+        // travels beyond the render window. Respawn must validate the live
+        // saved block state, not a stale snapshot from when it was selected.
+        bool hasCampfireRespawn = TryLoadCampfireRespawn(out Vector3I campfireRespawnBlock);
+        Vector3I campfireRespawnChunk = hasCampfireRespawn
+            ? WorldToChunk(new Vector3(campfireRespawnBlock.X, campfireRespawnBlock.Y, campfireRespawnBlock.Z))
+            : new Vector3I(int.MinValue, int.MinValue, int.MinValue);
+
         // Cancel an unfinished chunk if the player has moved well beyond
         // it. Stale generation must never delay chunks around the new area.
         if (_activeChunkGeneration != null)
@@ -1569,6 +1577,14 @@ public Vector2? LoadPlayerLook()
             }
         }
 
+        if (hasCampfireRespawn &&
+            !_chunks.ContainsKey(campfireRespawnChunk) &&
+            !_knownEmptyChunks.Contains(campfireRespawnChunk) &&
+            _chunksToLoadSet.Add(campfireRespawnChunk))
+        {
+            _chunksToLoad.Add(campfireRespawnChunk);
+        }
+
         _knownEmptyChunks.RemoveWhere(pos =>
             (isChunkTest
                 ? Mathf.Abs(pos.X - playerChunk.X)
@@ -1616,6 +1632,9 @@ public Vector2? LoadPlayerLook()
 
         foreach (var pos in _chunks.Keys)
         {
+            if (hasCampfireRespawn && pos == campfireRespawnChunk)
+                continue;
+
             int dx = isChunkTest ? pos.X - playerChunk.X : WrappedChunkDelta(pos.X, playerChunk.X);
             int dz = isChunkTest ? pos.Z - playerChunk.Z : WrappedChunkDelta(pos.Z, playerChunk.Z);
             int dy = pos.Y - centerChunkY;
