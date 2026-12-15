@@ -268,7 +268,11 @@ if (_deathPanel == null)
 BuildDeathPanel();
 
 if (_deathCauseLabel != null)
-    _deathCauseLabel.Text = $"Cause of Death: {_lastDamageCause}";
+{
+    _deathCauseLabel.Text = _lastDamageCause.StartsWith("Death by ", StringComparison.OrdinalIgnoreCase)
+        ? _lastDamageCause
+        : $"Cause of Death: {_lastDamageCause}";
+}
 
 if (_deathLocationLabel != null)
 {
@@ -320,22 +324,33 @@ if (chunkManager != null)
             if (CampfireUtils.IsLit(campfire))
             {
                 int remainingLogs = Mathf.Max(0, CampfireUtils.GetLogCount(campfire) - 1);
-                // Once the last fuel log is consumed, rebuild a fresh four-log
-                // kindling stack at the same spot, extinguished and ready to relight.
                 if (remainingLogs <= 0)
-                    remainingLogs = 4;
+                {
+                    // The final fuel log is consumed by this respawn. Remove
+                    // the empty kindling block instead of rebuilding the pile.
+                    chunkManager.SetBlockAtWorld(campfirePosition, BlockState.Air);
+                    if (!chunkManager.SaveCampfireBlockState(campfirePosition))
+                        GD.PrintErr("[Campfire] Empty campfire removal could not be persisted after respawn.");
 
-                CampfireUtils.SetLogCount(ref campfire, remainingLogs);
-                CampfireUtils.SetLit(ref campfire, false);
-                chunkManager.SetBlockAtWorld(campfirePosition, campfire);
-                if (!chunkManager.SaveCampfireBlockState(campfirePosition))
-                    GD.PrintErr("[Campfire] Fuel use could not be persisted after respawn.");
+                    spawnPosition = new Vector3(
+                        campfirePosition.X + 0.5f,
+                        campfirePosition.Y + 0.9f,
+                        campfirePosition.Z + 0.5f);
+                }
+                else
+                {
+                    CampfireUtils.SetLogCount(ref campfire, remainingLogs);
+                    CampfireUtils.SetLit(ref campfire, false);
+                    chunkManager.SetBlockAtWorld(campfirePosition, campfire);
+                    if (!chunkManager.SaveCampfireBlockState(campfirePosition))
+                        GD.PrintErr("[Campfire] Fuel use could not be persisted after respawn.");
 
-                float pileTop = CampfireUtils.GetTopPixels(remainingLogs) / 16f;
-                spawnPosition = new Vector3(
-                    campfirePosition.X + 0.5f,
-                    campfirePosition.Y + pileTop + 0.9f,
-                    campfirePosition.Z + 0.5f);
+                    float pileTop = CampfireUtils.GetTopPixels(remainingLogs) / 16f;
+                    spawnPosition = new Vector3(
+                        campfirePosition.X + 0.5f,
+                        campfirePosition.Y + pileTop + 0.9f,
+                        campfirePosition.Z + 0.5f);
+                }
             }
             // If the fire is unlit, keep the checkpoint coordinates but use
             // the normal world spawn this time. Relighting this pile makes
@@ -354,6 +369,16 @@ _campfireRestHoldPending = false;
 _campfireRestHoldCompleted = false;
 _campfireRestPoseBlend = 0f;
 GlobalPosition = spawnPosition;
+
+// A death caused by fire should not carry the burning visual or burn timer
+// through the respawn.
+if (string.Equals(_lastDamageCause, "Fire", StringComparison.OrdinalIgnoreCase))
+{
+    _burningTimer = 0f;
+    _fireDamageTimer = 0f;
+    if (_burningEffect != null && IsInstanceValid(_burningEffect))
+        _burningEffect.SetBurning(false);
+}
 
 // Reset movement.
 Velocity = Vector3.Zero;
