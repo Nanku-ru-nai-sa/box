@@ -169,9 +169,9 @@ public partial class Player : CharacterBody3D
             !string.IsNullOrEmpty(item.PlacesBlockId) ? item.PlacesBlockId : itemId);
         bool isBlock = heldBlock != null && !isPlantItem && !isInventorySpriteItem;
 
-        Texture2D texture;
-        Mesh mesh;
-        float objectHeight;
+        Texture2D texture = null;
+        Mesh mesh = null;
+        float objectHeight = 0f;
         bool isCustomShapeHeld = false;
 
         if (isBlock)
