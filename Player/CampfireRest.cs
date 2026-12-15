@@ -158,6 +158,12 @@ public partial class Player : CharacterBody3D
         return true;
     }
 
+    public void HealFromCampfire(float amount)
+    {
+        if (_stats != null && !_stats.IsDead && amount > 0f)
+            _stats.Heal(amount);
+    }
+
     private bool UpdateCampfireRestPose(float delta)
     {
         _campfireRestPoseBlend = Mathf.MoveToward(
