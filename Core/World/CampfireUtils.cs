@@ -96,7 +96,8 @@ public static class CampfireUtils
             return false;
 
         string species = GetSpecies(blockId);
-        if (species == "oak" && itemId == "log")
+        if (species == "oak" &&
+            itemId is "log" or "small_log" or "tiny_log" or "twig")
             return true;
 
         return itemId == species + "_log" ||
