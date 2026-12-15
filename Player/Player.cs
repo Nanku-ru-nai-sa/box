@@ -22,6 +22,10 @@ public partial class Player : CharacterBody3D
     private const float JumpHoldDuration = 0.16f;
     private float _poseSmoothing = 1f;
     private PlayerStats _stats;
+    private float _fireDamageTimer = 0f;
+    private float _burningTimer = 0f;
+    private float _terrainDamageTimer = 0f;
+    private BurningEffect _burningEffect;
     private PlayerCamera _playerCamera;
     private Node3D _playerModelRoot;
     private Node3D _playerModelParts;
@@ -234,6 +238,9 @@ public bool IsMounted =>
         }
 
         SetupPlayerModel();
+
+        _burningEffect = new BurningEffect { Name = "BurningEffect" };
+        AddChild(_burningEffect);
 
         AddToGroup("player");
 
@@ -2549,6 +2556,8 @@ public bool IsMounted =>
         return;
 
     UpdatePlayerFallAndVoidDamage(dt);
+    UpdateFireDamage(dt);
+    UpdateTerrainStuck(dt);
 
     if (_chatOpen)
     return;
@@ -3160,6 +3169,98 @@ private void UpdatePlayerFallAndVoidDamage(float dt)
     }
 
     _fallDamageTracking = false;
+}
+
+private void UpdateFireDamage(float dt)
+{
+    bool inFire = IsPlayerTouchingFire();
+    if (inFire)
+    {
+        _burningTimer = 2f;
+        _fireDamageTimer += dt;
+        while (_fireDamageTimer >= 1f)
+        {
+            _fireDamageTimer -= 1f;
+            TakeDamage(4f);
+        }
+    }
+    else
+    {
+        _fireDamageTimer = 0f;
+        _burningTimer = Mathf.Max(0f, _burningTimer - dt);
+    }
+
+    if (_burningEffect != null && IsInstanceValid(_burningEffect))
+        _burningEffect.SetBurning(_burningTimer > 0f);
+}
+
+private bool IsPlayerTouchingFire()
+{
+    ChunkManager world = ChunkManager.Instance;
+    if (world == null)
+        return false;
+
+    float[] sampleHeights = { 0.2f, 0.85f, 1.5f };
+    foreach (float height in sampleHeights)
+    {
+        Vector3 sample = GlobalPosition + Vector3.Up * height;
+        BlockState block = world.GetBlockAtWorld(new Vector3I(
+            Mathf.FloorToInt(sample.X),
+            Mathf.FloorToInt(sample.Y),
+            Mathf.FloorToInt(sample.Z)));
+        if (block.BlockId == "fire")
+            return true;
+    }
+    return false;
+}
+
+private void UpdateTerrainStuck(float dt)
+{
+    if (_isFlying || IsMounted)
+    {
+        _terrainDamageTimer = 0f;
+        return;
+    }
+
+    ChunkManager world = ChunkManager.Instance;
+    if (world == null)
+        return;
+
+    Vector3 bodySample = GlobalPosition + Vector3.Up * 0.9f;
+    Vector3I cell = new Vector3I(
+        Mathf.FloorToInt(bodySample.X),
+        Mathf.FloorToInt(bodySample.Y),
+        Mathf.FloorToInt(bodySample.Z));
+    BlockState block = world.GetBlockAtWorld(cell);
+    BlockResource resource = BlockRegistry.Instance?.GetBlock(block.BlockId);
+    if (block.IsAir() || resource == null || !resource.IsSolid)
+    {
+        _terrainDamageTimer = 0f;
+        return;
+    }
+
+    // A solid voxel through the centre of the body means the player has
+    // become embedded in terrain. Try lifting them in small increments;
+    // only move when the full collision shape has a clear destination.
+    _terrainDamageTimer += dt;
+    for (int step = 1; step <= 12; step++)
+    {
+        Transform3D candidate = GlobalTransform;
+        candidate.Origin += Vector3.Up * (step * 0.125f);
+        if (!TestMove(candidate, Vector3.Up * 0.015f))
+        {
+            GlobalTransform = candidate;
+            Velocity = new Vector3(Velocity.X, Mathf.Max(0f, Velocity.Y), Velocity.Z);
+            _terrainDamageTimer = 0f;
+            return;
+        }
+    }
+
+    if (_terrainDamageTimer >= 1f)
+    {
+        _terrainDamageTimer -= 1f;
+        TakeDamage(4f);
+    }
 }
 
 private void ApplySneakEdgeProtection(ref Vector3 velocity, float delta)
