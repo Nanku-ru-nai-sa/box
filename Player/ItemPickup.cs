@@ -128,7 +128,9 @@ public partial class ItemPickup : Node3D
     };
 
     private float _restHeight;
-
+    private bool _burningOnCampfire;
+    private Vector3I _campfireBurnPosition;
+    private float _campfireBurnTimer;
     private Player _player;
 
 
@@ -1090,6 +1092,72 @@ public partial class ItemPickup : Node3D
         }
 
 
+        // A player-thrown log placed on a lit kindling pile burns for fuel
+        // and heals every nearby player. Ordinary fire blocks never trigger
+        // this campfire-only behavior.
+        if (IsPlayerDropped && CampfireUtils.GetHealingPerTick(ItemId) > 0 && cm != null)
+        {
+            if (_settled && TryFindLitCampfireBelow(cm, out Vector3I campfirePosition))
+            {
+                if (!_burningOnCampfire || _campfireBurnPosition != campfirePosition)
+                {
+                    _burningOnCampfire = true;
+                    _campfireBurnPosition = campfirePosition;
+                    _campfireBurnTimer = 0f;
+                }
+            }
+            else if (!_settled || _burningOnCampfire)
+            {
+                _burningOnCampfire = false;
+                _campfireBurnTimer = 0f;
+            }
+
+            if (_burningOnCampfire)
+            {
+                BlockState campfire = cm.GetBlockAtWorld(_campfireBurnPosition);
+                if (!CampfireUtils.IsLit(campfire))
+                {
+                    // Extinguishing the pile cancels the burn; any remaining
+                    // dropped logs become ordinary collectible items again.
+                    _burningOnCampfire = false;
+                    _campfireBurnTimer = 0f;
+                }
+                else
+                {
+                    _campfireBurnTimer += dt;
+                    int healingPerLog = CampfireUtils.GetHealingPerTick(ItemId);
+                    while (_campfireBurnTimer >= 1f && Count > 0)
+                    {
+                        _campfireBurnTimer -= 1f;
+                        Vector3 campfireCenter = new(
+                            _campfireBurnPosition.X + 0.5f,
+                            _campfireBurnPosition.Y + 0.5f,
+                            _campfireBurnPosition.Z + 0.5f);
+
+                        foreach (Node node in GetTree().GetNodesInGroup("player"))
+                        {
+                            if (node is Player nearbyPlayer &&
+                                GodotObject.IsInstanceValid(nearbyPlayer) &&
+                                nearbyPlayer.GlobalPosition.DistanceTo(campfireCenter) <= 3f)
+                            {
+                                nearbyPlayer.HealFromCampfire(healingPerLog);
+                            }
+                        }
+
+                        Count--;
+                        if (Count <= 0)
+                        {
+                            QueueFree();
+                            return;
+                        }
+                    }
+
+                    // Keep the burning log out of the pickup/magnet logic.
+                    return;
+                }
+            }
+        }
+
         // Every bomb item left in the world arms after its final bounce,
         // flashes red, and counts down. A bomb activated by right-clicking a
         // placed block is primed (ArmAsBomb) and cannot be picked up.
@@ -1186,6 +1254,29 @@ public partial class ItemPickup : Node3D
         }
     }
 
+
+    private bool TryFindLitCampfireBelow(ChunkManager manager, out Vector3I position)
+    {
+        position = Vector3I.Zero;
+        int x = Mathf.FloorToInt(GlobalPosition.X);
+        int z = Mathf.FloorToInt(GlobalPosition.Z);
+        int topCellY = Mathf.FloorToInt(GlobalPosition.Y - _restHeight) - 1;
+
+        // The drop simulation rests the item on the top face of the supporting
+        // block. Search a couple of cells down to tolerate thin item offsets.
+        for (int offset = 0; offset <= 2; offset++)
+        {
+            Vector3I candidate = new(x, topCellY - offset, z);
+            BlockState block = manager.GetBlockAtWorld(candidate);
+            if (CampfireUtils.IsLit(block))
+            {
+                position = candidate;
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // ============================================================
     // COLLECT
