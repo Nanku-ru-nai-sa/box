@@ -165,6 +165,8 @@ public partial class Player : CharacterBody3D
         // The door's hand-held appearance should be its dedicated
         // inventory artwork, not the oversized two-block world model.
         bool isInventorySpriteItem = itemId == "oak_door";
+        bool isKindling = CampfireUtils.IsKindlingBlockId(
+            !string.IsNullOrEmpty(item.PlacesBlockId) ? item.PlacesBlockId : itemId);
         bool isBlock = heldBlock != null && !isPlantItem && !isInventorySpriteItem;
 
         Texture2D texture;
@@ -177,12 +179,22 @@ public partial class Player : CharacterBody3D
             BlockResource block = heldBlock;
             Texture2D source = block?.TextureSide ?? block?.TextureTop ?? GetItemIcon(itemId);
             bool useCustomShape = block != null && block.IsCustomShape;
-            isCustomShapeHeld = useCustomShape;
+            isCustomShapeHeld = useCustomShape || isKindling;
 
             // World custom shapes crop the side texture to the model's actual
             // width (2/4/8 pixels) instead of stretching the whole 16px face.
             // Recreate that same centre crop for the held version.
-            if (useCustomShape)
+            if (isKindling)
+            {
+                texture = source;
+                mesh = BuildHeldKindlingMesh();
+                objectHeight = 8f * PixelWorldSize;
+                _heldItemRoot.Position = new Vector3(
+                    0f,
+                    _heldItemAnchorY - PixelWorldSize * 8f,
+                    _heldItemFrontZ);
+            }
+            else if (useCustomShape)
             {
                 if (block.CustomShapeUseExplicitUVs)
                 {
@@ -212,22 +224,25 @@ public partial class Player : CharacterBody3D
                 texture = CropHeldTextureCenter(source, HeldBlockPixels, HeldBlockPixels);
             }
 
-            Vector3 heldSize = useCustomShape
-                ? block.CustomShapeSize
-                : new Vector3(HeldBlockPixels, HeldBlockPixels, HeldBlockPixels) * PixelWorldSize;
+            if (!isKindling)
+            {
+                Vector3 heldSize = useCustomShape
+                    ? block.CustomShapeSize
+                    : new Vector3(HeldBlockPixels, HeldBlockPixels, HeldBlockPixels) * PixelWorldSize;
 
-            // Reuse the block's registered dimensions so narrow bamboo,
-            // twig, tiny-log and small-log models keep their real silhouette
-            // in the player's hand instead of becoming generic 2px cubes.
-            mesh = BuildHeldBlockMesh(heldSize);
-            objectHeight = heldSize.Y;
-            // Custom block models sit eight pixels farther down the lower
-            // arm so they are gripped at the hand instead of floating near
-            // the elbow. Standard 2px blocks keep their established offset.
-            _heldItemRoot.Position = new Vector3(
-                useCustomShape ? 0f : _heldItemRoot.Position.X,
-                _heldItemAnchorY - PixelWorldSize * (useCustomShape ? 8f : 0.5f),
-                _heldItemFrontZ);
+                // Reuse the block's registered dimensions so narrow bamboo,
+                // twig, tiny-log and small-log models keep their real silhouette
+                // in the player's hand instead of becoming generic 2px cubes.
+                mesh = BuildHeldBlockMesh(heldSize);
+                objectHeight = heldSize.Y;
+                // Custom block models sit eight pixels farther down the lower
+                // arm so they are gripped at the hand instead of floating near
+                // the elbow. Standard 2px blocks keep their established offset.
+                _heldItemRoot.Position = new Vector3(
+                    useCustomShape ? 0f : _heldItemRoot.Position.X,
+                    _heldItemAnchorY - PixelWorldSize * (useCustomShape ? 8f : 0.5f),
+                    _heldItemFrontZ);
+            }
         }
         else
         {
@@ -381,6 +396,42 @@ public partial class Player : CharacterBody3D
 
         return ImageTexture.CreateFromImage(
             image.GetRegion(new Rect2I(x, y, right - x, bottom - y)));
+    }
+
+    private Mesh BuildHeldKindlingMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        // Four 4x4x16-pixel logs arranged as a small crossed pile.
+        AddHeldKindlingLog(st, -0.4375f, -0.25f, -0.5f, -0.1875f, 0f, 0.5f);
+        AddHeldKindlingLog(st, 0.1875f, -0.25f, -0.5f, 0.4375f, 0f, 0.5f);
+        AddHeldKindlingLog(st, -0.5f, 0f, -0.4375f, 0.5f, 0.25f, -0.1875f);
+        AddHeldKindlingLog(st, -0.5f, 0f, 0.1875f, 0.5f, 0.25f, 0.4375f);
+        return st.Commit();
+    }
+
+    private void AddHeldKindlingLog(
+        SurfaceTool st,
+        float x0, float y0, float z0,
+        float x1, float y1, float z1)
+    {
+        Vector3 size = new(x1 - x0, y1 - y0, z1 - z0);
+        Vector3 center = new((x0 + x1) * 0.5f,
+            (y0 + y1) * 0.5f, (z0 + z1) * 0.5f);
+
+        AddHeldFace(st, new Vector3(x1, center.Y, center.Z), Vector3.Right,
+            Vector3.Back, Vector3.Up, size.Z, size.Y);
+        AddHeldFace(st, new Vector3(x0, center.Y, center.Z), Vector3.Left,
+            Vector3.Forward, Vector3.Up, size.Z, size.Y);
+        AddHeldFace(st, new Vector3(center.X, y1, center.Z), Vector3.Up,
+            Vector3.Right, Vector3.Back, size.X, size.Z);
+        AddHeldFace(st, new Vector3(center.X, y0, center.Z), Vector3.Down,
+            Vector3.Right, Vector3.Forward, size.X, size.Z);
+        AddHeldFace(st, new Vector3(center.X, center.Y, z1), Vector3.Back,
+            Vector3.Right, Vector3.Up, size.X, size.Y);
+        AddHeldFace(st, new Vector3(center.X, center.Y, z0), Vector3.Forward,
+            Vector3.Left, Vector3.Up, size.X, size.Y);
     }
 
     private Mesh BuildHeldBlockMesh(Vector3 size)
