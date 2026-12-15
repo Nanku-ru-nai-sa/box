@@ -562,7 +562,7 @@ public partial class WeatherManager : Node
             if (layer.Multimesh.Mesh is BoxMesh cloudMesh &&
                 cloudMesh.Material is StandardMaterial3D cloudMaterial)
                 cloudMaterial.AlbedoColor = new Color(
-                    cloudTint.R, cloudTint.G, cloudTint.B, 0.34f);
+                    cloudTint.R, cloudTint.G, cloudTint.B, 0.24f);
 
             // Keep the field centered on the player at all times.
             layer.GlobalPosition = new Vector3(
