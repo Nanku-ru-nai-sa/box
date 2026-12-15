@@ -3777,6 +3777,17 @@ public Vector3 GetWorldSpawnPosition()
         int localZ = worldPos.Z - chunkPos.Z * Chunk.SIZE;
 
         BlockState previous = chunk.GetBlock(localX, localY, localZ);
+
+        // If the selected checkpoint pile is actually broken or replaced
+        // by a non-kindling block, release its saved respawn reference.
+        if (CampfireUtils.IsKindling(previous) &&
+            !CampfireUtils.IsKindling(state) &&
+            TryLoadCampfireRespawn(out Vector3I savedCampfire) &&
+            savedCampfire == worldPos)
+        {
+            ClearCampfireRespawn();
+        }
+
         chunk.SetBlock(localX, localY, localZ, state);
         TrackFireAndCampfireState(worldPos, previous, state);
     }
