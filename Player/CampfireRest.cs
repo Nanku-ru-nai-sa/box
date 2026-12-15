@@ -106,7 +106,8 @@ public partial class Player : CharacterBody3D
         if (_campfirePromptLabel != null)
         {
             _campfirePromptLabel.Visible = hasCampfire && !_isRestingByCampfire &&
-                !_inventoryOpen && !_containerOpen && !_creativeMenuOpen && !_chatOpen;
+                !_inventoryOpen && !_containerOpen && !_creativeMenuOpen && !_chatOpen &&
+                _pauseMenu?.IsOpen != true;
         }
 
         if (!_campfireRestHoldPending || _campfireRestHoldCompleted)
