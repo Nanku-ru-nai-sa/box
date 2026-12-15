@@ -556,12 +556,13 @@ public partial class WeatherManager : Node
         for (int layerIndex = 0; layerIndex < _cloudLayers.Length; layerIndex++)
         {
             MultiMeshInstance3D layer = _cloudLayers[layerIndex];
-            if (layer.Multimesh?.Mesh is BoxMesh cloudMesh &&
+            if (!IsInstanceValid(layer) || layer.Multimesh == null)
+                return;
+
+            if (layer.Multimesh.Mesh is BoxMesh cloudMesh &&
                 cloudMesh.Material is StandardMaterial3D cloudMaterial)
                 cloudMaterial.AlbedoColor = new Color(
                     cloudTint.R, cloudTint.G, cloudTint.B, 0.34f);
-            if (!IsInstanceValid(layer) || layer.Multimesh == null)
-                return;
 
             // Keep the field centered on the player at all times.
             layer.GlobalPosition = new Vector3(
