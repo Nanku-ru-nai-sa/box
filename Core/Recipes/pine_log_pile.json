@@ -1,0 +1,14 @@
+{
+  "id": "pine_log_pile",
+  "result": "pine_log_pile",
+  "count": 1,
+  "shaped": true,
+  "pattern": [
+    "SS",
+    "LL"
+  ],
+  "key": {
+    "S": "stick",
+    "L": "pine_log"
+  }
+}
