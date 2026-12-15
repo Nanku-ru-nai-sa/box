@@ -4977,6 +4977,20 @@ private void RollAppearance()
         _flashTimer =
             FlashDuration;
 
+        // Directional hits get a small push so the impact is readable.
+        // Environmental damage (fire, falling, etc.) has no attacker and
+        // therefore does not shove the creature around.
+        if ((sourceEntity != null || sourcePosition.HasValue) &&
+            sourceTarget != null &&
+            IsInstanceValid(sourceTarget) &&
+            sourceTarget != this)
+        {
+            Vector3 pushDirection = GlobalPosition - sourceTarget.GlobalPosition;
+            pushDirection.Y = 0f;
+            if (pushDirection.LengthSquared() > 0.0001f)
+                ApplyKnockback(pushDirection, 0.9f);
+        }
+
         if (IsBeefalo())
         {
             BecomeHostile();
