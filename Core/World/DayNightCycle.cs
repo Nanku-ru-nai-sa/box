@@ -28,7 +28,7 @@ public partial class DayNightCycle : Node3D
 
         float brightness = Mathf.Clamp(Sun.LightEnergy / Mathf.Max(_noonEnergy, 0.001f), 0f, 1f);
         brightness = Mathf.Lerp(0.12f, 1f, brightness);
-        Color nightTint = new Color(0.38f, 0.40f, 0.48f);
+        Color nightTint = new Color(0.12f, 0.14f, 0.20f);
         return Colors.White.Lerp(nightTint, 1f - brightness);
     }
 
