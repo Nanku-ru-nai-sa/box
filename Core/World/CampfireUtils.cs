@@ -53,9 +53,6 @@ public static class CampfireUtils
 
     public static void SetLogCount(ref BlockState state, int count)
     {
-        state.RemoveFeature(LogCountPrefix + "0");
-        state.RemoveFeature(LegacyLogCountPrefix + "0");
-
         if (state.Features != null)
         {
             var keep = new System.Collections.Generic.List<string>();
