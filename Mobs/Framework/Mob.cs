@@ -2459,10 +2459,16 @@ private void RollAppearance()
             return false;
 
         float height = _collisionBuilt ? Mathf.Max(1f, _adultCollisionSize.Y) : 1.8f;
-        float[] sampleHeights = { 0.2f, height * 0.5f, Mathf.Max(0.8f, height - 0.1f) };
+        float halfWidth = _collisionBuilt
+            ? Mathf.Clamp(Mathf.Max(_adultCollisionSize.X, _adultCollisionSize.Z) * 0.4f, 0.2f, 0.45f)
+            : 0.3f;
+        float[] sampleHeights = { 0.15f, height * 0.5f, Mathf.Max(0.8f, height - 0.1f) };
+        float[] footprintOffsets = { -halfWidth, 0f, halfWidth };
         foreach (float sampleHeight in sampleHeights)
+        foreach (float offsetX in footprintOffsets)
+        foreach (float offsetZ in footprintOffsets)
         {
-            Vector3 sample = GlobalPosition + Vector3.Up * sampleHeight;
+            Vector3 sample = GlobalPosition + new Vector3(offsetX, sampleHeight, offsetZ);
             BlockState block = world.GetBlockAtWorld(new Vector3I(
                 Mathf.FloorToInt(sample.X),
                 Mathf.FloorToInt(sample.Y),
