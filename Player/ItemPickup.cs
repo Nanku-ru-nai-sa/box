@@ -39,6 +39,8 @@ public partial class ItemPickup : Node3D
 
     private const float PickupDelay = 0.5f;
     private const float DespawnSeconds = 300f;
+    private const float CampfireHealTickSeconds = 1f;
+    private const float CampfireHealRadius = 3f;
 
 
     // ============================================================
@@ -1126,9 +1128,9 @@ public partial class ItemPickup : Node3D
                 {
                     _campfireBurnTimer += dt;
                     int healingPerLog = CampfireUtils.GetHealingPerTick(ItemId);
-                    while (_campfireBurnTimer >= 1f && Count > 0)
+                    while (_campfireBurnTimer >= CampfireHealTickSeconds && Count > 0)
                     {
-                        _campfireBurnTimer -= 1f;
+                        _campfireBurnTimer -= CampfireHealTickSeconds;
                         Vector3 campfireCenter = new(
                             _campfireBurnPosition.X + 0.5f,
                             _campfireBurnPosition.Y + 0.5f,
@@ -1138,7 +1140,7 @@ public partial class ItemPickup : Node3D
                         {
                             if (node is Player nearbyPlayer &&
                                 GodotObject.IsInstanceValid(nearbyPlayer) &&
-                                nearbyPlayer.GlobalPosition.DistanceTo(campfireCenter) <= 3f)
+                                nearbyPlayer.GlobalPosition.DistanceTo(campfireCenter) <= CampfireHealRadius)
                             {
                                 nearbyPlayer.HealFromCampfire(healingPerLog);
                             }
