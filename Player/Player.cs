@@ -25,6 +25,7 @@ public partial class Player : CharacterBody3D
     private float _fireDamageTimer = 0f;
     private float _burningTimer = 0f;
     private float _terrainDamageTimer = 0f;
+    private string _lastDamageCause = "Unknown";
     private Vector3 _damageKnockbackVelocity = Vector3.Zero;
     private BurningEffect _burningEffect;
     private PlayerCamera _playerCamera;
@@ -3199,20 +3200,26 @@ private void UpdateFireDamage(float dt)
 {
     bool inFire = IsPlayerTouchingFire();
     if (inFire)
-    {
         _burningTimer = 2f;
+    else
+        _burningTimer = Mathf.Max(0f, _burningTimer - dt);
+
+    // Keep receiving burn ticks for the full burning duration after leaving
+    // the flame. Reset the accumulator only once the burning effect expires.
+    if (_burningTimer > 0f)
+    {
         _fireDamageTimer += dt;
         while (_fireDamageTimer >= 0.5f)
         {
             _fireDamageTimer -= 0.5f;
-            TakeDamage(2f);
-            ApplyDamageImpulse(Vector3.Up, 0f, 1.25f);
+            TakeDamage(2f, null, "Fire");
+            if (_stats == null || !_stats.IsDead)
+                ApplyDamageImpulse(Vector3.Up, 0f, 1.25f);
         }
     }
     else
     {
         _fireDamageTimer = 0f;
-        _burningTimer = Mathf.Max(0f, _burningTimer - dt);
     }
 
     if (_burningEffect != null && IsInstanceValid(_burningEffect))
@@ -3243,29 +3250,10 @@ private bool IsPlayerTouchingFire()
         if (block.BlockId == "fire")
             return true;
 
-        // Lit log piles are also hot. A completely full eight-log stack
-        // shields the player from the flame; partially built piles do not.
-        if (block.BlockId == "oak_log_pile" &&
-            block.HasFeature("oakpile:lit"))
-        {
-            int logCount = 8;
-            if (block.Features != null)
-            {
-                foreach (string feature in block.Features)
-                {
-                    if (feature != null &&
-                        feature.StartsWith("oakpile:count=", StringComparison.Ordinal) &&
-                        int.TryParse(feature.Substring("oakpile:count=".Length), out int parsedCount))
-                    {
-                        logCount = Mathf.Clamp(parsedCount, 0, 8);
-                        break;
-                    }
-                }
-            }
-
-            if (logCount < 8)
-                return true;
-        }
+        // Partial lit kindling piles burn the player; a full eight-log
+        // stack keeps its flame safely above the standing player's feet.
+        if (CampfireUtils.IsLit(block) && CampfireUtils.GetLogCount(block) < 8)
+            return true;
     }
     return false;
 }
@@ -5264,7 +5252,10 @@ if (key.Keycode == Key.Escape)
     // DAMAGE
     // =========================================================================
 
-    public void TakeDamage(float amount, Vector3? sourcePosition = null)
+    public void TakeDamage(
+        float amount,
+        Vector3? sourcePosition = null,
+        string damageCause = null)
     {
         if (_stats == null ||
             _stats.IsDead)
@@ -5275,6 +5266,9 @@ if (key.Keycode == Key.Escape)
         if (amount <= 0f)
             return;
 
+        _lastDamageCause = string.IsNullOrWhiteSpace(damageCause)
+            ? "Unknown"
+            : damageCause;
         _stats.TakeDamage(amount);
         if (!_stats.IsDead)
         {
