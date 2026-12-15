@@ -504,12 +504,8 @@ public partial class WeatherManager : Node
             var cloudMaterial = new StandardMaterial3D
             {
                 AlbedoColor = new Color(1f, 1f, 1f, 0.34f),
-                // Clouds should receive the world's directional and
-                // ambient light. Unshaded rendering made them stay bright
-                // even after sunset, as if they emitted their own light.
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                Roughness = 1f,
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled
             };
             cloudMesh.Material = cloudMaterial;
