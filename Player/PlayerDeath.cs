@@ -324,6 +324,7 @@ if (chunkManager != null)
             CampfireUtils.SetLogCount(ref campfire, remainingLogs);
             CampfireUtils.SetLit(ref campfire, false);
             chunkManager.SetBlockAtWorld(campfirePosition, campfire);
+            chunkManager.SaveCampfireBlockState(campfirePosition);
 
             float pileTop = CampfireUtils.GetTopPixels(remainingLogs) / 16f;
             spawnPosition = new Vector3(
