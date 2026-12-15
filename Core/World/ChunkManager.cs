@@ -1019,7 +1019,7 @@ public void SavePlayerPosition(
     );
 }
 
-public void SaveCampfireRespawn(Vector3I blockPosition)
+public bool SaveCampfireRespawn(Vector3I blockPosition)
 {
     DirAccess.MakeDirRecursiveAbsolute(
         ProjectSettings.GlobalizePath(PlayerSaveDirectory));
@@ -1029,11 +1029,18 @@ public void SaveCampfireRespawn(Vector3I blockPosition)
         ["y"] = blockPosition.Y,
         ["z"] = blockPosition.Z
     };
-    using var file = FileAccess.Open(
+
+    using (var file = FileAccess.Open(
         PlayerSaveDirectory + "campfire_respawn.json",
-        FileAccess.ModeFlags.Write);
-    if (file != null)
+        FileAccess.ModeFlags.Write))
+    {
+        if (file == null)
+        {
+            GD.PrintErr("[Campfire] Could not save the respawn checkpoint.");
+            return false;
+        }
         file.StoreString(Json.Stringify(data));
+    }
 
     // Persist the actual kindling state together with its checkpoint so
     // restarting the game cannot leave a respawn marker pointing at an
@@ -1042,6 +1049,8 @@ public void SaveCampfireRespawn(Vector3I blockPosition)
         new Vector3(blockPosition.X, blockPosition.Y, blockPosition.Z));
     if (_chunks.TryGetValue(chunkPosition, out Chunk chunk))
         SaveChunkModifications(chunkPosition, chunk);
+
+    return true;
 }
 
 public void SaveCampfireBlockState(Vector3I blockPosition)
