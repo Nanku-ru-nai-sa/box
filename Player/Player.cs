@@ -241,7 +241,11 @@ public bool IsMounted =>
         SetupPlayerModel();
 
         _burningEffect = new BurningEffect { Name = "BurningEffect" };
+        // The overlay is 1.8 blocks tall, so anchor its base at the player's feet
+        // instead of centering it around the CharacterBody origin.
+        _burningEffect.Position = new Vector3(0f, -0.9f, 0f);
         AddChild(_burningEffect);
+        BuildCampfirePromptUi();
 
         AddToGroup("player");
 
@@ -861,6 +865,9 @@ public bool IsMounted =>
         Vector3 worldVelocity = new Vector3(Velocity.X, 0f, Velocity.Z);
         float speed = worldVelocity.Length();
         bool grounded = IsOnFloor();
+
+        if (UpdateCampfireRestPose(delta))
+            return;
 
         // Riding uses a stable seated pose instead of the normal walking,
         // jumping or crouching gait.
@@ -2547,6 +2554,7 @@ public bool IsMounted =>
         _rayCast.ForceRaycastUpdate();
     }
 
+    UpdateCampfireInteraction(dt);
     UpdateBlockOutline();
 
     if (_isBreaking)
@@ -2562,6 +2570,9 @@ public bool IsMounted =>
 
     if (_chatOpen)
     return;
+
+    if (HandleCampfireRestMovement())
+        return;
 
 // =========================================================
 // CONTINUOUS BLOCK MINING
@@ -3656,6 +3667,22 @@ private Mob GetMobUnderCrosshair()
 
 public override void _UnhandledInput(InputEvent @event)
 {
+    // Finish the E press/hold interaction. A short press at a lit
+    // campfire keeps the old inventory shortcut; a completed hold rests.
+    if (@event is InputEventKey eUp &&
+        !eUp.Pressed &&
+        eUp.Keycode == Key.E &&
+        _campfireRestHoldPending)
+    {
+        _campfireRestHoldPending = false;
+        if (!_campfireRestHoldCompleted)
+            ToggleInventory();
+        _campfireRestHoldCompleted = false;
+        _campfireRestHoldTimer = 0f;
+        GetViewport().SetInputAsHandled();
+        return;
+    }
+
     // Stop continuous dropping when Q is released.
     if (@event is InputEventKey qUp &&
         !qUp.Pressed &&
@@ -3965,9 +3992,20 @@ if (key.Keycode == Key.Escape)
         // INVENTORY: E OR TAB
         // =====================================================
 
-        if ((key.Keycode == Key.E ||
-             key.Keycode == Key.Tab) &&
-            !_creativeMenuOpen)
+        if (key.Keycode == Key.E && !_creativeMenuOpen)
+        {
+            if (TryBeginCampfireRestHold())
+                return;
+
+            if (_containerOpen)
+                CloseContainerWindow();
+            else
+                ToggleInventory();
+
+            return;
+        }
+
+        if (key.Keycode == Key.Tab && !_creativeMenuOpen)
         {
             if (_containerOpen)
                 CloseContainerWindow();
