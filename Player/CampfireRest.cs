@@ -135,8 +135,10 @@ public partial class Player : CharacterBody3D
             _restCampfirePosition = aimedPosition;
             _campfireRestHoldCompleted = true;
             Velocity = Vector3.Zero;
-            ChunkManager.Instance?.SaveCampfireRespawn(aimedPosition);
-            ShowFeedback("Respawn Set");
+            if (ChunkManager.Instance?.SaveCampfireRespawn(aimedPosition) == true)
+                ShowFeedback("Respawn Set");
+            else
+                ShowFeedback("Could not set respawn");
         }
     }
 
