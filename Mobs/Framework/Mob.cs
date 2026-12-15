@@ -2440,6 +2440,8 @@ private void RollAppearance()
             {
                 _fireDamageTimer -= 0.5f;
                 TakeDamage(2f);
+                if (_health > 0f)
+                    ApplyKnockback(Vector3.Up, 3f);
             }
         }
         else
@@ -4372,7 +4374,8 @@ private void RollAppearance()
                 return;
 
             player.TakeDamage(
-                AttackDamage
+                AttackDamage,
+                GlobalPosition
             );
 
             GD.Print(
