@@ -549,9 +549,17 @@ public partial class WeatherManager : Node
         int centerZ = Mathf.FloorToInt(playerPosition.Z / CloudCellSize);
         var centerCell = new Vector2I(centerX, centerZ);
 
+        Color cloudTint = _dayNightCycle != null && IsInstanceValid(_dayNightCycle)
+            ? _dayNightCycle.GetCloudTint()
+            : Colors.White;
+
         for (int layerIndex = 0; layerIndex < _cloudLayers.Length; layerIndex++)
         {
             MultiMeshInstance3D layer = _cloudLayers[layerIndex];
+            if (layer.Multimesh?.Mesh is BoxMesh cloudMesh &&
+                cloudMesh.Material is StandardMaterial3D cloudMaterial)
+                cloudMaterial.AlbedoColor = new Color(
+                    cloudTint.R, cloudTint.G, cloudTint.B, 0.34f);
             if (!IsInstanceValid(layer) || layer.Multimesh == null)
                 return;
 
