@@ -199,6 +199,6 @@ public partial class Player : CharacterBody3D
 
         // Keep ownership of the pose while it blends back to standing, but
         // let the actual player movement resume as soon as they choose to rise.
-        return blend > 0.001f && _isRestingByCampfire;
+        return blend > 0.001f;
     }
 }
