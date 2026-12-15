@@ -833,7 +833,7 @@ public partial class Chunk : Node3D
     {
         // Oak pile count changes alter the individual log cuboids, so their
         // physical collision must be rebuilt alongside the visible model.
-        if (previous.BlockId == "oak_log_pile" && next.BlockId == "oak_log_pile")
+        if (CampfireUtils.IsKindlingBlockId(previous.BlockId) && previous.BlockId == next.BlockId)
             return GetOakLogPileCollisionCount(previous) != GetOakLogPileCollisionCount(next);
 
         if (previous.BlockId == "oak_door" && next.BlockId == "oak_door")
@@ -890,20 +890,7 @@ public partial class Chunk : Node3D
 
     private static int GetOakLogPileCollisionCount(BlockState state)
     {
-        if (state.Features != null)
-        {
-            foreach (string feature in state.Features)
-            {
-                const string prefix = "oakpile:count=";
-                if (feature != null &&
-                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
-                    int.TryParse(feature.Substring(prefix.Length), out int count))
-                    return Mathf.Clamp(count, 0, 8);
-            }
-        }
-
-        // Older saved piles contain all eight logs.
-        return 8;
+        return CampfireUtils.GetLogCount(state);
     }
 
     private static int GetBlockLightLevel(BlockState state)
@@ -913,7 +900,7 @@ public partial class Chunk : Node3D
 
         // Lit oak piles are dynamic light sources even though the base pile
         // remains an ordinary solid, unlit block resource.
-        if (state.BlockId == "oak_log_pile" && state.HasFeature("oakpile:lit"))
+        if (CampfireUtils.IsLit(state))
             return 12;
 
         return BlockRegistry.Instance?.GetBlock(state.BlockId)?.LightLevel ?? 0;
@@ -1162,8 +1149,7 @@ void fragment() {
 
                     // A burning oak log pile emits campfire light without
                     // changing its solid block resource or collision.
-                    if (lightSources != null && block.BlockId == "oak_log_pile" &&
-                        block.HasFeature("oakpile:lit"))
+                    if (lightSources != null && CampfireUtils.IsLit(block))
                     {
                         lightSources.Add((
                             new Vector3(x + 0.5f, y + 0.55f, z + 0.5f),
@@ -1297,13 +1283,13 @@ void fragment() {
 
                         // Cookable items sit on four small positions over
                         // the top layer of the crossed logs.
-                        if (block.BlockId == "oak_log_pile")
+                        if (CampfireUtils.IsKindling(block))
                             AddCampfireFoodFaces(cutoutSurfaces, block, x, y, z);
 
                         // A lit wood pile uses only the two crossed flame
                         // planes. The perimeter flames are reserved for a
                         // standalone fire block.
-                        if (block.BlockId == "oak_log_pile" && block.HasFeature("oakpile:lit"))
+                        if (CampfireUtils.IsLit(block))
                         {
                             Texture2D campfireTexture = BlockRegistry.Instance?.GetBlock("fire")?.TextureSide;
                             AddCampfireCrossFlames(
@@ -1649,7 +1635,7 @@ private void AddCustomModelFaces(
     // the count always removes the topmost logs first.
     List<CustomModelElement> drawElements = elements;
     int visibleElementCount = elements.Count;
-    if (block.BlockId == "oak_log_pile")
+    if (CampfireUtils.IsKindling(block))
     {
         drawElements = new List<CustomModelElement>(elements);
         drawElements.Sort((a, b) =>
