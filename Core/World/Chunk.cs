@@ -1912,7 +1912,7 @@ private void AddCampfireFoodFaces(
         // Use the same per-pixel extruded sprite construction as the
         // held item, then scale the complete 16x16x1 model to 4x4x0.25
         // pixels and lay its textured face upward on the logs.
-        float topY = y + topPixels / 16f + 0.001f;
+        float topY = y + topPixels / 16f + (1f / 64f) + 0.001f;
         SurfaceTool surface = GetOrCreateSurface(surfaces, icon);
         AddCampfireFoodVoxelModel(surface, icon, centerX, topY, centerZ);
     }
@@ -2460,12 +2460,14 @@ private void AddQuadCropped(
         // Map the complete source texture onto both broad faces. Previously
         // these faces were assembled from centre-sampled pixel quads, which
         // could make the front/top texture appear incomplete at this scale.
-        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, topY, far));
-        surface.SetUV(new Vector2(1f, 0f)); surface.AddVertex(new Vector3(right, topY, far));
-        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, topY, near));
-        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, topY, far));
-        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, topY, near));
-        surface.SetUV(new Vector2(0f, 1f)); surface.AddVertex(new Vector3(left, topY, near));
+        // Match the top face row direction to the extruded pixel sides:
+        // source row zero is at the near edge, not the far edge.
+        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, topY, near));
+        surface.SetUV(new Vector2(1f, 0f)); surface.AddVertex(new Vector3(right, topY, near));
+        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, topY, far));
+        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, topY, near));
+        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, topY, far));
+        surface.SetUV(new Vector2(0f, 1f)); surface.AddVertex(new Vector3(left, topY, far));
 
         surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, bottom, near));
         surface.SetUV(new Vector2(1f, 0f)); surface.AddVertex(new Vector3(right, bottom, near));
