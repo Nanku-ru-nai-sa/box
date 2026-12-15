@@ -452,6 +452,62 @@ private float _stepTargetY = 0f;
 
     public MobDefinition Definition => _definition;
 
+    // Prefer an explicitly assigned instance name, but ignore the generic
+    // names Godot gives newly spawned CharacterBody3D/Mob nodes.
+    public string GetDeathDisplayName()
+    {
+        string instanceName = Name.ToString();
+        if (!string.IsNullOrWhiteSpace(instanceName) &&
+            !IsGeneratedMobNodeName(instanceName))
+        {
+            return instanceName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_definition?.displayName))
+            return _definition.displayName;
+
+        if (!string.IsNullOrWhiteSpace(_definition?.id))
+            return _definition.id;
+
+        return "Mob";
+    }
+
+    private static bool IsGeneratedMobNodeName(string candidate)
+    {
+        string[] generatedPrefixes =
+        {
+            "CharacterBody3D",
+            "Character",
+            "Mob",
+            "Node3D"
+        };
+
+        foreach (string prefix in generatedPrefixes)
+        {
+            if (!candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string suffix = candidate.Substring(prefix.Length).TrimStart('_');
+            if (suffix.Length == 0)
+                return true;
+
+            bool allDigits = true;
+            for (int i = 0; i < suffix.Length; i++)
+            {
+                if (!char.IsDigit(suffix[i]))
+                {
+                    allDigits = false;
+                    break;
+                }
+            }
+
+            if (allDigits)
+                return true;
+        }
+
+        return false;
+    }
+
     private string LogPrefix =>
         $"[{(!string.IsNullOrWhiteSpace(_definition?.displayName)
             ? _definition.displayName
@@ -4376,7 +4432,7 @@ private void RollAppearance()
             player.TakeDamage(
                 AttackDamage,
                 GlobalPosition,
-                $"Attacked by {Name}"
+                $"Death by {GetDeathDisplayName()}"
             );
 
             GD.Print(
