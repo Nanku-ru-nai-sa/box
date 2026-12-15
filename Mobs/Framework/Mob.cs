@@ -2436,10 +2436,10 @@ private void RollAppearance()
         {
             _burningTimer = 2f;
             _fireDamageTimer += dt;
-            while (_fireDamageTimer >= 1f)
+            while (_fireDamageTimer >= 0.5f)
             {
-                _fireDamageTimer -= 1f;
-                TakeDamage(4f);
+                _fireDamageTimer -= 0.5f;
+                TakeDamage(2f);
             }
         }
         else
