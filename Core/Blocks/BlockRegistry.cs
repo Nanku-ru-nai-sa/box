@@ -348,22 +348,11 @@ public partial class BlockRegistry : Node
         log.Drops = new[] { "oak_log" };
         Register(log);
 
-        // Oak log pile: the editable multi-cuboid source model is loaded by Chunk.
-        var oakLogPile = new BlockResource();
-        oakLogPile.BlockId = "oak_log_pile";
-        oakLogPile.DisplayName = "Oak Log Pile";
-        oakLogPile.IsSolid = true;
-        oakLogPile.CanChisel = false;
-        oakLogPile.Hardness = 1.0f;
-        oakLogPile.IsFlammable = true;
-        oakLogPile.IsCustomShape = true;
-        oakLogPile.CustomShapeSize = Vector3.One;
-        oakLogPile.CustomModelPath = "res://Assets/Models/Custom/oakpile.json";
-        oakLogPile.TextureTop = oakLogTopTex;
-        oakLogPile.TextureSide = oakLogSideTex;
-        oakLogPile.TextureBottom = oakLogTopTex;
-        oakLogPile.Drops = new[] { "oak_log" };
-        Register(oakLogPile);
+        // Species-specific kindling piles share the same crossed-log geometry,
+        // while retaining their own bark and end-grain textures.
+        RegisterKindlingPile("oak", "Oak Kindling", oakLogSideTex, oakLogTopTex, "oak_log");
+        RegisterKindlingPile("pine", "Pine Kindling", pineLogSideTex, pineLogTopTex, "pine_log");
+        RegisterKindlingPile("birch", "Birch Kindling", birchLogSideTex, birchLogTopTex, "birch_log");
 
         // ============================================================
         // SMALL LOG MATERIALS
@@ -1019,6 +1008,30 @@ Register(root);
     public int GetCropStageCount(string cropId)
     {
         return _cropStageCounts.TryGetValue(cropId, out int count) ? count : 0;
+    }
+
+    private void RegisterKindlingPile(
+        string species,
+        string displayName,
+        Texture2D sideTexture,
+        Texture2D topTexture,
+        string dropItemId)
+    {
+        var pile = new BlockResource();
+        pile.BlockId = species + "_log_pile";
+        pile.DisplayName = displayName;
+        pile.IsSolid = true;
+        pile.CanChisel = false;
+        pile.Hardness = 1.0f;
+        pile.IsFlammable = true;
+        pile.IsCustomShape = true;
+        pile.CustomShapeSize = Vector3.One;
+        pile.CustomModelPath = "res://Assets/Models/Custom/oakpile.json";
+        pile.TextureTop = topTexture;
+        pile.TextureSide = sideTexture;
+        pile.TextureBottom = topTexture;
+        pile.Drops = new[] { dropItemId };
+        Register(pile);
     }
 
     private void Register(BlockResource block)
