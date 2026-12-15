@@ -1019,6 +1019,53 @@ public void SavePlayerPosition(
     );
 }
 
+public void SaveCampfireRespawn(Vector3I blockPosition)
+{
+    DirAccess.MakeDirRecursiveAbsolute(PlayerSaveDirectory);
+    var data = new Godot.Collections.Dictionary
+    {
+        ["x"] = blockPosition.X,
+        ["y"] = blockPosition.Y,
+        ["z"] = blockPosition.Z
+    };
+    using var file = FileAccess.Open(
+        PlayerSaveDirectory + "campfire_respawn.json",
+        FileAccess.ModeFlags.Write);
+    if (file != null)
+        file.StoreString(Json.Stringify(data));
+}
+
+public bool TryLoadCampfireRespawn(out Vector3I blockPosition)
+{
+    blockPosition = Vector3I.Zero;
+    string path = PlayerSaveDirectory + "campfire_respawn.json";
+    if (!FileAccess.FileExists(path))
+        return false;
+
+    using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+    if (file == null)
+        return false;
+
+    var parsed = Json.ParseString(file.GetAsText());
+    if (parsed.VariantType != Variant.Type.Dictionary)
+        return false;
+
+    var data = parsed.AsGodotDictionary();
+    if (!data.ContainsKey("x") || !data.ContainsKey("y") || !data.ContainsKey("z"))
+        return false;
+
+    blockPosition = new Vector3I(
+        (int)data["x"], (int)data["y"], (int)data["z"]);
+    return true;
+}
+
+public void ClearCampfireRespawn()
+{
+    string path = PlayerSaveDirectory + "campfire_respawn.json";
+    if (FileAccess.FileExists(path))
+        DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(path));
+}
+
 public Vector3? LoadPlayerPosition()
 {
     string path = PlayerSaveDirectory + "player.json";
@@ -3699,7 +3746,7 @@ public Vector3 GetWorldSpawnPosition()
             _fireAges.Remove(worldPos);
         }
 
-        if (next.BlockId == "oak_log_pile" && next.HasFeature("oakpile:lit"))
+        if (CampfireUtils.IsLit(next))
             _activeCampfirePositions.Add(worldPos);
         else
             _activeCampfirePositions.Remove(worldPos);
@@ -3768,7 +3815,7 @@ public Vector3 GetWorldSpawnPosition()
     {
         if (state.IsAir() || state.BlockId == "fire" || state.BlockId == "bedrock")
             return false;
-        if (state.BlockId == "oak_log_pile" && state.HasFeature("oakpile:lit"))
+        if (CampfireUtils.IsLit(state))
             return false;
         return BlockRegistry.Instance?.GetBlock(state.BlockId)?.IsFlammable == true;
     }
@@ -3887,10 +3934,7 @@ public Vector3 GetWorldSpawnPosition()
 
     private static int GetOakPileLogCount(BlockState pile)
     {
-        if (TryGetFeatureValue(pile, "oakpile:count=", out string countText) &&
-            int.TryParse(countText, out int count))
-            return Mathf.Clamp(count, 0, 8);
-        return 8;
+        return CampfireUtils.GetLogCount(pile);
     }
 
     private static void GetCampfireSlotCenter(int slot, out float centerX, out float centerZ)
@@ -3926,7 +3970,7 @@ public Vector3 GetWorldSpawnPosition()
         foreach (Vector3I campfirePos in campfires)
         {
             BlockState pile = GetBlockAtWorld(campfirePos);
-            if (pile.BlockId != "oak_log_pile" || !pile.HasFeature("oakpile:lit"))
+            if (!CampfireUtils.IsLit(pile))
             {
                 _activeCampfirePositions.Remove(campfirePos);
                 continue;
