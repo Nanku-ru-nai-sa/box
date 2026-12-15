@@ -43,7 +43,8 @@ public partial class Player : CharacterBody3D
     private bool TryGetAimedLitCampfire(out Vector3I campfirePosition)
     {
         campfirePosition = Vector3I.Zero;
-        if (_rayCast == null || !_rayCast.IsColliding())
+        if (!IsOnFloor() || _isFlying || IsMounted || _isWallRunning || _isInWater ||
+            _rayCast == null || !_rayCast.IsColliding())
             return false;
 
         Node collider = _rayCast.GetCollider() as Node;
