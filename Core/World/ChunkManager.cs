@@ -1047,8 +1047,13 @@ public bool SaveCampfireRespawn(Vector3I blockPosition)
     // unsaved or missing pile.
     Vector3I chunkPosition = WorldToChunk(
         new Vector3(blockPosition.X, blockPosition.Y, blockPosition.Z));
-    if (_chunks.TryGetValue(chunkPosition, out Chunk chunk))
-        SaveChunkModifications(chunkPosition, chunk);
+    if (!_chunks.TryGetValue(chunkPosition, out Chunk chunk) ||
+        !SaveChunkModifications(chunkPosition, chunk))
+    {
+        ClearCampfireRespawn();
+        GD.PrintErr("[Campfire] The campfire block could not be persisted.");
+        return false;
+    }
 
     return true;
 }
