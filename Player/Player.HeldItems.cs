@@ -420,18 +420,97 @@ public partial class Player : CharacterBody3D
         Vector3 center = new((x0 + x1) * 0.5f,
             (y0 + y1) * 0.5f, (z0 + z1) * 0.5f);
 
-        AddHeldFace(st, new Vector3(x1, center.Y, center.Z), Vector3.Right,
-            Vector3.Back, Vector3.Up, size.Z, size.Y);
-        AddHeldFace(st, new Vector3(x0, center.Y, center.Z), Vector3.Left,
-            Vector3.Forward, Vector3.Up, size.Z, size.Y);
-        AddHeldFace(st, new Vector3(center.X, y1, center.Z), Vector3.Up,
-            Vector3.Right, Vector3.Back, size.X, size.Z);
-        AddHeldFace(st, new Vector3(center.X, y0, center.Z), Vector3.Down,
-            Vector3.Right, Vector3.Forward, size.X, size.Z);
-        AddHeldFace(st, new Vector3(center.X, center.Y, z1), Vector3.Back,
-            Vector3.Right, Vector3.Up, size.X, size.Y);
-        AddHeldFace(st, new Vector3(center.X, center.Y, z0), Vector3.Forward,
-            Vector3.Left, Vector3.Up, size.X, size.Y);
+        // Match oakpile.json's UV atlas: the long bark strip occupies the
+        // first four texture rows and the square end grain is the 4x4 patch
+        // directly beneath it. Rotate the top-face strip with each log axis.
+        Vector4 barkUv = new(0f, 0f, 1f, 0.25f);
+        Vector4 endUv = new(0f, 0.25f, 0.25f, 0.5f);
+        bool runsAlongZ = size.Z >= size.X;
+
+        if (runsAlongZ)
+        {
+            AddHeldFaceUv(st, new Vector3(x1, center.Y, center.Z), Vector3.Right,
+                Vector3.Back, Vector3.Up, size.Z, size.Y, barkUv);
+            AddHeldFaceUv(st, new Vector3(x0, center.Y, center.Z), Vector3.Left,
+                Vector3.Forward, Vector3.Up, size.Z, size.Y, barkUv);
+            AddHeldFaceUv(st, new Vector3(center.X, y1, center.Z), Vector3.Up,
+                Vector3.Right, Vector3.Back, size.X, size.Z, barkUv, 1);
+            AddHeldFaceUv(st, new Vector3(center.X, y0, center.Z), Vector3.Down,
+                Vector3.Right, Vector3.Forward, size.X, size.Z, barkUv, 1);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z1), Vector3.Back,
+                Vector3.Right, Vector3.Up, size.X, size.Y, endUv);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z0), Vector3.Forward,
+                Vector3.Left, Vector3.Up, size.X, size.Y, endUv);
+        }
+        else
+        {
+            AddHeldFaceUv(st, new Vector3(x1, center.Y, center.Z), Vector3.Right,
+                Vector3.Back, Vector3.Up, size.Z, size.Y, endUv);
+            AddHeldFaceUv(st, new Vector3(x0, center.Y, center.Z), Vector3.Left,
+                Vector3.Forward, Vector3.Up, size.Z, size.Y, endUv);
+            AddHeldFaceUv(st, new Vector3(center.X, y1, center.Z), Vector3.Up,
+                Vector3.Right, Vector3.Back, size.X, size.Z, barkUv, 2);
+            AddHeldFaceUv(st, new Vector3(center.X, y0, center.Z), Vector3.Down,
+                Vector3.Right, Vector3.Forward, size.X, size.Z, barkUv, 2);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z1), Vector3.Back,
+                Vector3.Right, Vector3.Up, size.X, size.Y, barkUv);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z0), Vector3.Forward,
+                Vector3.Left, Vector3.Up, size.X, size.Y, barkUv);
+        }
+    }
+
+    private void AddHeldFaceUv(
+        SurfaceTool st,
+        Vector3 center,
+        Vector3 normal,
+        Vector3 right,
+        Vector3 up,
+        float width,
+        float height,
+        Vector4 uvRect,
+        int quarterTurns = 0)
+    {
+        Vector3 r = right * (width * 0.5f);
+        Vector3 u = up * (height * 0.5f);
+        Vector3 p0 = center - r - u;
+        Vector3 p1 = center + r - u;
+        Vector3 p2 = center + r + u;
+        Vector3 p3 = center - r + u;
+
+        float uMin = uvRect.X;
+        float vMin = uvRect.Y;
+        float uMax = uvRect.Z;
+        float vMax = uvRect.W;
+
+        Vector2 uv0, uv1, uv2, uv3;
+        switch (quarterTurns % 4)
+        {
+            case 1:
+                uv0 = new Vector2(uMin, vMin);
+                uv1 = new Vector2(uMin, vMax);
+                uv2 = new Vector2(uMax, vMax);
+                uv3 = new Vector2(uMax, vMin);
+                break;
+            case 2:
+                uv0 = new Vector2(uMax, vMin);
+                uv1 = new Vector2(uMin, vMin);
+                uv2 = new Vector2(uMin, vMax);
+                uv3 = new Vector2(uMax, vMax);
+                break;
+            default:
+                uv0 = new Vector2(uMin, vMax);
+                uv1 = new Vector2(uMax, vMax);
+                uv2 = new Vector2(uMax, vMin);
+                uv3 = new Vector2(uMin, vMin);
+                break;
+        }
+
+        st.SetNormal(normal); st.SetUV(uv0); st.AddVertex(p0);
+        st.SetNormal(normal); st.SetUV(uv2); st.AddVertex(p2);
+        st.SetNormal(normal); st.SetUV(uv1); st.AddVertex(p1);
+        st.SetNormal(normal); st.SetUV(uv0); st.AddVertex(p0);
+        st.SetNormal(normal); st.SetUV(uv3); st.AddVertex(p3);
+        st.SetNormal(normal); st.SetUV(uv2); st.AddVertex(p2);
     }
 
     private Mesh BuildHeldBlockMesh(Vector3 size)
