@@ -40,6 +40,13 @@ private void OnPlayerDied()
 if (_deathHandled)
 return;
 
+_isRestingByCampfire = false;
+_campfireRestHoldPending = false;
+_campfireRestHoldCompleted = false;
+_campfireRestPoseBlend = 0f;
+if (_campfirePromptLabel != null)
+    _campfirePromptLabel.Visible = false;
+
 _deathHandled = true;
 
 // Remember exactly where the player died.
