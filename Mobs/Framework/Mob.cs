@@ -227,6 +227,9 @@ private float _stepTargetY = 0f;
 
     private bool _hasLanded = false;
     private bool _fallDamageTracking = false;
+    private float _fireDamageTimer = 0f;
+    private float _burningTimer = 0f;
+    private BurningEffect _burningEffect;
     private float _fallStartY = 0f;
     private const float FallSafeDistance = 3f;
     private const float VoidDamagePerSecond = 4f;
@@ -538,6 +541,16 @@ private float _stepTargetY = 0f;
 
         CreateCollision();
         UpdateHealthBarPosition();
+
+        _burningEffect = new BurningEffect { Name = "BurningEffect" };
+        AddChild(_burningEffect);
+        if (_collisionBuilt)
+        {
+            _burningEffect.Scale = new Vector3(
+                Mathf.Max(0.75f, _adultCollisionSize.X),
+                Mathf.Max(1f, _adultCollisionSize.Y) / 1.8f,
+                Mathf.Max(0.75f, _adultCollisionSize.Z));
+        }
 
         _health = MaxHealth;
 
@@ -2080,6 +2093,7 @@ private void RollAppearance()
         }
 
         UpdateMobFallAndVoidDamage(dt);
+        UpdateFireDamage(dt);
 
         bool bombFusing = UpdateBombBehavior(dt);
 
@@ -2412,6 +2426,51 @@ private void RollAppearance()
             Velocity = velocity;
 
         MoveAndSlide();
+    }
+
+
+    private void UpdateFireDamage(float dt)
+    {
+        bool inFire = IsMobTouchingFire();
+        if (inFire)
+        {
+            _burningTimer = 2f;
+            _fireDamageTimer += dt;
+            while (_fireDamageTimer >= 1f)
+            {
+                _fireDamageTimer -= 1f;
+                TakeDamage(4f);
+            }
+        }
+        else
+        {
+            _fireDamageTimer = 0f;
+            _burningTimer = Mathf.Max(0f, _burningTimer - dt);
+        }
+
+        if (_burningEffect != null && IsInstanceValid(_burningEffect))
+            _burningEffect.SetBurning(_burningTimer > 0f);
+    }
+
+    private bool IsMobTouchingFire()
+    {
+        ChunkManager world = ChunkManager.Instance;
+        if (world == null)
+            return false;
+
+        float height = _collisionBuilt ? Mathf.Max(1f, _adultCollisionSize.Y) : 1.8f;
+        float[] sampleHeights = { 0.2f, height * 0.5f, Mathf.Max(0.8f, height - 0.1f) };
+        foreach (float sampleHeight in sampleHeights)
+        {
+            Vector3 sample = GlobalPosition + Vector3.Up * sampleHeight;
+            BlockState block = world.GetBlockAtWorld(new Vector3I(
+                Mathf.FloorToInt(sample.X),
+                Mathf.FloorToInt(sample.Y),
+                Mathf.FloorToInt(sample.Z)));
+            if (block.BlockId == "fire")
+                return true;
+        }
+        return false;
     }
 
 
