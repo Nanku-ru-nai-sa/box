@@ -1251,7 +1251,8 @@ public bool IsMounted =>
 
             // The held arm follows the full walk cycle while moving. At
             // idle, the blended holding pose takes over at full strength.
-            float poseBlend = isHeldArmPart || isActionArmPart
+            bool isCampfireRestPose = _campfireRestPoseBlend > 0.001f;
+            float poseBlend = isHeldArmPart || isActionArmPart || isCampfireRestPose
                 ? 1f
                 : _locomotionBlend;
             Vector3 target = part.RestRotation +
