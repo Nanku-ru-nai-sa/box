@@ -1044,6 +1044,14 @@ public void SaveCampfireRespawn(Vector3I blockPosition)
         SaveChunkModifications(chunkPosition, chunk);
 }
 
+public void SaveCampfireBlockState(Vector3I blockPosition)
+{
+    Vector3I chunkPosition = WorldToChunk(
+        new Vector3(blockPosition.X, blockPosition.Y, blockPosition.Z));
+    if (_chunks.TryGetValue(chunkPosition, out Chunk chunk))
+        SaveChunkModifications(chunkPosition, chunk);
+}
+
 public bool TryLoadCampfireRespawn(out Vector3I blockPosition)
 {
     blockPosition = Vector3I.Zero;
