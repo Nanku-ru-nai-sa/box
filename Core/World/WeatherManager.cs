@@ -503,7 +503,7 @@ public partial class WeatherManager : Node
 
             var cloudMaterial = new StandardMaterial3D
             {
-                AlbedoColor = new Color(1f, 1f, 1f, 0.34f),
+                AlbedoColor = new Color(0.5f, 0.5f, 0.5f, 0.24f),
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled
@@ -549,11 +549,29 @@ public partial class WeatherManager : Node
         int centerZ = Mathf.FloorToInt(playerPosition.Z / CloudCellSize);
         var centerCell = new Vector2I(centerX, centerZ);
 
+        Color cloudTint = _dayNightCycle != null && IsInstanceValid(_dayNightCycle)
+            ? _dayNightCycle.GetCloudTint()
+            : Colors.White;
+
         for (int layerIndex = 0; layerIndex < _cloudLayers.Length; layerIndex++)
         {
             MultiMeshInstance3D layer = _cloudLayers[layerIndex];
             if (!IsInstanceValid(layer) || layer.Multimesh == null)
                 return;
+
+            if (layer.Multimesh.Mesh is BoxMesh cloudMesh &&
+                cloudMesh.Material is StandardMaterial3D cloudMaterial)
+            {
+                // Clouds are half as bright in normal weather and receive
+                // an additional dark overcast tint while it is raining.
+                float brightness = 0.5f * (IsRaining ? 0.55f : 1f);
+                Color darkenedCloudTint = cloudTint * brightness;
+                cloudMaterial.AlbedoColor = new Color(
+                    darkenedCloudTint.R,
+                    darkenedCloudTint.G,
+                    darkenedCloudTint.B,
+                    0.24f);
+            }
 
             // Keep the field centered on the player at all times.
             layer.GlobalPosition = new Vector3(

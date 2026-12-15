@@ -1,0 +1,14 @@
+{
+  "id": "birch_log_pile",
+  "result": "birch_log_pile",
+  "count": 1,
+  "shaped": true,
+  "pattern": [
+    "SS",
+    "LL"
+  ],
+  "key": {
+    "S": "stick",
+    "L": "birch_log"
+  }
+}

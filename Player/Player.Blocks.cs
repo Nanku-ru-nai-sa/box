@@ -1022,6 +1022,16 @@ else if (b.BlockId is "crate" or "barrel")
                 Mathf.FloorToInt(tPos.Z)
             );
 
+        // Fire is a transient effect rather than a mined block: remove it
+        // immediately on the first hit and never produce a fire item drop.
+        if (b.BlockId == "fire")
+        {
+            chunk.SetBlock(bx, by, bz, BlockState.Air);
+            _worldStats?.RecordBlockBroken();
+            ResetBreak();
+            return;
+        }
+
         if (blockWorldPos != _breakTargetBlock ||
             b.BlockId != _breakTargetBlockId)
         {
@@ -1346,38 +1356,178 @@ else if (b.BlockId is "crate" or "barrel")
     // =========================================================================
 
     private static int GetOakLogPileCount(BlockState state)
-    {
-        if (state.Features != null)
-        {
-            foreach (string feature in state.Features)
-            {
-                const string prefix = "oakpile:count=";
-                if (feature != null &&
-                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
-                    int.TryParse(feature.Substring(prefix.Length), out int count))
-                    return Mathf.Clamp(count, 0, 8);
-            }
-        }
-
-        // Compatibility for piles saved before individual log counts existed.
-        return 8;
-    }
+        => CampfireUtils.GetLogCount(state);
 
     private static void SetOakLogPileCount(ref BlockState state, int count)
+        => CampfireUtils.SetLogCount(ref state, count);
+
+    // Place one cookable item into the first available campfire position.
+    // Each slot and its timer are saved directly on the wood-pile block.
+    private bool TryPlaceCampfireFoodAtCrosshair()
     {
-        var features = new List<string>();
-        if (state.Features != null)
+        if (_rayCast == null || !_rayCast.IsColliding() || _inventory?.Slots == null)
+            return false;
+
+        InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (hand == null || hand.IsEmpty || RecipeManager.Instance == null ||
+            !RecipeManager.Instance.TryGetCampfireCookingRecipe(hand.ItemId, out _, out _))
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager manager = ChunkManager.Instance;
+        if (chunk == null || manager == null)
+            return false;
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+
+        BlockState pile = manager.GetBlockAtWorld(world);
+        if (!CampfireUtils.IsKindling(pile))
+            return false;
+
+        int freeSlot = -1;
+        int pileCount = GetOakLogPileCount(pile);
+        for (int i = 0; i < 4; i++)
         {
-            foreach (string feature in state.Features)
+            if (ChunkManager.GetCampfireSlotTopPixels(i, pileCount) <= 0)
+                continue;
+
+            string prefix = $"campfire:slot{i}=";
+            bool occupied = false;
+            if (pile.Features != null)
+                foreach (string feature in pile.Features)
+                    if (feature != null && feature.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        occupied = true;
+                        break;
+                    }
+            if (!occupied)
             {
-                if (feature == null ||
-                    !feature.StartsWith("oakpile:count=", StringComparison.Ordinal))
-                    features.Add(feature);
+                freeSlot = i;
+                break;
             }
         }
 
-        features.Add($"oakpile:count={Mathf.Clamp(count, 0, 8)}");
-        state.Features = features.ToArray();
+        if (freeSlot < 0)
+        {
+            ShowFeedback("No open cooking spots");
+            return true;
+        }
+
+        pile.AddFeature($"campfire:slot{freeSlot}={hand.ItemId}");
+        pile.AddFeature($"campfire:time{freeSlot}=0");
+        manager.SetBlockAtWorld(world, pile);
+
+        hand.Count--;
+        if (hand.Count <= 0)
+            hand.Clear();
+        FireChanged();
+        RefreshAllSlotVisuals();
+        ShowFeedback("Placed on the campfire");
+        return true;
+    }
+
+    // Fire starters light a wood pile as a non-spreading campfire. Used
+    // anywhere else, they place an ordinary fire block in the adjacent air cell.
+    private bool TryIgniteOakLogPileAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding() || _inventory?.Slots == null)
+            return false;
+
+        InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (hand == null || hand.IsEmpty)
+            return false;
+
+        ItemResource heldItem = ItemRegistry.Instance?.GetItem(hand.ItemId);
+        if (heldItem == null || !heldItem.CanIgnite)
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        ChunkManager manager = ChunkManager.Instance;
+        if (chunk == null || manager == null)
+            return false;
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+
+        BlockState target = manager.GetBlockAtWorld(world);
+        if (CampfireUtils.IsKindling(target))
+        {
+            if (CampfireUtils.IsLit(target))
+            {
+                ShowFeedback("This wood pile is already burning");
+                return true;
+            }
+
+            CampfireUtils.SetLit(ref target, true);
+            manager.SetBlockAtWorld(world, target);
+            if (GameModeManager.Instance?.IsCreate != true)
+                DamageHeldToolDurability(1);
+            ShowFeedback("Campfire lit!");
+            return true;
+        }
+
+        // The fire item also works on ordinary blocks. Place the flame in
+        // the cell immediately outside the face that was clicked.
+        Vector3 normal = _rayCast.GetCollisionNormal();
+        Vector3I face = new(
+            Mathf.RoundToInt(normal.X),
+            Mathf.RoundToInt(normal.Y),
+            Mathf.RoundToInt(normal.Z));
+        if (face == Vector3I.Zero)
+            face = Vector3I.Up;
+
+        Vector3I firePosition = world + face;
+        BlockState destination = manager.GetBlockAtWorld(firePosition);
+        if (destination.BlockId == "fire")
+        {
+            ShowFeedback("Already burning");
+            return true;
+        }
+        if (!destination.IsAir())
+            return false;
+
+        var fire = new BlockState("fire");
+        BlockResource targetResource = BlockRegistry.Instance?.GetBlock(target.BlockId);
+        if (targetResource != null && targetResource.IsFlammable &&
+            !(CampfireUtils.IsKindling(target) && CampfireUtils.IsLit(target)))
+        {
+            fire.AddFeature($"fire:burn={world.X},{world.Y},{world.Z}");
+        }
+
+        manager.SetBlockAtWorld(firePosition, fire);
+        if (manager.GetBlockAtWorld(firePosition).BlockId != "fire")
+            return false;
+        if (GameModeManager.Instance?.IsCreate != true)
+            DamageHeldToolDurability(1);
+        ShowFeedback("Fire started!");
+        return true;
     }
 
     // Sneak-right-click adds one log to a pile; an empty hand removes one.
@@ -1411,7 +1561,7 @@ else if (b.BlockId is "crate" or "barrel")
             chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
 
         BlockState pile = manager.GetBlockAtWorld(world);
-        if (pile.BlockId != "oak_log_pile")
+        if (!CampfireUtils.IsKindling(pile))
             return false;
 
         InventorySlot hand = _inventory.Slots[MainInvSize + _selectedSlot];
@@ -1422,9 +1572,10 @@ else if (b.BlockId is "crate" or "barrel")
             if (count <= 0)
                 return true;
 
-            if (AddItemToInventory("oak_tiny_log", 1) > 0)
+            string tinyLogId = CampfireUtils.GetTinyLogItemId(pile.BlockId);
+            if (AddItemToInventory(tinyLogId, 1) > 0)
             {
-                ShowFeedback("No inventory space for an Oak Tiny Log");
+                ShowFeedback($"No inventory space for a {tinyLogId.Replace('_', ' ')}");
                 return true;
             }
 
@@ -1437,20 +1588,19 @@ else if (b.BlockId is "crate" or "barrel")
                 manager.SetBlockAtWorld(world, pile);
             }
 
-            ShowFeedback("Removed 1 Oak Tiny Log");
+            ShowFeedback($"Removed 1 {CampfireUtils.GetSpecies(pile.BlockId)} tiny log");
             return true;
         }
 
-        bool isOakPileLog = hand.ItemId is
-            "oak_tiny_log" or "tiny_log" or "oak_small_log" or "small_log" or
-            "oak_log" or "log";
+        bool isMatchingKindlingLog =
+            CampfireUtils.IsLogItemForKindling(hand.ItemId, pile.BlockId);
 
-        if (!isOakPileLog)
+        if (!isMatchingKindlingLog)
             return true;
 
         if (count >= 8)
         {
-            ShowFeedback("Oak Log Pile is full");
+            ShowFeedback($"{CampfireUtils.GetSpecies(pile.BlockId)} Kindling is full");
             return true;
         }
 
@@ -1470,7 +1620,7 @@ else if (b.BlockId is "crate" or "barrel")
         count++;
         SetOakLogPileCount(ref pile, count);
         manager.SetBlockAtWorld(world, pile);
-        ShowFeedback($"Oak Log Pile: {count}/8");
+        ShowFeedback($"{CampfireUtils.GetSpecies(pile.BlockId)} Kindling: {count}/8");
         return true;
     }
 
@@ -1977,8 +2127,8 @@ else if (b.BlockId is "crate" or "barrel")
             BlockId = placementBlockId,
             BitMask = 0xFF,
             Rotation = placementRotation,
-            Features = placementBlockId == "oak_log_pile"
-                ? new[] { "oakpile:count=4" }
+            Features = CampfireUtils.IsKindlingBlockId(placementBlockId)
+                ? new[] { CampfireUtils.LogCountPrefix + "4" }
                 : !string.IsNullOrEmpty(coalOreFeature)
                     ? new[] { coalOreFeature }
                     : !string.IsNullOrEmpty(copperOreFeature)

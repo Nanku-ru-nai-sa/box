@@ -12,6 +12,13 @@ public partial class PlayerCamera : Node3D
     private float _wallRunRoll = 0f;
     private float _wallRunRollTarget = 0f;
     private float _firstPersonFovOffset = 0f;
+    private float _damageBounceTimer = 0f;
+    private float _damageRollDirection = 1f;
+    private Vector3 _cameraViewPosition = Vector3.Zero;
+    private Vector3 _cameraViewRotation = Vector3.Zero;
+    private const float DamageBounceDuration = 0.18f;
+    private const float DamageBounceHeight = 0.035f;
+    private const float DamageRollAmount = 0.045f;
     private const float WallRunCameraRoll = 0.24f; // ~13.8 degrees, Titanfall-style lean
 
     public void SetWallRunTilt(bool attached, float wallSide)
@@ -23,13 +30,49 @@ public partial class PlayerCamera : Node3D
             : 0f;
     }
 
+    public void SetCameraViewTransform(Vector3 position, Vector3 rotation)
+    {
+        _cameraViewPosition = position;
+        _cameraViewRotation = rotation;
+
+        if (_camera != null && IsInstanceValid(_camera))
+        {
+            _camera.Position = _cameraViewPosition;
+            _camera.Rotation = _cameraViewRotation;
+        }
+    }
+
+    public void PlayDamageBounce()
+    {
+        _damageBounceTimer = DamageBounceDuration;
+        _damageRollDirection *= -1f;
+    }
+
     public override void _Process(double delta)
     {
-        float blend = Mathf.Clamp((float)delta * 9f, 0f, 1f);
+        float dt = (float)delta;
+        float blend = Mathf.Clamp(dt * 9f, 0f, 1f);
         _wallRunRoll = Mathf.Lerp(_wallRunRoll, _wallRunRollTarget, blend);
         Vector3 rotation = Rotation;
         rotation.Z = _wallRunRoll;
         Rotation = rotation;
+
+        if (_damageBounceTimer > 0f)
+            _damageBounceTimer = Mathf.Max(0f, _damageBounceTimer - dt);
+
+        float progress = 1f - (_damageBounceTimer / DamageBounceDuration);
+        float bounce = _damageBounceTimer > 0f
+            ? Mathf.Sin(progress * Mathf.Pi) * DamageBounceHeight
+            : 0f;
+        float damageRoll = _damageBounceTimer > 0f
+            ? Mathf.Sin(progress * Mathf.Pi) * DamageRollAmount * _damageRollDirection
+            : 0f;
+
+        if (_camera != null && IsInstanceValid(_camera))
+        {
+            _camera.Position = _cameraViewPosition + Vector3.Up * bounce;
+            _camera.Rotation = _cameraViewRotation + new Vector3(0f, 0f, damageRoll);
+        }
     }
 
     public override void _Ready()
@@ -43,7 +86,10 @@ public partial class PlayerCamera : Node3D
         }
 
         _camera.Current = true;
-        _camera.Position = Vector3.Zero;
+        _cameraViewPosition = Vector3.Zero;
+        _cameraViewRotation = Vector3.Zero;
+        _camera.Position = _cameraViewPosition;
+        _camera.Rotation = _cameraViewRotation;
 
         // Apply the configured FOV, including the small first-person-only
         // view adjustment when the player selects first-person mode.

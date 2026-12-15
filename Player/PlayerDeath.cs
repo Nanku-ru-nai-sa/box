@@ -13,6 +13,7 @@ private CanvasLayer _deathLayer;
 private Vector3 _deathPosition;
 private bool _deathHandled = false;
 private bool _deathScreenOpen = false;
+private BitmapFontLabel _deathCauseLabel;
 private BitmapFontLabel _deathLocationLabel;
 
 // -------------------------------------------------------------------------
@@ -38,6 +39,13 @@ private void OnPlayerDied()
 {
 if (_deathHandled)
 return;
+
+_isRestingByCampfire = false;
+_campfireRestHoldPending = false;
+_campfireRestHoldCompleted = false;
+_campfireRestPoseBlend = 0f;
+if (_campfirePromptLabel != null)
+    _campfirePromptLabel.Visible = false;
 
 _deathHandled = true;
 
@@ -167,10 +175,10 @@ center.SetAnchorsPreset(
 );
 
 center.Position =
-    new Vector2(-175f, -110f);
+    new Vector2(-185f, -145f);
 
 center.Size =
-    new Vector2(350f, 220f);
+    new Vector2(370f, 290f);
 
 center.Alignment =
     BoxContainer.AlignmentMode.Center;
@@ -196,6 +204,14 @@ title.AddThemeFontSizeOverride(
 );
 
 center.AddChild(title);
+
+// The cause is placed immediately above the coordinate readout.
+_deathCauseLabel = new BitmapFontLabel();
+_deathCauseLabel.Name = "DeathCause";
+_deathCauseLabel.Text = "Cause of Death: Unknown";
+_deathCauseLabel.HorizontalAlignment = HorizontalAlignment.Center;
+_deathCauseLabel.AddThemeFontSizeOverride("font_size", 17);
+center.AddChild(_deathCauseLabel);
 
 // Death location.
 _deathLocationLabel = new BitmapFontLabel();
@@ -251,6 +267,13 @@ private void ShowDeathPanel()
 if (_deathPanel == null)
 BuildDeathPanel();
 
+if (_deathCauseLabel != null)
+{
+    _deathCauseLabel.Text = _lastDamageCause.StartsWith("Death by ", StringComparison.OrdinalIgnoreCase)
+        ? _lastDamageCause
+        : $"Cause of Death: {_lastDamageCause}";
+}
+
 if (_deathLocationLabel != null)
 {
     _deathLocationLabel.Text =
@@ -285,11 +308,77 @@ if (_stats != null)
     _stats.ResetAfterDeath();
 }
 
-// Respawn at the world origin.
-Vector3 spawnPosition =
-    GetRespawnPosition();
+// Start with the original world spawn, then use the saved lit campfire
+// checkpoint only while the exact pile is still burning.
+Vector3 spawnPosition = GetRespawnPosition();
+ChunkManager chunkManager = ChunkManager.Instance;
+if (chunkManager != null)
+{
+    if (chunkManager.TryLoadCampfireRespawn(out Vector3I campfirePosition))
+    {
+        BlockState campfire = chunkManager.GetBlockAtWorld(campfirePosition);
+        if (CampfireUtils.IsKindling(campfire))
+        {
+            // The saved position stays remembered. The fire's lit state
+            // determines whether it is currently usable as a checkpoint.
+            if (CampfireUtils.IsLit(campfire))
+            {
+                int remainingLogs = Mathf.Max(0, CampfireUtils.GetLogCount(campfire) - 1);
+                if (remainingLogs <= 0)
+                {
+                    // The final fuel log is consumed by this respawn. Remove
+                    // the empty kindling block instead of rebuilding the pile.
+                    chunkManager.SetBlockAtWorld(campfirePosition, BlockState.Air);
+                    if (!chunkManager.SaveCampfireBlockState(campfirePosition))
+                        GD.PrintErr("[Campfire] Empty campfire removal could not be persisted after respawn.");
 
+                    spawnPosition = new Vector3(
+                        campfirePosition.X + 0.5f,
+                        campfirePosition.Y + 0.9f,
+                        campfirePosition.Z + 0.5f);
+                }
+                else
+                {
+                    CampfireUtils.SetLogCount(ref campfire, remainingLogs);
+                    CampfireUtils.SetLit(ref campfire, false);
+                    chunkManager.SetBlockAtWorld(campfirePosition, campfire);
+                    if (!chunkManager.SaveCampfireBlockState(campfirePosition))
+                        GD.PrintErr("[Campfire] Fuel use could not be persisted after respawn.");
+
+                    float pileTop = CampfireUtils.GetTopPixels(remainingLogs) / 16f;
+                    spawnPosition = new Vector3(
+                        campfirePosition.X + 0.5f,
+                        campfirePosition.Y + pileTop + 0.9f,
+                        campfirePosition.Z + 0.5f);
+                }
+            }
+            // If the fire is unlit, keep the checkpoint coordinates but use
+            // the normal world spawn this time. Relighting this pile makes
+            // the existing checkpoint usable again without resting anew.
+        }
+        else
+        {
+            // The saved pile was broken or replaced, so discard its checkpoint.
+            chunkManager.ClearCampfireRespawn();
+        }
+    }
+}
+
+_isRestingByCampfire = false;
+_campfireRestHoldPending = false;
+_campfireRestHoldCompleted = false;
+_campfireRestPoseBlend = 0f;
 GlobalPosition = spawnPosition;
+
+// A death caused by fire should not carry the burning visual or burn timer
+// through the respawn.
+if (string.Equals(_lastDamageCause, "Fire", StringComparison.OrdinalIgnoreCase))
+{
+    _burningTimer = 0f;
+    _fireDamageTimer = 0f;
+    if (_burningEffect != null && IsInstanceValid(_burningEffect))
+        _burningEffect.SetBurning(false);
+}
 
 // Reset movement.
 Velocity = Vector3.Zero;

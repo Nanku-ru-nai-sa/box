@@ -39,6 +39,8 @@ public partial class ItemPickup : Node3D
 
     private const float PickupDelay = 0.5f;
     private const float DespawnSeconds = 300f;
+    private const float CampfireHealTickSeconds = 1f;
+    private const float CampfireHealRadius = 3f;
 
 
     // ============================================================
@@ -128,7 +130,9 @@ public partial class ItemPickup : Node3D
     };
 
     private float _restHeight;
-
+    private bool _burningOnCampfire;
+    private Vector3I _campfireBurnPosition;
+    private float _campfireBurnTimer;
     private Player _player;
 
 
@@ -983,10 +987,10 @@ public partial class ItemPickup : Node3D
 
                 if (!below.IsAir())
                 {
-                    nextPos.Y =
-                        belowCoord.Y +
-                        1f +
-                        _restHeight;
+                    float supportHeight = CampfireUtils.IsKindling(below)
+                        ? CampfireUtils.GetTopPixels(CampfireUtils.GetLogCount(below)) / 16f
+                        : 1f;
+                    nextPos.Y = belowCoord.Y + supportHeight + _restHeight;
 
 
                     if (
@@ -1090,6 +1094,68 @@ public partial class ItemPickup : Node3D
         }
 
 
+        // A player-thrown log placed on a lit kindling pile burns for fuel
+        // and heals every nearby player. Ordinary fire blocks never trigger
+        // this campfire-only behavior.
+        if (IsPlayerDropped && CampfireUtils.GetHealingPerTick(ItemId) > 0 && cm != null)
+        {
+            // Catch the log as soon as it enters the campfire flame area.
+            // Once ignited, it keeps burning even if its momentum carries it
+            // just beyond the pile; extinguishing that campfire still cancels it.
+            if (!_burningOnCampfire &&
+                TryFindLitCampfireBelow(cm, out Vector3I campfirePosition))
+            {
+                _burningOnCampfire = true;
+                _campfireBurnPosition = campfirePosition;
+                _campfireBurnTimer = 0f;
+            }
+
+            if (_burningOnCampfire)
+            {
+                BlockState campfire = cm.GetBlockAtWorld(_campfireBurnPosition);
+                if (!CampfireUtils.IsLit(campfire))
+                {
+                    // Extinguishing the pile cancels the burn; any remaining
+                    // dropped logs become ordinary collectible items again.
+                    _burningOnCampfire = false;
+                    _campfireBurnTimer = 0f;
+                }
+                else
+                {
+                    _campfireBurnTimer += dt;
+                    int healingPerLog = CampfireUtils.GetHealingPerTick(ItemId);
+                    while (_campfireBurnTimer >= CampfireHealTickSeconds && Count > 0)
+                    {
+                        _campfireBurnTimer -= CampfireHealTickSeconds;
+                        Vector3 campfireCenter = new(
+                            _campfireBurnPosition.X + 0.5f,
+                            _campfireBurnPosition.Y + 0.5f,
+                            _campfireBurnPosition.Z + 0.5f);
+
+                        foreach (Node node in GetTree().GetNodesInGroup("player"))
+                        {
+                            if (node is Player nearbyPlayer &&
+                                GodotObject.IsInstanceValid(nearbyPlayer) &&
+                                nearbyPlayer.GlobalPosition.DistanceTo(campfireCenter) <= CampfireHealRadius)
+                            {
+                                nearbyPlayer.HealFromCampfire(healingPerLog);
+                            }
+                        }
+
+                        Count--;
+                        if (Count <= 0)
+                        {
+                            QueueFree();
+                            return;
+                        }
+                    }
+
+                    // Keep the burning log out of the pickup/magnet logic.
+                    return;
+                }
+            }
+        }
+
         // Every bomb item left in the world arms after its final bounce,
         // flashes red, and counts down. A bomb activated by right-clicking a
         // placed block is primed (ArmAsBomb) and cannot be picked up.
@@ -1186,6 +1252,30 @@ public partial class ItemPickup : Node3D
         }
     }
 
+
+    private bool TryFindLitCampfireBelow(ChunkManager manager, out Vector3I position)
+    {
+        position = Vector3I.Zero;
+        int x = Mathf.FloorToInt(GlobalPosition.X);
+        int z = Mathf.FloorToInt(GlobalPosition.Z);
+        int supportCellY = Mathf.FloorToInt(GlobalPosition.Y - _restHeight);
+
+        // Full-height piles place an item at the next cell's boundary, while
+        // a partially stacked pile's actual top remains inside its own cell.
+        // Check both layouts, then a couple of cells below for small offsets.
+        for (int offset = 0; offset <= 2; offset++)
+        {
+            Vector3I candidate = new(x, supportCellY - offset, z);
+            BlockState block = manager.GetBlockAtWorld(candidate);
+            if (CampfireUtils.IsLit(block))
+            {
+                position = candidate;
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // ============================================================
     // COLLECT

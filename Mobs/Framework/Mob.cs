@@ -227,6 +227,9 @@ private float _stepTargetY = 0f;
 
     private bool _hasLanded = false;
     private bool _fallDamageTracking = false;
+    private float _fireDamageTimer = 0f;
+    private float _burningTimer = 0f;
+    private BurningEffect _burningEffect;
     private float _fallStartY = 0f;
     private const float FallSafeDistance = 3f;
     private const float VoidDamagePerSecond = 4f;
@@ -449,6 +452,62 @@ private float _stepTargetY = 0f;
 
     public MobDefinition Definition => _definition;
 
+    // Prefer an explicitly assigned instance name, but ignore the generic
+    // names Godot gives newly spawned CharacterBody3D/Mob nodes.
+    public string GetDeathDisplayName()
+    {
+        string instanceName = Name.ToString();
+        if (!string.IsNullOrWhiteSpace(instanceName) &&
+            !IsGeneratedMobNodeName(instanceName))
+        {
+            return instanceName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_definition?.displayName))
+            return _definition.displayName;
+
+        if (!string.IsNullOrWhiteSpace(_definition?.id))
+            return _definition.id;
+
+        return "Mob";
+    }
+
+    private static bool IsGeneratedMobNodeName(string candidate)
+    {
+        string[] generatedPrefixes =
+        {
+            "CharacterBody3D",
+            "Character",
+            "Mob",
+            "Node3D"
+        };
+
+        foreach (string prefix in generatedPrefixes)
+        {
+            if (!candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string suffix = candidate.Substring(prefix.Length).TrimStart('_');
+            if (suffix.Length == 0)
+                return true;
+
+            bool allDigits = true;
+            for (int i = 0; i < suffix.Length; i++)
+            {
+                if (!char.IsDigit(suffix[i]))
+                {
+                    allDigits = false;
+                    break;
+                }
+            }
+
+            if (allDigits)
+                return true;
+        }
+
+        return false;
+    }
+
     private string LogPrefix =>
         $"[{(!string.IsNullOrWhiteSpace(_definition?.displayName)
             ? _definition.displayName
@@ -538,6 +597,16 @@ private float _stepTargetY = 0f;
 
         CreateCollision();
         UpdateHealthBarPosition();
+
+        _burningEffect = new BurningEffect { Name = "BurningEffect" };
+        AddChild(_burningEffect);
+        if (_collisionBuilt)
+        {
+            _burningEffect.Scale = new Vector3(
+                Mathf.Max(0.75f, _adultCollisionSize.X),
+                Mathf.Max(1f, _adultCollisionSize.Y) / 1.8f,
+                Mathf.Max(0.75f, _adultCollisionSize.Z));
+        }
 
         _health = MaxHealth;
 
@@ -2080,6 +2149,7 @@ private void RollAppearance()
         }
 
         UpdateMobFallAndVoidDamage(dt);
+        UpdateFireDamage(dt);
 
         bool bombFusing = UpdateBombBehavior(dt);
 
@@ -2412,6 +2482,59 @@ private void RollAppearance()
             Velocity = velocity;
 
         MoveAndSlide();
+    }
+
+
+    private void UpdateFireDamage(float dt)
+    {
+        bool inFire = IsMobTouchingFire();
+        if (inFire)
+        {
+            _burningTimer = 2f;
+            _fireDamageTimer += dt;
+            while (_fireDamageTimer >= 0.5f)
+            {
+                _fireDamageTimer -= 0.5f;
+                TakeDamage(2f);
+                if (_health > 0f)
+                    ApplyKnockback(Vector3.Up, 3f);
+            }
+        }
+        else
+        {
+            _fireDamageTimer = 0f;
+            _burningTimer = Mathf.Max(0f, _burningTimer - dt);
+        }
+
+        if (_burningEffect != null && IsInstanceValid(_burningEffect))
+            _burningEffect.SetBurning(_burningTimer > 0f);
+    }
+
+    private bool IsMobTouchingFire()
+    {
+        ChunkManager world = ChunkManager.Instance;
+        if (world == null)
+            return false;
+
+        float height = _collisionBuilt ? Mathf.Max(1f, _adultCollisionSize.Y) : 1.8f;
+        float halfWidth = _collisionBuilt
+            ? Mathf.Clamp(Mathf.Max(_adultCollisionSize.X, _adultCollisionSize.Z) * 0.4f, 0.2f, 0.45f)
+            : 0.3f;
+        float[] sampleHeights = { 0.15f, height * 0.5f, Mathf.Max(0.8f, height - 0.1f) };
+        float[] footprintOffsets = { -halfWidth, 0f, halfWidth };
+        foreach (float sampleHeight in sampleHeights)
+        foreach (float offsetX in footprintOffsets)
+        foreach (float offsetZ in footprintOffsets)
+        {
+            Vector3 sample = GlobalPosition + new Vector3(offsetX, sampleHeight, offsetZ);
+            BlockState block = world.GetBlockAtWorld(new Vector3I(
+                Mathf.FloorToInt(sample.X),
+                Mathf.FloorToInt(sample.Y),
+                Mathf.FloorToInt(sample.Z)));
+            if (block.BlockId == "fire")
+                return true;
+        }
+        return false;
     }
 
 
@@ -4307,7 +4430,9 @@ private void RollAppearance()
                 return;
 
             player.TakeDamage(
-                AttackDamage
+                AttackDamage,
+                GlobalPosition,
+                $"Death by {GetDeathDisplayName()}"
             );
 
             GD.Print(
@@ -4911,6 +5036,20 @@ private void RollAppearance()
 
         _flashTimer =
             FlashDuration;
+
+        // Directional hits get a small push so the impact is readable.
+        // Environmental damage (fire, falling, etc.) has no attacker and
+        // therefore does not shove the creature around.
+        if ((sourceEntity != null || sourcePosition.HasValue) &&
+            sourceTarget != null &&
+            IsInstanceValid(sourceTarget) &&
+            sourceTarget != this)
+        {
+            Vector3 pushDirection = GlobalPosition - sourceTarget.GlobalPosition;
+            pushDirection.Y = 0f;
+            if (pushDirection.LengthSquared() > 0.0001f)
+                ApplyKnockback(pushDirection, 0.9f);
+        }
 
         if (IsBeefalo())
         {

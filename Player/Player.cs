@@ -22,6 +22,12 @@ public partial class Player : CharacterBody3D
     private const float JumpHoldDuration = 0.16f;
     private float _poseSmoothing = 1f;
     private PlayerStats _stats;
+    private float _fireDamageTimer = 0f;
+    private float _burningTimer = 0f;
+    private float _terrainDamageTimer = 0f;
+    private string _lastDamageCause = "Unknown";
+    private Vector3 _damageKnockbackVelocity = Vector3.Zero;
+    private BurningEffect _burningEffect;
     private PlayerCamera _playerCamera;
     private Node3D _playerModelRoot;
     private Node3D _playerModelParts;
@@ -234,6 +240,13 @@ public bool IsMounted =>
         }
 
         SetupPlayerModel();
+
+        _burningEffect = new BurningEffect { Name = "BurningEffect" };
+        // The overlay is 1.8 blocks tall, so anchor its base at the player's feet
+        // instead of centering it around the CharacterBody origin.
+        _burningEffect.Position = new Vector3(0f, -0.9f, 0f);
+        AddChild(_burningEffect);
+        BuildCampfirePromptUi();
 
         AddToGroup("player");
 
@@ -684,15 +697,14 @@ public bool IsMounted =>
                 _playerCamera.Position = _defaultPlayerCameraPosition;
             }
 
-            camera.Position = Vector3.Zero;
-            camera.Rotation = Vector3.Zero;
+            _playerCamera.SetCameraViewTransform(Vector3.Zero, Vector3.Zero);
         }
         else
         {
             _playerCamera.Position = _defaultPlayerCameraPosition;
 
             float direction = _cameraMode == 2 ? -1f : 1f;
-            camera.Position = new Vector3(
+            Vector3 cameraPosition = new Vector3(
                 0f,
                 0f,
                 direction * _cameraZoomDistance
@@ -700,11 +712,12 @@ public bool IsMounted =>
 
             // The front camera sits in front of the character and looks back
             // toward them; the rear camera keeps the normal forward view.
-            camera.Rotation = new Vector3(
+            Vector3 cameraRotation = new Vector3(
                 0f,
                 _cameraMode == 2 ? Mathf.Pi : 0f,
                 0f
             );
+            _playerCamera.SetCameraViewTransform(cameraPosition, cameraRotation);
         }
     }
 
@@ -853,6 +866,9 @@ public bool IsMounted =>
         Vector3 worldVelocity = new Vector3(Velocity.X, 0f, Velocity.Z);
         float speed = worldVelocity.Length();
         bool grounded = IsOnFloor();
+
+        if (UpdateCampfireRestPose(delta))
+            return;
 
         // Riding uses a stable seated pose instead of the normal walking,
         // jumping or crouching gait.
@@ -1235,7 +1251,8 @@ public bool IsMounted =>
 
             // The held arm follows the full walk cycle while moving. At
             // idle, the blended holding pose takes over at full strength.
-            float poseBlend = isHeldArmPart || isActionArmPart
+            bool isCampfireRestPose = _campfireRestPoseBlend > 0.001f;
+            float poseBlend = isHeldArmPart || isActionArmPart || isCampfireRestPose
                 ? 1f
                 : _locomotionBlend;
             Vector3 target = part.RestRotation +
@@ -2539,6 +2556,7 @@ public bool IsMounted =>
         _rayCast.ForceRaycastUpdate();
     }
 
+    UpdateCampfireInteraction(dt);
     UpdateBlockOutline();
 
     if (_isBreaking)
@@ -2549,9 +2567,14 @@ public bool IsMounted =>
         return;
 
     UpdatePlayerFallAndVoidDamage(dt);
+    UpdateFireDamage(dt);
+    UpdateTerrainStuck(dt);
 
     if (_chatOpen)
     return;
+
+    if (HandleCampfireRestMovement())
+        return;
 
 // =========================================================
 // CONTINUOUS BLOCK MINING
@@ -3034,6 +3057,18 @@ if (_isBreaking)
     // Let the player walk naturally onto half-height voxel ledges.
     TryWalkUpHalfBlock(ref velocity, dt);
 
+    // A short independent impulse keeps hit knockback readable even
+    // while normal movement input and ground friction are being applied.
+    if (_damageKnockbackVelocity.LengthSquared() > 0.0001f)
+    {
+        velocity += _damageKnockbackVelocity;
+        _damageKnockbackVelocity =
+            _damageKnockbackVelocity.MoveToward(
+                Vector3.Zero,
+                12f * dt
+            );
+    }
+
     Velocity = velocity;
 
     MoveAndSlide();
@@ -3128,7 +3163,7 @@ private void UpdatePlayerFallAndVoidDamage(float dt)
         while (_voidDamageTimer >= 1f)
         {
             _voidDamageTimer -= 1f;
-            TakeDamage(VoidDamagePerSecond);
+            TakeDamage(VoidDamagePerSecond, null, "The void");
         }
     }
     else
@@ -3156,10 +3191,138 @@ private void UpdatePlayerFallAndVoidDamage(float dt)
         float distanceFallen = Mathf.Max(0f, _fallStartY - GlobalPosition.Y);
         int damage = Mathf.Max(0, Mathf.CeilToInt(distanceFallen - FallSafeDistance));
         if (damage > 0)
-            TakeDamage(damage);
+            TakeDamage(damage, null, "Fall damage");
     }
 
     _fallDamageTracking = false;
+}
+
+private void UpdateFireDamage(float dt)
+{
+    bool inFire = IsPlayerTouchingFire();
+    if (inFire)
+        _burningTimer = 2f;
+    else
+        _burningTimer = Mathf.Max(0f, _burningTimer - dt);
+
+    // Keep receiving burn ticks for the full burning duration after leaving
+    // the flame. Reset the accumulator only once the burning effect expires.
+    if (_burningTimer > 0f)
+    {
+        _fireDamageTimer += dt;
+        while (_fireDamageTimer >= 0.5f)
+        {
+            _fireDamageTimer -= 0.5f;
+            TakeDamage(2f, null, "Fire");
+            if (_stats == null || !_stats.IsDead)
+                ApplyDamageImpulse(Vector3.Up, 0f, 1.25f);
+        }
+    }
+    else
+    {
+        _fireDamageTimer = 0f;
+    }
+
+    if (_burningEffect != null && IsInstanceValid(_burningEffect))
+        _burningEffect.SetBurning(_burningTimer > 0f);
+}
+
+private bool IsPlayerTouchingFire()
+{
+    ChunkManager world = ChunkManager.Instance;
+    if (world == null)
+        return false;
+
+    // Count the block immediately beneath the feet as contact too. This
+    // catches standing directly on a partially stacked campfire, whose
+    // flame planes reach the top surface but whose solid logs do not overlap
+    // the usual body-centre sampling points.
+    Vector3I feetCell = new(
+        Mathf.FloorToInt(GlobalPosition.X),
+        Mathf.FloorToInt(GlobalPosition.Y - 0.91f),
+        Mathf.FloorToInt(GlobalPosition.Z));
+    BlockState feetBlock = world.GetBlockAtWorld(feetCell);
+    if (feetBlock.BlockId == "fire" ||
+        (CampfireUtils.IsLit(feetBlock) && CampfireUtils.GetLogCount(feetBlock) < 8))
+        return true;
+
+    // Test the player's actual horizontal footprint, not only the centre
+    // column. A flame placed against the side of the player can overlap the
+    // capsule while the centre column remains in the neighbouring block.
+    // Player's CharacterBody origin is at the centre of its 1.8-block collider.
+    float[] sampleHeights = { -0.75f, -0.25f, 0.25f, 0.75f };
+    float[] footprintOffsets = { -0.32f, 0f, 0.32f };
+    foreach (float height in sampleHeights)
+    foreach (float offsetX in footprintOffsets)
+    foreach (float offsetZ in footprintOffsets)
+    {
+        Vector3 sample = GlobalPosition + new Vector3(offsetX, height, offsetZ);
+        BlockState block = world.GetBlockAtWorld(new Vector3I(
+            Mathf.FloorToInt(sample.X),
+            Mathf.FloorToInt(sample.Y),
+            Mathf.FloorToInt(sample.Z)));
+        if (block.BlockId == "fire")
+            return true;
+
+        // Partial lit kindling piles burn the player; a full eight-log
+        // stack keeps its flame safely above the standing player's feet.
+        if (CampfireUtils.IsLit(block) && CampfireUtils.GetLogCount(block) < 8)
+            return true;
+    }
+    return false;
+}
+
+private void UpdateTerrainStuck(float dt)
+{
+    if (_isFlying || IsMounted)
+    {
+        _terrainDamageTimer = 0f;
+        return;
+    }
+
+    ChunkManager world = ChunkManager.Instance;
+    if (world == null)
+        return;
+
+    Vector3 bodySample = GlobalPosition + Vector3.Up * 0.9f;
+    Vector3I cell = new Vector3I(
+        Mathf.FloorToInt(bodySample.X),
+        Mathf.FloorToInt(bodySample.Y),
+        Mathf.FloorToInt(bodySample.Z));
+    BlockState block = world.GetBlockAtWorld(cell);
+    BlockResource resource = BlockRegistry.Instance?.GetBlock(block.BlockId);
+    if (block.IsAir() || resource == null || !resource.IsSolid)
+    {
+        _terrainDamageTimer = 0f;
+        return;
+    }
+
+    // A solid voxel through the centre of the body means the player has
+    // become embedded in terrain. Try lifting them in small increments;
+    // only move when the full collision shape has a clear destination.
+    _terrainDamageTimer += dt;
+    for (int step = 1; step <= 12; step++)
+    {
+        Transform3D candidate = GlobalTransform;
+        candidate.Origin += Vector3.Up * (step * 0.125f);
+        if (!TestMove(candidate, Vector3.Up * 0.015f))
+        {
+            GlobalTransform = candidate;
+            Velocity = new Vector3(Velocity.X, Mathf.Max(0f, Velocity.Y), Velocity.Z);
+            // Preserve the elapsed trapped time as proportional damage even
+            // when the upward recovery frees the player before a full second.
+            if (_terrainDamageTimer > 0f)
+                TakeDamage(4f * _terrainDamageTimer, null, "Crushed by terrain");
+            _terrainDamageTimer = 0f;
+            return;
+        }
+    }
+
+    if (_terrainDamageTimer >= 1f)
+    {
+        _terrainDamageTimer -= 1f;
+        TakeDamage(4f, null, "Crushed by terrain");
+    }
 }
 
 private void ApplySneakEdgeProtection(ref Vector3 velocity, float delta)
@@ -3506,6 +3669,22 @@ private Mob GetMobUnderCrosshair()
 
 public override void _UnhandledInput(InputEvent @event)
 {
+    // Finish the E press/hold interaction. A short press at a lit
+    // campfire keeps the old inventory shortcut; a completed hold rests.
+    if (@event is InputEventKey eUp &&
+        !eUp.Pressed &&
+        eUp.Keycode == Key.E &&
+        _campfireRestHoldPending)
+    {
+        _campfireRestHoldPending = false;
+        if (!_campfireRestHoldCompleted)
+            ToggleInventory();
+        _campfireRestHoldCompleted = false;
+        _campfireRestHoldTimer = 0f;
+        GetViewport().SetInputAsHandled();
+        return;
+    }
+
     // Stop continuous dropping when Q is released.
     if (@event is InputEventKey qUp &&
         !qUp.Pressed &&
@@ -3620,6 +3799,18 @@ public override void _UnhandledInput(InputEvent @event)
                     _isPlacing = false;
                     TryPlaceBlock();
                     _placeTimer = 0f;
+                    return;
+                }
+
+                if (TryPlaceCampfireFoodAtCrosshair())
+                {
+                    _isPlacing = false;
+                    return;
+                }
+
+                if (TryIgniteOakLogPileAtCrosshair())
+                {
+                    _isPlacing = false;
                     return;
                 }
 
@@ -3803,9 +3994,20 @@ if (key.Keycode == Key.Escape)
         // INVENTORY: E OR TAB
         // =====================================================
 
-        if ((key.Keycode == Key.E ||
-             key.Keycode == Key.Tab) &&
-            !_creativeMenuOpen)
+        if (key.Keycode == Key.E && !_creativeMenuOpen)
+        {
+            if (TryBeginCampfireRestHold())
+                return;
+
+            if (_containerOpen)
+                CloseContainerWindow();
+            else
+                ToggleInventory();
+
+            return;
+        }
+
+        if (key.Keycode == Key.Tab && !_creativeMenuOpen)
         {
             if (_containerOpen)
                 CloseContainerWindow();
@@ -5064,7 +5266,10 @@ if (key.Keycode == Key.Escape)
     // DAMAGE
     // =========================================================================
 
-    public void TakeDamage(float amount)
+    public void TakeDamage(
+        float amount,
+        Vector3? sourcePosition = null,
+        string damageCause = null)
     {
         if (_stats == null ||
             _stats.IsDead)
@@ -5075,7 +5280,36 @@ if (key.Keycode == Key.Escape)
         if (amount <= 0f)
             return;
 
+        _lastDamageCause = string.IsNullOrWhiteSpace(damageCause)
+            ? "Unknown"
+            : damageCause;
         _stats.TakeDamage(amount);
+        if (!_stats.IsDead)
+        {
+            if (_playerCamera != null && IsInstanceValid(_playerCamera))
+                _playerCamera.PlayDamageBounce();
+
+            if (sourcePosition.HasValue)
+            {
+                Vector3 awayFromSource = GlobalPosition - sourcePosition.Value;
+                awayFromSource.Y = 0f;
+                if (awayFromSource.LengthSquared() > 0.0001f)
+                    ApplyDamageImpulse(awayFromSource.Normalized(), 1.2f, 0.8f);
+            }
+        }
+    }
+
+    private void ApplyDamageImpulse(Vector3 direction, float horizontalForce, float upwardForce)
+    {
+        direction.Y = 0f;
+        if (direction.LengthSquared() > 0.0001f)
+            _damageKnockbackVelocity += direction.Normalized() * horizontalForce;
+
+        Velocity = new Vector3(
+            Velocity.X,
+            Mathf.Max(Velocity.Y, upwardForce),
+            Velocity.Z
+        );
     }
 
     public PlayerStats GetStats()

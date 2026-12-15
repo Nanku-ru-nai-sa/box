@@ -46,6 +46,7 @@ public partial class ItemResource : Resource
     [Export] public int MiningPower { get; set; } = 1;
     [Export] public float CooldownSeconds { get; set; } = 1f;
     [Export] public bool HasDurability { get; set; } = false;
+    [Export] public bool CanIgnite { get; set; } = false;
     [Export] public int MaxDurability { get; set; } = 0;
     [Export] public bool IsConsumable { get; set; } = false;
     [Export] public float HealHealth { get; set; } = 0f;

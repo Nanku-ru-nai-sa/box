@@ -908,6 +908,15 @@ public partial class Player : CharacterBody3D
         pickup.GlobalPosition = worldPosition;
     }
 
+    // Campfire cooking ejects completed results with a small upward toss.
+    public void SpawnCampfireCookedDrop(string itemId, Vector3 worldPosition, int slotIndex)
+    {
+        float side = (slotIndex % 2 == 0) ? -0.35f : 0.35f;
+        float forward = (slotIndex < 2) ? -0.25f : 0.25f;
+        SpawnItemDrop(itemId, 1, worldPosition,
+            new Vector3(side, 2.2f, forward));
+    }
+
     private bool TryThrowTomato()
     {
         if (_inventoryOpen || _chatOpen || _creativeMenuOpen || IsMounted)

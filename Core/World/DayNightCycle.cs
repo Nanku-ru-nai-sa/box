@@ -19,6 +19,19 @@ public partial class DayNightCycle : Node3D
 
     private float _timeOfDay = 0.0f;
 
+    // Cloud tint follows the actual day/night lighting. Clouds remain visible
+    // at night, but fade to a muted blue-gray instead of appearing self-lit.
+    public Color GetCloudTint()
+    {
+        if (Sun == null)
+            return new Color(0.38f, 0.40f, 0.48f);
+
+        float brightness = Mathf.Clamp(Sun.LightEnergy / Mathf.Max(_noonEnergy, 0.001f), 0f, 1f);
+        brightness = Mathf.Lerp(0.12f, 1f, brightness);
+        Color nightTint = new Color(0.12f, 0.14f, 0.20f);
+        return Colors.White.Lerp(nightTint, 1f - brightness);
+    }
+
     // Pauses the in-game clock and automatic calendar progression.
     public bool IsTimePaused { get; private set; } = false;
 

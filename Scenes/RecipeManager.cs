@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 // RecipeManager — autoload singleton (add to Project > Autoloads as "RecipeManager")
 // Handles recipe definitions, grid matching, and learned recipe persistence.
@@ -26,10 +27,19 @@ public partial class RecipeManager : Node
         public List<string> Ingredients { get; set; } = new();
     }
 
+    public class CampfireCookingRecipe
+    {
+        public string InputId { get; set; } = "";
+        public string ResultId { get; set; } = "";
+        public float CookTimeSeconds { get; set; } = 8f;
+    }
+
     private List<Recipe>      _allRecipes     = new();
     private HashSet<string>   _learnedIds     = new(); // recipe ids the player has crafted
     private const string      SavePath        = "user://saves/world1/learned_recipes.json";
     private const string      RecipeFolder    = "res://Core/Recipes";
+    private const string CampfireCookingFolder = "res://Core/Recipes/Cooking";
+    private readonly Dictionary<string, CampfireCookingRecipe> _campfireCookingRecipes = new();
 
     public event Action OnLearnedChanged;
 
@@ -37,8 +47,79 @@ public partial class RecipeManager : Node
     {
         Instance = this;
         RegisterAllRecipes();
+        RegisterCampfireCookingRecipes();
         LoadLearned();
         LearnBasicFlintToolRecipes();
+    }
+
+    private void RegisterCampfireCookingRecipes()
+    {
+        _campfireCookingRecipes.Clear();
+        using var dir = DirAccess.Open(CampfireCookingFolder);
+        if (dir == null)
+        {
+            GD.PrintErr($"RecipeManager: campfire cooking folder not found — {CampfireCookingFolder}");
+            return;
+        }
+
+        dir.ListDirBegin();
+        string fileName = dir.GetNext();
+        while (fileName != "")
+        {
+            if (!dir.CurrentIsDir() && fileName.EndsWith(".json"))
+            {
+                string path = $"{CampfireCookingFolder}/{fileName}";
+                try
+                {
+                    using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+                    if (file != null)
+                    {
+                        var data = Json.ParseString(file.GetAsText()).AsGodotDictionary();
+                        string inputId = data.ContainsKey("input") ? (string)data["input"] : "";
+                        string resultId = data.ContainsKey("result") ? (string)data["result"] : "";
+                        string timeText = data.ContainsKey("cook_time_seconds")
+                            ? data["cook_time_seconds"].ToString()
+                            : "";
+                        if (!string.IsNullOrEmpty(inputId) && !string.IsNullOrEmpty(resultId) &&
+                            float.TryParse(timeText, NumberStyles.Float, CultureInfo.InvariantCulture, out float cookTime) &&
+                            cookTime > 0f)
+                        {
+                            _campfireCookingRecipes[inputId] = new CampfireCookingRecipe
+                            {
+                                InputId = inputId,
+                                ResultId = resultId,
+                                CookTimeSeconds = cookTime
+                            };
+                        }
+                        else
+                        {
+                            GD.PrintErr($"RecipeManager: invalid campfire cooking recipe: {path}");
+                        }
+                    }
+                }
+                catch (Exception e)
+                {
+                    GD.PrintErr($"RecipeManager: failed to load campfire cooking recipe {path}: {e.Message}");
+                }
+            }
+            fileName = dir.GetNext();
+        }
+        dir.ListDirEnd();
+        GD.Print($"RecipeManager: loaded {_campfireCookingRecipes.Count} campfire cooking recipes");
+    }
+
+    public bool TryGetCampfireCookingRecipe(string inputId, out string resultId, out float cookTimeSeconds)
+    {
+        if (_campfireCookingRecipes.TryGetValue(inputId ?? "", out CampfireCookingRecipe recipe))
+        {
+            resultId = recipe.ResultId;
+            cookTimeSeconds = recipe.CookTimeSeconds;
+            return true;
+        }
+
+        resultId = "";
+        cookTimeSeconds = 0f;
+        return false;
     }
 
     // Basic flint tools are starter recipes, so show them in the Crafter's
@@ -261,14 +342,17 @@ public partial class RecipeManager : Node
         {
             for (int colOff = 0; colOff <= gridSize - patCols; colOff++)
             {
-                if (ShapedMatchAt(recipe, grid, gridSize, rowOff, colOff))
+                // Shaped recipes can be mirrored left-to-right, so diagonal
+                // and directional recipes work in either orientation.
+                if (ShapedMatchAt(recipe, grid, gridSize, rowOff, colOff, false) ||
+                    ShapedMatchAt(recipe, grid, gridSize, rowOff, colOff, true))
                     return true;
             }
         }
         return false;
     }
 
-    private bool ShapedMatchAt(Recipe recipe, string[,] grid, int gridSize, int rowOff, int colOff)
+    private bool ShapedMatchAt(Recipe recipe, string[,] grid, int gridSize, int rowOff, int colOff, bool mirrored)
     {
         int patRows = recipe.Pattern.GetLength(0);
         int patCols = recipe.Pattern.GetLength(1);
@@ -281,7 +365,7 @@ public partial class RecipeManager : Node
                 string patItem  = "";
 
                 int pr = r - rowOff;
-                int pc = c - colOff;
+                int pc = mirrored ? patCols - 1 - (c - colOff) : c - colOff;
                 if (pr >= 0 && pr < patRows && pc >= 0 && pc < patCols)
                     patItem = recipe.Pattern[pr, pc] ?? " ";
                 if (patItem == " ") patItem = "";

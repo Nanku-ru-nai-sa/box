@@ -330,6 +330,8 @@ public partial class Chunk : Node3D
         if (IsInBounds(x, y, z))
         {
             BlockState previous = _blocks[x, y, z];
+            if (GetBlockLightLevel(previous) != GetBlockLightLevel(block))
+                _lightsDirty = true;
             if (CollisionGeometryChanged(previous, block))
                 _collisionDirty = true;
 
@@ -831,7 +833,7 @@ public partial class Chunk : Node3D
     {
         // Oak pile count changes alter the individual log cuboids, so their
         // physical collision must be rebuilt alongside the visible model.
-        if (previous.BlockId == "oak_log_pile" && next.BlockId == "oak_log_pile")
+        if (CampfireUtils.IsKindlingBlockId(previous.BlockId) && previous.BlockId == next.BlockId)
             return GetOakLogPileCollisionCount(previous) != GetOakLogPileCollisionCount(next);
 
         if (previous.BlockId == "oak_door" && next.BlockId == "oak_door")
@@ -888,26 +890,18 @@ public partial class Chunk : Node3D
 
     private static int GetOakLogPileCollisionCount(BlockState state)
     {
-        if (state.Features != null)
-        {
-            foreach (string feature in state.Features)
-            {
-                const string prefix = "oakpile:count=";
-                if (feature != null &&
-                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
-                    int.TryParse(feature.Substring(prefix.Length), out int count))
-                    return Mathf.Clamp(count, 0, 8);
-            }
-        }
-
-        // Older saved piles contain all eight logs.
-        return 8;
+        return CampfireUtils.GetLogCount(state);
     }
 
     private static int GetBlockLightLevel(BlockState state)
     {
         if (string.IsNullOrEmpty(state.BlockId) || state.IsAir())
             return 0;
+
+        // Lit oak piles are dynamic light sources even though the base pile
+        // remains an ordinary solid, unlit block resource.
+        if (CampfireUtils.IsLit(state))
+            return 12;
 
         return BlockRegistry.Instance?.GetBlock(state.BlockId)?.LightLevel ?? 0;
     }
@@ -1153,6 +1147,16 @@ void fragment() {
                         ));
                     }
 
+                    // A burning oak log pile emits campfire light without
+                    // changing its solid block resource or collision.
+                    if (lightSources != null && CampfireUtils.IsLit(block))
+                    {
+                        lightSources.Add((
+                            new Vector3(x + 0.5f, y + 0.55f, z + 0.5f),
+                            12
+                        ));
+                    }
+
                     var surfaces =
                         resource.IsTransparent
                             ? transparentSurfaces
@@ -1276,6 +1280,26 @@ void fragment() {
                             y,
                             z
                         );
+
+                        // Cookable items sit on four small positions over
+                        // the top layer of the crossed logs.
+                        if (CampfireUtils.IsKindling(block))
+                            AddCampfireFoodFaces(cutoutSurfaces, block, x, y, z);
+
+                        // A lit wood pile uses only the two crossed flame
+                        // planes. The perimeter flames are reserved for a
+                        // standalone fire block.
+                        if (CampfireUtils.IsLit(block))
+                        {
+                            Texture2D campfireTexture = BlockRegistry.Instance?.GetBlock("fire")?.TextureSide;
+                            AddCampfireCrossFlames(
+                                cutoutSurfaces,
+                                campfireTexture,
+                                x,
+                                y,
+                                z
+                            );
+                        }
 
                         // Non-solid custom shapes (such as torches) still
                         // need a selectable target, without blocking movement.
@@ -1611,7 +1635,7 @@ private void AddCustomModelFaces(
     // the count always removes the topmost logs first.
     List<CustomModelElement> drawElements = elements;
     int visibleElementCount = elements.Count;
-    if (block.BlockId == "oak_log_pile")
+    if (CampfireUtils.IsKindling(block))
     {
         drawElements = new List<CustomModelElement>(elements);
         drawElements.Sort((a, b) =>
@@ -1786,6 +1810,98 @@ private void AddCustomModelQuad(
     surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
     surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
     surface.SetUV(uvs[3]); surface.AddVertex(vertices[3]);
+}
+
+private static void GetCampfireSlotCenter(int slot, out float centerX, out float centerZ)
+{
+    // Four fixed X/Z points sit over the intersections of the alternating
+    // log layers. Only their height changes as the pile gains or loses logs.
+    centerX = (slot % 2) == 0 ? 0.1875f : 0.8125f;
+    centerZ = (slot / 2) == 0 ? 0.1875f : 0.8125f;
+}
+
+private static int GetCampfireSlotTopPixels(int slot, int pileCount)
+{
+    bool nearXLog = (slot % 2) == 0;
+    bool nearZLog = (slot / 2) == 0;
+    int topPixels = 0;
+
+    if (pileCount >= 1 && nearXLog) topPixels = 4;
+    if (pileCount >= 2) topPixels = 4;
+    if (pileCount >= 3 && nearZLog) topPixels = 8;
+    if (pileCount >= 4) topPixels = 8;
+    if (pileCount >= 5 && nearXLog) topPixels = 12;
+    if (pileCount >= 6) topPixels = 12;
+    if (pileCount >= 7 && nearZLog) topPixels = 16;
+    if (pileCount >= 8) topPixels = 16;
+
+    return topPixels;
+}
+
+private void AddCampfireFoodFaces(
+    Dictionary<Texture2D, SurfaceTool> surfaces,
+    BlockState block,
+    int x,
+    int y,
+    int z)
+{
+    int pileCount = GetOakLogPileCollisionCount(block);
+    if (pileCount <= 0 || block.Features == null)
+        return;
+
+    for (int slot = 0; slot < 4; slot++)
+    {
+        string prefix = $"campfire:slot{slot}=";
+        string itemId = "";
+        foreach (string feature in block.Features)
+        {
+            if (feature != null && feature.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                itemId = feature.Substring(prefix.Length);
+                break;
+            }
+        }
+
+        if (string.IsNullOrEmpty(itemId))
+            continue;
+
+        Texture2D icon = ItemRegistry.Instance?.GetItem(itemId)?.Icon;
+        // Item icons are stored in a few different folders. Resolve the
+        // actual item texture here rather than silently skipping the mesh
+        // when an ItemResource has no icon assigned.
+        if (icon == null)
+        {
+            string[] iconPaths =
+            {
+                $"res://Assets/Textures/Items/{itemId}.png",
+                $"res://Assets/Textures/Items/stick/{itemId}.png"
+            };
+            foreach (string iconPath in iconPaths)
+            {
+                if (!ResourceLoader.Exists(iconPath))
+                    continue;
+                icon = ResourceLoader.Load<Texture2D>(iconPath);
+                if (icon != null)
+                    break;
+            }
+        }
+        if (icon == null)
+            continue;
+
+        GetCampfireSlotCenter(slot, out float offsetX, out float offsetZ);
+        float centerX = x + offsetX;
+        float centerZ = z + offsetZ;
+        int topPixels = GetCampfireSlotTopPixels(slot, pileCount);
+        if (topPixels <= 0)
+            continue;
+
+        // Use the same per-pixel extruded sprite construction as the
+        // held item, then scale the complete 16x16x1 model to 4x4x0.25
+        // pixels and lay its textured face upward on the logs.
+        float topY = y + topPixels / 16f + (1f / 64f) + 0.001f;
+        SurfaceTool surface = GetOrCreateSurface(surfaces, icon);
+        AddCampfireFoodVoxelModel(surface, icon, centerX, topY, centerZ);
+    }
 }
 
 private void AddCustomShapeFaces(
@@ -2273,6 +2389,152 @@ private void AddQuadCropped(
         surface.SetUV(new Vector2(0, 0)); surface.AddVertex(topLeft);
         surface.SetUV(new Vector2(1, 1)); surface.AddVertex(bottomRight);
         surface.SetUV(new Vector2(0, 1)); surface.AddVertex(bottomLeft);
+    }
+
+    private void AddCampfireCrossFlames(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        Texture2D texture,
+        int x,
+        int y,
+        int z)
+    {
+        if (texture == null)
+            return;
+
+        // Keep the complete 16-pixel animation frame on each crossed
+        // plane. The old 6-pixel-wide geometry compressed the full texture
+        // horizontally; these are now full 16x16 planes with 1:1 proportions.
+        SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
+        float baseY = y;
+        float topY = y + 1f;
+
+        AddFireQuad(surface,
+            new Vector3(x, topY, z), new Vector3(x + 1f, topY, z + 1f),
+            new Vector3(x + 1f, baseY, z + 1f), new Vector3(x, baseY, z));
+        AddFireQuad(surface,
+            new Vector3(x + 1f, topY, z), new Vector3(x, topY, z + 1f),
+            new Vector3(x, baseY, z + 1f), new Vector3(x + 1f, baseY, z));
+    }
+
+    private static void AddCampfireFoodVoxelModel(
+        SurfaceTool surface,
+        Texture2D texture,
+        float centerX,
+        float topY,
+        float centerZ)
+    {
+        Image image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+            return;
+        image.Convert(Image.Format.Rgba8);
+
+        // Item icons often contain transparent padding around the actual
+        // artwork. Fit the opaque artwork itself to a four-world-pixel
+        // maximum dimension so it does not look undersized on the campfire.
+        int minX = image.GetWidth();
+        int minY = image.GetHeight();
+        int maxX = -1;
+        int maxY = -1;
+        for (int py = 0; py < image.GetHeight(); py++)
+        {
+            for (int px = 0; px < image.GetWidth(); px++)
+            {
+                if (image.GetPixel(px, py).A < 0.5f)
+                    continue;
+                minX = Mathf.Min(minX, px);
+                minY = Mathf.Min(minY, py);
+                maxX = Mathf.Max(maxX, px);
+                maxY = Mathf.Max(maxY, py);
+            }
+        }
+
+        if (maxX < minX || maxY < minY)
+            return;
+
+        const float maxModelDimension = 4f / 16f;
+        const float depth = 0.25f / 16f;
+        int artWidth = maxX - minX + 1;
+        int artHeight = maxY - minY + 1;
+        float worldPixelSize = maxModelDimension / Mathf.Max(artWidth, artHeight);
+        float width = artWidth * worldPixelSize;
+        float height = artHeight * worldPixelSize;
+        float pixelSizeX = worldPixelSize;
+        float pixelSizeZ = worldPixelSize;
+        float left = centerX - width * 0.5f;
+        float right = left + width;
+        float near = centerZ - height * 0.5f;
+        float far = near + height;
+        float bottom = topY - depth;
+
+        float uMin = (float)minX / image.GetWidth();
+        float uMax = (float)(maxX + 1) / image.GetWidth();
+        float vMin = (float)minY / image.GetHeight();
+        float vMax = (float)(maxY + 1) / image.GetHeight();
+
+        // The cropped opaque bounds now occupy exactly four pixels along
+        // their longest dimension, while retaining the icon's aspect ratio.
+        surface.SetUV(new Vector2(uMin, vMin)); surface.AddVertex(new Vector3(left, topY, near));
+        surface.SetUV(new Vector2(uMax, vMin)); surface.AddVertex(new Vector3(right, topY, near));
+        surface.SetUV(new Vector2(uMax, vMax)); surface.AddVertex(new Vector3(right, topY, far));
+        surface.SetUV(new Vector2(uMin, vMin)); surface.AddVertex(new Vector3(left, topY, near));
+        surface.SetUV(new Vector2(uMax, vMax)); surface.AddVertex(new Vector3(right, topY, far));
+        surface.SetUV(new Vector2(uMin, vMax)); surface.AddVertex(new Vector3(left, topY, far));
+
+        surface.SetUV(new Vector2(uMin, vMin)); surface.AddVertex(new Vector3(left, bottom, near));
+        surface.SetUV(new Vector2(uMax, vMin)); surface.AddVertex(new Vector3(right, bottom, near));
+        surface.SetUV(new Vector2(uMax, vMax)); surface.AddVertex(new Vector3(right, bottom, far));
+        surface.SetUV(new Vector2(uMin, vMin)); surface.AddVertex(new Vector3(left, bottom, near));
+        surface.SetUV(new Vector2(uMax, vMax)); surface.AddVertex(new Vector3(right, bottom, far));
+        surface.SetUV(new Vector2(uMin, vMax)); surface.AddVertex(new Vector3(left, bottom, far));
+
+        // Extrude only the opaque silhouette edges. Side UVs sample each
+        // source pixel, preserving the icon's pixel-art edges.
+        for (int py = minY; py <= maxY; py++)
+        {
+            for (int px = minX; px <= maxX; px++)
+            {
+                if (image.GetPixel(px, py).A < 0.5f)
+                    continue;
+
+                float x0 = left + (px - minX) * pixelSizeX;
+                float x1 = x0 + pixelSizeX;
+                float z0 = near + (py - minY) * pixelSizeZ;
+                float z1 = z0 + pixelSizeZ;
+                Vector2 uv = new Vector2(
+                    (px + 0.5f) / image.GetWidth(),
+                    (py + 0.5f) / image.GetHeight());
+
+                if (px == minX || image.GetPixel(px - 1, py).A < 0.5f)
+                    AddCampfirePixelQuad(surface,
+                        new Vector3(x0, topY, z0), new Vector3(x0, topY, z1),
+                        new Vector3(x0, bottom, z1), new Vector3(x0, bottom, z0), uv);
+                if (px == maxX || image.GetPixel(px + 1, py).A < 0.5f)
+                    AddCampfirePixelQuad(surface,
+                        new Vector3(x1, topY, z1), new Vector3(x1, topY, z0),
+                        new Vector3(x1, bottom, z0), new Vector3(x1, bottom, z1), uv);
+                if (py == minY || image.GetPixel(px, py - 1).A < 0.5f)
+                    AddCampfirePixelQuad(surface,
+                        new Vector3(x1, topY, z0), new Vector3(x0, topY, z0),
+                        new Vector3(x0, bottom, z0), new Vector3(x1, bottom, z0), uv);
+                if (py == maxY || image.GetPixel(px, py + 1).A < 0.5f)
+                    AddCampfirePixelQuad(surface,
+                        new Vector3(x0, topY, z1), new Vector3(x1, topY, z1),
+                        new Vector3(x1, bottom, z1), new Vector3(x0, bottom, z1), uv);
+            }
+        }
+    }
+
+    private static void AddCampfirePixelQuad(
+        SurfaceTool surface,
+        Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+        Vector2 uv)
+    {
+        surface.SetUV(uv); surface.AddVertex(a);
+        surface.SetUV(uv); surface.AddVertex(b);
+        surface.SetUV(uv); surface.AddVertex(c);
+        surface.SetUV(uv); surface.AddVertex(a);
+        surface.SetUV(uv); surface.AddVertex(c);
+        surface.SetUV(uv); surface.AddVertex(d);
     }
 
     private void AddCrossTextureFaces(

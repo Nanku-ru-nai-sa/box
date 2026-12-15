@@ -165,11 +165,13 @@ public partial class Player : CharacterBody3D
         // The door's hand-held appearance should be its dedicated
         // inventory artwork, not the oversized two-block world model.
         bool isInventorySpriteItem = itemId == "oak_door";
+        bool isKindling = CampfireUtils.IsKindlingBlockId(
+            !string.IsNullOrEmpty(item.PlacesBlockId) ? item.PlacesBlockId : itemId);
         bool isBlock = heldBlock != null && !isPlantItem && !isInventorySpriteItem;
 
-        Texture2D texture;
-        Mesh mesh;
-        float objectHeight;
+        Texture2D texture = null;
+        Mesh mesh = null;
+        float objectHeight = 0f;
         bool isCustomShapeHeld = false;
 
         if (isBlock)
@@ -177,12 +179,22 @@ public partial class Player : CharacterBody3D
             BlockResource block = heldBlock;
             Texture2D source = block?.TextureSide ?? block?.TextureTop ?? GetItemIcon(itemId);
             bool useCustomShape = block != null && block.IsCustomShape;
-            isCustomShapeHeld = useCustomShape;
+            isCustomShapeHeld = useCustomShape || isKindling;
 
             // World custom shapes crop the side texture to the model's actual
             // width (2/4/8 pixels) instead of stretching the whole 16px face.
             // Recreate that same centre crop for the held version.
-            if (useCustomShape)
+            if (isKindling)
+            {
+                texture = BuildHeldKindlingTexture(block);
+                mesh = BuildHeldKindlingMesh();
+                objectHeight = 8f * PixelWorldSize;
+                _heldItemRoot.Position = new Vector3(
+                    0f,
+                    _heldItemAnchorY - PixelWorldSize * 8f,
+                    _heldItemFrontZ);
+            }
+            else if (useCustomShape)
             {
                 if (block.CustomShapeUseExplicitUVs)
                 {
@@ -212,22 +224,25 @@ public partial class Player : CharacterBody3D
                 texture = CropHeldTextureCenter(source, HeldBlockPixels, HeldBlockPixels);
             }
 
-            Vector3 heldSize = useCustomShape
-                ? block.CustomShapeSize
-                : new Vector3(HeldBlockPixels, HeldBlockPixels, HeldBlockPixels) * PixelWorldSize;
+            if (!isKindling)
+            {
+                Vector3 heldSize = useCustomShape
+                    ? block.CustomShapeSize
+                    : new Vector3(HeldBlockPixels, HeldBlockPixels, HeldBlockPixels) * PixelWorldSize;
 
-            // Reuse the block's registered dimensions so narrow bamboo,
-            // twig, tiny-log and small-log models keep their real silhouette
-            // in the player's hand instead of becoming generic 2px cubes.
-            mesh = BuildHeldBlockMesh(heldSize);
-            objectHeight = heldSize.Y;
-            // Custom block models sit eight pixels farther down the lower
-            // arm so they are gripped at the hand instead of floating near
-            // the elbow. Standard 2px blocks keep their established offset.
-            _heldItemRoot.Position = new Vector3(
-                useCustomShape ? 0f : _heldItemRoot.Position.X,
-                _heldItemAnchorY - PixelWorldSize * (useCustomShape ? 8f : 0.5f),
-                _heldItemFrontZ);
+                // Reuse the block's registered dimensions so narrow bamboo,
+                // twig, tiny-log and small-log models keep their real silhouette
+                // in the player's hand instead of becoming generic 2px cubes.
+                mesh = BuildHeldBlockMesh(heldSize);
+                objectHeight = heldSize.Y;
+                // Custom block models sit eight pixels farther down the lower
+                // arm so they are gripped at the hand instead of floating near
+                // the elbow. Standard 2px blocks keep their established offset.
+                _heldItemRoot.Position = new Vector3(
+                    useCustomShape ? 0f : _heldItemRoot.Position.X,
+                    _heldItemAnchorY - PixelWorldSize * (useCustomShape ? 8f : 0.5f),
+                    _heldItemFrontZ);
+            }
         }
         else
         {
@@ -381,6 +396,172 @@ public partial class Player : CharacterBody3D
 
         return ImageTexture.CreateFromImage(
             image.GetRegion(new Rect2I(x, y, right - x, bottom - y)));
+    }
+
+    private Texture2D BuildHeldKindlingTexture(BlockResource block)
+    {
+        Texture2D sideTexture = block?.TextureSide ?? block?.TextureTop;
+        Texture2D endTexture = block?.TextureTop ?? sideTexture;
+        if (sideTexture == null)
+            return null;
+
+        Image combined = sideTexture.GetImage();
+        if (combined == null || combined.IsEmpty())
+            return sideTexture;
+        combined.Convert(Image.Format.Rgba8);
+
+        if (endTexture != null)
+        {
+            Image endImage = endTexture.GetImage();
+            if (endImage != null && !endImage.IsEmpty())
+            {
+                endImage.Convert(Image.Format.Rgba8);
+
+                // The placed pile uses the centre 4x4 texel patch for each
+                // end-grain face. Copy that patch from the block's top texture
+                // into the side texture so the single held material can show
+                // both bark and the correct cut-log ends.
+                int sidePatch = Mathf.Max(1,
+                    Mathf.RoundToInt(Mathf.Min(combined.GetWidth(), combined.GetHeight()) * 0.25f));
+                int endPatch = Mathf.Max(1,
+                    Mathf.RoundToInt(Mathf.Min(endImage.GetWidth(), endImage.GetHeight()) * 0.25f));
+                int sideX = (combined.GetWidth() - sidePatch) / 2;
+                int sideY = (combined.GetHeight() - sidePatch) / 2;
+                int endX = (endImage.GetWidth() - endPatch) / 2;
+                int endY = (endImage.GetHeight() - endPatch) / 2;
+
+                for (int y = 0; y < sidePatch; y++)
+                for (int x = 0; x < sidePatch; x++)
+                {
+                    int sampleX = endX + Mathf.Clamp(
+                        Mathf.RoundToInt((float)x / Mathf.Max(1, sidePatch - 1) *
+                            (endPatch - 1)), 0, endPatch - 1);
+                    int sampleY = endY + Mathf.Clamp(
+                        Mathf.RoundToInt((float)y / Mathf.Max(1, sidePatch - 1) *
+                            (endPatch - 1)), 0, endPatch - 1);
+                    combined.SetPixel(
+                        sideX + x, sideY + y,
+                        endImage.GetPixel(sampleX, sampleY));
+                }
+            }
+        }
+
+        return ImageTexture.CreateFromImage(combined);
+    }
+
+    private Mesh BuildHeldKindlingMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        // Four 4x4x16-pixel logs arranged as a small crossed pile.
+        AddHeldKindlingLog(st, -0.4375f, -0.25f, -0.5f, -0.1875f, 0f, 0.5f);
+        AddHeldKindlingLog(st, 0.1875f, -0.25f, -0.5f, 0.4375f, 0f, 0.5f);
+        AddHeldKindlingLog(st, -0.5f, 0f, -0.4375f, 0.5f, 0.25f, -0.1875f);
+        AddHeldKindlingLog(st, -0.5f, 0f, 0.1875f, 0.5f, 0.25f, 0.4375f);
+        return st.Commit();
+    }
+
+    private void AddHeldKindlingLog(
+        SurfaceTool st,
+        float x0, float y0, float z0,
+        float x1, float y1, float z1)
+    {
+        Vector3 size = new(x1 - x0, y1 - y0, z1 - z0);
+        Vector3 center = new((x0 + x1) * 0.5f,
+            (y0 + y1) * 0.5f, (z0 + z1) * 0.5f);
+
+        // Match oakpile.json's UV atlas: the long bark strip occupies the
+        // first four texture rows and the square end grain is the 4x4 patch
+        // directly beneath it. Rotate the top-face strip with each log axis.
+        Vector4 barkUv = new(0f, 6f / 16f, 1f, 10f / 16f);
+        Vector4 endUv = new(6f / 16f, 6f / 16f, 10f / 16f, 10f / 16f);
+        bool runsAlongZ = size.Z >= size.X;
+
+        if (runsAlongZ)
+        {
+            AddHeldFaceUv(st, new Vector3(x1, center.Y, center.Z), Vector3.Right,
+                Vector3.Back, Vector3.Up, size.Z, size.Y, barkUv);
+            AddHeldFaceUv(st, new Vector3(x0, center.Y, center.Z), Vector3.Left,
+                Vector3.Forward, Vector3.Up, size.Z, size.Y, barkUv);
+            AddHeldFaceUv(st, new Vector3(center.X, y1, center.Z), Vector3.Up,
+                Vector3.Right, Vector3.Back, size.X, size.Z, barkUv, 1);
+            AddHeldFaceUv(st, new Vector3(center.X, y0, center.Z), Vector3.Down,
+                Vector3.Right, Vector3.Forward, size.X, size.Z, barkUv, 1);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z1), Vector3.Back,
+                Vector3.Right, Vector3.Up, size.X, size.Y, endUv);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z0), Vector3.Forward,
+                Vector3.Left, Vector3.Up, size.X, size.Y, endUv);
+        }
+        else
+        {
+            AddHeldFaceUv(st, new Vector3(x1, center.Y, center.Z), Vector3.Right,
+                Vector3.Back, Vector3.Up, size.Z, size.Y, endUv);
+            AddHeldFaceUv(st, new Vector3(x0, center.Y, center.Z), Vector3.Left,
+                Vector3.Forward, Vector3.Up, size.Z, size.Y, endUv);
+            AddHeldFaceUv(st, new Vector3(center.X, y1, center.Z), Vector3.Up,
+                Vector3.Right, Vector3.Back, size.X, size.Z, barkUv, 2);
+            AddHeldFaceUv(st, new Vector3(center.X, y0, center.Z), Vector3.Down,
+                Vector3.Right, Vector3.Forward, size.X, size.Z, barkUv, 2);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z1), Vector3.Back,
+                Vector3.Right, Vector3.Up, size.X, size.Y, barkUv);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z0), Vector3.Forward,
+                Vector3.Left, Vector3.Up, size.X, size.Y, barkUv);
+        }
+    }
+
+    private void AddHeldFaceUv(
+        SurfaceTool st,
+        Vector3 center,
+        Vector3 normal,
+        Vector3 right,
+        Vector3 up,
+        float width,
+        float height,
+        Vector4 uvRect,
+        int quarterTurns = 0)
+    {
+        Vector3 r = right * (width * 0.5f);
+        Vector3 u = up * (height * 0.5f);
+        Vector3 p0 = center - r - u;
+        Vector3 p1 = center + r - u;
+        Vector3 p2 = center + r + u;
+        Vector3 p3 = center - r + u;
+
+        float uMin = uvRect.X;
+        float vMin = uvRect.Y;
+        float uMax = uvRect.Z;
+        float vMax = uvRect.W;
+
+        Vector2 uv0, uv1, uv2, uv3;
+        switch (quarterTurns % 4)
+        {
+            case 1:
+                uv0 = new Vector2(uMin, vMin);
+                uv1 = new Vector2(uMin, vMax);
+                uv2 = new Vector2(uMax, vMax);
+                uv3 = new Vector2(uMax, vMin);
+                break;
+            case 2:
+                uv0 = new Vector2(uMax, vMin);
+                uv1 = new Vector2(uMin, vMin);
+                uv2 = new Vector2(uMin, vMax);
+                uv3 = new Vector2(uMax, vMax);
+                break;
+            default:
+                uv0 = new Vector2(uMin, vMax);
+                uv1 = new Vector2(uMax, vMax);
+                uv2 = new Vector2(uMax, vMin);
+                uv3 = new Vector2(uMin, vMin);
+                break;
+        }
+
+        st.SetNormal(normal); st.SetUV(uv0); st.AddVertex(p0);
+        st.SetNormal(normal); st.SetUV(uv2); st.AddVertex(p2);
+        st.SetNormal(normal); st.SetUV(uv1); st.AddVertex(p1);
+        st.SetNormal(normal); st.SetUV(uv0); st.AddVertex(p0);
+        st.SetNormal(normal); st.SetUV(uv3); st.AddVertex(p3);
+        st.SetNormal(normal); st.SetUV(uv2); st.AddVertex(p2);
     }
 
     private Mesh BuildHeldBlockMesh(Vector3 size)
