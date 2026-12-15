@@ -34,7 +34,7 @@ public partial class Player : CharacterBody3D
             Visible = false
         };
         _campfirePromptLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _campfirePromptLabel.Position = new Vector2(-190f, -118f);
+        _campfirePromptLabel.Position = new Vector2(-190f, -122f);
         _campfirePromptLabel.Size = new Vector2(380f, 38f);
         _campfirePromptLabel.AddThemeFontSizeOverride("font_size", 18);
         _campfirePromptLayer.AddChild(_campfirePromptLabel);
