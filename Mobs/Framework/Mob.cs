@@ -4375,7 +4375,8 @@ private void RollAppearance()
 
             player.TakeDamage(
                 AttackDamage,
-                GlobalPosition
+                GlobalPosition,
+                $"Attacked by {Name}"
             );
 
             GD.Print(
