@@ -12,6 +12,11 @@ public partial class PlayerCamera : Node3D
     private float _wallRunRoll = 0f;
     private float _wallRunRollTarget = 0f;
     private float _firstPersonFovOffset = 0f;
+    private float _damageBounceTimer = 0f;
+    private float _damageRollDirection = 1f;
+    private const float DamageBounceDuration = 0.18f;
+    private const float DamageBounceHeight = 0.035f;
+    private const float DamageRollAmount = 0.045f;
     private const float WallRunCameraRoll = 0.24f; // ~13.8 degrees, Titanfall-style lean
 
     public void SetWallRunTilt(bool attached, float wallSide)
@@ -23,13 +28,37 @@ public partial class PlayerCamera : Node3D
             : 0f;
     }
 
+    public void PlayDamageBounce()
+    {
+        _damageBounceTimer = DamageBounceDuration;
+        _damageRollDirection *= -1f;
+    }
+
     public override void _Process(double delta)
     {
-        float blend = Mathf.Clamp((float)delta * 9f, 0f, 1f);
+        float dt = (float)delta;
+        float blend = Mathf.Clamp(dt * 9f, 0f, 1f);
         _wallRunRoll = Mathf.Lerp(_wallRunRoll, _wallRunRollTarget, blend);
         Vector3 rotation = Rotation;
         rotation.Z = _wallRunRoll;
         Rotation = rotation;
+
+        if (_damageBounceTimer > 0f)
+            _damageBounceTimer = Mathf.Max(0f, _damageBounceTimer - dt);
+
+        float progress = 1f - (_damageBounceTimer / DamageBounceDuration);
+        float bounce = _damageBounceTimer > 0f
+            ? Mathf.Sin(progress * Mathf.Pi) * DamageBounceHeight
+            : 0f;
+        float damageRoll = _damageBounceTimer > 0f
+            ? Mathf.Sin(progress * Mathf.Pi) * DamageRollAmount * _damageRollDirection
+            : 0f;
+
+        if (_camera != null && IsInstanceValid(_camera))
+        {
+            _camera.Position = new Vector3(0f, bounce, 0f);
+            _camera.Rotation = new Vector3(0f, 0f, damageRoll);
+        }
     }
 
     public override void _Ready()
