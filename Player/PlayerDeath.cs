@@ -313,29 +313,38 @@ if (chunkManager != null)
     if (chunkManager.TryLoadCampfireRespawn(out Vector3I campfirePosition))
     {
         BlockState campfire = chunkManager.GetBlockAtWorld(campfirePosition);
-        if (CampfireUtils.IsLit(campfire))
+        if (CampfireUtils.IsKindling(campfire))
         {
-            int remainingLogs = Mathf.Max(0, CampfireUtils.GetLogCount(campfire) - 1);
-            // Once the last fuel log is consumed, rebuild a fresh four-log
-            // kindling stack at the same spot, extinguished and ready to relight.
-            if (remainingLogs <= 0)
-                remainingLogs = 4;
+            // The saved position stays remembered. The fire's lit state
+            // determines whether it is currently usable as a checkpoint.
+            if (CampfireUtils.IsLit(campfire))
+            {
+                int remainingLogs = Mathf.Max(0, CampfireUtils.GetLogCount(campfire) - 1);
+                // Once the last fuel log is consumed, rebuild a fresh four-log
+                // kindling stack at the same spot, extinguished and ready to relight.
+                if (remainingLogs <= 0)
+                    remainingLogs = 4;
 
-            CampfireUtils.SetLogCount(ref campfire, remainingLogs);
-            CampfireUtils.SetLit(ref campfire, false);
-            chunkManager.SetBlockAtWorld(campfirePosition, campfire);
-            chunkManager.SaveCampfireBlockState(campfirePosition);
+                CampfireUtils.SetLogCount(ref campfire, remainingLogs);
+                CampfireUtils.SetLit(ref campfire, false);
+                chunkManager.SetBlockAtWorld(campfirePosition, campfire);
+                chunkManager.SaveCampfireBlockState(campfirePosition);
 
-            float pileTop = CampfireUtils.GetTopPixels(remainingLogs) / 16f;
-            spawnPosition = new Vector3(
-                campfirePosition.X + 0.5f,
-                campfirePosition.Y + pileTop + 0.9f,
-                campfirePosition.Z + 0.5f);
+                float pileTop = CampfireUtils.GetTopPixels(remainingLogs) / 16f;
+                spawnPosition = new Vector3(
+                    campfirePosition.X + 0.5f,
+                    campfirePosition.Y + pileTop + 0.9f,
+                    campfirePosition.Z + 0.5f);
+            }
+            // If the fire is unlit, keep the checkpoint coordinates but use
+            // the normal world spawn this time. Relighting this pile makes
+            // the existing checkpoint usable again without resting anew.
         }
-
-        // A respawn consumes the checkpoint, including when the pile had
-        // been extinguished or removed before death.
-        chunkManager.ClearCampfireRespawn();
+        else
+        {
+            // The saved pile was broken or replaced, so discard its checkpoint.
+            chunkManager.ClearCampfireRespawn();
+        }
     }
 }
 
