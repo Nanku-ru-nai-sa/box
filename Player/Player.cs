@@ -3203,7 +3203,8 @@ private bool IsPlayerTouchingFire()
     // Test the player's actual horizontal footprint, not only the centre
     // column. A flame placed against the side of the player can overlap the
     // capsule while the centre column remains in the neighbouring block.
-    float[] sampleHeights = { 0.15f, 0.65f, 1.15f, 1.65f };
+    // Player's CharacterBody origin is at the centre of its 1.8-block collider.
+    float[] sampleHeights = { -0.75f, -0.25f, 0.25f, 0.75f };
     float[] footprintOffsets = { -0.32f, 0f, 0.32f };
     foreach (float height in sampleHeights)
     foreach (float offsetX in footprintOffsets)
