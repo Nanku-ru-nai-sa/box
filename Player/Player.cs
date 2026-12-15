@@ -3162,7 +3162,7 @@ private void UpdatePlayerFallAndVoidDamage(float dt)
         while (_voidDamageTimer >= 1f)
         {
             _voidDamageTimer -= 1f;
-            TakeDamage(VoidDamagePerSecond);
+            TakeDamage(VoidDamagePerSecond, null, "The void");
         }
     }
     else
@@ -3190,7 +3190,7 @@ private void UpdatePlayerFallAndVoidDamage(float dt)
         float distanceFallen = Mathf.Max(0f, _fallStartY - GlobalPosition.Y);
         int damage = Mathf.Max(0, Mathf.CeilToInt(distanceFallen - FallSafeDistance));
         if (damage > 0)
-            TakeDamage(damage);
+            TakeDamage(damage, null, "Fall damage");
     }
 
     _fallDamageTracking = false;
@@ -3231,6 +3231,19 @@ private bool IsPlayerTouchingFire()
     ChunkManager world = ChunkManager.Instance;
     if (world == null)
         return false;
+
+    // Count the block immediately beneath the feet as contact too. This
+    // catches standing directly on a partially stacked campfire, whose
+    // flame planes reach the top surface but whose solid logs do not overlap
+    // the usual body-centre sampling points.
+    Vector3I feetCell = new(
+        Mathf.FloorToInt(GlobalPosition.X),
+        Mathf.FloorToInt(GlobalPosition.Y - 0.91f),
+        Mathf.FloorToInt(GlobalPosition.Z));
+    BlockState feetBlock = world.GetBlockAtWorld(feetCell);
+    if (feetBlock.BlockId == "fire" ||
+        (CampfireUtils.IsLit(feetBlock) && CampfireUtils.GetLogCount(feetBlock) < 8))
+        return true;
 
     // Test the player's actual horizontal footprint, not only the centre
     // column. A flame placed against the side of the player can overlap the
@@ -3298,7 +3311,7 @@ private void UpdateTerrainStuck(float dt)
             // Preserve the elapsed trapped time as proportional damage even
             // when the upward recovery frees the player before a full second.
             if (_terrainDamageTimer > 0f)
-                TakeDamage(4f * _terrainDamageTimer);
+                TakeDamage(4f * _terrainDamageTimer, null, "Crushed by terrain");
             _terrainDamageTimer = 0f;
             return;
         }
@@ -3307,7 +3320,7 @@ private void UpdateTerrainStuck(float dt)
     if (_terrainDamageTimer >= 1f)
     {
         _terrainDamageTimer -= 1f;
-        TakeDamage(4f);
+        TakeDamage(4f, null, "Crushed by terrain");
     }
 }
 
