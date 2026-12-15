@@ -1909,23 +1909,12 @@ private void AddCampfireFoodFaces(
         if (topPixels <= 0)
             continue;
 
-        // Minecraft-style flat item model: a 4x4-pixel textured top,
-        // extruded by exactly one pixel. The source icon keeps its full UV
-        // range on the top face; the four thin sides sample one-pixel strips
-        // from the matching texture edges so no face is stretched.
-        float bottomY = y + topPixels / 16f + 0.006f;
-        const float faceSize = 4f / 16f;
-        const float thickness = 1f / 16f;
-
+        // Use the same per-pixel extruded sprite construction as the
+        // held item, then scale the complete 16x16x1 model to 4x4x0.25
+        // pixels and lay its textured face upward on the logs.
+        float topY = y + topPixels / 16f - (1f / 16f);
         SurfaceTool surface = GetOrCreateSurface(surfaces, icon);
-        AddCampfireFoodCuboid(
-            surface,
-            centerX,
-            bottomY,
-            centerZ,
-            faceSize,
-            thickness
-        );
+        AddCampfireFoodVoxelModel(surface, icon, centerX, topY, centerZ);
     }
 }
 
@@ -2441,62 +2430,81 @@ private void AddQuadCropped(
             new Vector3(x, baseY, z + 1f), new Vector3(x + 1f, baseY, z));
     }
 
-    private void AddCampfireFoodCuboid(
+    private static void AddCampfireFoodVoxelModel(
         SurfaceTool surface,
+        Texture2D texture,
         float centerX,
-        float bottomY,
-        float centerZ,
-        float faceSize,
-        float thickness)
+        float topY,
+        float centerZ)
     {
-        float half = faceSize * 0.5f;
-        float x0 = centerX - half;
-        float x1 = centerX + half;
-        float z0 = centerZ - half;
-        float z1 = centerZ + half;
-        float y0 = bottomY;
-        float y1 = bottomY + thickness;
+        Image image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+            return;
+        image.Convert(Image.Format.Rgba8);
 
-        // Top and underside use the complete item icon.
-        AddQuadUV(surface,
-            new Vector3[] {
-                new Vector3(x0, y1, z0), new Vector3(x1, y1, z0),
-                new Vector3(x1, y1, z1), new Vector3(x0, y1, z1)
-            }, 0f, 1f, 0f, 1f);
-        AddQuadUV(surface,
-            new Vector3[] {
-                new Vector3(x0, y0, z1), new Vector3(x1, y0, z1),
-                new Vector3(x1, y0, z0), new Vector3(x0, y0, z0)
-            }, 0f, 1f, 0f, 1f);
+        // The held-item model is 16 source pixels wide/high and one pixel
+        // deep. Scale every axis by 1/4: 4x4 pixels, 1/4-pixel thickness.
+        const float modelScale = 0.25f;
+        const float sourcePixel = 1f / 16f;
+        float pixelSize = sourcePixel * modelScale;
+        float depth = sourcePixel * modelScale;
+        float left = centerX - (image.GetWidth() * pixelSize * 0.5f);
+        float near = centerZ - (image.GetHeight() * pixelSize * 0.5f);
+        float bottom = topY - depth;
 
-        // Four one-pixel-high side strips. Each strip samples the matching
-        // outer pixel row/column of the icon instead of squeezing the whole
-        // 16x16 image onto a one-pixel-thick face.
-        float pixel = 1f / 16f;
+        for (int py = 0; py < image.GetHeight(); py++)
+        {
+            for (int px = 0; px < image.GetWidth(); px++)
+            {
+                if (image.GetPixel(px, py).A < 0.5f)
+                    continue;
 
-        // North and south edges (4 pixels wide x 1 pixel thick).
-        AddQuadUV(surface,
-            new Vector3[] {
-                new Vector3(x0, y1, z0), new Vector3(x1, y1, z0),
-                new Vector3(x1, y0, z0), new Vector3(x0, y0, z0)
-            }, 0f, 1f, 0f, pixel);
-        AddQuadUV(surface,
-            new Vector3[] {
-                new Vector3(x1, y1, z1), new Vector3(x0, y1, z1),
-                new Vector3(x0, y0, z1), new Vector3(x1, y0, z1)
-            }, 0f, 1f, 1f - pixel, 1f);
+                float x0 = left + px * pixelSize;
+                float x1 = x0 + pixelSize;
+                float z0 = near + py * pixelSize;
+                float z1 = z0 + pixelSize;
+                Vector2 uv = new Vector2(
+                    (px + 0.5f) / image.GetWidth(),
+                    (py + 0.5f) / image.GetHeight());
 
-        // West and east edges (4 pixels wide x 1 pixel thick).
-        AddQuadUV(surface,
-            new Vector3[] {
-                new Vector3(x0, y1, z1), new Vector3(x0, y1, z0),
-                new Vector3(x0, y0, z0), new Vector3(x0, y0, z1)
-            }, 0f, pixel, 0f, 1f);
-        AddQuadUV(surface,
-            new Vector3[] {
-                new Vector3(x1, y1, z0), new Vector3(x1, y1, z1),
-                new Vector3(x1, y0, z1), new Vector3(x1, y0, z0)
-            }, 1f - pixel, 1f, 0f, 1f);
+                // The held sprite's front face becomes the upward-facing
+                // cooking surface. One source pixel remains one crisp pixel.
+                AddCampfirePixelQuad(surface,
+                    new Vector3(x0, topY, z1), new Vector3(x1, topY, z1),
+                    new Vector3(x1, topY, z0), new Vector3(x0, topY, z0), uv);
+
+                // Extruded pixel sides, emitted only at transparent edges.
+                if (px == 0 || image.GetPixel(px - 1, py).A < 0.5f)
+                    AddCampfirePixelQuad(surface,
+                        new Vector3(x0, topY, z0), new Vector3(x0, topY, z1),
+                        new Vector3(x0, bottom, z1), new Vector3(x0, bottom, z0), uv);
+                if (px == image.GetWidth() - 1 || image.GetPixel(px + 1, py).A < 0.5f)
+                    AddCampfirePixelQuad(surface,
+                        new Vector3(x1, topY, z1), new Vector3(x1, topY, z0),
+                        new Vector3(x1, bottom, z0), new Vector3(x1, bottom, z1), uv);
+                if (py == 0 || image.GetPixel(px, py - 1).A < 0.5f)
+                    AddCampfirePixelQuad(surface,
+                        new Vector3(x1, topY, z0), new Vector3(x0, topY, z0),
+                        new Vector3(x0, bottom, z0), new Vector3(x1, bottom, z0), uv);
+                if (py == image.GetHeight() - 1 || image.GetPixel(px, py + 1).A < 0.5f)
+                    AddCampfirePixelQuad(surface,
+                        new Vector3(x0, topY, z1), new Vector3(x1, topY, z1),
+                        new Vector3(x1, bottom, z1), new Vector3(x0, bottom, z1), uv);
+            }
+        }
+    }
+
+    private static void AddCampfirePixelQuad(
+        SurfaceTool surface,
+        Vector3 a, Vector3 b, Vector3 c, Vector3 d,
+        Vector2 uv)
+    {
+        surface.SetUV(uv); surface.AddVertex(a);
+        surface.SetUV(uv); surface.AddVertex(b);
+        surface.SetUV(uv); surface.AddVertex(c);
+        surface.SetUV(uv); surface.AddVertex(a);
+        surface.SetUV(uv); surface.AddVertex(c);
+        surface.SetUV(uv); surface.AddVertex(d);
     }
 
     private void AddCrossTextureFaces(
