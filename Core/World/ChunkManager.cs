@@ -1021,7 +1021,8 @@ public void SavePlayerPosition(
 
 public void SaveCampfireRespawn(Vector3I blockPosition)
 {
-    DirAccess.MakeDirRecursiveAbsolute(PlayerSaveDirectory);
+    DirAccess.MakeDirRecursiveAbsolute(
+        ProjectSettings.GlobalizePath(PlayerSaveDirectory));
     var data = new Godot.Collections.Dictionary
     {
         ["x"] = blockPosition.X,
