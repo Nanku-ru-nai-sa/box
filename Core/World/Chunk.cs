@@ -2442,70 +2442,95 @@ private void AddQuadCropped(
             return;
         image.Convert(Image.Format.Rgba8);
 
-        // A 16x16 item sprite becomes exactly 4x4 world pixels.
-        // Keep a quarter-pixel extrusion so it reads as a tiny voxel model.
-        const float modelWidth = 4f / 16f;
-        const float modelHeight = 4f / 16f;
-        const float depth = 0.25f / 16f;
-        float pixelSizeX = modelWidth / image.GetWidth();
-        float pixelSizeZ = modelHeight / image.GetHeight();
-        float width = modelWidth;
-        float height = modelHeight;
-        float left = centerX - width * 0.5f;
-        float right = left + width;
-        float near = centerZ - height * 0.5f;
-        float far = near + height;
-        float bottom = topY - depth;
-
-        // Map the complete source texture onto both broad faces. Previously
-        // these faces were assembled from centre-sampled pixel quads, which
-        // could make the front/top texture appear incomplete at this scale.
-        // Match the top face row direction to the extruded pixel sides:
-        // source row zero is at the near edge, not the far edge.
-        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, topY, near));
-        surface.SetUV(new Vector2(1f, 0f)); surface.AddVertex(new Vector3(right, topY, near));
-        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, topY, far));
-        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, topY, near));
-        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, topY, far));
-        surface.SetUV(new Vector2(0f, 1f)); surface.AddVertex(new Vector3(left, topY, far));
-
-        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, bottom, near));
-        surface.SetUV(new Vector2(1f, 0f)); surface.AddVertex(new Vector3(right, bottom, near));
-        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, bottom, far));
-        surface.SetUV(new Vector2(0f, 0f)); surface.AddVertex(new Vector3(left, bottom, near));
-        surface.SetUV(new Vector2(1f, 1f)); surface.AddVertex(new Vector3(right, bottom, far));
-        surface.SetUV(new Vector2(0f, 1f)); surface.AddVertex(new Vector3(left, bottom, far));
-
-        // Extrude only the opaque silhouette edges. Side UVs sample the
-        // corresponding source pixel, preserving the icon's pixel-art edges.
+        // Item icons often contain transparent padding around the actual
+        // artwork. Fit the opaque artwork itself to a four-world-pixel
+        // maximum dimension so it does not look undersized on the campfire.
+        int minX = image.GetWidth();
+        int minY = image.GetHeight();
+        int maxX = -1;
+        int maxY = -1;
         for (int py = 0; py < image.GetHeight(); py++)
         {
             for (int px = 0; px < image.GetWidth(); px++)
             {
                 if (image.GetPixel(px, py).A < 0.5f)
                     continue;
+                minX = Mathf.Min(minX, px);
+                minY = Mathf.Min(minY, py);
+                maxX = Mathf.Max(maxX, px);
+                maxY = Mathf.Max(maxY, py);
+            }
+        }
 
-                float x0 = left + px * pixelSizeX;
+        if (maxX < minX || maxY < minY)
+            return;
+
+        const float maxModelDimension = 4f / 16f;
+        const float depth = 0.25f / 16f;
+        int artWidth = maxX - minX + 1;
+        int artHeight = maxY - minY + 1;
+        float worldPixelSize = maxModelDimension / Mathf.Max(artWidth, artHeight);
+        float width = artWidth * worldPixelSize;
+        float height = artHeight * worldPixelSize;
+        float pixelSizeX = worldPixelSize;
+        float pixelSizeZ = worldPixelSize;
+        float left = centerX - width * 0.5f;
+        float right = left + width;
+        float near = centerZ - height * 0.5f;
+        float far = near + height;
+        float bottom = topY - depth;
+
+        float uMin = (float)minX / image.GetWidth();
+        float uMax = (float)(maxX + 1) / image.GetWidth();
+        float vMin = (float)minY / image.GetHeight();
+        float vMax = (float)(maxY + 1) / image.GetHeight();
+
+        // The cropped opaque bounds now occupy exactly four pixels along
+        // their longest dimension, while retaining the icon's aspect ratio.
+        surface.SetUV(new Vector2(uMin, vMin)); surface.AddVertex(new Vector3(left, topY, near));
+        surface.SetUV(new Vector2(uMax, vMin)); surface.AddVertex(new Vector3(right, topY, near));
+        surface.SetUV(new Vector2(uMax, vMax)); surface.AddVertex(new Vector3(right, topY, far));
+        surface.SetUV(new Vector2(uMin, vMin)); surface.AddVertex(new Vector3(left, topY, near));
+        surface.SetUV(new Vector2(uMax, vMax)); surface.AddVertex(new Vector3(right, topY, far));
+        surface.SetUV(new Vector2(uMin, vMax)); surface.AddVertex(new Vector3(left, topY, far));
+
+        surface.SetUV(new Vector2(uMin, vMin)); surface.AddVertex(new Vector3(left, bottom, near));
+        surface.SetUV(new Vector2(uMax, vMin)); surface.AddVertex(new Vector3(right, bottom, near));
+        surface.SetUV(new Vector2(uMax, vMax)); surface.AddVertex(new Vector3(right, bottom, far));
+        surface.SetUV(new Vector2(uMin, vMin)); surface.AddVertex(new Vector3(left, bottom, near));
+        surface.SetUV(new Vector2(uMax, vMax)); surface.AddVertex(new Vector3(right, bottom, far));
+        surface.SetUV(new Vector2(uMin, vMax)); surface.AddVertex(new Vector3(left, bottom, far));
+
+        // Extrude only the opaque silhouette edges. Side UVs sample each
+        // source pixel, preserving the icon's pixel-art edges.
+        for (int py = minY; py <= maxY; py++)
+        {
+            for (int px = minX; px <= maxX; px++)
+            {
+                if (image.GetPixel(px, py).A < 0.5f)
+                    continue;
+
+                float x0 = left + (px - minX) * pixelSizeX;
                 float x1 = x0 + pixelSizeX;
-                float z0 = near + py * pixelSizeZ;
+                float z0 = near + (py - minY) * pixelSizeZ;
                 float z1 = z0 + pixelSizeZ;
                 Vector2 uv = new Vector2(
                     (px + 0.5f) / image.GetWidth(),
                     (py + 0.5f) / image.GetHeight());
 
-                if (px == 0 || image.GetPixel(px - 1, py).A < 0.5f)
+                if (px == minX || image.GetPixel(px - 1, py).A < 0.5f)
                     AddCampfirePixelQuad(surface,
                         new Vector3(x0, topY, z0), new Vector3(x0, topY, z1),
                         new Vector3(x0, bottom, z1), new Vector3(x0, bottom, z0), uv);
-                if (px == image.GetWidth() - 1 || image.GetPixel(px + 1, py).A < 0.5f)
+                if (px == maxX || image.GetPixel(px + 1, py).A < 0.5f)
                     AddCampfirePixelQuad(surface,
                         new Vector3(x1, topY, z1), new Vector3(x1, topY, z0),
                         new Vector3(x1, bottom, z0), new Vector3(x1, bottom, z1), uv);
-                if (py == 0 || image.GetPixel(px, py - 1).A < 0.5f)
+                if (py == minY || image.GetPixel(px, py - 1).A < 0.5f)
                     AddCampfirePixelQuad(surface,
                         new Vector3(x1, topY, z0), new Vector3(x0, topY, z0),
                         new Vector3(x0, bottom, z0), new Vector3(x1, bottom, z0), uv);
-                if (py == image.GetHeight() - 1 || image.GetPixel(px, py + 1).A < 0.5f)
+                if (py == maxY || image.GetPixel(px, py + 1).A < 0.5f)
                     AddCampfirePixelQuad(surface,
                         new Vector3(x0, topY, z1), new Vector3(x1, topY, z1),
                         new Vector3(x1, bottom, z1), new Vector3(x0, bottom, z1), uv);
