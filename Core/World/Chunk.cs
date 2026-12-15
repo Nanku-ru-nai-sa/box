@@ -2444,12 +2444,13 @@ private void AddQuadCropped(
 
         // A 16x16 item sprite becomes exactly 4x4 world pixels.
         // Keep a quarter-pixel extrusion so it reads as a tiny voxel model.
-        const float modelScale = 0.25f;
-        const float sourcePixel = 1f / 16f;
-        float pixelSize = sourcePixel * modelScale;
-        float depth = sourcePixel * modelScale;
-        float width = image.GetWidth() * pixelSize;
-        float height = image.GetHeight() * pixelSize;
+        const float modelWidth = 4f / 16f;
+        const float modelHeight = 4f / 16f;
+        const float depth = 0.25f / 16f;
+        float pixelSizeX = modelWidth / image.GetWidth();
+        float pixelSizeZ = modelHeight / image.GetHeight();
+        float width = modelWidth;
+        float height = modelHeight;
         float left = centerX - width * 0.5f;
         float right = left + width;
         float near = centerZ - height * 0.5f;
@@ -2482,10 +2483,10 @@ private void AddQuadCropped(
                 if (image.GetPixel(px, py).A < 0.5f)
                     continue;
 
-                float x0 = left + px * pixelSize;
-                float x1 = x0 + pixelSize;
-                float z0 = near + py * pixelSize;
-                float z1 = z0 + pixelSize;
+                float x0 = left + px * pixelSizeX;
+                float x1 = x0 + pixelSizeX;
+                float z0 = near + py * pixelSizeZ;
+                float z1 = z0 + pixelSizeZ;
                 Vector2 uv = new Vector2(
                     (px + 0.5f) / image.GetWidth(),
                     (py + 0.5f) / image.GetHeight());
