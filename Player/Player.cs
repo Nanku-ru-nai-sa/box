@@ -3251,6 +3251,10 @@ private void UpdateTerrainStuck(float dt)
         {
             GlobalTransform = candidate;
             Velocity = new Vector3(Velocity.X, Mathf.Max(0f, Velocity.Y), Velocity.Z);
+            // Preserve the elapsed trapped time as proportional damage even
+            // when the upward recovery frees the player before a full second.
+            if (_terrainDamageTimer > 0f)
+                TakeDamage(4f * _terrainDamageTimer);
             _terrainDamageTimer = 0f;
             return;
         }
