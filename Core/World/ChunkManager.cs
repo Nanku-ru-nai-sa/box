@@ -1034,6 +1034,14 @@ public void SaveCampfireRespawn(Vector3I blockPosition)
         FileAccess.ModeFlags.Write);
     if (file != null)
         file.StoreString(Json.Stringify(data));
+
+    // Persist the actual kindling state together with its checkpoint so
+    // restarting the game cannot leave a respawn marker pointing at an
+    // unsaved or missing pile.
+    Vector3I chunkPosition = WorldToChunk(
+        new Vector3(blockPosition.X, blockPosition.Y, blockPosition.Z));
+    if (_chunks.TryGetValue(chunkPosition, out Chunk chunk))
+        SaveChunkModifications(chunkPosition, chunk);
 }
 
 public bool TryLoadCampfireRespawn(out Vector3I blockPosition)
