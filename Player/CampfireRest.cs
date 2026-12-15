@@ -93,6 +93,14 @@ public partial class Player : CharacterBody3D
 
     private void UpdateCampfireInteraction(float delta)
     {
+        if (_stats == null || _stats.IsDead)
+        {
+            if (_campfirePromptLabel != null)
+                _campfirePromptLabel.Visible = false;
+            _campfireRestHoldPending = false;
+            return;
+        }
+
         bool hasCampfire = TryGetAimedLitCampfire(out Vector3I aimedPosition);
         if (_campfirePromptLabel != null)
         {
@@ -143,7 +151,9 @@ public partial class Player : CharacterBody3D
             Input.IsActionPressed("jump") ||
             Input.IsActionPressed("sprint") ||
             Input.IsActionPressed("crouch") ||
-            Input.IsActionJustPressed("toggle_sneak");
+            Input.IsActionJustPressed("toggle_sneak") ||
+            Velocity.LengthSquared() > 0.05f ||
+            _damageKnockbackVelocity.LengthSquared() > 0.01f;
 
         if (wantsToMove)
         {
@@ -185,8 +195,10 @@ public partial class Player : CharacterBody3D
         ApplyLimbRotation(_rightArmParts, 0.48f * blend, 0f, 0.07f * blend);
         ApplyLimbRotation(_leftForearmParts, 0.68f * blend, 0f, -0.015f * blend);
         ApplyLimbRotation(_rightForearmParts, 0.68f * blend, 0f, 0.015f * blend);
-        UpdateLocomotionBodyPose(-0.035f * blend, -0.12f * blend, 0f, delta);
+        UpdateLocomotionBodyPose(-0.22f * blend, -0.16f * blend, 0f, delta);
 
-        return _isRestingByCampfire;
+        // Keep ownership of the pose while it blends back to standing, but
+        // let the actual player movement resume as soon as they choose to rise.
+        return blend > 0.001f && _isRestingByCampfire;
     }
 }
