@@ -20,7 +20,7 @@ public partial class BurningEffect : Node3D
         var shader = new Shader
         {
             Code = @"shader_type spatial;
-render_mode blend_mix, cull_disabled, unshaded, depth_draw_alpha_prepass;
+render_mode blend_mix, cull_disabled, unshaded;
 uniform sampler2D frame_texture : source_color, filter_nearest, repeat_disable;
 uniform int frame_count = 6;
 uniform float frame_duration = 0.1;
