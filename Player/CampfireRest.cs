@@ -153,6 +153,7 @@ public partial class Player : CharacterBody3D
             Input.IsActionPressed("jump") ||
             Input.IsActionPressed("sprint") ||
             Input.IsActionPressed("crouch") ||
+            Input.IsActionJustPressed("slide") ||
             Input.IsActionJustPressed("toggle_sneak") ||
             Velocity.LengthSquared() > 0.05f ||
             _damageKnockbackVelocity.LengthSquared() > 0.01f;
