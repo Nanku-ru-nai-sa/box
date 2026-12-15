@@ -186,7 +186,7 @@ public partial class Player : CharacterBody3D
             // Recreate that same centre crop for the held version.
             if (isKindling)
             {
-                texture = source;
+                texture = BuildHeldKindlingTexture(block);
                 mesh = BuildHeldKindlingMesh();
                 objectHeight = 8f * PixelWorldSize;
                 _heldItemRoot.Position = new Vector3(
@@ -398,6 +398,57 @@ public partial class Player : CharacterBody3D
             image.GetRegion(new Rect2I(x, y, right - x, bottom - y)));
     }
 
+    private Texture2D BuildHeldKindlingTexture(BlockResource block)
+    {
+        Texture2D sideTexture = block?.TextureSide ?? block?.TextureTop;
+        Texture2D endTexture = block?.TextureTop ?? sideTexture;
+        if (sideTexture == null)
+            return null;
+
+        Image combined = sideTexture.GetImage();
+        if (combined == null || combined.IsEmpty())
+            return sideTexture;
+        combined.Convert(Image.Format.Rgba8);
+
+        if (endTexture != null)
+        {
+            Image endImage = endTexture.GetImage();
+            if (endImage != null && !endImage.IsEmpty())
+            {
+                endImage.Convert(Image.Format.Rgba8);
+
+                // The placed pile uses the centre 4x4 texel patch for each
+                // end-grain face. Copy that patch from the block's top texture
+                // into the side texture so the single held material can show
+                // both bark and the correct cut-log ends.
+                int sidePatch = Mathf.Max(1,
+                    Mathf.RoundToInt(Mathf.Min(combined.GetWidth(), combined.GetHeight()) * 0.25f));
+                int endPatch = Mathf.Max(1,
+                    Mathf.RoundToInt(Mathf.Min(endImage.GetWidth(), endImage.GetHeight()) * 0.25f));
+                int sideX = (combined.GetWidth() - sidePatch) / 2;
+                int sideY = (combined.GetHeight() - sidePatch) / 2;
+                int endX = (endImage.GetWidth() - endPatch) / 2;
+                int endY = (endImage.GetHeight() - endPatch) / 2;
+
+                for (int y = 0; y < sidePatch; y++)
+                for (int x = 0; x < sidePatch; x++)
+                {
+                    int sampleX = endX + Mathf.Clamp(
+                        Mathf.RoundToInt((float)x / Mathf.Max(1, sidePatch - 1) *
+                            (endPatch - 1)), 0, endPatch - 1);
+                    int sampleY = endY + Mathf.Clamp(
+                        Mathf.RoundToInt((float)y / Mathf.Max(1, sidePatch - 1) *
+                            (endPatch - 1)), 0, endPatch - 1);
+                    combined.SetPixel(
+                        sideX + x, sideY + y,
+                        endImage.GetPixel(sampleX, sampleY));
+                }
+            }
+        }
+
+        return ImageTexture.CreateFromImage(combined);
+    }
+
     private Mesh BuildHeldKindlingMesh()
     {
         var st = new SurfaceTool();
@@ -423,8 +474,8 @@ public partial class Player : CharacterBody3D
         // Match oakpile.json's UV atlas: the long bark strip occupies the
         // first four texture rows and the square end grain is the 4x4 patch
         // directly beneath it. Rotate the top-face strip with each log axis.
-        Vector4 barkUv = new(0f, 0f, 1f, 0.25f);
-        Vector4 endUv = new(0f, 0.25f, 0.25f, 0.5f);
+        Vector4 barkUv = new(0f, 6f / 16f, 1f, 10f / 16f);
+        Vector4 endUv = new(6f / 16f, 6f / 16f, 10f / 16f, 10f / 16f);
         bool runsAlongZ = size.Z >= size.X;
 
         if (runsAlongZ)
