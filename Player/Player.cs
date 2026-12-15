@@ -3200,10 +3200,16 @@ private bool IsPlayerTouchingFire()
     if (world == null)
         return false;
 
-    float[] sampleHeights = { 0.2f, 0.85f, 1.5f };
+    // Test the player's actual horizontal footprint, not only the centre
+    // column. A flame placed against the side of the player can overlap the
+    // capsule while the centre column remains in the neighbouring block.
+    float[] sampleHeights = { 0.15f, 0.65f, 1.15f, 1.65f };
+    float[] footprintOffsets = { -0.32f, 0f, 0.32f };
     foreach (float height in sampleHeights)
+    foreach (float offsetX in footprintOffsets)
+    foreach (float offsetZ in footprintOffsets)
     {
-        Vector3 sample = GlobalPosition + Vector3.Up * height;
+        Vector3 sample = GlobalPosition + new Vector3(offsetX, height, offsetZ);
         BlockState block = world.GetBlockAtWorld(new Vector3I(
             Mathf.FloorToInt(sample.X),
             Mathf.FloorToInt(sample.Y),
