@@ -328,7 +328,8 @@ if (chunkManager != null)
                 CampfireUtils.SetLogCount(ref campfire, remainingLogs);
                 CampfireUtils.SetLit(ref campfire, false);
                 chunkManager.SetBlockAtWorld(campfirePosition, campfire);
-                chunkManager.SaveCampfireBlockState(campfirePosition);
+                if (!chunkManager.SaveCampfireBlockState(campfirePosition))
+                    GD.PrintErr("[Campfire] Fuel use could not be persisted after respawn.");
 
                 float pileTop = CampfireUtils.GetTopPixels(remainingLogs) / 16f;
                 spawnPosition = new Vector3(
