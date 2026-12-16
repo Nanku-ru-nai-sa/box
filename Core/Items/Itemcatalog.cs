@@ -89,9 +89,18 @@ private static void ScanItemFolder(string folderPath)
                     fileName.Length - 4
                 );
 
+            // Tool part sprites are composition layers, not inventory items.
+            // The actual crafting materials (flint, copper, copper_rod, wood sticks)
+            // have their own item textures elsewhere in Items/.
+            bool isToolPartTexture =
+                id.StartsWith("head_", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("handle_", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("guard_", StringComparison.OrdinalIgnoreCase);
+
             // The old chalk/hoe.png texture is retained only as a UI fallback;
             // do not expose a duplicate "hoe" item in Creative.
-            if (!string.Equals(id, "hoe", StringComparison.OrdinalIgnoreCase) &&
+            if (!isToolPartTexture &&
+                !string.Equals(id, "hoe", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(id, "small_bamboo", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(id, "Copper_ore", StringComparison.OrdinalIgnoreCase))
                 _allItemIds.Add(id);
