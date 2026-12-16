@@ -45,6 +45,7 @@ public partial class BAPointsPanel : Panel
             TooltipText = "BA Points display option (function coming later)",
             MouseFilter = Control.MouseFilterEnum.Stop
         };
+        UiAtlasTextures.ApplyCheckBox(DisplayOption);
         AddChild(DisplayOption);
     }
 
