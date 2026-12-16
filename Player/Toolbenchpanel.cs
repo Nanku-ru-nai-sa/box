@@ -38,6 +38,16 @@ public partial class ToolBenchPanel : Control
     private InventorySlot[] _sockets = new InventorySlot[4];
     public static readonly string[] SocketLabels = { "Head A", "Head B", "Handle", "Binding" };
 
+    public static string GetSocketLabel(int index, ToolFamily? selectedFamily)
+    {
+        if (index == 3 && selectedFamily == ToolFamily.Sword)
+            return "Guard";
+
+        return index >= 0 && index < SocketLabels.Length
+            ? SocketLabels[index]
+            : "Part";
+    }
+
     public Action<int, MouseButton, bool> OnSlotClicked;
     public Action<MouseButton, bool> OnOutputClicked;
 
@@ -293,13 +303,11 @@ public partial class ToolBenchPanel : Control
         float outputRowY  = 253f;
         float gridBottom  = 2 * (SlotSz + SlotGap) + SlotSz; // bottom edge of bottom row
 
-        var arrow = new BitmapFontLabel();
-        arrow.Text                = "↓";
-        arrow.HorizontalAlignment = HorizontalAlignment.Center;
-        arrow.Position            = new Vector2(gridX, gridBottom + (outputRowY - gridBottom) / 2f - 8f);
-        arrow.CustomMinimumSize   = new Vector2(3 * SlotSz + 2 * SlotGap, 16f);
-        arrow.AddThemeFontSizeOverride("font_size", 14);
-        arrow.AddThemeColorOverride("font_color", new Color(0.7f, 0.7f, 0.7f));
+        float gridPx = 3 * SlotSz + 2 * SlotGap;
+        var arrow = UiAtlasTextures.CreateArrow(UiArrowDirection.Down, 2);
+        arrow.Position = new Vector2(
+            gridX + (gridPx - arrow.Size.X) * 0.5f,
+            gridBottom + (outputRowY - gridBottom - arrow.Size.Y) * 0.5f);
         _socketRow.AddChild(arrow);
 
         _outputSlot           = MakePartSlot(outSz);
