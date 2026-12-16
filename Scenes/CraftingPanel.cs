@@ -264,13 +264,10 @@ public partial class CraftingPanel : Control
         float outputRowY  = 253f; // hotbar row, relative to _gridView's own offset
         float outX        = (PanelW - outSz) / 2f;
 
-        var arrow = new BitmapFontLabel();
-        arrow.Text                = "↓";
-        arrow.HorizontalAlignment = HorizontalAlignment.Center;
-        arrow.Position            = new Vector2(gridX, gridBottom + (outputRowY - gridBottom) / 2f - 8f);
-        arrow.CustomMinimumSize   = new Vector2(gridPx, 16f);
-        arrow.AddThemeFontSizeOverride("font_size", 14);
-        arrow.AddThemeColorOverride("font_color", new Color(0.7f, 0.7f, 0.7f));
+        var arrow = UiAtlasTextures.CreateArrow(UiArrowDirection.Down, 2);
+        arrow.Position = new Vector2(
+            gridX + (gridPx - arrow.Size.X) * 0.5f,
+            gridBottom + (outputRowY - gridBottom - arrow.Size.Y) * 0.5f);
         _gridView.AddChild(arrow);
 
         _outputSlot           = MakeCraftSlot(outSz);
