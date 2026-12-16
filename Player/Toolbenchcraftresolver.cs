@@ -45,6 +45,10 @@ public static class ToolBenchCraftResolver
 
             // Handle variants are texture-defined in Items/stick/ and inherit
             // the base stick stats. Other slots still require a material JSON.
+            ToolFamily familyForSlot = (slot == PartSlot.HeadB && panel.SecondaryFamily.HasValue)
+                ? panel.SecondaryFamily.Value
+                : panel.PrimaryFamily.Value;
+
             bool isHandleOrSwordGuard =
                 slot == PartSlot.Handle ||
                 (familyForSlot == ToolFamily.Sword && slot == PartSlot.Binding);
@@ -55,13 +59,9 @@ public static class ToolBenchCraftResolver
             if (materialStats == null)
                 return Fail($"{ToolBenchPanel.GetSocketLabel(SlotIndex(slot), panel.PrimaryFamily)}: '{materialId}' isn't set up as a crafting material yet.");
 
-            ToolFamily familyForSlot = (slot == PartSlot.HeadB && panel.SecondaryFamily.HasValue)
-                ? panel.SecondaryFamily.Value
-                : panel.PrimaryFamily.Value;
-
             int required = ToolCraftingRules.GetRequiredQuantity(familyForSlot, slot);
             if (invSlot.Count < required)
-                return Fail($"{ToolBenchPanel.SocketLabels[SlotIndex(slot)]} needs {required}, only have {invSlot.Count}.");
+                return Fail($"{ToolBenchPanel.GetSocketLabel(SlotIndex(slot), panel.PrimaryFamily)} needs {required}, only have {invSlot.Count}.");
 
             materialsBySlot[slot] = materialId;
         }
