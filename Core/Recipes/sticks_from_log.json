@@ -1,6 +1,6 @@
 {
   "id": "oak_sticks_from_log",
-  "result": "stick",
+  "result": "oak_stick",
   "count": 16,
   "shaped": false,
   "ingredients": ["oak_log", "oak_log"]
