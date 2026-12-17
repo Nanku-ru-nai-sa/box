@@ -1,8 +1,8 @@
 {
   "materialId": "bamboo",
-  "durabilityPerUnit": 32,
-  "miningSpeedMod": 1.0,
-  "attackDamageMod": 1.0,
+  "durabilityPerUnit": 64,
+  "miningSpeedMod": 1,
+  "attackDamageMod": 1,
   "tier": 0,
   "miningPower": 1,
   "cooldownSeconds": 0.4,
