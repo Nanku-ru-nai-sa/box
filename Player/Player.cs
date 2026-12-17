@@ -1388,28 +1388,9 @@ public bool IsMounted =>
             }
         }
 
-        Texture2D tex = !string.IsNullOrEmpty(baseTexturePath) &&
-                        ResourceLoader.Exists(baseTexturePath)
-            ? ResourceLoader.Load<Texture2D>(baseTexturePath)
+        Texture2D tex = !string.IsNullOrEmpty(baseTexturePath)
+            ? StackIconResolver.Load(baseTexturePath, stackCount)
             : null;
-
-        // A stack of N items may have its own pixel-art icon beside the
-        // base texture: oak_stick.png + oak_stick2.png + oak_stick3.png.
-        // Missing count-specific artwork simply uses the base icon.
-        if (stackCount > 1 && !string.IsNullOrEmpty(baseTexturePath))
-        {
-            int extensionIndex = baseTexturePath.LastIndexOf('.');
-            if (extensionIndex > 0)
-            {
-                string stackTexturePath =
-                    baseTexturePath.Substring(0, extensionIndex) +
-                    stackCount +
-                    baseTexturePath.Substring(extensionIndex);
-
-                if (ResourceLoader.Exists(stackTexturePath))
-                    tex = ResourceLoader.Load<Texture2D>(stackTexturePath);
-            }
-        }
 
         var item = ItemRegistry.Instance?.GetItem(itemId);
 
