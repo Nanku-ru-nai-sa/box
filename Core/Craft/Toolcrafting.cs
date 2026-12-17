@@ -82,7 +82,10 @@ public static class ToolCrafting
                 IsEquippable = true,
                 EquipSlot = "hand",
                 ToolType = primaryFamily.ToString(),
-                ToolSpeed = headMat?.MiningSpeedMod ?? 1f,
+                ToolSpeed = (headMat?.MiningSpeedMod ?? 1f) *
+                    (string.Equals(headMat?.TraitId, "speed", System.StringComparison.OrdinalIgnoreCase)
+                        ? 1f + Mathf.Max(0f, headMat.TraitMagnitude)
+                        : 1f),
                 ToolTier = headMat?.Tier ?? 0,
                 AttackDamage = headMat?.AttackDamageMod ?? 1f,
                 AttackSpeed = 1f, // placeholder - not derived from anything yet (no weight-class system built)
