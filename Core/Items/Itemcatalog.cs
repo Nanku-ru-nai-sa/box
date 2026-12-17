@@ -51,6 +51,9 @@ public static List<string> GetAllItemIds()
 private static bool IsNumberedTextureVariant(string folderPath, string id)
 {
     int baseLength = id.Length;
+    if (baseLength > 0 && id[baseLength - 1] == '+')
+        baseLength--;
+
     while (baseLength > 0 && char.IsDigit(id[baseLength - 1]))
         baseLength--;
 
