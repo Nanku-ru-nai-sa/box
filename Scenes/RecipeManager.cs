@@ -305,6 +305,9 @@ public partial class RecipeManager : Node
                    itemId == "birch_planks" || itemId == "pine_planks" ||
                    itemId.EndsWith("_planks", StringComparison.Ordinal);
 
+        if (ingredient == "any_bamboo")
+            return itemId is "bamboo" or "small_bamboo" or "big_bamboo";
+
         return ingredient == itemId;
     }
 
@@ -316,6 +319,7 @@ public partial class RecipeManager : Node
         {
             "wood_log" => "Any Wood Log",
             "wood_planks" => "Any Wood Planks",
+            "any_bamboo" => "Any Bamboo",
             _ => ingredient.Replace('_', ' ')
         };
     }
