@@ -505,7 +505,9 @@ public partial class ToolBenchPanel : Control
     private void RefreshSocketVisual(int idx)
     {
         var slot = _sockets[idx];
-        _socketTex[idx].Texture = GetIcon(slot.IsEmpty ? "" : slot.ItemId);
+        _socketTex[idx].Texture = GetIcon(
+            slot.IsEmpty ? "" : slot.ItemId,
+            slot.IsEmpty ? 1 : slot.Count);
         _socketCount[idx].Text  = (!slot.IsEmpty && slot.Count > 1) ? slot.Count.ToString() : "";
     }
 
@@ -728,22 +730,41 @@ public partial class ToolBenchPanel : Control
     }
 
     private Dictionary<string, Texture2D> _iconCache = new();
-    private Texture2D GetIcon(string itemId)
+    private Texture2D GetIcon(string itemId, int stackCount = 1)
     {
         if (string.IsNullOrEmpty(itemId)) return null;
-        if (_iconCache.TryGetValue(itemId, out var cached)) return cached;
-        // Stick variants now live in Items/stick/. Check this folder FIRST:
-        // there is also an older Items/stick.png at the root, and checking the
-        // root first would hide the newer stick/stick.png texture.
-        string stickPath = $"res://Assets/Textures/Items/stick/{itemId}.png";
-        var tex = ResourceLoader.Exists(stickPath) ? ResourceLoader.Load<Texture2D>(stickPath) : null;
 
-        if (tex == null)
+        stackCount = Mathf.Max(1, stackCount);
+        string cacheKey = stackCount > 1
+            ? $"{itemId}#stack:{stackCount}"
+            : itemId;
+        if (_iconCache.TryGetValue(cacheKey, out var cached)) return cached;
+
+        // Stick variants now live in Items/stick/. Prefer that folder over
+        // root Items art, then apply matching count-specific artwork if present.
+        string path = $"res://Assets/Textures/Items/stick/{itemId}.png";
+        if (!ResourceLoader.Exists(path))
+            path = $"res://Assets/Textures/Items/{itemId}.png";
+
+        Texture2D tex = ResourceLoader.Exists(path)
+            ? ResourceLoader.Load<Texture2D>(path)
+            : null;
+
+        if (stackCount > 1 && tex != null)
         {
-            string path = $"res://Assets/Textures/Items/{itemId}.png";
-            tex = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+            int extensionIndex = path.LastIndexOf('.');
+            if (extensionIndex > 0)
+            {
+                string stackPath =
+                    path.Substring(0, extensionIndex) +
+                    stackCount +
+                    path.Substring(extensionIndex);
+
+                if (ResourceLoader.Exists(stackPath))
+                    tex = ResourceLoader.Load<Texture2D>(stackPath);
+            }
         }
-        _iconCache[itemId] = tex;
+
+        _iconCache[cacheKey] = tex;
         return tex;
-    }
-}
+    }}
