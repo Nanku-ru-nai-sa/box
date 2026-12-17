@@ -752,7 +752,16 @@ public partial class ToolBenchPanel : Control
 
         Texture2D tex = ResourceLoader.Exists(path)
             ? StackIconResolver.Load(path, stackCount)
-            : ItemRegistry.Instance?.GetItem(itemId)?.Icon;
+            : null;
+
+        if (tex == null)
+        {
+            Texture2D itemIcon = ItemRegistry.Instance?.GetItem(itemId)?.Icon;
+            if (itemIcon is AtlasTexture || string.IsNullOrEmpty(itemIcon?.ResourcePath))
+                tex = itemIcon;
+            else
+                tex = StackIconResolver.Load(itemIcon.ResourcePath, stackCount);
+        }
 
         _iconCache[cacheKey] = tex;
         return tex;
