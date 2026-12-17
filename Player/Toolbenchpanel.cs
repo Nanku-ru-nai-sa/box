@@ -752,7 +752,7 @@ public partial class ToolBenchPanel : Control
 
         Texture2D tex = ResourceLoader.Exists(path)
             ? StackIconResolver.Load(path, stackCount)
-            : null;
+            : ItemRegistry.Instance?.GetItem(itemId)?.Icon;
 
         _iconCache[cacheKey] = tex;
         return tex;
