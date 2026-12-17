@@ -439,7 +439,7 @@ public partial class ToolBenchPanel : Control
         if (_currentResult.Success)
         {
             var resultItem = ItemRegistry.Instance.GetItem(_currentResult.ItemId);
-            _outputTex.Texture = resultItem?.Icon; // composited in ToolCrafting.CraftTool - null if part art is missing
+            PixelIconLayout.Fit(_outputTex, resultItem?.Icon, new Vector2(SlotSz, SlotSz), 6f); // preserve the composite at whole-pixel scale
             _outputLabel.Text  = resultItem?.DisplayName ?? _currentResult.ItemId;
             _statusLabel.Text  = "";
 
@@ -452,7 +452,7 @@ public partial class ToolBenchPanel : Control
         }
         else
         {
-            _outputTex.Texture = null;
+            PixelIconLayout.Fit(_outputTex, null, new Vector2(SlotSz, SlotSz), 6f);
             _outputLabel.Text  = "";
             _statusLabel.Text  = GetFilledSockets().Count > 0 ? _currentResult.FailReason : "";
             _outputSlot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.3f, 0.3f, 0.35f)));
@@ -505,9 +505,10 @@ public partial class ToolBenchPanel : Control
     private void RefreshSocketVisual(int idx)
     {
         var slot = _sockets[idx];
-        _socketTex[idx].Texture = GetIcon(
-            slot.IsEmpty ? "" : slot.ItemId,
-            slot.IsEmpty ? 1 : slot.Count);
+        PixelIconLayout.Fit(_socketTex[idx],
+            slot.IsEmpty ? null : GetIcon(slot.ItemId, slot.Count),
+            new Vector2(42f, 42f), 5f);
+        _socketTex[idx].Rotation = -Mathf.Pi / 4f;
         _socketCount[idx].Text  = (!slot.IsEmpty && slot.Count > 1) ? slot.Count.ToString() : "";
     }
 
@@ -626,7 +627,9 @@ public partial class ToolBenchPanel : Control
             : "res://Assets/Textures/Items/tool/chalk/unknown.png";
         if (PrimaryFamily == ToolFamily.Scythe && !ResourceLoader.Exists(path))
             path = "res://Assets/Textures/Items/tool/scythe/flint_scythe_head.png";
-        _centerIconTex.Texture = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+        Texture2D icon = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+        PixelIconLayout.Fit(_centerIconTex, icon, new Vector2(SlotSz, SlotSz), 6f);
+        _centerIconTex.Rotation = -Mathf.Pi / 4f;
     }
 
     // =========================================================================
