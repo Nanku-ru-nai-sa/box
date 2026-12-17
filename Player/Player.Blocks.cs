@@ -686,7 +686,8 @@ public partial class Player : CharacterBody3D
             {
                 mob.TakeDamage(
                     ToolDefinition.GetCombatDamage(mobHeldItemId),
-                    GlobalPosition
+                    GlobalPosition,
+                    this
                 );
 
                 // All hand-held weapons lose durability on a successful hit.
