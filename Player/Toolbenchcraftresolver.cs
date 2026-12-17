@@ -31,10 +31,6 @@ public static class ToolBenchCraftResolver
             return Fail("Needs a Head A.");
         if (!filled.ContainsKey(PartSlot.Handle))
             return Fail("Needs a Handle.");
-        if (panel.PrimaryFamily == ToolFamily.Sword &&
-            !filled.ContainsKey(PartSlot.Binding))
-            return Fail("Needs a Guard.");
-
         var materialsBySlot = new Dictionary<PartSlot, string>();
 
         foreach (var kvp in filled)
