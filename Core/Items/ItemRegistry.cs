@@ -198,7 +198,7 @@ public partial class ItemRegistry : Node
             "sharp_stick", "Sharp Stick", "Dagger", 32, "", 0f,
             "A simple pointed wooden weapon.");
         RegisterEarlyWeapon(
-            "sharp_bamboo", "Sharp Bamboo", "Dagger", 64, "looting", 0.25f,
+            "sharp_bamboo", "Sharp Bamboo", "Dagger", 64, "looter", 0.25f,
             "A light bamboo blade. Occasionally increases mob drops.");
         RegisterEarlyWeapon(
             "bone_club", "Bone Club", "Club", 100, "unbreaking", 0.25f,
