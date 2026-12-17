@@ -2603,9 +2603,10 @@ if (_isBreaking)
     {
         _breakTimer += dt;
 
-        if (_breakTimer >= GetCurrentMiningInterval())
+        float miningInterval = GetCurrentMiningInterval();
+        if (_breakTimer >= miningInterval)
         {
-            _breakTimer -= BreakInterval;
+            _breakTimer -= miningInterval;
             TryBreakBlock();
         }
     }
