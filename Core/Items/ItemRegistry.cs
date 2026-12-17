@@ -128,6 +128,12 @@ public partial class ItemRegistry : Node
                 item.Icon = ResourceLoader.Load<Texture2D>(rootIconPath);
             else if (ResourceLoader.Exists(seedIconPath))
                 item.Icon = ResourceLoader.Load<Texture2D>(seedIconPath);
+            else
+            {
+                string nestedIconPath = FindItemTexturePath("res://Assets/Textures/Items", id);
+                if (!string.IsNullOrEmpty(nestedIconPath))
+                    item.Icon = ResourceLoader.Load<Texture2D>(nestedIconPath);
+            }
             item.IsStackable   = true;
             item.MaxStackSize  = 100;
             item.PlacesBlockId = ""; // no matching block - not placeable, just a held/crafting item
@@ -154,6 +160,7 @@ public partial class ItemRegistry : Node
         // Fixes: crafted tools showing no icon/stats after restarting the game.
         ToolCrafting.LoadPersistedRecipes();
         RegisterBasicFlintTools();
+        RegisterEarlyWeapons();
         RegisterPilotHelmet();
         RegisterChiselItem();
         RegisterCoalOreCreativeItems();
@@ -184,6 +191,52 @@ public partial class ItemRegistry : Node
         }
     }
 
+
+    private void RegisterEarlyWeapons()
+    {
+        RegisterEarlyWeapon(
+            "sharp_stick", "Sharp Stick", "Dagger", 32, "", 0f,
+            "A simple pointed wooden weapon.");
+        RegisterEarlyWeapon(
+            "sharp_bamboo", "Sharp Bamboo", "Dagger", 64, "looting", 0.25f,
+            "A light bamboo blade. Occasionally increases mob drops.");
+        RegisterEarlyWeapon(
+            "bone_club", "Bone Club", "Club", 100, "unbreaking", 0.25f,
+            "A sturdy club. Has a chance to avoid durability loss.");
+    }
+
+    private void RegisterEarlyWeapon(
+        string id,
+        string displayName,
+        string toolType,
+        int durability,
+        string traitId,
+        float traitMagnitude,
+        string description)
+    {
+        if (!_items.TryGetValue(id, out ItemResource item))
+            item = new ItemResource();
+
+        item.ItemId = id;
+        item.DisplayName = displayName;
+        item.Description = description;
+        item.IsEquippable = true;
+        item.EquipSlot = "hand";
+        item.IsStackable = false;
+        item.MaxStackSize = 1;
+        item.ToolType = toolType;
+        item.AttackDamage = 1f;
+        item.HasDurability = true;
+        item.MaxDurability = durability;
+        item.ToolTraitId = traitId;
+        item.ToolTraitMagnitude = traitMagnitude;
+
+        string iconPath = FindItemTexturePath("res://Assets/Textures/Items", id);
+        if (!string.IsNullOrEmpty(iconPath))
+            item.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
+        _items[id] = item;
+    }
 
     private void RegisterPilotHelmet()
     {
@@ -359,6 +412,39 @@ public partial class ItemRegistry : Node
         item.MaxStackSize = stackable ? 64 : 1;
         if (id == "scythe" || id == "hoe") item.ToolType = "Scythe";
         _items[id] = item;
+    }
+
+    private static string FindItemTexturePath(string folderPath, string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || string.IsNullOrWhiteSpace(itemId))
+            return "";
+
+        using var dir = DirAccess.Open(folderPath);
+        if (dir == null)
+            return "";
+
+        foreach (string fileName in dir.GetFiles())
+        {
+            if (!fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string baseName = fileName.Substring(0, fileName.Length - 4);
+            if (string.Equals(baseName, itemId, StringComparison.OrdinalIgnoreCase))
+            {
+                string path = $"{folderPath}/{fileName}";
+                if (ResourceLoader.Exists(path))
+                    return path;
+            }
+        }
+
+        foreach (string child in dir.GetDirectories())
+        {
+            string nested = FindItemTexturePath($"{folderPath}/{child}", itemId);
+            if (!string.IsNullOrEmpty(nested))
+                return nested;
+        }
+
+        return "";
     }
 
     // "tool_bench" -> "Tool Bench", "diamond_ore" -> "Diamond Ore". Only
