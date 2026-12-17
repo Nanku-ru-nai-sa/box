@@ -170,6 +170,15 @@ public partial class ItemPickup : Node3D
         // Always use the dedicated stick-item art before checking Blocks/.
         // --------------------------------------------------------
 
+        // Silk blocks are real placeable block pickups with their exact
+        // BlockState encoded in ItemId; show them as a little cube in the world.
+        if (SilkBlockItem.TryDecode(ItemId, out BlockState silkState))
+        {
+            _isBlock = true;
+            BlockResource silkBlock = BlockRegistry.Instance?.GetBlock(silkState.BlockId);
+            sourceTexture = silkBlock?.TextureSide ?? silkBlock?.TextureTop;
+        }
+
         bool isBambooItem =
             ItemId == "bamboo" ||
             ItemId == "bamboo_stick" ||
@@ -178,7 +187,7 @@ public partial class ItemPickup : Node3D
         string bambooItemPath =
             $"{ItemTextureRoot}/stick/{ItemId}.png";
 
-        if (isBambooItem && ResourceLoader.Exists(bambooItemPath))
+        if (sourceTexture == null && isBambooItem && ResourceLoader.Exists(bambooItemPath))
         {
             _isBlock = false;
             sourceTexture = ResourceLoader.Load<Texture2D>(bambooItemPath);
@@ -189,7 +198,7 @@ public partial class ItemPickup : Node3D
         // 1. BLOCK
         // --------------------------------------------------------
 
-        else if (ResourceLoader.Exists(blockPath))
+        else if (sourceTexture == null && ResourceLoader.Exists(blockPath))
         {
             _isBlock = true;
 
@@ -211,7 +220,7 @@ public partial class ItemPickup : Node3D
         // This means item subfolders do not need to be listed.
         // --------------------------------------------------------
 
-        else
+        else if (sourceTexture == null)
         {
             string itemPath =
                 FindItemTexturePath(
@@ -238,7 +247,7 @@ public partial class ItemPickup : Node3D
             // 3. CELESTIAL FALLBACK
             // ----------------------------------------------------
 
-            else if (ResourceLoader.Exists(celestialPath))
+            else if (sourceTexture == null && ResourceLoader.Exists(celestialPath))
             {
                 _isBlock = false;
 
@@ -257,7 +266,7 @@ public partial class ItemPickup : Node3D
             // 4. NOTHING FOUND
             // ----------------------------------------------------
 
-            else
+            else if (sourceTexture == null)
             {
                 _isBlock = false;
                 sourceTexture = null;
