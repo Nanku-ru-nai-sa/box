@@ -1345,74 +1345,73 @@ public bool IsMounted =>
 
     private Texture2D _unknownItemIconTex;
 
-    private Texture2D GetItemIcon(string itemId)
+    private Texture2D GetItemIcon(string itemId, int stackCount = 1)
     {
         if (string.IsNullOrEmpty(itemId))
             return null;
 
-        if (_iconCache.TryGetValue(itemId, out var cached))
+        stackCount = Mathf.Max(1, stackCount);
+        string cacheKey = stackCount > 1
+            ? $"{itemId}#stack:{stackCount}"
+            : itemId;
+
+        if (_iconCache.TryGetValue(cacheKey, out var cached))
             return cached;
 
-        // Bamboo item art must take priority over generic ItemResource icons.
-        // The three bamboo textures live in Assets/Textures/Items/stick/.
-        string stickTexturePath =
-            $"res://Assets/Textures/Items/stick/{itemId}.png";
-
-        Texture2D tex = ResourceLoader.Exists(stickTexturePath)
-            ? ResourceLoader.Load<Texture2D>(stickTexturePath)
-            : null;
-
-        var item = ItemRegistry.Instance?.GetItem(itemId);
-
-        if (tex == null)
+        string baseTexturePath = $"res://Assets/Textures/Items/stick/{itemId}.png";
+        if (!ResourceLoader.Exists(baseTexturePath))
         {
-            string itemTexturePath =
-                FindItemTexturePath(
+            baseTexturePath = FindItemTexturePath(
+                "res://Assets/Textures/Items",
+                itemId
+            );
+        }
+
+        // Seed item IDs are singular, while their icon files use the
+        // plural "_seeds" naming convention.
+        if (string.IsNullOrEmpty(baseTexturePath))
+        {
+            string seedTextureId = itemId switch
+            {
+                "wheat_seed" => "wheat_seeds",
+                "tomato_seed" => "tomato_seeds",
+                "corn_seed" => "corn_seeds",
+                _ => ""
+            };
+
+            if (!string.IsNullOrEmpty(seedTextureId))
+            {
+                baseTexturePath = FindItemTexturePath(
                     "res://Assets/Textures/Items",
-                    itemId
+                    seedTextureId
                 );
-
-            if (!string.IsNullOrEmpty(itemTexturePath) &&
-                ResourceLoader.Exists(itemTexturePath))
-            {
-                tex =
-                    ResourceLoader.Load<Texture2D>(
-                        itemTexturePath
-                    );
-            }
-
-            // Seed item IDs are singular, while their icon files use
-            // the plural "_seeds" naming convention.
-            if (tex == null)
-            {
-                string seedTextureId = itemId switch
-                {
-                    "wheat_seed" => "wheat_seeds",
-                    "tomato_seed" => "tomato_seeds",
-                    "corn_seed" => "corn_seeds",
-                    _ => ""
-                };
-
-                if (!string.IsNullOrEmpty(seedTextureId))
-                {
-                    string seedTexturePath = FindItemTexturePath(
-                        "res://Assets/Textures/Items",
-                        seedTextureId
-                    );
-
-                    if (!string.IsNullOrEmpty(seedTexturePath) &&
-                        ResourceLoader.Exists(seedTexturePath))
-                    {
-                        tex = ResourceLoader.Load<Texture2D>(seedTexturePath);
-                    }
-                }
             }
         }
 
-        // Saplings use the Plants texture folder rather than Items.
-        // Do not load the retired generic Plants/sapling.png here.
-        // Dedicated sapling item art is resolved by the recursive Items lookup
-        // above; if none exists, the normal item/unknown icon fallback applies.
+        Texture2D tex = !string.IsNullOrEmpty(baseTexturePath) &&
+                        ResourceLoader.Exists(baseTexturePath)
+            ? ResourceLoader.Load<Texture2D>(baseTexturePath)
+            : null;
+
+        // A stack of N items may have its own pixel-art icon beside the
+        // base texture: oak_stick.png + oak_stick2.png + oak_stick3.png.
+        // Missing count-specific artwork simply uses the base icon.
+        if (stackCount > 1 && !string.IsNullOrEmpty(baseTexturePath))
+        {
+            int extensionIndex = baseTexturePath.LastIndexOf('.');
+            if (extensionIndex > 0)
+            {
+                string stackTexturePath =
+                    baseTexturePath.Substring(0, extensionIndex) +
+                    stackCount +
+                    baseTexturePath.Substring(extensionIndex);
+
+                if (ResourceLoader.Exists(stackTexturePath))
+                    tex = ResourceLoader.Load<Texture2D>(stackTexturePath);
+            }
+        }
+
+        var item = ItemRegistry.Instance?.GetItem(itemId);
 
         // Use a custom ItemResource icon only after dedicated item-art lookup.
         if (tex == null)
@@ -1429,13 +1428,10 @@ public bool IsMounted =>
                     );
             }
 
-            tex =
-                _unknownItemIconTex;
+            tex = _unknownItemIconTex;
         }
 
-        _iconCache[itemId] =
-            tex;
-
+        _iconCache[cacheKey] = tex;
         return tex;
     }
 
