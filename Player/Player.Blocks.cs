@@ -1028,7 +1028,7 @@ else if (b.BlockId is "crate" or "barrel")
         // Silk Touch can collect the transient fire state as an item rather
         // than simply erasing it. Other tools retain the normal fire behavior.
         bool silkTouchCanCollect = heldItemResource != null &&
-            string.Equals(heldItemResource.ToolTraitId, "silk", StringComparison.OrdinalIgnoreCase) &&
+            heldItemResource.GetToolTraitMagnitude("silk") > 0f &&
             b.BlockId is not ("oak_door" or "kiln" or "crate" or "barrel");
 
         if (b.BlockId == "fire")
@@ -1264,8 +1264,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         if (item == null || !item.HasDurability)
             return;
 
-        if (string.Equals(item.ToolTraitId, "unbreaking", StringComparison.OrdinalIgnoreCase) &&
-            _dropRng.Randf() < Mathf.Clamp(item.ToolTraitMagnitude, 0f, 1f))
+        float unbreakingChance = item.GetToolTraitMagnitude("unbreaking");
+        if (unbreakingChance > 0f && _dropRng.Randf() < Mathf.Clamp(unbreakingChance, 0f, 1f))
             return;
 
         slot.CurrentDurability -= Mathf.Max(1, amount);
@@ -2139,7 +2139,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             else
                 placementRotation = 2; // Z axis
         }
-        else if (placedResource != null && placedResource.TextureFront != null)
+        else if (CampfireUtils.IsKindlingBlockId(placementBlockId) ||
+                 (placedResource != null && placedResource.TextureFront != null))
         {
             Vector3 towardPlayer = GlobalTransform.Basis.Z;
             if (Mathf.Abs(towardPlayer.X) > Mathf.Abs(towardPlayer.Z))
