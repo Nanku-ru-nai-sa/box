@@ -128,30 +128,34 @@ public partial class ItemTooltip : Control
         _damageRow.FontColor = displayInfoColor;
         _durabilityRow.FontColor = displayInfoColor;
         _descriptionRow.FontColor = displayInfoColor;
+        // Tools show ability names only beneath their title, not descriptions.
+        bool isTool = ToolDefinition.IsTool(item.ItemId);
         string descriptionText = isSpecial
             ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description)
             : "";
-
-        string traitDescription = item.ToolTraitId?.ToLowerInvariant() switch
+        if (isTool)
         {
-            "looting" => $"Looting: {item.ToolTraitMagnitude:P0} chance to add one extra item to an eligible mob drop.",
-            "sharp" => $"Sharp: +{item.ToolTraitMagnitude:0.#} damage per hit.",
-            "unbreaking" => $"Unbreaking: {item.ToolTraitMagnitude:P0} chance to avoid durability loss.",
-            "silk" => "Silk Touch: drops the block with its shape and features preserved.",
-            "speed" => $"Speed: {item.ToolTraitMagnitude:P0} faster mining.",
-            _ => ""
-        };
-
-        if (!string.IsNullOrWhiteSpace(traitDescription))
-            descriptionText = string.IsNullOrWhiteSpace(descriptionText)
-                ? traitDescription
-                : descriptionText + "\n" + traitDescription;
-
+            var abilityNames = new List<string>();
+            foreach (string traitId in item.GetToolTraitIds())
+            {
+                string abilityName = traitId.ToLowerInvariant() switch
+                {
+                    "looter" or "looting" => "Looter",
+                    "sharp" => "Sharp",
+                    "unbreaking" => "Unbreaking",
+                    "silk" => "Silk",
+                    "speed" => "Speed",
+                    _ => ""
+                };
+                if (!string.IsNullOrEmpty(abilityName) && !abilityNames.Contains(abilityName))
+                    abilityNames.Add(abilityName);
+            }
+            descriptionText = string.Join(", ", abilityNames);
+        }
         SetDescriptionText(descriptionText);
 
         // Only tools show mining/cooldown/damage rows - a raw material
         // (like flint sitting in a socket) just shows its name.
-        bool isTool = ToolDefinition.IsTool(item.ItemId);
 
         _miningRow.Visible   = isTool;
         _cooldownRow.Visible = isTool;
@@ -164,8 +168,7 @@ public partial class ItemTooltip : Control
             // combat damage includes the tool family's base damage and the
             // crafted material's damage modifier.
             float effectiveCooldown = ToolDefinition.MiningSwingInterval;
-            if (string.Equals(item.ToolTraitId, "speed", StringComparison.OrdinalIgnoreCase))
-                effectiveCooldown /= 1f + Mathf.Max(0f, item.ToolTraitMagnitude);
+            effectiveCooldown /= 1f + item.GetToolTraitMagnitude("speed");
 
             _miningRow.Text   = $"{ "Pixels".PadRight(8)}: {Mathf.Max(1, item.MiningPower)}";
             _cooldownRow.Text = $"{ "Cooldown".PadRight(8)}: {effectiveCooldown:0.00}s";
