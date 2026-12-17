@@ -204,6 +204,8 @@ public partial class BlockRegistry : Node
         var pathBlock = new BlockResource();
         pathBlock.BlockId = "path"; pathBlock.DisplayName = "Path";
         pathBlock.IsSolid = true; pathBlock.CanChisel = true; pathBlock.Hardness = 0.5f;
+        pathBlock.IsCustomShape = true;
+        pathBlock.CustomShapeSize = new Vector3(1f, 15f / 16f, 1f);
         pathBlock.TextureTop = dirtTex; pathBlock.TextureSide = dirtTex; pathBlock.TextureBottom = dirtTex;
         Register(pathBlock);
 
@@ -947,6 +949,8 @@ Register(root);
         soil.IsSolid = true;
         soil.CanChisel = true;
         soil.Hardness = 0.5f;
+        soil.IsCustomShape = true;
+        soil.CustomShapeSize = new Vector3(1f, 15f / 16f, 1f);
         soil.TextureTop = farmlandTex;
         soil.TextureSide = dirtTex;
         soil.TextureBottom = dirtTex;
