@@ -460,8 +460,31 @@ public partial class ItemRegistry : Node
 
     public ItemResource GetItem(string itemId)
     {
+        if (string.IsNullOrEmpty(itemId))
+            return null;
+
         if (_items.TryGetValue(itemId, out ItemResource item))
             return item;
+
+        // Silk drops encode the complete BlockState in their item ID so
+        // they can survive inventory saves without a separate slot payload.
+        if (SilkBlockItem.TryDecode(itemId, out BlockState savedBlock))
+        {
+            BlockResource block = BlockRegistry.Instance?.GetBlock(savedBlock.BlockId);
+            var silkItem = new ItemResource
+            {
+                ItemId = itemId,
+                DisplayName = $"{block?.DisplayName ?? savedBlock.BlockId} (Silk)",
+                Description = "A block preserved with its current shape and features.",
+                Icon = block?.TextureSide ?? block?.TextureTop,
+                PlacesBlockId = savedBlock.BlockId,
+                IsStackable = false,
+                MaxStackSize = 1
+            };
+            _items[itemId] = silkItem;
+            return silkItem;
+        }
+
         GD.PrintErr($"ItemRegistry: Item not found: {itemId}");
         return null;
     }
