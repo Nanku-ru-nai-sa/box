@@ -10,12 +10,8 @@ public static class SilkBlockItem
     private sealed class Snapshot
     {
         public string BlockId { get; set; } = "";
-        public byte BitMask { get; set; } = 0xFF;
-        public byte Rotation { get; set; }
-        public string[] Features { get; set; } = Array.Empty<string>();
-        public byte LiquidLevel { get; set; }
-        public bool LiquidFalling { get; set; }
-        public bool LiquidSource { get; set; }
+        // Silk preserves block identity/shape, not orientation, chisel mask,
+        // features, or liquid simulation state.
     }
 
     public static string CreateItemId(BlockState state)
@@ -26,14 +22,6 @@ public static class SilkBlockItem
         var snapshot = new Snapshot
         {
             BlockId = state.BlockId,
-            BitMask = state.BitMask,
-            Rotation = state.Rotation,
-            Features = state.Features == null
-                ? Array.Empty<string>()
-                : (string[])state.Features.Clone(),
-            LiquidLevel = state.LiquidLevel,
-            LiquidFalling = state.LiquidFalling,
-            LiquidSource = state.LiquidSource
         };
 
         string json = JsonSerializer.Serialize(snapshot);
@@ -59,12 +47,12 @@ public static class SilkBlockItem
             state = new BlockState
             {
                 BlockId = snapshot.BlockId,
-                BitMask = snapshot.BitMask,
-                Rotation = snapshot.Rotation,
-                Features = snapshot.Features ?? Array.Empty<string>(),
-                LiquidLevel = snapshot.LiquidLevel,
-                LiquidFalling = snapshot.LiquidFalling,
-                LiquidSource = snapshot.LiquidSource
+                BitMask = 0xFF,
+                Rotation = 0,
+                Features = Array.Empty<string>(),
+                LiquidLevel = 0,
+                LiquidFalling = false,
+                LiquidSource = false
             };
             return !state.IsAir();
         }
