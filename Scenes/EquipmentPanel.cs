@@ -47,7 +47,8 @@ public partial class EquipmentPanel : Control
 
         if (_gearItemIcons[index] != null)
         {
-            _gearItemIcons[index].Texture = icon;
+            PixelIconLayout.Fit(_gearItemIcons[index], icon,
+                new Vector2(SlotSz, SlotSz), 6f);
             _gearItemIcons[index].Visible = icon != null;
         }
 
