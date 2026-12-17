@@ -47,7 +47,7 @@ public static List<string> GetAllItemIds()
 
 // Stack-count artwork is stored beside the base item art as
 // <itemId>2.png, <itemId>3.png, etc. These are visual variants,
- // not separate items in Creative.
+// not separate items in Creative.
 private static bool IsNumberedTextureVariant(string folderPath, string id)
 {
     int baseLength = id.Length;
