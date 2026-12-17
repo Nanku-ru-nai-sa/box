@@ -1024,10 +1024,29 @@ else if (b.BlockId is "crate" or "barrel")
                 Mathf.FloorToInt(tPos.Z)
             );
 
-        // Fire is a transient effect rather than a mined block: remove it
-        // immediately on the first hit and never produce a fire item drop.
+        InventorySlot heldSlotForBreak = _inventory.Slots[MainInvSize + _selectedSlot];
+        string heldItemId = heldSlotForBreak == null || heldSlotForBreak.IsEmpty
+            ? ""
+            : heldSlotForBreak.ItemId;
+        ItemResource heldToolResource = ItemRegistry.Instance?.GetItem(heldItemId);
+
+        // Silk Touch can collect the transient fire state as an item rather
+        // than simply erasing it. Other tools retain the normal fire behavior.
+        bool silkTouchCanCollect = heldToolResource != null &&
+            string.Equals(heldToolResource.ToolTraitId, "silk", StringComparison.OrdinalIgnoreCase) &&
+            b.BlockId is not ("oak_door" or "kiln" or "crate" or "barrel");
+
         if (b.BlockId == "fire")
         {
+            if (silkTouchCanCollect)
+            {
+                string silkFireId = SilkBlockItem.CreateItemId(b);
+                if (!string.IsNullOrEmpty(silkFireId))
+                    SpawnItemDrop(silkFireId, 1,
+                        chunk.GlobalPosition + new Vector3(bx + 0.5f, by + 0.5f, bz + 0.5f));
+                DamageHeldToolDurability(1);
+            }
+
             chunk.SetBlock(bx, by, bz, BlockState.Air);
             _worldStats?.RecordBlockBroken();
             ResetBreak();
@@ -1047,19 +1066,10 @@ else if (b.BlockId is "crate" or "barrel")
             _breakTargetBlockId =
                 b.BlockId;
 
-            string heldItem =
-                _inventory.Slots[
-                    MainInvSize + _selectedSlot
-                ].IsEmpty
-                    ? ""
-                    : _inventory.Slots[
-                        MainInvSize + _selectedSlot
-                    ].ItemId;
-
             _breakMiningPower =
                 ToolDefinition.GetEffectiveMiningPower(
                     b.BlockId,
-                    heldItem
+                    heldItemId
                 );
         }
 
@@ -1081,10 +1091,14 @@ else if (b.BlockId is "crate" or "barrel")
 
         if (shouldBreak)
         {
-            var (drop, dropCount) =
-                IsTreeLeavesBlock(b.BlockId)
+            string silkDropId = silkTouchCanCollect
+                ? SilkBlockItem.CreateItemId(b)
+                : "";
+            var (drop, dropCount) = silkTouchCanCollect
+                ? (silkDropId, string.IsNullOrEmpty(silkDropId) ? 0 : 1)
+                : IsTreeLeavesBlock(b.BlockId)
                     ? ((string)null, 0)
-                    : GetDrop(b.BlockId, _inventory.Slots[MainInvSize + _selectedSlot].IsEmpty ? "" : _inventory.Slots[MainInvSize + _selectedSlot].ItemId);
+                    : GetDrop(b.BlockId, heldItemId);
 
             Vector3 dropWorldPos =
                 chunk.GlobalPosition +
@@ -1094,7 +1108,12 @@ else if (b.BlockId is "crate" or "barrel")
                     bz + 0.5f
                 );
 
-            if (IsTreeLeavesBlock(b.BlockId))
+            if (silkTouchCanCollect)
+            {
+                if (!string.IsNullOrEmpty(drop) && dropCount > 0)
+                    SpawnItemDrop(drop, dropCount, dropWorldPos);
+            }
+            else if (IsTreeLeavesBlock(b.BlockId))
             {
                 // Leaves never drop themselves; each species rolls its own rewards.
                 RollLeafDrops(b.BlockId, dropWorldPos, false);
@@ -1106,41 +1125,42 @@ else if (b.BlockId is "crate" or "barrel")
                 SpawnItemDrop(drop, dropCount, dropWorldPos);
             }
 
-            RollBambooLeafBonus(b, dropWorldPos, false);
-
+            if (!silkTouchCanCollect)
             {
-                var overlay =
-    OverlayRegistry.Instance?
-        .GetOverlayFromBlockState(b);
+                RollBambooLeafBonus(b, dropWorldPos, false);
 
-if (overlay != null &&
-    !string.IsNullOrEmpty(overlay.ItemId))
-{
-    SpawnItemDrop(
-        overlay.ItemId,
-        Mathf.Max(1, overlay.DropCount),
-        dropWorldPos
-    );
-}
+                var overlay =
+                    OverlayRegistry.Instance?.GetOverlayFromBlockState(b);
+
+                if (overlay != null && !string.IsNullOrEmpty(overlay.ItemId))
+                {
+                    SpawnItemDrop(
+                        overlay.ItemId,
+                        Mathf.Max(1, overlay.DropCount),
+                        dropWorldPos
+                    );
+                }
+            }
 Vector3I brokenWorldPosition = new Vector3I(
     Mathf.FloorToInt(chunk.GlobalPosition.X) + bx,
     Mathf.FloorToInt(chunk.GlobalPosition.Y) + by,
     Mathf.FloorToInt(chunk.GlobalPosition.Z) + bz);
 
-if (IsBambooSegment(b.BlockId))
+if (!silkTouchCanCollect && IsBambooSegment(b.BlockId))
 {
     BreakBambooAbove(brokenWorldPosition, false);
 }
 
-if (b.BlockId == "kiln")
+if (!silkTouchCanCollect && b.BlockId == "kiln")
 {
     DropKilnContents(brokenWorldPosition);
 }
-else if (b.BlockId is "crate" or "barrel")
+else if (!silkTouchCanCollect && b.BlockId is "crate" or "barrel")
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
-            RemoveDoorPartner(brokenWorldPosition, b);
+            if (!silkTouchCanCollect)
+                RemoveDoorPartner(brokenWorldPosition, b);
             chunk.SetBlock(
                 bx,
                 by,
@@ -1885,14 +1905,19 @@ else if (b.BlockId is "crate" or "barrel")
             return;
         }
 
+        bool hasSilkBlockState = SilkBlockItem.TryDecode(
+            _selectedBlockId, out BlockState silkBlockState);
+
         // Tree seeds place the matching sapling block while keeping the
         // inventory item name separate from the planted world block.
-        string placementBlockId = _selectedBlockId switch
-        {
-            "acorn" => "sapling",
-            "birch_seed" => "birch_sapling",
-            _ => _selectedBlockId
-        };
+        string placementBlockId = hasSilkBlockState
+            ? silkBlockState.BlockId
+            : _selectedBlockId switch
+            {
+                "acorn" => "sapling",
+                "birch_seed" => "birch_sapling",
+                _ => _selectedBlockId
+            };
 
         string coalOreFeature = null;
         if (_selectedBlockId.StartsWith("coal_ore_", StringComparison.Ordinal) &&
@@ -2142,8 +2167,17 @@ else if (b.BlockId is "crate" or "barrel")
                         : Array.Empty<string>()
         };
 
+        if (hasSilkBlockState)
+        {
+            placedBlock = silkBlockState;
+            placedBlock.Features = silkBlockState.Features == null
+                ? Array.Empty<string>()
+                : (string[])silkBlockState.Features.Clone();
+        }
+
         int creativeCopySlot = _selectedSlot;
         bool hasCreativeStateCopy =
+            !hasSilkBlockState &&
             _creativePickedBlockStates.TryGetValue(creativeCopySlot, out BlockState copiedState) &&
             copiedState.BlockId == placementBlockId &&
             GameModeManager.Instance?.IsCreate == true;
@@ -2157,7 +2191,7 @@ else if (b.BlockId is "crate" or "barrel")
                 : (string[])copiedState.Features.Clone();
         }
 
-        if (!hasCreativeStateCopy && placedResource != null && placedResource.IsLiquid)
+        if (!hasCreativeStateCopy && !hasSilkBlockState && placedResource != null && placedResource.IsLiquid)
         {
             placedBlock.LiquidLevel = 16;
             placedBlock.LiquidSource =
