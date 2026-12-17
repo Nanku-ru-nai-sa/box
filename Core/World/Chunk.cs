@@ -1663,6 +1663,40 @@ private void AddCustomModelFaces(
         float y1 = y + element.To.Y / 16f;
         float z1 = z + element.To.Z / 16f;
 
+        // Kindling piles rotate in four horizontal directions around the
+        // block center. This turns the crossed-log model as a whole rather
+        // than putting the logs on their sides like ordinary axis logs.
+        int quarterTurns = CampfireUtils.IsKindling(block) ? block.Rotation % 4 : 0;
+        if (quarterTurns != 0)
+        {
+            Vector2[] corners =
+            {
+                new Vector2(x0 - x, z0 - z),
+                new Vector2(x0 - x, z1 - z),
+                new Vector2(x1 - x, z0 - z),
+                new Vector2(x1 - x, z1 - z)
+            };
+            float minX = float.MaxValue, maxX = float.MinValue;
+            float minZ = float.MaxValue, maxZ = float.MinValue;
+            foreach (Vector2 corner in corners)
+            {
+                Vector2 rotated = quarterTurns switch
+                {
+                    1 => new Vector2(1f - corner.Y, corner.X),
+                    2 => new Vector2(1f - corner.X, 1f - corner.Y),
+                    _ => new Vector2(corner.Y, 1f - corner.X)
+                };
+                minX = Mathf.Min(minX, rotated.X);
+                maxX = Mathf.Max(maxX, rotated.X);
+                minZ = Mathf.Min(minZ, rotated.Y);
+                maxZ = Mathf.Max(maxZ, rotated.Y);
+            }
+            x0 = x + minX;
+            x1 = x + maxX;
+            z0 = z + minZ;
+            z1 = z + maxZ;
+        }
+
         float sx = x1 - x0;
         float sy = y1 - y0;
         float sz = z1 - z0;
@@ -1672,16 +1706,17 @@ private void AddCustomModelFaces(
         bool alongX = sx >= sy && sx >= sz;
         bool alongZ = sz >= sx && sz >= sy;
 
-        foreach (FaceDirection face in new[]
+        foreach (FaceDirection sourceFace in new[]
         {
             FaceDirection.Top, FaceDirection.Bottom,
             FaceDirection.North, FaceDirection.South,
             FaceDirection.East, FaceDirection.West
         })
         {
-            if (!element.Faces.TryGetValue(face, out CustomModelFace modelFace))
+            if (!element.Faces.TryGetValue(sourceFace, out CustomModelFace modelFace))
                 continue;
 
+            FaceDirection face = RotateKindlingFace(sourceFace, quarterTurns);
             bool isEnd =
                 (alongX && (face == FaceDirection.East || face == FaceDirection.West)) ||
                 (alongZ && (face == FaceDirection.North || face == FaceDirection.South)) ||
@@ -1704,7 +1739,7 @@ private void AddCustomModelFaces(
 
             // Rotate every bark face so the grain follows the log's length,
             // including the broad top/bottom faces as well as the vertical sides.
-            int uvRotation = isEnd ? modelFace.Rotation : (modelFace.Rotation + 90) % 360;
+            int uvRotation = (modelFace.Rotation + (quarterTurns * 90) + (isEnd ? 0 : 90)) % 360;
 
             // End-grain faces keep the centered 4x4 sample.
             // Bark faces use a centered crop whose pixel dimensions match the
@@ -1721,6 +1756,26 @@ private void AddCustomModelFaces(
                 uvRotation);
         }
     }
+}
+
+private static FaceDirection RotateKindlingFace(FaceDirection face, int quarterTurns)
+{
+    if (face == FaceDirection.Top || face == FaceDirection.Bottom)
+        return face;
+
+    int turns = ((quarterTurns % 4) + 4) % 4;
+    for (int i = 0; i < turns; i++)
+    {
+        face = face switch
+        {
+            FaceDirection.North => FaceDirection.East,
+            FaceDirection.East => FaceDirection.South,
+            FaceDirection.South => FaceDirection.West,
+            FaceDirection.West => FaceDirection.North,
+            _ => face
+        };
+    }
+    return face;
 }
 
 private static Vector4 GetCenteredLogBarkUv(
