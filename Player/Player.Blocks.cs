@@ -1025,16 +1025,10 @@ else if (b.BlockId is "crate" or "barrel")
                 Mathf.FloorToInt(tPos.Z)
             );
 
-        InventorySlot heldSlotForBreak = _inventory.Slots[MainInvSize + _selectedSlot];
-        string heldItemId = heldSlotForBreak == null || heldSlotForBreak.IsEmpty
-            ? ""
-            : heldSlotForBreak.ItemId;
-        ItemResource heldToolResource = ItemRegistry.Instance?.GetItem(heldItemId);
-
         // Silk Touch can collect the transient fire state as an item rather
         // than simply erasing it. Other tools retain the normal fire behavior.
-        bool silkTouchCanCollect = heldToolResource != null &&
-            string.Equals(heldToolResource.ToolTraitId, "silk", StringComparison.OrdinalIgnoreCase) &&
+        bool silkTouchCanCollect = heldItemResource != null &&
+            string.Equals(heldItemResource.ToolTraitId, "silk", StringComparison.OrdinalIgnoreCase) &&
             b.BlockId is not ("oak_door" or "kiln" or "crate" or "barrel");
 
         if (b.BlockId == "fire")
