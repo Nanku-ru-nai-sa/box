@@ -346,8 +346,11 @@ public partial class ItemPickup : Node3D
         var mat =
             new StandardMaterial3D();
 
-        mat.AlbedoTexture =
-            croppedTexture;
+        // Full-size item meshes use the matching full sprite and per-pixel
+        // UVs. Only tiny block-cube pickups use the cropped center patch.
+        mat.AlbedoTexture = _isBlock
+            ? croppedTexture
+            : sourceTexture;
 
         mat.TextureFilter =
             BaseMaterial3D.TextureFilterEnum.Nearest;
