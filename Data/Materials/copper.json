@@ -1,0 +1,11 @@
+{
+  "materialId": "copper",
+  "durabilityPerUnit": 100,
+  "miningSpeedMod": 1.0,
+  "attackDamageMod": 1.0,
+  "tier": 1,
+  "miningPower": 1,
+  "cooldownSeconds": 0.4,
+  "traitId": "speed",
+  "traitMagnitude": 0.25
+}
