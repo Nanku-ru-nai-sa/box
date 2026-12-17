@@ -83,7 +83,40 @@ public partial class Player : CharacterBody3D
     private bool _isBreaking = false;
 
     private float _breakTimer = 0f;
-    private const float BreakInterval = ToolDefinition.MiningSwingInterval;
+
+    public float GetHeldToolTraitMagnitude(string traitId)
+    {
+        if (string.IsNullOrEmpty(traitId) || _inventory?.Slots == null)
+            return 0f;
+
+        InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (selected == null || selected.IsEmpty)
+            return 0f;
+
+        ItemResource item = ItemRegistry.Instance?.GetItem(selected.ItemId);
+        return item != null &&
+            string.Equals(item.ToolTraitId, traitId, StringComparison.OrdinalIgnoreCase)
+                ? Mathf.Max(0f, item.ToolTraitMagnitude)
+                : 0f;
+    }
+
+    private float GetCurrentMiningInterval()
+    {
+        ItemResource item = null;
+        if (_inventory?.Slots != null)
+        {
+            InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+            if (selected != null && !selected.IsEmpty)
+                item = ItemRegistry.Instance?.GetItem(selected.ItemId);
+        }
+
+        float speedMultiplier = item != null &&
+            string.Equals(item.ToolTraitId, "speed", StringComparison.OrdinalIgnoreCase)
+                ? 1f + Mathf.Max(0f, item.ToolTraitMagnitude)
+                : 1f;
+
+        return ToolDefinition.MiningSwingInterval / Mathf.Max(0.1f, speedMultiplier);
+    }
     private float _breakSwingTimer = 0f;
     private const float BreakSwingDuration = 0.36f;
     private bool _isDropping = false;
@@ -2570,7 +2603,7 @@ if (_isBreaking)
     {
         _breakTimer += dt;
 
-        if (_breakTimer >= BreakInterval)
+        if (_breakTimer >= GetCurrentMiningInterval())
         {
             _breakTimer -= BreakInterval;
             TryBreakBlock();
