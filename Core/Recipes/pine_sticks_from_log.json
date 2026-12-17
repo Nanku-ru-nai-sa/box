@@ -1,6 +1,6 @@
 {
   "id": "pine_sticks_from_log",
-  "result": "stick",
+  "result": "pine_stick",
   "count": 16,
   "shaped": false,
   "ingredients": ["pine_log", "pine_log"]
