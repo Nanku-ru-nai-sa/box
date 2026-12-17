@@ -1,0 +1,13 @@
+{
+  "id": "sharp_bamboo",
+  "result": "sharp_bamboo",
+  "count": 1,
+  "shaped": true,
+  "pattern": [
+    "B",
+    "B"
+  ],
+  "key": {
+    "B": "bamboo_stick"
+  }
+}
