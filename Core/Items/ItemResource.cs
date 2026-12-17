@@ -45,6 +45,9 @@ public partial class ItemResource : Resource
     // per use, 1-8. CooldownSeconds: time between swings/uses.
     [Export] public int MiningPower { get; set; } = 1;
     [Export] public float CooldownSeconds { get; set; } = 1f;
+    // Material ability carried by a crafted tool (looting, sharp, unbreaking, silk, speed).
+    [Export] public string ToolTraitId { get; set; } = "";
+    [Export] public float ToolTraitMagnitude { get; set; } = 0f;
     [Export] public bool HasDurability { get; set; } = false;
     [Export] public bool CanIgnite { get; set; } = false;
     [Export] public int MaxDurability { get; set; } = 0;
