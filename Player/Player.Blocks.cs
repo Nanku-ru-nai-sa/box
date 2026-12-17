@@ -689,8 +689,10 @@ public partial class Player : CharacterBody3D
                     GlobalPosition
                 );
 
-                // A sword loses one durability for every attack hit.
-                if (ToolDefinition.GetToolType(mobHeldItemId) == ToolDefinition.ToolType.Sword)
+                // All hand-held weapons lose durability on a successful hit.
+                ToolDefinition.ToolType heldType = ToolDefinition.GetToolType(mobHeldItemId);
+                if (heldType is ToolDefinition.ToolType.Sword or
+                    ToolDefinition.ToolType.Dagger or ToolDefinition.ToolType.Club)
                     DamageHeldToolDurability(1);
             }
 
@@ -1245,6 +1247,10 @@ else if (b.BlockId is "crate" or "barrel")
 
         var item = ItemRegistry.Instance?.GetItem(slot.ItemId);
         if (item == null || !item.HasDurability)
+            return;
+
+        if (string.Equals(item.ToolTraitId, "unbreaking", StringComparison.OrdinalIgnoreCase) &&
+            _dropRng.Randf() < Mathf.Clamp(item.ToolTraitMagnitude, 0f, 1f))
             return;
 
         slot.CurrentDurability -= Mathf.Max(1, amount);
