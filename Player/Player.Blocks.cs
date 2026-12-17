@@ -1169,7 +1169,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
             ResetBreak();
         }
-    }}
+    }
 
     // =========================================================================
     // BOMB
