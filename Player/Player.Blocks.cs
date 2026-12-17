@@ -2171,9 +2171,18 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         }
 
         int creativeCopySlot = _selectedSlot;
-        bool hasCreativeStateCopy =
+
+        // Initialize the struct before the conditional TryGetValue call.
+        // The lookup can be skipped when a silk-touch state is being placed,
+        // so declaring the out variable inside the short-circuit expression
+        // leaves it potentially unassigned when used below.
+        BlockState copiedState = BlockState.Air;
+        bool hasStoredCreativeState =
             !hasSilkBlockState &&
-            _creativePickedBlockStates.TryGetValue(creativeCopySlot, out BlockState copiedState) &&
+            _creativePickedBlockStates.TryGetValue(creativeCopySlot, out copiedState);
+
+        bool hasCreativeStateCopy =
+            hasStoredCreativeState &&
             copiedState.BlockId == placementBlockId &&
             GameModeManager.Instance?.IsCreate == true;
 
