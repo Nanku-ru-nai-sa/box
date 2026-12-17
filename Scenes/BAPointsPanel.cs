@@ -47,6 +47,7 @@ public partial class BAPointsPanel : Panel
             MouseFilter = Control.MouseFilterEnum.Stop
         };
         UiAtlasTextures.ApplyCheckBox(DisplayOption, 3);
+        DisplayOption.AddThemeConstantOverride("icon_max_width", 15);
         AddChild(DisplayOption);
     }
 
