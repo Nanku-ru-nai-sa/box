@@ -1028,6 +1028,7 @@ Register(root);
         pile.CanChisel = false;
         pile.Hardness = 1.0f;
         pile.IsFlammable = true;
+        pile.CanRotate = true;
         pile.IsCustomShape = true;
         pile.CustomShapeSize = Vector3.One;
         pile.CustomModelPath = "res://Assets/Models/Custom/oakpile.json";
