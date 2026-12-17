@@ -16,6 +16,8 @@ public partial class Chunk : Node3D
     private static readonly Dictionary<Texture2D, StandardMaterial3D> _cutoutMaterialCache = new();
     private static readonly Dictionary<Texture2D, ShaderMaterial> _animatedMaterialCache = new();
     private static readonly HashSet<Texture2D> _checkedAnimationTextures = new();
+    private static readonly Dictionary<string, Texture2D[]> _blockTextureVariantCache =
+        new(StringComparer.OrdinalIgnoreCase);
     private static Shader _animationShader;
     private static StandardMaterial3D _solidFallbackMaterial;
     private static StandardMaterial3D _transparentFallbackMaterial;
@@ -3521,37 +3523,117 @@ private void AddQuadCropped(
         return resource.TextureSide;
     }
 
-    private static Texture2D GetBlockFaceTexture(
+    private Texture2D GetBlockFaceTexture(
         BlockResource resource,
         BlockState block,
-        FaceDirection face)
+        FaceDirection face,
+        int x,
+        int y,
+        int z)
     {
+        Texture2D faceTexture;
+
         if (!resource.IsAxisOrientedLog)
         {
-            return face switch
+            faceTexture = face switch
             {
                 FaceDirection.Top => resource.TextureTop,
                 FaceDirection.Bottom => resource.TextureBottom,
                 _ => GetHorizontalFaceTexture(resource, block, face)
             };
         }
-
-        // Logs use a three-axis orientation: vertical, X, or Z.
-        // The two end faces show end-grain; every other face shows bark.
-        int axis = block.Rotation % 3;
-        bool isEndFace = axis switch
+        else
         {
-            0 => face == FaceDirection.Top || face == FaceDirection.Bottom,
-            1 => face == FaceDirection.East || face == FaceDirection.West,
-            _ => face == FaceDirection.North || face == FaceDirection.South
-        };
+            // Logs use a three-axis orientation: vertical, X, or Z.
+            // The two end faces show end-grain; every other face shows bark.
+            int axis = block.Rotation % 3;
+            bool isEndFace = axis switch
+            {
+                0 => face == FaceDirection.Top || face == FaceDirection.Bottom,
+                1 => face == FaceDirection.East || face == FaceDirection.West,
+                _ => face == FaceDirection.North || face == FaceDirection.South
+            };
 
-        if (!isEndFace)
-            return resource.TextureSide;
+            if (!isEndFace)
+                faceTexture = resource.TextureSide;
+            else
+                faceTexture = face == FaceDirection.Bottom
+                    ? resource.TextureBottom
+                    : resource.TextureTop;
+        }
 
-        return face == FaceDirection.Bottom
-            ? resource.TextureBottom
-            : resource.TextureTop;
+        return GetBlockTextureVariant(faceTexture, block, x, y, z);
+    }
+
+    private Texture2D GetBlockTextureVariant(
+        Texture2D baseTexture,
+        BlockState block,
+        int x,
+        int y,
+        int z)
+    {
+        if (baseTexture == null || string.IsNullOrEmpty(baseTexture.ResourcePath))
+            return baseTexture;
+
+        const string blocksRoot = "res://Assets/Textures/Blocks/";
+        string basePath = baseTexture.ResourcePath;
+        if (!basePath.StartsWith(blocksRoot, StringComparison.OrdinalIgnoreCase) ||
+            !basePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            return baseTexture;
+
+        if (!_blockTextureVariantCache.TryGetValue(basePath, out Texture2D[] variants))
+        {
+            var found = new List<Texture2D> { baseTexture };
+            string extensionlessPath = basePath.Substring(0, basePath.Length - 4);
+
+            // Numbered files are contiguous alternatives: base.png, base1.png,
+            // base2.png, and so on. Stop at the first missing number.
+            for (int variantNumber = 1; ; variantNumber++)
+            {
+                string variantPath = extensionlessPath + variantNumber + ".png";
+                if (!ResourceLoader.Exists(variantPath))
+                    break;
+
+                Texture2D variantTexture = ResourceLoader.Load<Texture2D>(variantPath);
+                if (variantTexture == null)
+                    break;
+
+                found.Add(variantTexture);
+            }
+
+            variants = found.ToArray();
+            _blockTextureVariantCache[basePath] = variants;
+        }
+
+        if (variants.Length <= 1)
+            return baseTexture;
+
+        int worldX = ChunkPosition.X * SIZE + x;
+        int worldY = ChunkPosition.Y * HEIGHT + y;
+        int worldZ = ChunkPosition.Z * SIZE + z;
+
+        // Stable FNV-1a hash: the same block at the same world position always
+        // gets the same texture, even after a chunk is rebuilt or reloaded.
+        uint hash = 2166136261u;
+        unchecked
+        {
+            string blockId = block.BlockId ?? string.Empty;
+            foreach (char character in blockId)
+            {
+                hash ^= char.ToLowerInvariant(character);
+                hash *= 16777619u;
+            }
+
+            hash ^= (uint)worldX;
+            hash *= 16777619u;
+            hash ^= (uint)worldY;
+            hash *= 16777619u;
+            hash ^= (uint)worldZ;
+            hash *= 16777619u;
+        }
+
+        int selectedVariant = (int)(hash % (uint)variants.Length);
+        return variants[selectedVariant];
     }
 
     private static int GetLogBarkUvRotation(
@@ -3592,7 +3674,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetBlockFaceTexture(resource, block, FaceDirection.Top)
+                    GetBlockFaceTexture(resource, block, FaceDirection.Top, x, y, z)
                 ),
                 GetFaceVertices(
                     x,
@@ -3624,7 +3706,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetBlockFaceTexture(resource, block, FaceDirection.Bottom)
+                    GetBlockFaceTexture(resource, block, FaceDirection.Bottom, x, y, z)
                 ),
                 GetFaceVertices(
                     x,
@@ -3646,7 +3728,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetBlockFaceTexture(resource, block, FaceDirection.North)
+                    GetBlockFaceTexture(resource, block, FaceDirection.North, x, y, z)
                 ),
                 GetFaceVertices(
                     x,
@@ -3669,7 +3751,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetBlockFaceTexture(resource, block, FaceDirection.South)
+                    GetBlockFaceTexture(resource, block, FaceDirection.South, x, y, z)
                 ),
                 GetFaceVertices(
                     x,
@@ -3692,7 +3774,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetBlockFaceTexture(resource, block, FaceDirection.West)
+                    GetBlockFaceTexture(resource, block, FaceDirection.West, x, y, z)
                 ),
                 GetFaceVertices(
                     x,
@@ -3715,7 +3797,7 @@ private void AddQuadCropped(
             AddQuad(
                 GetOrCreateSurface(
                     surfaces,
-                    GetBlockFaceTexture(resource, block, FaceDirection.East)
+                    GetBlockFaceTexture(resource, block, FaceDirection.East, x, y, z)
                 ),
                 GetFaceVertices(
                     x,
@@ -3958,6 +4040,10 @@ private void AddQuadCropped(
         int y,
         int z)
     {
+        Texture2D topTexture = GetBlockTextureVariant(resource.TextureTop, block, x, y, z);
+        Texture2D bottomTexture = GetBlockTextureVariant(resource.TextureBottom, block, x, y, z);
+        Texture2D sideTexture = GetBlockTextureVariant(resource.TextureSide, block, x, y, z);
+
         Vector3I[] bitOffsets =
         new Vector3I[]
         {
@@ -3999,7 +4085,7 @@ private void AddQuadCropped(
                 !block.IsBitActive(topBit))
             {
                 AddChiseledFace(
-                    surfaces, resource.TextureTop, bx, by, bz, s,
+                    surfaces, topTexture, bx, by, bz, s,
                     FaceDirection.Top, x, y, z
                 );
             }
@@ -4008,18 +4094,18 @@ private void AddQuadCropped(
             if (bottomBit < 0 || !block.IsBitActive(bottomBit))
             {
                 AddChiseledFace(
-                    surfaces, resource.TextureBottom, bx, by, bz, s,
+                    surfaces, bottomTexture, bx, by, bz, s,
                     FaceDirection.Bottom, x, y, z
                 );
             }
 
-            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+            AddChiseledFace(surfaces, sideTexture, bx, by, bz, s,
                 FaceDirection.North, x, y, z);
-            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+            AddChiseledFace(surfaces, sideTexture, bx, by, bz, s,
                 FaceDirection.South, x, y, z);
-            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+            AddChiseledFace(surfaces, sideTexture, bx, by, bz, s,
                 FaceDirection.West, x, y, z);
-            AddChiseledFace(surfaces, resource.TextureSide, bx, by, bz, s,
+            AddChiseledFace(surfaces, sideTexture, bx, by, bz, s,
                 FaceDirection.East, x, y, z);
         }
     }
