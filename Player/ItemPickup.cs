@@ -1034,6 +1034,21 @@ public partial class ItemPickup : Node3D
             GlobalPosition =
                 nextPos;
 
+            // A thrown tomato behaves like a snowball: it deals 1 damage to
+            // the first mob it reaches, then disappears. The flying visual
+            // remains the actual pixel-art tomato pickup texture.
+            if (ItemId == "tomato" && IsPlayerDropped && TossVelocity.HasValue)
+            {
+                foreach (Node node in GetTree().GetNodesInGroup("mobs"))
+                {
+                    if (node is not Mob mob || !GodotObject.IsInstanceValid(mob)) continue;
+                    if (mob.GlobalPosition.DistanceTo(GlobalPosition) > 0.65f) continue;
+                    Player thrower = GetTree().GetFirstNodeInGroup("player") as Player;
+                    mob.TakeDamage(1f, GlobalPosition, thrower);
+                    QueueFree();
+                    return;
+                }
+            }
 
             // ----------------------------------------------------
             // BLOCK ROLL
