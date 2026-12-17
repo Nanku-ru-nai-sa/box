@@ -222,6 +222,7 @@ private float _stepTargetY = 0f;
     // =========================================================
 
     private float _health;
+    private float _lastLootingBonus;
 
     private Vector3 _homePosition;
 
@@ -5026,6 +5027,12 @@ private void RollAppearance()
                 _player;
         }
 
+        if (sourceTarget is Player attacker &&
+            (sourceEntity is Player || sourcePosition.HasValue))
+        {
+            _lastLootingBonus = attacker.GetHeldToolTraitMagnitude("looting");
+        }
+
         _health -= amount;
 
         _health =
@@ -5276,6 +5283,12 @@ private void RollAppearance()
                         max
                     );
 
+                // Looting is a flat chance to add one extra item to each
+                // eligible drop entry; it never increases the drop chance.
+                if (_lastLootingBonus > 0f &&
+                    _rng.Randf() < Mathf.Clamp(_lastLootingBonus, 0f, 1f))
+                    count++;
+
                 if (count <= 0)
                     continue;
 
@@ -5291,10 +5304,15 @@ private void RollAppearance()
             !string.IsNullOrWhiteSpace(
                 FurItem))
         {
+            int furCount = FurDeathAmount;
+            if (_lastLootingBonus > 0f &&
+                _rng.Randf() < Mathf.Clamp(_lastLootingBonus, 0f, 1f))
+                furCount++;
+
             SpawnItemDrop(
                 parent,
                 FurItem,
-                FurDeathAmount
+                furCount
             );
 
             GD.Print(
