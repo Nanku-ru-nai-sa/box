@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Globalization;
 
 public static class ToolCrafting
 {
@@ -65,12 +66,16 @@ public static class ToolCrafting
 
         if (!ItemRegistry.Instance.ItemExists(itemId))
         {
-            // Head material drives the tool's combat/mining stats for now -
-            // simplest reasonable rule until Binding/Handle contribute their
-            // own weighted slice (see the original Tetra-style design notes).
+            // Head material defines base stats; every part contributes its own ability.
+            // Material quantity is included, so two flint units contribute Sharp +2.
             var headMat = materialsBySlot.TryGetValue(PartSlot.HeadA, out var headMatId)
                 ? MaterialStatsDb.Get(headMatId)
                 : null;
+            var aggregatedTraits = BuildAggregatedTraits(primaryFamily, secondaryFamily, materialsBySlot);
+            var traitEntries = aggregatedTraits.Select(kvp =>
+                kvp.Key + "=" + kvp.Value.ToString(CultureInfo.InvariantCulture)).ToArray();
+            string primaryTraitId = aggregatedTraits.Count > 0 ? aggregatedTraits.First().Key : "";
+            float primaryTraitMagnitude = aggregatedTraits.Count > 0 ? aggregatedTraits.First().Value : 0f;
 
             var item = new ItemResource
             {
@@ -82,17 +87,15 @@ public static class ToolCrafting
                 IsEquippable = true,
                 EquipSlot = "hand",
                 ToolType = primaryFamily.ToString(),
-                ToolSpeed = (headMat?.MiningSpeedMod ?? 1f) *
-                    (string.Equals(headMat?.TraitId, "speed", System.StringComparison.OrdinalIgnoreCase)
-                        ? 1f + Mathf.Max(0f, headMat.TraitMagnitude)
-                        : 1f),
+                ToolSpeed = headMat?.MiningSpeedMod ?? 1f,
                 ToolTier = headMat?.Tier ?? 0,
                 AttackDamage = headMat?.AttackDamageMod ?? 1f,
                 AttackSpeed = 1f, // placeholder - not derived from anything yet (no weight-class system built)
                 MiningPower = headMat?.MiningPower ?? 1,
                 CooldownSeconds = headMat?.CooldownSeconds ?? 1f,
-                ToolTraitId = headMat?.TraitId ?? "",
-                ToolTraitMagnitude = headMat?.TraitMagnitude ?? 0f,
+                ToolTraitId = primaryTraitId,
+                ToolTraitMagnitude = primaryTraitMagnitude,
+                ToolTraits = traitEntries,
                 HasDurability = true,
                 MaxDurability = durability,
                 Tags = BuildRecipeTags(primaryFamily, secondaryFamily, materialsBySlot),
@@ -104,6 +107,31 @@ public static class ToolCrafting
         }
 
         return (itemId, durability);
+    }
+
+    private static Dictionary<string, float> BuildAggregatedTraits(
+        ToolFamily primaryFamily,
+        ToolFamily? secondaryFamily,
+        Dictionary<PartSlot, string> materialsBySlot)
+    {
+        var totals = new Dictionary<string, float>(System.StringComparer.OrdinalIgnoreCase);
+        foreach (PartSlot slot in new[] { PartSlot.HeadA, PartSlot.HeadB, PartSlot.Handle, PartSlot.Binding })
+        {
+            if (!materialsBySlot.TryGetValue(slot, out string materialId)) continue;
+            ToolFamily familyForSlot = slot == PartSlot.HeadB && secondaryFamily.HasValue
+                ? secondaryFamily.Value : primaryFamily;
+            bool isHandleOrSwordGuard = slot == PartSlot.Handle ||
+                (primaryFamily == ToolFamily.Sword && slot == PartSlot.Binding);
+            MaterialStatEntryData stats = isHandleOrSwordGuard
+                ? MaterialStatsDb.GetHandle(materialId)
+                : MaterialStatsDb.Get(materialId);
+            if (stats == null || string.IsNullOrWhiteSpace(stats.TraitId) || stats.TraitMagnitude <= 0f)
+                continue;
+            int quantity = ToolCraftingRules.GetRequiredQuantity(familyForSlot, slot);
+            if (quantity <= 0) continue;
+            totals[stats.TraitId] = (totals.TryGetValue(stats.TraitId, out float current) ? current : 0f) + stats.TraitMagnitude * quantity;
+        }
+        return totals;
     }
 
     // =========================================================================
