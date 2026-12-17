@@ -747,23 +747,8 @@ public partial class ToolBenchPanel : Control
             path = $"res://Assets/Textures/Items/{itemId}.png";
 
         Texture2D tex = ResourceLoader.Exists(path)
-            ? ResourceLoader.Load<Texture2D>(path)
+            ? StackIconResolver.Load(path, stackCount)
             : null;
-
-        if (stackCount > 1 && tex != null)
-        {
-            int extensionIndex = path.LastIndexOf('.');
-            if (extensionIndex > 0)
-            {
-                string stackPath =
-                    path.Substring(0, extensionIndex) +
-                    stackCount +
-                    path.Substring(extensionIndex);
-
-                if (ResourceLoader.Exists(stackPath))
-                    tex = ResourceLoader.Load<Texture2D>(stackPath);
-            }
-        }
 
         _iconCache[cacheKey] = tex;
         return tex;
