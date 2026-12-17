@@ -250,6 +250,9 @@ public partial class ItemRegistry : Node
         helmet.MaxStackSize = 1;
         helmet.GrantsWallClimb = true;
         helmet.GrantsDoubleJump = true;
+        string helmetIconPath = FindItemTexturePath("res://Assets/Textures/Items", helmet.ItemId);
+        if (!string.IsNullOrEmpty(helmetIconPath))
+            helmet.Icon = ResourceLoader.Load<Texture2D>(helmetIconPath);
         _items[helmet.ItemId] = helmet;
     }
 
@@ -411,6 +414,18 @@ public partial class ItemRegistry : Node
         item.IsStackable = stackable;
         item.MaxStackSize = stackable ? 64 : 1;
         if (id == "scythe" || id == "hoe") item.ToolType = "Scythe";
+
+        string iconId = id switch
+        {
+            "wheat_seed" => "wheat_seeds",
+            "corn_seed" => "corn_seeds",
+            "tomato_seed" => "tomato_seeds",
+            _ => id
+        };
+        string iconPath = FindItemTexturePath("res://Assets/Textures/Items", iconId);
+        if (!string.IsNullOrEmpty(iconPath))
+            item.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
         _items[id] = item;
     }
 
