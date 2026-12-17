@@ -27,6 +27,7 @@ public partial class ItemPickup : Node3D
     public Vector3? TossVelocity = null;
     public bool IsPlayerDropped = false;
     public bool ArmAsBomb = false;
+    public bool UseFullItemTexture = false;
 
 
     // ============================================================
@@ -346,11 +347,11 @@ public partial class ItemPickup : Node3D
         var mat =
             new StandardMaterial3D();
 
-        // Full-size item meshes use the matching full sprite and per-pixel
-        // UVs. Only tiny block-cube pickups use the cropped center patch.
-        mat.AlbedoTexture = _isBlock
-            ? croppedTexture
-            : sourceTexture;
+        // Ordinary drops retain their existing compact crop. Special throws
+        // such as a tomato can opt into the complete item sprite.
+        mat.AlbedoTexture = !_isBlock && UseFullItemTexture
+            ? sourceTexture
+            : croppedTexture;
 
         mat.TextureFilter =
             BaseMaterial3D.TextureFilterEnum.Nearest;
