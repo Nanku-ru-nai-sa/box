@@ -933,49 +933,12 @@ public partial class Player : CharacterBody3D
         Vector3 forward = -_playerCamera.GlobalTransform.Basis.Z;
         Vector3 spawnPosition = _playerCamera.GlobalPosition + forward * 0.65f;
 
-        var tomato = new RigidBody3D
-        {
-            Name = "ThrownTomato",
-            Mass = 0.18f,
-            GravityScale = 1.0f,
-            LinearVelocity = forward * 11.5f + Vector3.Up * 1.1f,
-            AngularVelocity = new Vector3(5f, 7f, 3f),
-            ContactMonitor = true,
-            MaxContactsReported = 4
-        };
-
-        var mesh = new MeshInstance3D
-        {
-            Mesh = new SphereMesh { Radius = 0.13f, Height = 0.26f }
-        };
-        mesh.MaterialOverride = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.9f, 0.12f, 0.08f),
-            Roughness = 0.82f
-        };
-        tomato.AddChild(mesh);
-
-        var collision = new CollisionShape3D
-        {
-            Shape = new SphereShape3D { Radius = 0.13f }
-        };
-        tomato.AddChild(collision);
-
-        tomato.AddCollisionExceptionWith(this);
-        tomato.BodyEntered += body =>
-        {
-            if (body is Mob mob && IsInstanceValid(mob) && mob.Health > 0f)
-                mob.TakeDamage(1f, tomato.GlobalPosition, this);
-            tomato.QueueFree();
-        };
-
-        GetTree().CurrentScene.AddChild(tomato);
-        tomato.GlobalPosition = spawnPosition;
-        GetTree().CreateTimer(8.0).Timeout += () =>
-        {
-            if (GodotObject.IsInstanceValid(tomato))
-                tomato.QueueFree();
-        };
+        // Throw the actual tomato pickup sprite instead of a red placeholder sphere.
+        SpawnItemDrop(
+            "tomato",
+            1,
+            spawnPosition,
+            forward * 11.5f + Vector3.Up * 1.1f);
 
         FireChanged();
         return true;
