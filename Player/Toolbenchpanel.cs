@@ -507,7 +507,7 @@ public partial class ToolBenchPanel : Control
         var slot = _sockets[idx];
         PixelIconLayout.Fit(_socketTex[idx],
             slot.IsEmpty ? null : GetIcon(slot.ItemId, slot.Count),
-            new Vector2(42f, 42f), 5f);
+            new Vector2(56f, 56f), 6f);
         _socketTex[idx].Rotation = -Mathf.Pi / 4f;
         _socketCount[idx].Text  = (!slot.IsEmpty && slot.Count > 1) ? slot.Count.ToString() : "";
     }
