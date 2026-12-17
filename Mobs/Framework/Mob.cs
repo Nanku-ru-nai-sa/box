@@ -5027,11 +5027,11 @@ private void RollAppearance()
                 _player;
         }
 
-        if (sourceTarget is Player attacker &&
-            (sourceEntity is Player || sourcePosition.HasValue))
-        {
+        // Only award Looting when the damage came directly from a player
+        // holding the weapon; a nearby player must not get credit for fire
+        // or other environmental damage that happens to have a source position.
+        if (sourceEntity is Player attacker)
             _lastLootingBonus = attacker.GetHeldToolTraitMagnitude("looting");
-        }
 
         _health -= amount;
 
