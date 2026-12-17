@@ -88,6 +88,8 @@ public static class ToolCrafting
                 AttackSpeed = 1f, // placeholder - not derived from anything yet (no weight-class system built)
                 MiningPower = headMat?.MiningPower ?? 1,
                 CooldownSeconds = headMat?.CooldownSeconds ?? 1f,
+                ToolTraitId = headMat?.TraitId ?? "",
+                ToolTraitMagnitude = headMat?.TraitMagnitude ?? 0f,
                 HasDurability = true,
                 MaxDurability = durability,
                 Tags = BuildRecipeTags(primaryFamily, secondaryFamily, materialsBySlot),
@@ -320,20 +322,18 @@ public static class ToolCrafting
             BlendHead(secondaryFamily.Value, headBMat);
         }
 
-        // 3) Swords always have a guard. The Tool Bench Binding socket now
-        // supplies the guard material; old pre-guard sword recipes default to oak.
-        if (primaryFamily == ToolFamily.Sword)
+        // 3) Sword guards are optional. When a Binding part is supplied,
+        // draw its guard over the handle and blade; otherwise leave the blade clean.
+        if (primaryFamily == ToolFamily.Sword &&
+            materialsBySlot.TryGetValue(PartSlot.Binding, out var suppliedGuard))
         {
-            string guardMat = materialsBySlot.TryGetValue(PartSlot.Binding, out var suppliedGuard)
-                ? suppliedGuard
-                : "oak_stick";
-            string guardMaterial = NormalizePartMaterial(guardMat);
+            string guardMaterial = NormalizePartMaterial(suppliedGuard);
 
             BlendFirst(new[]
             {
                 $"{familyDir}/guard_{guardMaterial}.png",
                 $"{itemsRoot}/tool/sword/guard_{guardMaterial}.png"
-            }, $"sword guard material '{guardMat}'");
+            }, $"sword guard material '{suppliedGuard}'");
         }
 
         if (canvas != null)
