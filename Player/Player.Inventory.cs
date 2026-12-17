@@ -891,7 +891,8 @@ public partial class Player : CharacterBody3D
         int count,
         Vector3 worldPosition,
         Vector3? tossVelocity = null,
-        bool armBomb = false)
+        bool armBomb = false,
+        bool useFullItemTexture = false)
     {
         if (string.IsNullOrEmpty(itemId) || count <= 0)
             return;
@@ -903,6 +904,7 @@ public partial class Player : CharacterBody3D
         pickup.TossVelocity = tossVelocity;
         pickup.IsPlayerDropped = tossVelocity.HasValue;
         pickup.ArmAsBomb = armBomb;
+        pickup.UseFullItemTexture = useFullItemTexture;
 
         GetTree().Root.AddChild(pickup);
         pickup.GlobalPosition = worldPosition;
@@ -938,7 +940,8 @@ public partial class Player : CharacterBody3D
             "tomato",
             1,
             spawnPosition,
-            forward * 11.5f + Vector3.Up * 1.1f);
+            forward * 11.5f + Vector3.Up * 1.1f,
+            useFullItemTexture: true);
 
         FireChanged();
         return true;
