@@ -287,7 +287,8 @@ public static class ToolCrafting
 
             // Legacy saved recipes used the generic "stick" material ID.
             // Oak is the default wood handle for newly crafted basic Flint tools.
-            if (string.Equals(handleMat, "stick", System.StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(handleMat, "stick", System.StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(handleMat, "wood", System.StringComparison.OrdinalIgnoreCase))
             {
                 handleCandidates.Insert(0, $"{familyDir}/handle_oak.png");
                 handleCandidates.Insert(1, $"{itemsRoot}/tool/handle_oak.png");
@@ -312,7 +313,10 @@ public static class ToolCrafting
                 // Scythes still use their older explicitly named head sprite.
                 $"{familyDirForHead}/{partMaterial}_scythe_head.png",
                 // Compatibility for families/materials that still have a single-piece icon.
-                $"{familyDirForHead}/{partMaterial}.png"
+                $"{familyDirForHead}/{partMaterial}.png",
+                // Neutral Wood can temporarily use the family silhouette until
+                // its dedicated wooden head artwork is added.
+                $"{itemsRoot}/tool/chalk/{familyNameForHead}.png"
             }, $"head material '{materialId}' for {familyNameForHead}");
         }
 
