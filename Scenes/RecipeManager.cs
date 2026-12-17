@@ -137,6 +137,8 @@ public partial class RecipeManager : Node
             "flint_hammer",
             "gravel_to_flint",
             "sharp_stick",
+            "sharp_stick_birch",
+            "sharp_stick_pine",
             "sharp_bamboo",
             "bone_club"
         };
