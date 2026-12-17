@@ -3,8 +3,8 @@ using Godot;
 public static class PixelIconLayout
 {
     // Centers pixel-art icons in a square slot without fractional scaling.
-    // The same rule is used by inventory slots: choose the largest integer
-    // scale that fits inside the requested inset, then center the exact pixels.
+    // The nearest whole-number scale keeps 16px icons close to the main
+    // inventory's 48px display size inside a 44px target area.
     public static void Fit(TextureRect rect, Texture2D texture, Vector2 slotSize, float inset = 6f)
     {
         if (rect == null)
