@@ -1,6 +1,6 @@
 {
   "materialId": "flint",
-  "durabilityPerUnit": 32,
+  "durabilityPerUnit": 64,
   "miningSpeedMod": 1,
   "attackDamageMod": 1,
   "tier": 0,
