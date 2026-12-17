@@ -42,6 +42,7 @@ public partial class BAPointsPanel : Panel
         {
             Position = new Vector2(230f, 18f),
             CustomMinimumSize = new Vector2(15f, 15f),
+            Size = new Vector2(15f, 15f),
             TooltipText = "BA Points display option (function coming later)",
             MouseFilter = Control.MouseFilterEnum.Stop
         };
