@@ -588,7 +588,8 @@ public partial class ToolBenchPanel : Control
             // Use the new flint scythe head as a fallback until a dedicated chalk/scythe icon is added.
             if (!ResourceLoader.Exists(path) && fam == ToolFamily.Scythe)
                 path = "res://Assets/Textures/Items/tool/scythe/flint_scythe_head.png";
-            tex.Texture = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+            Texture2D familyIcon = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+            PixelIconLayout.Fit(tex, familyIcon, new Vector2(SlotSz, SlotSz), 6f);
             slot.AddChild(tex);
 
             slot.MouseEntered += () => slot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.7f, 0.7f, 0.75f)));
