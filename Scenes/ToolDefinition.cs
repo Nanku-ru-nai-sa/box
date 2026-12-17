@@ -180,10 +180,7 @@ public static class ToolDefinition
         };
         var item = ItemRegistry.Instance?.GetItem(heldItemId);
         float materialModifier = item != null && item.AttackDamage > 0f ? item.AttackDamage : 1f;
-        float sharpBonus = item != null &&
-            string.Equals(item.ToolTraitId, "sharp", StringComparison.OrdinalIgnoreCase)
-                ? Mathf.Max(0f, item.ToolTraitMagnitude)
-                : 0f;
+        float sharpBonus = item?.GetToolTraitMagnitude("sharp") ?? 0f;
         return baseDamage * materialModifier + sharpBonus;
     }
 
