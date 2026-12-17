@@ -1155,7 +1155,7 @@ if (!silkTouchCanCollect && b.BlockId == "kiln")
 {
     DropKilnContents(brokenWorldPosition);
 }
-else if (!silkTouchCanCollect && b.BlockId is "crate" or "barrel")
+else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
