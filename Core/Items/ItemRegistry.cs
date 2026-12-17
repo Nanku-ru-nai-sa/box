@@ -13,7 +13,7 @@
 //      including brand new ones, is always at least name+tooltip-ready,
 //      even before a dedicated item icon exists for it).
 //   2. Anything else with an icon in Assets/Textures/Items/ but no
-//      matching block (stick, ores, food, crafting materials, etc.) gets
+//      matching block (typed wood sticks, ores, food, crafting materials, etc.) gets
 //      registered too, just not placeable.
 
 using Godot;
