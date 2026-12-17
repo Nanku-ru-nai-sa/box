@@ -199,11 +199,31 @@ public partial class ItemTooltip : Control
             return tomatoRed;
         }
 
-        if (item.Icon == null)
-            return new Color(0.4f, 0.85f, 0.95f);
-
         if (ItemTitleColorCache.TryGetValue(item.ItemId ?? "", out Color cached))
             return cached;
+
+        if (item.Icon == null)
+        {
+            // A few virtual/system items have no dedicated PNG. Give them
+            // a stable per-item tint rather than making every one cyan.
+            unchecked
+            {
+                uint hash = 2166136261u;
+                string id = item.ItemId ?? item.DisplayName ?? "item";
+                foreach (char ch in id)
+                {
+                    hash ^= char.ToLowerInvariant(ch);
+                    hash *= 16777619u;
+                }
+
+                float r = 0.58f + ((hash & 0xFF) / 255f) * 0.30f;
+                float g = 0.58f + (((hash >> 8) & 0xFF) / 255f) * 0.30f;
+                float b = 0.58f + (((hash >> 16) & 0xFF) / 255f) * 0.30f;
+                Color fallback = new Color(r, g, b);
+                ItemTitleColorCache[item.ItemId ?? ""] = fallback;
+                return fallback;
+            }
+        }
 
         Color result = new Color(0.4f, 0.85f, 0.95f);
         Image image = item.Icon.GetImage();
