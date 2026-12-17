@@ -119,16 +119,20 @@ public partial class ItemRegistry : Node
             var item = new ItemResource();
             item.ItemId        = id;
             item.DisplayName   = PrettifyId(id);
+            string stickIconPath = $"res://Assets/Textures/Items/stick/{id}.png";
             string rootIconPath = $"res://Assets/Textures/Items/{id}.png";
             string seedIconPath = $"res://Assets/Textures/Items/seeds/{id}.png";
-            if (ResourceLoader.Exists(rootIconPath))
+            if (ResourceLoader.Exists(stickIconPath))
+                item.Icon = ResourceLoader.Load<Texture2D>(stickIconPath);
+            else if (ResourceLoader.Exists(rootIconPath))
                 item.Icon = ResourceLoader.Load<Texture2D>(rootIconPath);
             else if (ResourceLoader.Exists(seedIconPath))
                 item.Icon = ResourceLoader.Load<Texture2D>(seedIconPath);
             item.IsStackable   = true;
             item.MaxStackSize  = 100;
             item.PlacesBlockId = ""; // no matching block - not placeable, just a held/crafting item
-            if (id == "stick") item.FuelBurnSeconds = 5f;
+            if (id == "oak_stick" || id == "birch_stick" || id == "pine_stick")
+                item.FuelBurnSeconds = 5f;
             _items[id] = item;
         }
 
@@ -160,7 +164,7 @@ public partial class ItemRegistry : Node
         RegisterFireStarterItems();
     }
 
-    // Make the basic flint-and-stick versions available to the normal
+    // Make the basic flint-and-oak-stick versions available to the normal
     // crafting grid as well as the Tool Bench. Their ids match the dynamic
     // ids used by ToolCrafting, so crafted items remain fully compatible.
     private void RegisterBasicFlintTools()
@@ -174,7 +178,7 @@ public partial class ItemRegistry : Node
             var materials = new Dictionary<PartSlot, string>
             {
                 [PartSlot.HeadA] = "flint",
-                [PartSlot.Handle] = "stick"
+                [PartSlot.Handle] = "oak_stick"
             };
             ToolCrafting.CraftTool(family, null, materials);
         }
