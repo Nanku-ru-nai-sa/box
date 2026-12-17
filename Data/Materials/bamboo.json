@@ -6,6 +6,6 @@
   "tier": 0,
   "miningPower": 1,
   "cooldownSeconds": 0.4,
-  "traitId": "looting",
+  "traitId": "looter",
   "traitMagnitude": 0.25
 }
