@@ -746,7 +746,7 @@ public partial class CraftingPanel : Control
             var icon = new TextureRect();
             string iconId = ingredient.Key == "wood_log" ? "oak_log" :
                             ingredient.Key == "wood_planks" ? "oak_planks" : ingredient.Key;
-            icon.Texture = GetIcon(iconId);
+            PixelIconLayout.Fit(icon, GetIcon(iconId), new Vector2(SlotSz, SlotSz), 6f);
             icon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
             icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
             icon.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
