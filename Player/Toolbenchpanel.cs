@@ -767,4 +767,5 @@ public partial class ToolBenchPanel : Control
 
         _iconCache[cacheKey] = tex;
         return tex;
-    }}
+    }
+}
