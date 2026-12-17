@@ -94,10 +94,7 @@ public partial class Player : CharacterBody3D
             return 0f;
 
         ItemResource item = ItemRegistry.Instance?.GetItem(selected.ItemId);
-        return item != null &&
-            string.Equals(item.ToolTraitId, traitId, StringComparison.OrdinalIgnoreCase)
-                ? Mathf.Max(0f, item.ToolTraitMagnitude)
-                : 0f;
+        return item?.GetToolTraitMagnitude(traitId) ?? 0f;
     }
 
     private float GetCurrentMiningInterval()
@@ -110,10 +107,7 @@ public partial class Player : CharacterBody3D
                 item = ItemRegistry.Instance?.GetItem(selected.ItemId);
         }
 
-        float speedMultiplier = item != null &&
-            string.Equals(item.ToolTraitId, "speed", StringComparison.OrdinalIgnoreCase)
-                ? 1f + Mathf.Max(0f, item.ToolTraitMagnitude)
-                : 1f;
+        float speedMultiplier = 1f + (item?.GetToolTraitMagnitude("speed") ?? 0f);
 
         return ToolDefinition.MiningSwingInterval / Mathf.Max(0.1f, speedMultiplier);
     }
