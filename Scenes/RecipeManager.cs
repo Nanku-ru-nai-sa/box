@@ -135,7 +135,10 @@ public partial class RecipeManager : Node
             "flint_sword",
             "flint_scythe",
             "flint_hammer",
-            "gravel_to_flint"
+            "gravel_to_flint",
+            "sharp_stick",
+            "sharp_bamboo",
+            "bone_club"
         };
 
         bool changed = false;
