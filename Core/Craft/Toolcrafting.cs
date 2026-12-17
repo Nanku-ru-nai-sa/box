@@ -16,7 +16,7 @@ using System.Text.Json.Serialization;
 
 public static class ToolCrafting
 {
-    // Builds a stable id like "tool_pickaxe_flint_stick" from the recipe.
+    // Builds a stable id like "tool_pickaxe_flint_oak_stick" from the recipe.
     public static string BuildToolItemId(
         ToolFamily primaryFamily,
         ToolFamily? secondaryFamily,
@@ -280,8 +280,8 @@ public static class ToolCrafting
                 $"{itemsRoot}/{materialName}.png"
             };
 
-            // Old basic Flint tools still use the generic "stick" recipe ID.
-            // Oak is the default wood handle in the new split-part art set.
+            // Legacy saved recipes used the generic "stick" material ID.
+            // Oak is the default wood handle for newly crafted basic Flint tools.
             if (string.Equals(handleMat, "stick", System.StringComparison.OrdinalIgnoreCase))
             {
                 handleCandidates.Insert(0, $"{familyDir}/handle_oak.png");
