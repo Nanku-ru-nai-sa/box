@@ -71,6 +71,7 @@ public partial class Player : CharacterBody3D
     private bool _isSprinting = false;
     private bool _isCrouching = false;
     private bool _isCrawling = false;
+    private bool _crawlExitRequested = false;
     private const float CrawlSpeed = 1.35f;
     private const float CrawlTriggerClearance = 1.125f;
     private bool _toggleSneakActive = false;
@@ -2874,18 +2875,23 @@ if (_isBreaking)
     // CROUCH / SPRINT
     // ---------------------------------------------------------
 
-    bool jumpPressedForCrawl = false;
-    if (_isCrawling && Input.IsActionJustPressed("jump"))
+    bool jumpPressedForCrawl =
+        _isCrawling && Input.IsActionJustPressed("jump");
+
+    if (jumpPressedForCrawl)
     {
-        // Jump is the crawl-exit command, not a jump impulse. Only stand if
-        // the full standing collision shape fits; otherwise remain prone.
-        jumpPressedForCrawl = true;
-        if (HasStandingClearance())
-        {
-            _isCrawling = false;
-            _isSliding = false;
-            _pilotSlideTime = 0f;
-        }
+        // Jump requests an exit; it is never a jump impulse while crawling.
+        // If the player is still under a ceiling, remember the request and
+        // stand automatically as soon as the full standing shape fits.
+        _crawlExitRequested = true;
+    }
+
+    if (_isCrawling && _crawlExitRequested && HasStandingClearance())
+    {
+        _isCrawling = false;
+        _crawlExitRequested = false;
+        _isSliding = false;
+        _pilotSlideTime = 0f;
     }
 
     bool wantsCrouch =
@@ -2940,6 +2946,7 @@ if (_isBreaking)
         if (!HasCrawlClearance())
         {
             _isCrawling = true;
+            _crawlExitRequested = false;
             _isSliding = false;
             _pilotSlideTime = 0f;
             _isCrouching = true;
