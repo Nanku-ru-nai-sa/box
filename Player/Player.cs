@@ -870,7 +870,7 @@ public bool IsMounted =>
             IsInstanceValid(_playerUpperBodyPivot))
         {
             _playerUpperBodyPivot.Position = _upperBodyBasePosition +
-                                             Vector3.Down * (0.625f * _sneakBlend);
+                                             Vector3.Down * (0.5f * _sneakBlend);
         }
 
         if (_playerCamera != null)
@@ -1306,7 +1306,7 @@ public bool IsMounted =>
         if (_playerModelRoot == null || !IsInstanceValid(_playerModelRoot))
             return;
 
-        float slideBodyDrop = _isSliding ? 0.45f : 0f;
+        float slideBodyDrop = _isSliding ? 0.28f : 0f;
         Vector3 targetPosition = _locomotionBaseModelPosition +
                                  new Vector3(0f, bob - slideBodyDrop, 0f);
         _playerModelRoot.Position = _playerModelRoot.Position.Lerp(
