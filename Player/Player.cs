@@ -817,7 +817,9 @@ public bool IsMounted =>
         // Eye heights are measured from the feet of the standing collider.
         // They do not follow the animated head, so low ceilings cannot shove
         // the camera back and forth as the body pose changes.
-        float targetEyeHeight = _isCrawling || _isSliding
+        bool crouchedBelowOneBlock = _isCrouching &&
+            !_isCrawling && !_isSliding && !HasCrawlClearance();
+        float targetEyeHeight = _isCrawling || _isSliding || crouchedBelowOneBlock
             ? 0.55f
             : (_isCrouching ? 1.10f : 1.50f);
 
