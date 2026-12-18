@@ -410,6 +410,8 @@ public bool IsMounted =>
             return;
         }
 
+        PlayerModelAppearance.ApplyMatte(_playerModelRoot);
+
         _playerModelParts =
             _playerModelRoot.FindChild("player", true, false) as Node3D;
 
@@ -2505,9 +2507,12 @@ public bool IsMounted =>
             // Ordinary sneak remains at its existing crouch height.
             // Keep the slide just under one block (16 px) so the physics
             // safe margin does not catch on a one-block-high opening.
+            // Leave deliberate headroom for the 1.5-block crawl spaces.
+            // The previous 1.3-block capsule sat too close to low voxel
+            // ceilings and could catch the physics safe margin while moving.
             float crouchHeight = _isSliding
                 ? 0.95f
-                : _standingCapsuleHeight - 0.5f;
+                : Mathf.Min(1.15f, _standingCapsuleHeight - 0.5f);
             crouchHeight = Mathf.Max(crouchHeight, _playerCylinder.Radius * 2f);
             _playerCylinder.Height = crouchHeight;
             float centerDrop = (_standingCapsuleHeight - crouchHeight) * 0.5f;
