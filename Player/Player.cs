@@ -69,6 +69,8 @@ public partial class Player : CharacterBody3D
     private bool _isSprinting = false;
     private bool _isCrouching = false;
     private bool _isCrawling = false;
+    private const float CrawlSpeed = 1.35f;
+    private const float CrawlTriggerClearance = 1.125f;
     private bool _toggleSneakActive = false;
     private bool _isCrouchJumping = false;
     private float _crouchChargeTime = 0f;
@@ -1239,7 +1241,7 @@ public bool IsMounted =>
 
         // Skyrim-inspired sneak stance: knees spread, legs folded, and arms
         // drawn slightly inward. These are joint rotations, never mesh scaling.
-        if (_sneakBlend > 0f && !_isSliding &&
+        if (_sneakBlend > 0f && !_isSliding && !_isCrawling &&
             !isHeldUpperArm && !isHeldForearm)
         {
             if (ReferenceEquals(parts, _leftLegParts))
@@ -2513,7 +2515,7 @@ public bool IsMounted =>
         HasClearanceForHeight(_standingCapsuleHeight);
 
     private bool HasCrawlClearance() =>
-        HasClearanceForHeight(1.125f);
+        HasClearanceForHeight(CrawlTriggerClearance);
 
     private void UpdateCrouchCollision()
     {
@@ -2892,7 +2894,7 @@ if (_isBreaking)
         direction.LengthSquared() > 0.0001f;
 
     float moveSpeed = _isCrawling
-        ? 1.35f
+        ? CrawlSpeed
         : (_isCrouching
             ? CrouchSpeed
             : (_isSprinting ? SprintSpeed : WalkSpeed));
@@ -2940,7 +2942,7 @@ if (_isBreaking)
     {
         _isCrouching = true;
         UpdateCrouchCollision();
-        moveSpeed = 1.35f;
+        moveSpeed = CrawlSpeed;
     }
 
     if (!_isSliding)
