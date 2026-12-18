@@ -46,7 +46,11 @@ public static class PlayerModelAppearance
 
     private static void SetMatteProperties(StandardMaterial3D material)
     {
+        // Keep the imported pixel texture intact while removing both the
+        // direct-light specular highlight and environment reflection response.
         material.Metallic = 0f;
         material.Roughness = 1f;
+        material.SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled;
+        material.MetallicSpecular = 0f;
     }
 }
