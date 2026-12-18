@@ -895,9 +895,9 @@ public class MobAnimation
                 continue;
 
             string partName = part.Name.ToString().ToLowerInvariant();
-            if (partName.Contains("thigh") && partName.Contains("left"))
+            if ((partName.Contains("thigh") && partName.Contains("left")) || partName == "left leg")
                 leftThighMeshes.Add(part);
-            else if (partName.Contains("thigh") && partName.Contains("right"))
+            else if ((partName.Contains("thigh") && partName.Contains("right")) || partName == "right leg")
                 rightThighMeshes.Add(part);
         }
 
