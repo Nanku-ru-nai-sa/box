@@ -2503,13 +2503,12 @@ public bool IsMounted =>
 
         if (_isCrouching)
         {
-            // Ordinary sneak stays just below one block, which leaves clear
-            // headroom under a 1.5-block opening and remains safe when a slide
-            // ends before the player has cleared a one-block tunnel.
-            // Sliding tucks lower still for extra clearance through the tunnel.
+            // Ordinary sneak is 15 pixels tall, leaving one pixel of headroom
+            // after a slide ends inside a one-block tunnel. Sliding tucks
+            // to 14 pixels for two pixels of clearance while moving.
             float crouchHeight = _isSliding
-                ? 0.85f
-                : Mathf.Min(0.95f, _standingCapsuleHeight - 0.5f);
+                ? 0.875f
+                : Mathf.Min(0.9375f, _standingCapsuleHeight - 0.5f);
             crouchHeight = Mathf.Max(crouchHeight, _playerCylinder.Radius * 2f);
             _playerCylinder.Height = crouchHeight;
             float centerDrop = (_standingCapsuleHeight - crouchHeight) * 0.5f;
@@ -3095,14 +3094,14 @@ if (_isBreaking)
 
 private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 {
-    // Minecraft-like step assist: 0.60 blocks is just under ten pixels
-    // and clears the requested 9-pixel path-to-stair / half-slab transitions.
+    // Minecraft-like step assist supports a 10-pixel rise, covering the
+    // requested 9-pixel path-to-stair / half-slab transitions.
     // A little extra lift is used only for the clearance probe; the player is
     // moved up by the measured ledge height, not by the probe height.
-    const float maxStepHeight = 0.60f;
-    const float stepClearance = 0.025f;
+    const float maxStepHeight = 0.625f;
+    const float stepClearance = 0.0625f;
     const float stepLiftHeight = maxStepHeight + stepClearance;
-    const float groundProbeDistance = 0.18f;
+    const float groundProbeDistance = 0.1875f;
 
     Vector3 horizontalVelocity = new Vector3(velocity.X, 0f, velocity.Z);
     if (_isFlying || _isInWater || IsMounted || _isClimbing ||
@@ -3121,7 +3120,7 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
         return false;
 
     Vector3 direction = horizontalVelocity.Normalized();
-    float probeDistance = Mathf.Max(horizontalVelocity.Length() * dt + 0.08f, 0.14f);
+    float probeDistance = Mathf.Max(horizontalVelocity.Length() * dt + 0.0625f, 0.125f);
     Vector3 probeMotion = direction * probeDistance;
 
     // Only engage when the player's current collision shape is blocked.
