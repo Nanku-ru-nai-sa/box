@@ -2503,12 +2503,13 @@ public bool IsMounted =>
 
         if (_isCrouching)
         {
-            // Ordinary sneak fits comfortably below a 1.5-block ceiling.
-            // Slides use a shorter profile with real clearance below a 1-block
-            // ceiling, rather than relying on an almost exact 0.95-block fit.
+            // Ordinary sneak stays just below one block, which leaves clear
+            // headroom under a 1.5-block opening and remains safe when a slide
+            // ends before the player has cleared a one-block tunnel.
+            // Sliding tucks lower still for extra clearance through the tunnel.
             float crouchHeight = _isSliding
                 ? 0.85f
-                : Mathf.Min(1.0f, _standingCapsuleHeight - 0.5f);
+                : Mathf.Min(0.95f, _standingCapsuleHeight - 0.5f);
             crouchHeight = Mathf.Max(crouchHeight, _playerCylinder.Radius * 2f);
             _playerCylinder.Height = crouchHeight;
             float centerDrop = (_standingCapsuleHeight - crouchHeight) * 0.5f;
