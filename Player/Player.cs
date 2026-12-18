@@ -68,6 +68,7 @@ public partial class Player : CharacterBody3D
     private RandomNumberGenerator _dropRng = new RandomNumberGenerator();
     private bool _isSprinting = false;
     private bool _isCrouching = false;
+    private bool _isCrawling = false;
     private bool _toggleSneakActive = false;
     private bool _isCrouchJumping = false;
     private float _crouchChargeTime = 0f;
@@ -713,22 +714,10 @@ public bool IsMounted =>
 
         if (_cameraMode == 0)
         {
-            // Put the camera just in front of the head, rather than at the
-            // character body's origin. This keeps first-person view out of
-            // the head and torso while preserving the camera's mouse pitch.
-            if (_playerHeadPivot != null && _playerModelRoot != null)
-            {
-                Vector3 faceFront = _playerHeadPivot.GlobalPosition +
-                    _playerHeadPivot.GlobalBasis *
-                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
-
-                SetFirstPersonCameraPosition(faceFront);
-            }
-            else
-            {
-                _playerCamera.Position = _defaultPlayerCameraPosition;
-            }
-
+            // Keep first-person placement independent from the animated head.
+            // Head pitch/lean can move the face into ceilings, and a collision
+            // ray then pushes the camera around from frame to frame.
+            SetFirstPersonCameraPosition(GetFirstPersonCameraWorldPosition());
             _playerCamera.SetCameraViewTransform(Vector3.Zero, Vector3.Zero);
         }
         else
@@ -772,6 +761,7 @@ public bool IsMounted =>
 
     private float _locomotionBlend = 0f;
     private float _locomotionPhase = 0f;
+    private float _crawlAnimationPhase = 0f;
     private float _climbAnimationPhase = 0f;
     private Vector3 _locomotionBaseModelPosition;
     private Vector3 _locomotionBaseModelRotation;
@@ -817,28 +807,26 @@ public bool IsMounted =>
         }
     }
 
+    private Vector3 GetFirstPersonCameraWorldPosition()
+    {
+        // Eye heights are measured from the feet of the standing collider.
+        // They do not follow the animated head, so low ceilings cannot shove
+        // the camera back and forth as the body pose changes.
+        float eyeHeightAboveFeet = _isCrawling || _isSliding
+            ? 0.55f
+            : (_isCrouching ? 1.10f : 1.50f);
+
+        float feetOffset = _standingCollisionPosition.Y - _standingCapsuleHeight * 0.5f;
+        float forwardOffset = Mathf.Min(_playerHeadHalfDepth + 0.05f, 0.30f);
+        return ToGlobal(new Vector3(0f, feetOffset + eyeHeightAboveFeet, -forwardOffset));
+    }
+
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
     {
-        Vector3 rayStart = GlobalPosition + Vector3.Up * 0.6f;
-        Vector3 rayEnd = desiredWorldPosition;
-        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
-
-        if (space != null && rayStart.DistanceSquaredTo(rayEnd) > 0.0001f)
-        {
-            var query = PhysicsRayQueryParameters3D.Create(
-                rayStart, rayEnd, CollisionMask);
-            query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
-
-            Godot.Collections.Dictionary hit = space.IntersectRay(query);
-            if (hit.Count > 0)
-            {
-                Vector3 hitPosition = hit["position"].AsVector3();
-                Vector3 hitNormal = hit["normal"].AsVector3();
-                desiredWorldPosition = hitPosition + hitNormal * 0.08f;
-            }
-        }
-
-        _playerCamera.Position = ToLocal(desiredWorldPosition);
+        // Keep a stable camera position inside the player's supported
+        // footprint instead of ray-pushing it based on the animated head.
+        if (_playerCamera != null && IsInstanceValid(_playerCamera))
+            _playerCamera.Position = ToLocal(desiredWorldPosition);
     }
 
     private void UpdateFirstPersonArms(float delta)
@@ -875,15 +863,11 @@ public bool IsMounted =>
 
         if (_playerCamera != null)
         {
-            if (_cameraMode == 0 && _playerHeadPivot != null &&
-                _playerModelRoot != null)
+            if (_cameraMode == 0)
             {
-                // First-person camera follows the face pivot every frame,
-                // including the current-frame sneak displacement.
-                Vector3 faceFront = _playerHeadPivot.GlobalPosition +
-                    _playerHeadPivot.GlobalBasis *
-                    new Vector3(0f, 0f, -(_playerHeadHalfDepth + 0.05f));
-                SetFirstPersonCameraPosition(faceFront);
+                // First-person camera tracks the selected stance height,
+                // never the animated head mesh.
+                SetFirstPersonCameraPosition(GetFirstPersonCameraWorldPosition());
             }
             else
             {
@@ -915,6 +899,31 @@ public bool IsMounted =>
             ApplyLimbRotation(_rightArmParts, 0.08f, 0f, 0.025f);
             ApplyLimbRotation(_leftForearmParts, 0.18f, 0f, 0f);
             ApplyLimbRotation(_rightForearmParts, 0.18f, 0f, 0f);
+            UpdateLocomotionBodyPose(0f, 0f, 0f, delta);
+            return;
+        }
+
+        // Prone, alternating army crawl. Arms reach and pull in turn while
+        // the legs trail behind the torso instead of using the slide pose.
+        if (_isCrawling)
+        {
+            _locomotionBlend = Mathf.MoveToward(_locomotionBlend, 1f, delta * 10f);
+            _crawlAnimationPhase = Mathf.PosMod(
+                _crawlAnimationPhase + delta * (speed > 0.08f ? 5.8f : 1.0f),
+                Mathf.Tau);
+            float reach = Mathf.Sin(_crawlAnimationPhase);
+            float oppositeReach = Mathf.Sin(_crawlAnimationPhase + Mathf.Pi);
+            float pull = Mathf.Max(0f, Mathf.Cos(_crawlAnimationPhase));
+            float oppositePull = Mathf.Max(0f, Mathf.Cos(_crawlAnimationPhase + Mathf.Pi));
+
+            ApplyLimbRotation(_leftArmParts, 0.92f + reach * 0.28f, 0f, -0.08f);
+            ApplyLimbRotation(_rightArmParts, 0.92f + oppositeReach * 0.28f, 0f, 0.08f);
+            ApplyLimbRotation(_leftForearmParts, 0.55f + pull * 0.42f, 0f, 0f);
+            ApplyLimbRotation(_rightForearmParts, 0.55f + oppositePull * 0.42f, 0f, 0f);
+            ApplyLimbRotation(_leftLegParts, 0.72f + oppositeReach * 0.16f, 0f, -0.04f);
+            ApplyLimbRotation(_rightLegParts, 0.72f + reach * 0.16f, 0f, 0.04f);
+            ApplyLimbRotation(_leftLowerLegParts, -0.30f - oppositePull * 0.30f, 0f, 0f);
+            ApplyLimbRotation(_rightLowerLegParts, -0.30f - pull * 0.30f, 0f, 0f);
             UpdateLocomotionBodyPose(0f, 0f, 0f, delta);
             return;
         }
@@ -1318,8 +1327,12 @@ public bool IsMounted =>
         if (_playerUpperBodyPivot != null && IsInstanceValid(_playerUpperBodyPivot))
         {
             float slideForwardBend = _isSliding ? -0.28f : 0f;
+            float crawlForwardBend = _isCrawling ? -0.38f : 0f;
             Vector3 targetUpperRotation = _upperBodyBaseRotation +
-                new Vector3(-0.816f * _sneakBlend + forwardLean + slideForwardBend, 0f, sideLean);
+                new Vector3(
+                    -0.816f * _sneakBlend + forwardLean + slideForwardBend + crawlForwardBend,
+                    0f,
+                    sideLean);
             float blend = 1f - Mathf.Exp(-delta * 12f);
             _playerUpperBodyPivot.Rotation = new Vector3(
                 Mathf.LerpAngle(_playerUpperBodyPivot.Rotation.X, targetUpperRotation.X, blend),
@@ -2458,7 +2471,7 @@ public bool IsMounted =>
     }
 }
 
-    private bool HasStandingClearance()
+    private bool HasClearanceForHeight(float requestedHeight)
     {
         if (_playerCollision == null || _playerCylinder == null)
             return true;
@@ -2467,27 +2480,27 @@ public bool IsMounted =>
         if (space == null)
             return true;
 
-        // Leave a small tolerance at both ends of the standing cylinder.
-        // Without this, the query's margin can report the supporting floor as
-        // an obstruction and trap the player in the crouched state.
-        const float clearanceTolerance = 0.06f;
-        var standingShape = new CylinderShape3D
+        // Keep a small gap at both ends of the probe. The bottom is lifted
+        // slightly above the floor so the supporting surface is not treated
+        // as an overhead obstruction.
+        const float clearanceTolerance = 0.04f;
+        float currentHeight = _playerCylinder.Height;
+        var probeShape = new CylinderShape3D
         {
             Radius = _playerCylinder.Radius,
-            Height = Mathf.Max(0.1f, _standingCapsuleHeight - clearanceTolerance * 2f)
+            Height = Mathf.Max(0.1f, requestedHeight - clearanceTolerance * 2f)
         };
 
-        // Restore the standing centre from the current crouch/slide capsule.
-        // This keeps the feet fixed while testing the full standing height.
-        Transform3D standingTransform = _playerCollision.GlobalTransform;
-        float currentHeight = _playerCylinder.Height;
-        standingTransform.Origin += Vector3.Up *
-            ((_standingCapsuleHeight - currentHeight) * 0.5f + clearanceTolerance);
+        // Align the probe's bottom with the player's feet, regardless of
+        // whether the active collider is standing, sneaking, sliding or prone.
+        Transform3D probeTransform = _playerCollision.GlobalTransform;
+        probeTransform.Origin += Vector3.Up *
+            ((requestedHeight - currentHeight) * 0.5f + clearanceTolerance);
 
         var query = new PhysicsShapeQueryParameters3D
         {
-            Shape = standingShape,
-            Transform = standingTransform,
+            Shape = probeShape,
+            Transform = probeTransform,
             CollisionMask = CollisionMask,
             Exclude = new Godot.Collections.Array<Rid> { GetRid() },
             Margin = 0f
@@ -2495,6 +2508,12 @@ public bool IsMounted =>
 
         return space.IntersectShape(query, 8).Count == 0;
     }
+
+    private bool HasStandingClearance() =>
+        HasClearanceForHeight(_standingCapsuleHeight);
+
+    private bool HasCrawlClearance() =>
+        HasClearanceForHeight(1.125f);
 
     private void UpdateCrouchCollision()
     {
@@ -2506,7 +2525,7 @@ public bool IsMounted =>
             // Ordinary sneak is 15 pixels tall, leaving one pixel of headroom
             // after a slide ends inside a one-block tunnel. Sliding tucks
             // to 14 pixels for two pixels of clearance while moving.
-            float crouchHeight = _isSliding
+            float crouchHeight = (_isSliding || _isCrawling)
                 ? 0.875f
                 : Mathf.Min(0.9375f, _standingCapsuleHeight - 0.5f);
             crouchHeight = Mathf.Max(crouchHeight, _playerCylinder.Radius * 2f);
@@ -2738,7 +2757,7 @@ if (_isBreaking)
         return;
     }
 
-    if (Input.IsActionJustPressed("jump") && TryStartClimbing())
+    if (!_isCrawling && Input.IsActionJustPressed("jump") && TryStartClimbing())
     {
         // Do not process the same jump press as a wall-jump release on the
         // frame the player first grabs the wall.
@@ -2831,8 +2850,24 @@ if (_isBreaking)
     // CROUCH / SPRINT
     // ---------------------------------------------------------
 
+    bool jumpPressedForCrawl = false;
+    if (_isCrawling && Input.IsActionJustPressed("jump"))
+    {
+        // Jump is the crawl-exit command, not a jump impulse. Only stand if
+        // the full standing collision shape fits; otherwise remain prone.
+        jumpPressedForCrawl = true;
+        if (HasStandingClearance())
+        {
+            _isCrawling = false;
+            _isSliding = false;
+            _pilotSlideTime = 0f;
+        }
+    }
+
     bool wantsCrouch =
-        Input.IsActionPressed("crouch") || _toggleSneakActive;
+        _isCrawling ||
+        Input.IsActionPressed("crouch") ||
+        _toggleSneakActive;
 
     // Never expand the player's collision shape into a ceiling. Keep the
     // crouched pose until a full standing cylinder fits at the current spot.
@@ -2856,45 +2891,42 @@ if (_isBreaking)
         !_isCrouching &&
         direction.LengthSquared() > 0.0001f;
 
-    float moveSpeed;
-
-    if (_isCrouching)
-    {
-        moveSpeed = CrouchSpeed;
-    }
-    else if (_isSprinting)
-    {
-        moveSpeed = SprintSpeed;
-    }
-    else
-    {
-        moveSpeed = WalkSpeed;
-    }
+    float moveSpeed = _isCrawling
+        ? 1.35f
+        : (_isCrouching
+            ? CrouchSpeed
+            : (_isSprinting ? SprintSpeed : WalkSpeed));
 
     // ---------------------------------------------------------
     // HORIZONTAL MOVEMENT
     // ---------------------------------------------------------
 
-    // Press C while sprinting to start a slide.
-    // It keeps the sprint's momentum instead of immediately switching to
-    // the normal slow crouch speed.
-    // A slide can be initiated during a jump or fall as long as the
-    // player is carrying sprint-level momentum. This allows air-slides and
-    // lets the slide carry through the landing for bunny-hop movement.
-    if (Input.IsActionJustPressed("slide"))
-    {
+    // Press C while sprinting to start a slide. The slide carries momentum
+    // until it either ends normally or enters a one-block crawl passage.
+    if (!_isCrawling && Input.IsActionJustPressed("slide"))
         TryStartPilotSlide(ref velocity, direction);
-    }
 
     if (_isSliding)
     {
         _isCrouching = true;
         UpdateCrouchCollision();
-        ApplyPilotSlide(ref velocity, direction, dt);
 
-        // If the slide ended this frame, immediately restore standing
-        // height when Sneak is released and there is enough headroom.
-        if (!_isSliding)
+        // Detect the low passage while the short slide collider is already
+        // active. Entering crawl changes the pose/state, not the body height.
+        if (!HasCrawlClearance())
+        {
+            _isCrawling = true;
+            _isSliding = false;
+            _pilotSlideTime = 0f;
+            _isCrouching = true;
+            UpdateCrouchCollision();
+        }
+        else
+        {
+            ApplyPilotSlide(ref velocity, direction, dt);
+        }
+
+        if (!_isSliding && !_isCrawling)
         {
             _isCrouching =
                 Input.IsActionPressed("crouch") || _toggleSneakActive;
@@ -2903,10 +2935,18 @@ if (_isBreaking)
             UpdateCrouchCollision();
         }
     }
-    else
+
+    if (_isCrawling)
     {
-        // Titanfall-inspired momentum: build speed instead of snapping to it,
-        // and preserve more horizontal drift while airborne for readable arcs.
+        _isCrouching = true;
+        UpdateCrouchCollision();
+        moveSpeed = 1.35f;
+    }
+
+    if (!_isSliding)
+    {
+        // Preserve normal acceleration/friction while bringing slide momentum
+        // down smoothly to the slower crawl speed after entering the tunnel.
         Vector3 horizontalVelocity = new Vector3(velocity.X, 0f, velocity.Z);
         float acceleration = IsOnFloor() ? 26f : 8.5f;
         float friction = IsOnFloor() ? 22f : 1.6f;
@@ -2930,7 +2970,8 @@ if (_isBreaking)
     // JUMP
     // ---------------------------------------------------------
 
-    if (Input.IsActionJustPressed("jump") && !HandlePilotJump(ref velocity))
+    if (!jumpPressedForCrawl &&
+        Input.IsActionJustPressed("jump") && !HandlePilotJump(ref velocity))
     {
         if (IsOnFloor())
         {
@@ -3105,7 +3146,7 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 
     Vector3 horizontalVelocity = new Vector3(velocity.X, 0f, velocity.Z);
     if (_isFlying || _isInWater || IsMounted || _isClimbing ||
-        _isSliding || _playerCollision == null ||
+        _isSliding || _isCrawling || _playerCollision == null ||
         velocity.Y > 0.05f || horizontalVelocity.LengthSquared() < 0.0025f)
         return false;
 
