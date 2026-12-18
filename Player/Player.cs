@@ -814,9 +814,9 @@ public bool IsMounted =>
 
     private Vector3 GetFirstPersonCameraWorldPosition(float delta = 0f)
     {
-        // Eye heights are measured from the feet of the standing collider.
-        // They do not follow the animated head, so low ceilings cannot shove
-        // the camera back and forth as the body pose changes.
+        // Keep the camera aligned with the face horizontally, while deriving
+        // its height from the active stance so head pitch/lean cannot push it
+        // into a low ceiling or make it jump with the animated head.
         bool crouchedBelowOneBlock = _isCrouching &&
             !_isCrawling && !_isSliding && !HasCrawlClearance();
         float targetEyeHeight = _isCrawling || _isSliding || crouchedBelowOneBlock
@@ -843,9 +843,31 @@ public bool IsMounted =>
         }
 
         float feetOffset = _standingCollisionPosition.Y - _standingCapsuleHeight * 0.5f;
-        float forwardOffset = Mathf.Min(_playerHeadHalfDepth + 0.05f, 0.30f);
-        return ToGlobal(new Vector3(
-            0f, feetOffset + _firstPersonEyeHeight, -forwardOffset));
+        Vector3 localCameraPosition;
+
+        if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
+        {
+            // Use the animated face anchor for horizontal placement so the
+            // viewpoint stays in front of the head instead of inside the skull.
+            // The forward vector is taken from the player root (yaw only); the
+            // camera's vertical position remains controlled by stance clearance.
+            Vector3 faceAnchor = _playerHeadPivot.GlobalPosition;
+            Vector3 forward = -GlobalTransform.Basis.Z;
+            forward.Y = 0f;
+            if (forward.LengthSquared() > 0.0001f)
+                forward = forward.Normalized();
+
+            Vector3 faceFrontWorld = faceAnchor +
+                forward * (_playerHeadHalfDepth + 0.06f);
+            localCameraPosition = ToLocal(faceFrontWorld);
+        }
+        else
+        {
+            localCameraPosition = new Vector3(0f, 0f, -0.30f);
+        }
+
+        localCameraPosition.Y = feetOffset + _firstPersonEyeHeight;
+        return ToGlobal(localCameraPosition);
     }
 
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
@@ -888,22 +910,13 @@ public bool IsMounted =>
                                              Vector3.Down * (0.5f * _sneakBlend);
         }
 
-        if (_playerCamera != null)
+        if (_playerCamera != null && _cameraMode != 0)
         {
-            if (_cameraMode == 0)
-            {
-                // First-person camera tracks the selected stance height,
-                // never the animated head mesh.
-                SetFirstPersonCameraPosition(GetFirstPersonCameraWorldPosition(delta));
-            }
-            else
-            {
-                // Third-person camera lowers with the crouched character.
-                Vector3 cameraTarget = _defaultPlayerCameraPosition +
-                                       Vector3.Down * (0.5f * _sneakBlend);
-                _playerCamera.Position = _playerCamera.Position.Lerp(
-                    cameraTarget, Mathf.Clamp(delta * 10f, 0f, 1f));
-            }
+            // Third-person camera lowers with the crouched character.
+            Vector3 cameraTarget = _defaultPlayerCameraPosition +
+                                   Vector3.Down * (0.5f * _sneakBlend);
+            _playerCamera.Position = _playerCamera.Position.Lerp(
+                cameraTarget, Mathf.Clamp(delta * 10f, 0f, 1f));
         }
 
         Vector3 worldVelocity = new Vector3(Velocity.X, 0f, Velocity.Z);
@@ -2399,6 +2412,8 @@ public bool IsMounted =>
     _heldItemThrowTimer = Mathf.Max(0f, _heldItemThrowTimer - (float)delta);
     UpdateFirstPersonArms((float)delta);
     UpdatePlayerHeadLook();
+    if (_cameraMode == 0)
+        SetFirstPersonCameraPosition(GetFirstPersonCameraWorldPosition((float)delta));
     UpdateFirstPersonBodyLegFade((float)delta);
 
     if (_feedbackTimer > 0f)
@@ -3179,7 +3194,7 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 
     Vector3 horizontalVelocity = new Vector3(velocity.X, 0f, velocity.Z);
     if (_isFlying || _isInWater || IsMounted || _isClimbing ||
-        _isSliding || _isCrawling || _playerCollision == null ||
+        _isCrouching || _isSliding || _isCrawling || _playerCollision == null ||
         velocity.Y > 0.05f || horizontalVelocity.LengthSquared() < 0.0025f)
         return false;
 
@@ -3365,27 +3380,63 @@ private void UpdateTerrainStuck(float dt)
         return;
     }
 
-    ChunkManager world = ChunkManager.Instance;
-    if (world == null)
-        return;
-
-    Vector3 bodySample = GlobalPosition + Vector3.Up * 0.9f;
-    Vector3I cell = new Vector3I(
-        Mathf.FloorToInt(bodySample.X),
-        Mathf.FloorToInt(bodySample.Y),
-        Mathf.FloorToInt(bodySample.Z));
-    BlockState block = world.GetBlockAtWorld(cell);
-    BlockResource resource = BlockRegistry.Instance?.GetBlock(block.BlockId);
-    if (block.IsAir() || resource == null || !resource.IsSolid)
+    // Do not use upward recovery while entering or moving through a low
+    // passage. The old fixed-height voxel sample could see the ceiling above
+    // a crouched collider and incorrectly teleport the player upward.
+    bool lowStanceRequested =
+        _isCrouching || _isSliding || _isCrawling ||
+        Input.IsActionPressed("crouch") ||
+        Input.IsActionPressed("slide") ||
+        _toggleSneakActive;
+    if (lowStanceRequested)
     {
         _terrainDamageTimer = 0f;
         return;
     }
 
-    // A solid voxel through the centre of the body means the player has
-    // become embedded in terrain. Try lifting them in small increments;
-    // only move when the full collision shape has a clear destination.
+    if (_playerCollision == null || _playerCylinder == null)
+    {
+        _terrainDamageTimer = 0f;
+        return;
+    }
+
+    PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+    if (space == null)
+    {
+        _terrainDamageTimer = 0f;
+        return;
+    }
+
+    // Probe the actual active collider, trimmed slightly at the top, bottom,
+    // and sides. This avoids treating a supporting floor, a half-block's
+    // empty lower/upper half, or a nearby wall as being inside the player.
+    var embeddedProbe = new CylinderShape3D
+    {
+        Radius = Mathf.Max(0.08f, _playerCylinder.Radius - 0.08f),
+        Height = Mathf.Max(0.1f, _playerCylinder.Height - 0.12f)
+    };
+
+    var query = new PhysicsShapeQueryParameters3D
+    {
+        Shape = embeddedProbe,
+        Transform = _playerCollision.GlobalTransform,
+        CollisionMask = CollisionMask,
+        Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+        Margin = 0f
+    };
+
+    bool embeddedInTerrain = space.IntersectShape(query, 8).Count > 0;
+    if (!embeddedInTerrain)
+    {
+        _terrainDamageTimer = 0f;
+        return;
+    }
+
     _terrainDamageTimer += dt;
+
+    // Only standing players use the vertical recovery path above. At this
+    // point the central portion of the active standing collider is genuinely
+    // intersecting terrain, rather than merely occupying the same voxel cell.
     for (int step = 1; step <= 12; step++)
     {
         Transform3D candidate = GlobalTransform;
