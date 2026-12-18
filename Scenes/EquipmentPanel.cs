@@ -282,6 +282,7 @@ public partial class EquipmentPanel : Control
         }
 
         Node3D model = playerScene.Instantiate<Node3D>();
+        PlayerModelAppearance.ApplyMatte(model);
         _previewPivot.AddChild(model);
         model.Position = new Vector3(0f, -0.9f, 0f);
 
@@ -364,7 +365,8 @@ public partial class EquipmentPanel : Control
 
     private void BuildRightArmPreviewPivots(Node3D playerParts)
     {
-        Node3D rightBicep = playerParts.FindChild("right bicep", true, false) as Node3D;
+        Node3D rightBicep = (playerParts.FindChild("right bicep", true, false) ??
+                             playerParts.FindChild("right arm", true, false)) as Node3D;
         Node3D rightHand = playerParts.FindChild("right hand", true, false) as Node3D;
         if (rightBicep == null || rightHand == null)
             return;
