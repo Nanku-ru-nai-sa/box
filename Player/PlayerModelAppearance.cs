@@ -48,6 +48,5 @@ public static class PlayerModelAppearance
     {
         material.Metallic = 0f;
         material.Roughness = 1f;
-        material.Specular = 0f;
     }
 }
