@@ -424,9 +424,11 @@ public bool IsMounted =>
 
         // Keep references to the visible arm meshes for first-person view.
         _leftBicep =
-            _playerModelParts.FindChild("left bicep", true, false) as Node3D;
+            (_playerModelParts.FindChild("left bicep", true, false) ??
+             _playerModelParts.FindChild("left arm", true, false)) as Node3D;
         _rightBicep =
-            _playerModelParts.FindChild("right bicep", true, false) as Node3D;
+            (_playerModelParts.FindChild("right bicep", true, false) ??
+             _playerModelParts.FindChild("right arm", true, false)) as Node3D;
         _leftHand =
             _playerModelParts.FindChild("left hand", true, false) as Node3D;
         _rightHand =
@@ -449,9 +451,9 @@ public bool IsMounted =>
 
             string partName = part.Name.ToString().ToLowerInvariant();
 
-            if (partName.Contains("left") && partName.Contains("thigh"))
+            if ((partName.Contains("left") && partName.Contains("thigh")) || partName == "left leg")
                 leftUpperLegMeshes.Add(part);
-            else if (partName.Contains("right") && partName.Contains("thigh"))
+            else if ((partName.Contains("right") && partName.Contains("thigh")) || partName == "right leg")
                 rightUpperLegMeshes.Add(part);
             else if (partName == "lower left leg")
                 leftLowerLegMesh = part;
@@ -547,6 +549,7 @@ public bool IsMounted =>
             string partName = visual.Name.ToString().ToLowerInvariant();
             if (partName.Contains("body") ||
                 partName.Contains("thigh") ||
+                partName == "left leg" || partName == "right leg" ||
                 partName.Contains("upper leg") ||
                 partName.Contains("lower leg") ||
                 partName.Contains("knee"))
