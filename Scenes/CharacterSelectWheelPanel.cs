@@ -186,7 +186,7 @@ public partial class CharacterSelectWheelPanel : Control
             new Color(0.92f, 0.19f, 0.16f));
         _viewport.AddChild(_redCube);
 
-        _playerScene = GD.Load<PackedScene>("res://Assets/Models/Player/player.gltf");
+        _playerScene = GD.Load<PackedScene>("res://Assets/Models/Player/human.gltf");
 
         _selectedName = new BitmapFontLabel
         {
