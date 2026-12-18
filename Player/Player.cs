@@ -39,6 +39,8 @@ public partial class Player : CharacterBody3D
     private Vector3 _upperBodyBasePosition;
     private Vector3 _upperBodyBaseRotation;
     private float _sneakBlend = 0f;
+    private float _firstPersonEyeHeight = 1.5f;
+    private bool _firstPersonEyeHeightInitialized = false;
     private CylinderShape3D _playerCylinder;
     private float _standingCapsuleHeight = 1.8f;
     private Vector3 _standingCollisionPosition = Vector3.Zero;
@@ -769,9 +771,9 @@ public bool IsMounted =>
     private Vector3 _locomotionBaseModelRotation;
     private bool _locomotionBasePoseCaptured = false;
 
-    // Keep the first-person camera on the face, but stop it at nearby
-    // world geometry so crouching or leaning against a wall cannot put the
-    // camera through a block.
+    // Fade the torso/legs as the first-person camera looks down. The camera
+    // itself stays at a collision-safe stance height rather than tracking the
+    // animated head pivot.
     private void UpdateFirstPersonBodyLegFade(float delta)
     {
         if (_firstPersonBodyLegVisuals.Count == 0 || _playerCamera == null)
@@ -809,18 +811,38 @@ public bool IsMounted =>
         }
     }
 
-    private Vector3 GetFirstPersonCameraWorldPosition()
+    private Vector3 GetFirstPersonCameraWorldPosition(float delta = 0f)
     {
         // Eye heights are measured from the feet of the standing collider.
         // They do not follow the animated head, so low ceilings cannot shove
         // the camera back and forth as the body pose changes.
-        float eyeHeightAboveFeet = _isCrawling || _isSliding
+        float targetEyeHeight = _isCrawling || _isSliding
             ? 0.55f
             : (_isCrouching ? 1.10f : 1.50f);
 
+        if (!_firstPersonEyeHeightInitialized)
+        {
+            _firstPersonEyeHeight = targetEyeHeight;
+            _firstPersonEyeHeightInitialized = true;
+        }
+        else if (targetEyeHeight < _firstPersonEyeHeight)
+        {
+            // Lower immediately on entering a tight space so the camera never
+            // spends a frame above the available ceiling clearance.
+            _firstPersonEyeHeight = targetEyeHeight;
+        }
+        else if (delta > 0f)
+        {
+            // Rise smoothly only after the collision clearance check allowed
+            // the player to leave the prone/crouched stance.
+            _firstPersonEyeHeight = Mathf.MoveToward(
+                _firstPersonEyeHeight, targetEyeHeight, delta * 4.5f);
+        }
+
         float feetOffset = _standingCollisionPosition.Y - _standingCapsuleHeight * 0.5f;
         float forwardOffset = Mathf.Min(_playerHeadHalfDepth + 0.05f, 0.30f);
-        return ToGlobal(new Vector3(0f, feetOffset + eyeHeightAboveFeet, -forwardOffset));
+        return ToGlobal(new Vector3(
+            0f, feetOffset + _firstPersonEyeHeight, -forwardOffset));
     }
 
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
@@ -869,7 +891,7 @@ public bool IsMounted =>
             {
                 // First-person camera tracks the selected stance height,
                 // never the animated head mesh.
-                SetFirstPersonCameraPosition(GetFirstPersonCameraWorldPosition());
+                SetFirstPersonCameraPosition(GetFirstPersonCameraWorldPosition(delta));
             }
             else
             {
