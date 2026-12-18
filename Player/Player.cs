@@ -878,9 +878,9 @@ public bool IsMounted =>
             : Mathf.MoveToward(
                 _sneakBlend, (_isCrouching || _isSliding) ? 1f : 0f, delta * 8f);
 
-        // Apply the sneak offset before sampling the face transform. This
-        // keeps first-person camera placement locked to the lowered head in
-        // the same frame, rather than trailing one frame behind the body.
+        // Apply the sneak offset before updating the stance camera. The
+        // first-person viewpoint now follows the collision-safe eye height,
+        // while the visible head continues its separate animation.
         if (_playerUpperBodyPivot != null &&
             IsInstanceValid(_playerUpperBodyPivot))
         {
