@@ -261,7 +261,7 @@ public partial class EquipmentPanel : Control
         previewEnvironment.BackgroundMode = Godot.Environment.BGMode.Canvas;
         previewEnvironment.AmbientLightSource = Godot.Environment.AmbientSource.Color;
         previewEnvironment.AmbientLightColor = Colors.White;
-        previewEnvironment.AmbientLightEnergy = 0.85f;
+        previewEnvironment.AmbientLightEnergy = 0.65f;
 
         var worldEnvironment = new WorldEnvironment();
         worldEnvironment.Environment = previewEnvironment;
@@ -272,7 +272,7 @@ public partial class EquipmentPanel : Control
         viewport.AddChild(_previewPivot);
 
         PackedScene playerScene = GD.Load<PackedScene>(
-            "res://Assets/Models/Player/player.gltf"
+            "res://Assets/Models/Player/human.gltf"
         );
 
         if (playerScene == null)
@@ -282,6 +282,7 @@ public partial class EquipmentPanel : Control
         }
 
         Node3D model = playerScene.Instantiate<Node3D>();
+        PlayerModelAppearance.ApplyMatte(model);
         _previewPivot.AddChild(model);
         model.Position = new Vector3(0f, -0.9f, 0f);
 
@@ -313,7 +314,7 @@ public partial class EquipmentPanel : Control
 
         var light = new DirectionalLight3D();
         light.RotationDegrees = new Vector3(-25f, -25f, 0f);
-        light.LightEnergy = 1.5f;
+        light.LightEnergy = 1.0f;
         viewport.AddChild(light);
     }
 
@@ -364,7 +365,8 @@ public partial class EquipmentPanel : Control
 
     private void BuildRightArmPreviewPivots(Node3D playerParts)
     {
-        Node3D rightBicep = playerParts.FindChild("right bicep", true, false) as Node3D;
+        Node3D rightBicep = (playerParts.FindChild("right bicep", true, false) ??
+                             playerParts.FindChild("right arm", true, false)) as Node3D;
         Node3D rightHand = playerParts.FindChild("right hand", true, false) as Node3D;
         if (rightBicep == null || rightHand == null)
             return;

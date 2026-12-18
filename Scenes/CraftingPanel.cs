@@ -627,11 +627,53 @@ public partial class CraftingPanel : Control
                 needed[item] = needed.TryGetValue(item, out int n) ? n + 1 : 1;
         }
 
-        foreach (var kvp in needed)
-            if (_inventory.GetItemCount(kvp.Key) < kvp.Value) return false;
+        if (_inventory?.Slots == null)
+            return false;
 
-        foreach (var kvp in needed)
-            _inventory.RemoveItem(kvp.Key, kvp.Value);
+        // Reserve matching stacks before mutating anything. Category ingredients
+        // such as "any_bamboo" can be fulfilled by a mixture of bamboo item IDs,
+        // and one stack cannot be counted twice for two different ingredients.
+        var plannedConsumption = new Dictionary<int, int>();
+        foreach (var requirement in needed)
+        {
+            int remaining = requirement.Value;
+            int slotIndex = 0;
+
+            foreach (InventorySlot slot in _inventory.Slots)
+            {
+                if (slot != null && !slot.IsEmpty &&
+                    RecipeManager.MatchesIngredient(requirement.Key, slot.ItemId))
+                {
+                    int alreadyReserved = plannedConsumption.TryGetValue(slotIndex, out int reserved)
+                        ? reserved
+                        : 0;
+                    int available = slot.Count - alreadyReserved;
+                    int take = Mathf.Min(remaining, available);
+
+                    if (take > 0)
+                    {
+                        plannedConsumption[slotIndex] = alreadyReserved + take;
+                        remaining -= take;
+                        if (remaining == 0)
+                            break;
+                    }
+                }
+
+                slotIndex++;
+            }
+
+            if (remaining > 0)
+                return false;
+        }
+
+        // Every requirement has been satisfied. Apply the reserved removals.
+        foreach (var consumption in plannedConsumption)
+        {
+            InventorySlot slot = _inventory.Slots[consumption.Key];
+            slot.Count -= consumption.Value;
+            if (slot.Count <= 0)
+                slot.Clear();
+        }
 
         _inventory.OnInventoryChanged?.Invoke();
         return true;
