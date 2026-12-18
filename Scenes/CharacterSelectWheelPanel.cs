@@ -310,6 +310,7 @@ public partial class CharacterSelectWheelPanel : Control
             if (_playerScene != null)
             {
                 Node3D model = _playerScene.Instantiate<Node3D>();
+                PlayerModelAppearance.ApplyMatte(model);
                 model.Position = new Vector3(0f, -0.95f, 0f);
                 // The player model's authored front faces -Z; turn it toward
                 // the wheel camera, which views the carousel from +Z.
