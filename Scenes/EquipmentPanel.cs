@@ -272,7 +272,7 @@ public partial class EquipmentPanel : Control
         viewport.AddChild(_previewPivot);
 
         PackedScene playerScene = GD.Load<PackedScene>(
-            "res://Assets/Models/Player/player.gltf"
+            "res://Assets/Models/Player/human.gltf"
         );
 
         if (playerScene == null)
