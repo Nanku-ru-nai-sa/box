@@ -527,7 +527,7 @@ public partial class MainMenu : Control
         _activeCharacterPreviewContainer.AddChild(viewport);
 
         PackedScene playerScene = GD.Load<PackedScene>(
-            "res://Assets/Models/Player/player.gltf");
+            "res://Assets/Models/Player/human.gltf");
         if (playerScene == null)
         {
             GD.PrintErr("[MainMenu] Could not load player character preview.");
