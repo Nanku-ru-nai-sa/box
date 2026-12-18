@@ -5,7 +5,7 @@
   "shaped": true,
   "pattern": ["SS", "LL"],
   "key": {
-    "S": "stick",
+    "S": "oak_stick",
     "L": "oak_log"
   }
 }

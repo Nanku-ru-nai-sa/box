@@ -13,10 +13,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Globalization;
 
 public static class ToolCrafting
 {
-    // Builds a stable id like "tool_pickaxe_flint_stick" from the recipe.
+    // Builds a stable id like "tool_pickaxe_flint_oak_stick" from the recipe.
     public static string BuildToolItemId(
         ToolFamily primaryFamily,
         ToolFamily? secondaryFamily,
@@ -65,12 +66,16 @@ public static class ToolCrafting
 
         if (!ItemRegistry.Instance.ItemExists(itemId))
         {
-            // Head material drives the tool's combat/mining stats for now -
-            // simplest reasonable rule until Binding/Handle contribute their
-            // own weighted slice (see the original Tetra-style design notes).
+            // Head material defines base stats; every part contributes its own ability.
+            // Material quantity is included, so two flint units contribute Sharp +2.
             var headMat = materialsBySlot.TryGetValue(PartSlot.HeadA, out var headMatId)
                 ? MaterialStatsDb.Get(headMatId)
                 : null;
+            var aggregatedTraits = BuildAggregatedTraits(primaryFamily, secondaryFamily, materialsBySlot);
+            var traitEntries = aggregatedTraits.Select(kvp =>
+                kvp.Key + "=" + kvp.Value.ToString(CultureInfo.InvariantCulture)).ToArray();
+            string primaryTraitId = aggregatedTraits.Count > 0 ? aggregatedTraits.First().Key : "";
+            float primaryTraitMagnitude = aggregatedTraits.Count > 0 ? aggregatedTraits.First().Value : 0f;
 
             var item = new ItemResource
             {
@@ -88,6 +93,9 @@ public static class ToolCrafting
                 AttackSpeed = 1f, // placeholder - not derived from anything yet (no weight-class system built)
                 MiningPower = headMat?.MiningPower ?? 1,
                 CooldownSeconds = headMat?.CooldownSeconds ?? 1f,
+                ToolTraitId = primaryTraitId,
+                ToolTraitMagnitude = primaryTraitMagnitude,
+                ToolTraits = traitEntries,
                 HasDurability = true,
                 MaxDurability = durability,
                 Tags = BuildRecipeTags(primaryFamily, secondaryFamily, materialsBySlot),
@@ -99,6 +107,31 @@ public static class ToolCrafting
         }
 
         return (itemId, durability);
+    }
+
+    private static Dictionary<string, float> BuildAggregatedTraits(
+        ToolFamily primaryFamily,
+        ToolFamily? secondaryFamily,
+        Dictionary<PartSlot, string> materialsBySlot)
+    {
+        var totals = new Dictionary<string, float>(System.StringComparer.OrdinalIgnoreCase);
+        foreach (PartSlot slot in new[] { PartSlot.HeadA, PartSlot.HeadB, PartSlot.Handle, PartSlot.Binding })
+        {
+            if (!materialsBySlot.TryGetValue(slot, out string materialId)) continue;
+            ToolFamily familyForSlot = slot == PartSlot.HeadB && secondaryFamily.HasValue
+                ? secondaryFamily.Value : primaryFamily;
+            bool isHandleOrSwordGuard = slot == PartSlot.Handle ||
+                (primaryFamily == ToolFamily.Sword && slot == PartSlot.Binding);
+            MaterialStatEntryData stats = isHandleOrSwordGuard
+                ? MaterialStatsDb.GetHandle(materialId)
+                : MaterialStatsDb.Get(materialId);
+            if (stats == null || string.IsNullOrWhiteSpace(stats.TraitId) || stats.TraitMagnitude <= 0f)
+                continue;
+            int quantity = ToolCraftingRules.GetRequiredQuantity(familyForSlot, slot);
+            if (quantity <= 0) continue;
+            totals[stats.TraitId] = (totals.TryGetValue(stats.TraitId, out float current) ? current : 0f) + stats.TraitMagnitude * quantity;
+        }
+        return totals;
     }
 
     // =========================================================================
@@ -199,12 +232,12 @@ public static class ToolCrafting
         GD.Print($"ToolCrafting: rebuilt {rebuilt} persisted tool recipes.");
     }
 
-    // Composites a tool's icon from its part shape textures:
-    //   Head:   res://Assets/Textures/Items/tool/{family}/{material}_{family}_head.png (legacy _head.png fallback)
-    //   Handle: res://Assets/Textures/Items/tool/stick/{material}.png
-    // Draw order is handle first (sits behind), then head(s) on top.
-    // Returns null if none of the expected files exist yet (safe to leave
-    // unset - the UI just shows a blank icon slot until the art's in).
+    // Composite every crafted-tool icon from the part artwork:
+    //   Handle: tool/{family}/handle_{material}.png (with shared/legacy fallbacks)
+    //   Head:   tool/{family}/head_{material}.png
+    //   Guard:  tool/sword/guard_{material}.png (swords only)
+    // Layers are intentionally drawn in this order: handle, head(s), guard.
+    // The new 16x16 part sprites share an identical canvas, so they align pixel-perfectly.
     private static Texture2D BuildToolIcon(
         ToolFamily primaryFamily,
         ToolFamily? secondaryFamily,
@@ -212,80 +245,130 @@ public static class ToolCrafting
     {
         Image canvas = null;
 
-        void Blend(string path)
+        string NormalizePartMaterial(string raw)
         {
-            if (!ResourceLoader.Exists(path))
-            {
-                GD.PrintErr($"ToolCrafting: texture not found: {path}");
-                return;
-            }
+            string id = (raw ?? "").Trim().ToLowerInvariant();
+            if (id.EndsWith("_rod"))
+                id = id.Substring(0, id.Length - "_rod".Length);
+            else if (id.EndsWith("_stick"))
+                id = id.Substring(0, id.Length - "_stick".Length);
+            return id;
+        }
+
+        bool Blend(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path))
+                return false;
 
             var partTex = ResourceLoader.Load<Texture2D>(path);
-            if (partTex == null)
-            {
-                GD.PrintErr($"ToolCrafting: could not load texture: {path}");
-                return;
-            }
-
-            var partImg = partTex.GetImage();
+            var partImg = partTex?.GetImage();
             if (partImg == null)
             {
-                GD.PrintErr($"ToolCrafting: texture has no readable image: {path}");
-                return;
+                GD.PrintErr($"ToolCrafting: could not read tool-part texture: {path}");
+                return false;
             }
 
             if (canvas == null)
                 canvas = Image.CreateEmpty(partImg.GetWidth(), partImg.GetHeight(), false, Image.Format.Rgba8);
-
-            canvas.BlendRect(partImg, new Rect2I(Vector2I.Zero, partImg.GetSize()), Vector2I.Zero);
-        }
-
-        // Draw the handle FIRST so it sits behind the tool head.
-        if (materialsBySlot.TryGetValue(PartSlot.Handle, out var handleMat))
-        {
-            string id = handleMat.Trim();
-            string lowerId = id.ToLowerInvariant();
-
-            string[] handlePaths =
+            else if (canvas.GetSize() != partImg.GetSize())
             {
-                $"res://Assets/Textures/Items/stick/{id}.png",
-                $"res://Assets/Textures/Items/stick/{lowerId}.png",
-                $"res://Assets/Textures/Items/tool/stick/{id}.png",
-                $"res://Assets/Textures/Items/tool/stick/{lowerId}.png",
-                $"res://Assets/Textures/Items/{id}.png",
-                $"res://Assets/Textures/Items/{lowerId}.png"
-            };
-
-            bool loaded = false;
-            foreach (string handlePath in handlePaths)
-            {
-                if (!ResourceLoader.Exists(handlePath))
-                    continue;
-
-                Blend(handlePath);
-                loaded = true;
-                break;
+                GD.PrintErr($"ToolCrafting: tool-part texture size mismatch: {path}");
+                return false;
             }
 
-            if (!loaded)
-                GD.PrintErr($"ToolCrafting: no handle texture found for material ID '{handleMat}'. Checked Assets/Textures/Items/stick/ and compatibility paths.");
+            canvas.BlendRect(partImg, new Rect2I(Vector2I.Zero, partImg.GetSize()), Vector2I.Zero);
+            return true;
         }
 
-        // Draw the head(s) AFTER the handle so their pixels appear in front.
+        bool BlendFirst(IEnumerable<string> candidates, string partDescription)
+        {
+            foreach (string candidate in candidates)
+            {
+                if (Blend(candidate))
+                    return true;
+            }
+
+            GD.PrintErr($"ToolCrafting: no texture found for {partDescription}.");
+            return false;
+        }
+
+        string itemsRoot = "res://Assets/Textures/Items";
+        string familyName = primaryFamily.ToString().ToLowerInvariant();
+        string familyDir = $"{itemsRoot}/tool/{familyName}";
+
+        // 1) Handle — draw it first so all metal/stone parts sit in front.
+        if (materialsBySlot.TryGetValue(PartSlot.Handle, out var handleMat))
+        {
+            string materialName = NormalizePartMaterial(handleMat);
+            var handleCandidates = new List<string>
+            {
+                $"{familyDir}/handle_{materialName}.png",
+                $"{itemsRoot}/tool/handle_{materialName}.png",
+                $"{itemsRoot}/stick/{handleMat}.png",
+                $"{itemsRoot}/stick/{handleMat.ToLowerInvariant()}.png",
+                $"{itemsRoot}/stick/{materialName}.png",
+                $"{itemsRoot}/tool/stick/{handleMat}.png",
+                $"{itemsRoot}/tool/stick/{materialName}.png",
+                $"{itemsRoot}/{handleMat}.png",
+                $"{itemsRoot}/{materialName}.png"
+            };
+
+            // Legacy saved recipes used the generic "stick" material ID.
+            // Oak is the default wood handle for newly crafted basic Flint tools.
+            if (string.Equals(handleMat, "stick", System.StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(handleMat, "wood", System.StringComparison.OrdinalIgnoreCase))
+            {
+                handleCandidates.Insert(0, $"{familyDir}/handle_oak.png");
+                handleCandidates.Insert(1, $"{itemsRoot}/tool/handle_oak.png");
+                handleCandidates.Add($"{itemsRoot}/stick/oak_stick.png");
+            }
+
+            BlendFirst(handleCandidates, $"handle material '{handleMat}' for {familyName}");
+        }
+
+        // 2) Head A, then optional Head B. Each tool family has its own shape.
+        bool BlendHead(ToolFamily family, string materialId)
+        {
+            string partMaterial = NormalizePartMaterial(materialId);
+            string familyDirForHead = $"{itemsRoot}/tool/{family.ToString().ToLowerInvariant()}";
+            string familyNameForHead = family.ToString().ToLowerInvariant();
+
+            return BlendFirst(new[]
+            {
+                $"{familyDirForHead}/head_{partMaterial}.png",
+                $"{familyDirForHead}/{partMaterial}_{familyNameForHead}_head.png",
+                $"{familyDirForHead}/{partMaterial}_head.png",
+                // Scythes still use their older explicitly named head sprite.
+                $"{familyDirForHead}/{partMaterial}_scythe_head.png",
+                // Compatibility for families/materials that still have a single-piece icon.
+                $"{familyDirForHead}/{partMaterial}.png",
+                // Neutral Wood can temporarily use the family silhouette until
+                // its dedicated wooden head artwork is added.
+                $"{itemsRoot}/tool/chalk/{familyNameForHead}.png"
+            }, $"head material '{materialId}' for {familyNameForHead}");
+        }
+
         if (materialsBySlot.TryGetValue(PartSlot.HeadA, out var headAMat))
+            BlendHead(primaryFamily, headAMat);
+
+        if (secondaryFamily.HasValue &&
+            materialsBySlot.TryGetValue(PartSlot.HeadB, out var headBMat))
         {
-            string familyName = primaryFamily.ToString().ToLowerInvariant();
-            string familyHeadPath = $"res://Assets/Textures/Items/tool/{familyName}/{headAMat}_{familyName}_head.png";
-            string legacyHeadPath = $"res://Assets/Textures/Items/tool/{familyName}/{headAMat}_head.png";
-            Blend(ResourceLoader.Exists(familyHeadPath) ? familyHeadPath : legacyHeadPath);
+            BlendHead(secondaryFamily.Value, headBMat);
         }
 
-        if (secondaryFamily.HasValue && materialsBySlot.TryGetValue(PartSlot.HeadB, out var headBMat))
+        // 3) Sword guards are optional. When a Binding part is supplied,
+        // draw its guard over the handle and blade; otherwise leave the blade clean.
+        if (primaryFamily == ToolFamily.Sword &&
+            materialsBySlot.TryGetValue(PartSlot.Binding, out var suppliedGuard))
         {
-            string familyName = secondaryFamily.Value.ToString().ToLowerInvariant();
-            string familyHeadPath = $"res://Assets/Textures/Items/tool/{familyName}/{headBMat}_{familyName}_head.png";
-            string legacyHeadPath = $"res://Assets/Textures/Items/tool/{familyName}/{headBMat}_head.png";
-            Blend(ResourceLoader.Exists(familyHeadPath) ? familyHeadPath : legacyHeadPath);
+            string guardMaterial = NormalizePartMaterial(suppliedGuard);
+
+            BlendFirst(new[]
+            {
+                $"{familyDir}/guard_{guardMaterial}.png",
+                $"{itemsRoot}/tool/sword/guard_{guardMaterial}.png"
+            }, $"sword guard material '{suppliedGuard}'");
         }
 
         if (canvas != null)

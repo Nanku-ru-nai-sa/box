@@ -3,6 +3,9 @@
 // Everything else is unchanged from your original.
 
 using Godot;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
 
 [GlobalClass]
 public partial class ItemResource : Resource
@@ -45,6 +48,62 @@ public partial class ItemResource : Resource
     // per use, 1-8. CooldownSeconds: time between swings/uses.
     [Export] public int MiningPower { get; set; } = 1;
     [Export] public float CooldownSeconds { get; set; } = 1f;
+    // Material ability carried by a crafted tool (looting, sharp, unbreaking, silk, speed).
+    [Export] public string ToolTraitId { get; set; } = "";
+    [Export] public float ToolTraitMagnitude { get; set; } = 0f;
+    // Crafted tools can inherit separate abilities from their head, handle, and guard.
+    // Entries use the stable format "traitId=magnitude"; legacy single-trait fields remain supported.
+    [Export] public string[] ToolTraits { get; set; } = Array.Empty<string>();
+
+    public float GetToolTraitMagnitude(string traitId)
+    {
+        if (string.IsNullOrWhiteSpace(traitId)) return 0f;
+        float total = 0f;
+        bool found = false;
+        if (ToolTraits != null)
+        {
+            foreach (string entry in ToolTraits)
+            {
+                if (string.IsNullOrWhiteSpace(entry)) continue;
+                int separator = entry.IndexOf('=');
+                if (separator <= 0 || !TraitIdsMatch(entry.Substring(0, separator), traitId)) continue;
+                if (float.TryParse(entry.Substring(separator + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out float value))
+                {
+                    total += Mathf.Max(0f, value);
+                    found = true;
+                }
+            }
+        }
+        if (found) return total;
+        return TraitIdsMatch(ToolTraitId, traitId) ? Mathf.Max(0f, ToolTraitMagnitude) : 0f;
+    }
+
+    public string[] GetToolTraitIds()
+    {
+        var ids = new List<string>();
+        if (ToolTraits != null)
+        {
+            foreach (string entry in ToolTraits)
+            {
+                if (string.IsNullOrWhiteSpace(entry)) continue;
+                int separator = entry.IndexOf('=');
+                string id = separator > 0 ? entry.Substring(0, separator) : entry;
+                if (!string.IsNullOrWhiteSpace(id) && !ids.Exists(existing => TraitIdsMatch(existing, id)))
+                    ids.Add(id);
+            }
+        }
+        if (ids.Count == 0 && !string.IsNullOrWhiteSpace(ToolTraitId))
+            ids.Add(ToolTraitId);
+        return ids.ToArray();
+    }
+
+    private static bool TraitIdsMatch(string a, string b)
+    {
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+        // Keep saves and older item definitions using "looting" compatible with the current "looter" name.
+        return (string.Equals(a, "looter", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "looting", StringComparison.OrdinalIgnoreCase)) &&
+               (string.Equals(b, "looter", StringComparison.OrdinalIgnoreCase) || string.Equals(b, "looting", StringComparison.OrdinalIgnoreCase));
+    }
     [Export] public bool HasDurability { get; set; } = false;
     [Export] public bool CanIgnite { get; set; } = false;
     [Export] public int MaxDurability { get; set; } = 0;

@@ -86,9 +86,10 @@ public partial class KilnPanel : Control
         CreateSlot(2, new Vector2(199, 75), "Output");
         BuildSlotTooltip();
 
-        var arrow = AddLabel("→", new Vector2(111, 72), 22);
-        arrow.Size = new Vector2(45, 40);
-        arrow.HorizontalAlignment = HorizontalAlignment.Center;
+        var arrow = UiAtlasTextures.CreateArrow(UiArrowDirection.Right, 2);
+        arrow.Position = new Vector2(111f + (45f - arrow.Size.X) * 0.5f,
+                                     72f + (40f - arrow.Size.Y) * 0.5f);
+        AddChild(arrow);
 
         _progress = new ProgressBar();
         _progress.Position = new Vector2(19, 236);

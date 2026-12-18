@@ -1,6 +1,6 @@
 {
   "id": "birch_sticks_from_log",
-  "result": "stick",
+  "result": "birch_stick",
   "count": 16,
   "shaped": false,
   "ingredients": ["birch_log", "birch_log"]

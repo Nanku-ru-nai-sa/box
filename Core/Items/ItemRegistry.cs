@@ -13,7 +13,7 @@
 //      including brand new ones, is always at least name+tooltip-ready,
 //      even before a dedicated item icon exists for it).
 //   2. Anything else with an icon in Assets/Textures/Items/ but no
-//      matching block (stick, ores, food, crafting materials, etc.) gets
+//      matching block (typed wood sticks, ores, food, crafting materials, etc.) gets
 //      registered too, just not placeable.
 
 using Godot;
@@ -119,16 +119,26 @@ public partial class ItemRegistry : Node
             var item = new ItemResource();
             item.ItemId        = id;
             item.DisplayName   = PrettifyId(id);
+            string stickIconPath = $"res://Assets/Textures/Items/stick/{id}.png";
             string rootIconPath = $"res://Assets/Textures/Items/{id}.png";
             string seedIconPath = $"res://Assets/Textures/Items/seeds/{id}.png";
-            if (ResourceLoader.Exists(rootIconPath))
+            if (ResourceLoader.Exists(stickIconPath))
+                item.Icon = ResourceLoader.Load<Texture2D>(stickIconPath);
+            else if (ResourceLoader.Exists(rootIconPath))
                 item.Icon = ResourceLoader.Load<Texture2D>(rootIconPath);
             else if (ResourceLoader.Exists(seedIconPath))
                 item.Icon = ResourceLoader.Load<Texture2D>(seedIconPath);
+            else
+            {
+                string nestedIconPath = FindItemTexturePath("res://Assets/Textures/Items", id);
+                if (!string.IsNullOrEmpty(nestedIconPath))
+                    item.Icon = ResourceLoader.Load<Texture2D>(nestedIconPath);
+            }
             item.IsStackable   = true;
             item.MaxStackSize  = 100;
             item.PlacesBlockId = ""; // no matching block - not placeable, just a held/crafting item
-            if (id == "stick") item.FuelBurnSeconds = 5f;
+            if (id == "oak_stick" || id == "birch_stick" || id == "pine_stick")
+                item.FuelBurnSeconds = 5f;
             _items[id] = item;
         }
 
@@ -150,6 +160,7 @@ public partial class ItemRegistry : Node
         // Fixes: crafted tools showing no icon/stats after restarting the game.
         ToolCrafting.LoadPersistedRecipes();
         RegisterBasicFlintTools();
+        RegisterEarlyWeapons();
         RegisterPilotHelmet();
         RegisterChiselItem();
         RegisterCoalOreCreativeItems();
@@ -160,7 +171,7 @@ public partial class ItemRegistry : Node
         RegisterFireStarterItems();
     }
 
-    // Make the basic flint-and-stick versions available to the normal
+    // Make the basic flint-and-oak-stick versions available to the normal
     // crafting grid as well as the Tool Bench. Their ids match the dynamic
     // ids used by ToolCrafting, so crafted items remain fully compatible.
     private void RegisterBasicFlintTools()
@@ -174,12 +185,58 @@ public partial class ItemRegistry : Node
             var materials = new Dictionary<PartSlot, string>
             {
                 [PartSlot.HeadA] = "flint",
-                [PartSlot.Handle] = "stick"
+                [PartSlot.Handle] = "oak_stick"
             };
             ToolCrafting.CraftTool(family, null, materials);
         }
     }
 
+
+    private void RegisterEarlyWeapons()
+    {
+        RegisterEarlyWeapon(
+            "sharp_stick", "Sharp Stick", "Dagger", 32, "", 0f,
+            "A simple pointed wooden weapon.");
+        RegisterEarlyWeapon(
+            "sharp_bamboo", "Sharp Bamboo", "Dagger", 64, "looter", 0.25f,
+            "A light bamboo blade. Occasionally increases mob drops.");
+        RegisterEarlyWeapon(
+            "bone_club", "Bone Club", "Club", 100, "unbreaking", 0.25f,
+            "A sturdy club. Has a chance to avoid durability loss.");
+    }
+
+    private void RegisterEarlyWeapon(
+        string id,
+        string displayName,
+        string toolType,
+        int durability,
+        string traitId,
+        float traitMagnitude,
+        string description)
+    {
+        if (!_items.TryGetValue(id, out ItemResource item))
+            item = new ItemResource();
+
+        item.ItemId = id;
+        item.DisplayName = displayName;
+        item.Description = description;
+        item.IsEquippable = true;
+        item.EquipSlot = "hand";
+        item.IsStackable = false;
+        item.MaxStackSize = 1;
+        item.ToolType = toolType;
+        item.AttackDamage = 1f;
+        item.HasDurability = true;
+        item.MaxDurability = durability;
+        item.ToolTraitId = traitId;
+        item.ToolTraitMagnitude = traitMagnitude;
+
+        string iconPath = FindItemTexturePath("res://Assets/Textures/Items", id);
+        if (!string.IsNullOrEmpty(iconPath))
+            item.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
+        _items[id] = item;
+    }
 
     private void RegisterPilotHelmet()
     {
@@ -193,6 +250,9 @@ public partial class ItemRegistry : Node
         helmet.MaxStackSize = 1;
         helmet.GrantsWallClimb = true;
         helmet.GrantsDoubleJump = true;
+        string helmetIconPath = FindItemTexturePath("res://Assets/Textures/Items", helmet.ItemId);
+        if (!string.IsNullOrEmpty(helmetIconPath))
+            helmet.Icon = ResourceLoader.Load<Texture2D>(helmetIconPath);
         _items[helmet.ItemId] = helmet;
     }
 
@@ -354,7 +414,52 @@ public partial class ItemRegistry : Node
         item.IsStackable = stackable;
         item.MaxStackSize = stackable ? 64 : 1;
         if (id == "scythe" || id == "hoe") item.ToolType = "Scythe";
+
+        string iconId = id switch
+        {
+            "wheat_seed" => "wheat_seeds",
+            "corn_seed" => "corn_seeds",
+            "tomato_seed" => "tomato_seeds",
+            _ => id
+        };
+        string iconPath = FindItemTexturePath("res://Assets/Textures/Items", iconId);
+        if (!string.IsNullOrEmpty(iconPath))
+            item.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
         _items[id] = item;
+    }
+
+    private static string FindItemTexturePath(string folderPath, string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || string.IsNullOrWhiteSpace(itemId))
+            return "";
+
+        using var dir = DirAccess.Open(folderPath);
+        if (dir == null)
+            return "";
+
+        foreach (string fileName in dir.GetFiles())
+        {
+            if (!fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string baseName = fileName.Substring(0, fileName.Length - 4);
+            if (string.Equals(baseName, itemId, StringComparison.OrdinalIgnoreCase))
+            {
+                string path = $"{folderPath}/{fileName}";
+                if (ResourceLoader.Exists(path))
+                    return path;
+            }
+        }
+
+        foreach (string child in dir.GetDirectories())
+        {
+            string nested = FindItemTexturePath($"{folderPath}/{child}", itemId);
+            if (!string.IsNullOrEmpty(nested))
+                return nested;
+        }
+
+        return "";
     }
 
     // "tool_bench" -> "Tool Bench", "diamond_ore" -> "Diamond Ore". Only
@@ -370,8 +475,31 @@ public partial class ItemRegistry : Node
 
     public ItemResource GetItem(string itemId)
     {
+        if (string.IsNullOrEmpty(itemId))
+            return null;
+
         if (_items.TryGetValue(itemId, out ItemResource item))
             return item;
+
+        // Silk drops encode the complete BlockState in their item ID so
+        // they can survive inventory saves without a separate slot payload.
+        if (SilkBlockItem.TryDecode(itemId, out BlockState savedBlock))
+        {
+            BlockResource block = BlockRegistry.Instance?.GetBlock(savedBlock.BlockId);
+            var silkItem = new ItemResource
+            {
+                ItemId = itemId,
+                DisplayName = $"{block?.DisplayName ?? savedBlock.BlockId} (Silk)",
+                Description = "A block preserved with its current shape and features.",
+                Icon = block?.TextureSide ?? block?.TextureTop,
+                PlacesBlockId = savedBlock.BlockId,
+                IsStackable = false,
+                MaxStackSize = 1
+            };
+            _items[itemId] = silkItem;
+            return silkItem;
+        }
+
         GD.PrintErr($"ItemRegistry: Item not found: {itemId}");
         return null;
     }

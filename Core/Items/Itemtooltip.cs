@@ -128,14 +128,34 @@ public partial class ItemTooltip : Control
         _damageRow.FontColor = displayInfoColor;
         _durabilityRow.FontColor = displayInfoColor;
         _descriptionRow.FontColor = displayInfoColor;
+        // Tools show ability names only beneath their title, not descriptions.
+        bool isTool = ToolDefinition.IsTool(item.ItemId);
         string descriptionText = isSpecial
             ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description)
             : "";
+        if (isTool)
+        {
+            var abilityNames = new List<string>();
+            foreach (string traitId in item.GetToolTraitIds())
+            {
+                string abilityName = traitId.ToLowerInvariant() switch
+                {
+                    "looter" or "looting" => "Looter",
+                    "sharp" => "Sharp",
+                    "unbreaking" => "Unbreaking",
+                    "silk" => "Silk",
+                    "speed" => "Speed",
+                    _ => ""
+                };
+                if (!string.IsNullOrEmpty(abilityName) && !abilityNames.Contains(abilityName))
+                    abilityNames.Add(abilityName);
+            }
+            descriptionText = string.Join(", ", abilityNames);
+        }
         SetDescriptionText(descriptionText);
 
         // Only tools show mining/cooldown/damage rows - a raw material
         // (like flint sitting in a socket) just shows its name.
-        bool isTool = ToolDefinition.IsTool(item.ItemId);
 
         _miningRow.Visible   = isTool;
         _cooldownRow.Visible = isTool;
@@ -147,8 +167,11 @@ public partial class ItemTooltip : Control
             // mining cooldown is the shared continuous-mining interval;
             // combat damage includes the tool family's base damage and the
             // crafted material's damage modifier.
+            float effectiveCooldown = ToolDefinition.MiningSwingInterval;
+            effectiveCooldown /= 1f + item.GetToolTraitMagnitude("speed");
+
             _miningRow.Text   = $"{ "Pixels".PadRight(8)}: {Mathf.Max(1, item.MiningPower)}";
-            _cooldownRow.Text = $"{ "Cooldown".PadRight(8)}: {ToolDefinition.MiningSwingInterval:0.00}s";
+            _cooldownRow.Text = $"{ "Cooldown".PadRight(8)}: {effectiveCooldown:0.00}s";
             _damageRow.Text   = $"{ "Damage".PadRight(8)}: {ToolDefinition.GetCombatDamage(item.ItemId):0.0}";
         }
 
@@ -199,11 +222,31 @@ public partial class ItemTooltip : Control
             return tomatoRed;
         }
 
-        if (item.Icon == null)
-            return new Color(0.4f, 0.85f, 0.95f);
-
         if (ItemTitleColorCache.TryGetValue(item.ItemId ?? "", out Color cached))
             return cached;
+
+        if (item.Icon == null)
+        {
+            // A few virtual/system items have no dedicated PNG. Give them
+            // a stable per-item tint rather than making every one cyan.
+            unchecked
+            {
+                uint hash = 2166136261u;
+                string id = item.ItemId ?? item.DisplayName ?? "item";
+                foreach (char ch in id)
+                {
+                    hash ^= char.ToLowerInvariant(ch);
+                    hash *= 16777619u;
+                }
+
+                float r = 0.58f + ((hash & 0xFF) / 255f) * 0.30f;
+                float g = 0.58f + (((hash >> 8) & 0xFF) / 255f) * 0.30f;
+                float b = 0.58f + (((hash >> 16) & 0xFF) / 255f) * 0.30f;
+                Color fallback = new Color(r, g, b);
+                ItemTitleColorCache[item.ItemId ?? ""] = fallback;
+                return fallback;
+            }
+        }
 
         Color result = new Color(0.4f, 0.85f, 0.95f);
         Image image = item.Icon.GetImage();

@@ -547,7 +547,7 @@ private void RefreshContainerSlotVisuals()
 
         SetPixelIcon(
             panel.GetChild<TextureRect>(0),
-            slot.IsEmpty ? null : GetItemIcon(slot.ItemId)
+            slot.IsEmpty ? null : GetItemIcon(slot.ItemId, slot.Count)
         );
 
         _containerSlotLabels[i].Text =
@@ -1881,7 +1881,7 @@ private Control GetSlotControl(int slotIndex)
 
             SetPixelIcon(
                 _invSlotPanels[i].GetChild<TextureRect>(0),
-                s.IsEmpty ? null : GetItemIcon(s.ItemId)
+                s.IsEmpty ? null : GetItemIcon(s.ItemId, s.Count)
             );
 
             _invSlotLabels[i].Text =
@@ -1900,7 +1900,7 @@ private Control GetSlotControl(int slotIndex)
             var icon =
                 s.IsEmpty
                     ? null
-                    : GetItemIcon(s.ItemId);
+                    : GetItemIcon(s.ItemId, s.Count);
 
             SetPixelIcon(_hotbarSlots[i].GetChild<TextureRect>(0), icon);
             SetPixelIcon(_invHotbarSlots[i].GetChild<TextureRect>(0), icon);
@@ -1992,7 +1992,7 @@ private Control GetSlotControl(int slotIndex)
 
         SetPixelIcon(
             _cursorTex,
-            GetItemIcon(_heldSlot.ItemId)
+            GetItemIcon(_heldSlot.ItemId, _heldSlot.Count)
         );
 
         _cursorLabel.Text =

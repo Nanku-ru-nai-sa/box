@@ -1,6 +1,6 @@
 {
   "id": "flint_axe",
-  "result": "tool_axe_flint_stick",
+  "result": "tool_axe_flint_oak_stick",
   "count": 1,
   "shaped": true,
   "pattern": [
@@ -9,6 +9,6 @@
   ],
   "key": {
     "F": "flint",
-    "S": "stick"
+    "S": "oak_stick"
   }
 }

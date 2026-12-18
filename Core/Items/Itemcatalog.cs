@@ -45,6 +45,25 @@ public static List<string> GetAllItemIds()
     return _allItemIds;
 }
 
+// Stack-count artwork is stored beside the base item art as
+// <itemId>2.png, <itemId>3.png, etc. These are visual variants,
+// not separate items in Creative.
+private static bool IsNumberedTextureVariant(string folderPath, string id)
+{
+    int baseLength = id.Length;
+    if (baseLength > 0 && id[baseLength - 1] == '+')
+        baseLength--;
+
+    while (baseLength > 0 && char.IsDigit(id[baseLength - 1]))
+        baseLength--;
+
+    if (baseLength == id.Length || baseLength == 0)
+        return false;
+
+    string baseId = id.Substring(0, baseLength);
+    return ResourceLoader.Exists($"{folderPath}{baseId}.png");
+}
+
 // Recursively scans Items/ and all of its subfolders.
 private static void ScanItemFolder(string folderPath)
 {
@@ -89,9 +108,22 @@ private static void ScanItemFolder(string folderPath)
                     fileName.Length - 4
                 );
 
+            // Tool part sprites are composition layers, not inventory items.
+            // The actual crafting materials (flint, copper, copper_rod, wood sticks)
+            // have their own item textures elsewhere in Items/.
+            bool isToolPartTexture =
+                id.StartsWith("head_", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("handle_", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("guard_", StringComparison.OrdinalIgnoreCase);
+
+            // Numeric artwork variants belong to the matching base item.
+            bool isStackTextureVariant = IsNumberedTextureVariant(folderPath, id);
+
             // The old chalk/hoe.png texture is retained only as a UI fallback;
             // do not expose a duplicate "hoe" item in Creative.
-            if (!string.Equals(id, "hoe", StringComparison.OrdinalIgnoreCase) &&
+            if (!isToolPartTexture &&
+                !isStackTextureVariant &&
+                !string.Equals(id, "hoe", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(id, "small_bamboo", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(id, "Copper_ore", StringComparison.OrdinalIgnoreCase))
                 _allItemIds.Add(id);

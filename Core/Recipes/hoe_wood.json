@@ -4,5 +4,5 @@
   "count": 1,
   "shaped": true,
   "pattern": ["PP ", " S ", " S "],
-  "key": { "P": "planks", "S": "stick" }
+  "key": { "P": "planks", "S": "oak_stick" }
 }

@@ -222,6 +222,7 @@ public partial class SettingsPanel : Panel
         fsBitmapFontLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
         var fsToggle = new CheckButton();
+        UiAtlasTextures.ApplySwitch(fsToggle);
         fsToggle.ButtonPressed = sm.Fullscreen;
 
         fsBitmapFontLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -244,6 +245,7 @@ public partial class SettingsPanel : Panel
         fontLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
         var fontToggle = new CheckButton();
+        UiAtlasTextures.ApplySwitch(fontToggle);
         fontToggle.ButtonPressed = sm.UseBitmapFont;
         fontToggle.TooltipText = "Turn off to use the standard, more readable font.";
 
@@ -266,6 +268,7 @@ public partial class SettingsPanel : Panel
         capitalsLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
         var capitalsToggle = new CheckButton();
+        UiAtlasTextures.ApplySwitch(capitalsToggle);
         capitalsToggle.ButtonPressed = sm.UseCapitalLetters;
         capitalsToggle.TooltipText = "Display UI text in capital letters.";
 
@@ -288,6 +291,7 @@ public partial class SettingsPanel : Panel
         colorTextLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
         var colorTextToggle = new CheckButton();
+        UiAtlasTextures.ApplySwitch(colorTextToggle);
         colorTextToggle.ButtonPressed = sm.UseColorText;
         colorTextToggle.TooltipText = "Use each hovered item's color for its tooltip and tool information.";
 
@@ -309,6 +313,7 @@ public partial class SettingsPanel : Panel
         statsBitmapFontLabel.CustomMinimumSize = new Vector2(180f, 0f);
 
         var statsToggle = new CheckButton();
+        UiAtlasTextures.ApplySwitch(statsToggle);
         statsToggle.ButtonPressed = sm.ShowPlayerStats;
 
         statsBitmapFontLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

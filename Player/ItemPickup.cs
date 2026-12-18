@@ -27,6 +27,7 @@ public partial class ItemPickup : Node3D
     public Vector3? TossVelocity = null;
     public bool IsPlayerDropped = false;
     public bool ArmAsBomb = false;
+    public bool UseFullItemTexture = false;
 
 
     // ============================================================
@@ -170,6 +171,15 @@ public partial class ItemPickup : Node3D
         // Always use the dedicated stick-item art before checking Blocks/.
         // --------------------------------------------------------
 
+        // Silk blocks are real placeable block pickups with their exact
+        // BlockState encoded in ItemId; show them as a little cube in the world.
+        if (SilkBlockItem.TryDecode(ItemId, out BlockState silkState))
+        {
+            _isBlock = true;
+            BlockResource silkBlock = BlockRegistry.Instance?.GetBlock(silkState.BlockId);
+            sourceTexture = silkBlock?.TextureSide ?? silkBlock?.TextureTop;
+        }
+
         bool isBambooItem =
             ItemId == "bamboo" ||
             ItemId == "bamboo_stick" ||
@@ -178,7 +188,7 @@ public partial class ItemPickup : Node3D
         string bambooItemPath =
             $"{ItemTextureRoot}/stick/{ItemId}.png";
 
-        if (isBambooItem && ResourceLoader.Exists(bambooItemPath))
+        if (sourceTexture == null && isBambooItem && ResourceLoader.Exists(bambooItemPath))
         {
             _isBlock = false;
             sourceTexture = ResourceLoader.Load<Texture2D>(bambooItemPath);
@@ -189,7 +199,7 @@ public partial class ItemPickup : Node3D
         // 1. BLOCK
         // --------------------------------------------------------
 
-        else if (ResourceLoader.Exists(blockPath))
+        else if (sourceTexture == null && ResourceLoader.Exists(blockPath))
         {
             _isBlock = true;
 
@@ -211,7 +221,7 @@ public partial class ItemPickup : Node3D
         // This means item subfolders do not need to be listed.
         // --------------------------------------------------------
 
-        else
+        else if (sourceTexture == null)
         {
             string itemPath =
                 FindItemTexturePath(
@@ -238,7 +248,7 @@ public partial class ItemPickup : Node3D
             // 3. CELESTIAL FALLBACK
             // ----------------------------------------------------
 
-            else if (ResourceLoader.Exists(celestialPath))
+            else if (sourceTexture == null && ResourceLoader.Exists(celestialPath))
             {
                 _isBlock = false;
 
@@ -257,7 +267,7 @@ public partial class ItemPickup : Node3D
             // 4. NOTHING FOUND
             // ----------------------------------------------------
 
-            else
+            else if (sourceTexture == null)
             {
                 _isBlock = false;
                 sourceTexture = null;
@@ -337,8 +347,11 @@ public partial class ItemPickup : Node3D
         var mat =
             new StandardMaterial3D();
 
-        mat.AlbedoTexture =
-            croppedTexture;
+        // Ordinary drops retain their existing compact crop. Special throws
+        // such as a tomato can opt into the complete item sprite.
+        mat.AlbedoTexture = !_isBlock && UseFullItemTexture
+            ? sourceTexture
+            : croppedTexture;
 
         mat.TextureFilter =
             BaseMaterial3D.TextureFilterEnum.Nearest;
@@ -1021,6 +1034,21 @@ public partial class ItemPickup : Node3D
             GlobalPosition =
                 nextPos;
 
+            // A thrown tomato behaves like a snowball: it deals 1 damage to
+            // the first mob it reaches, then disappears. The flying visual
+            // remains the actual pixel-art tomato pickup texture.
+            if (ItemId == "tomato" && IsPlayerDropped && TossVelocity.HasValue)
+            {
+                foreach (Node node in GetTree().GetNodesInGroup("mobs"))
+                {
+                    if (node is not Mob mob || !GodotObject.IsInstanceValid(mob)) continue;
+                    if (mob.GlobalPosition.DistanceTo(GlobalPosition) > 0.65f) continue;
+                    Player thrower = GetTree().GetFirstNodeInGroup("player") as Player;
+                    mob.TakeDamage(1f, GlobalPosition, thrower);
+                    QueueFree();
+                    return;
+                }
+            }
 
             // ----------------------------------------------------
             // BLOCK ROLL

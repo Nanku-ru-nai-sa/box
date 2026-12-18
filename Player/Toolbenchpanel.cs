@@ -38,6 +38,16 @@ public partial class ToolBenchPanel : Control
     private InventorySlot[] _sockets = new InventorySlot[4];
     public static readonly string[] SocketLabels = { "Head A", "Head B", "Handle", "Binding" };
 
+    public static string GetSocketLabel(int index, ToolFamily? selectedFamily)
+    {
+        if (index == 3 && selectedFamily == ToolFamily.Sword)
+            return "Guard";
+
+        return index >= 0 && index < SocketLabels.Length
+            ? SocketLabels[index]
+            : "Part";
+    }
+
     public Action<int, MouseButton, bool> OnSlotClicked;
     public Action<MouseButton, bool> OnOutputClicked;
 
@@ -293,13 +303,11 @@ public partial class ToolBenchPanel : Control
         float outputRowY  = 253f;
         float gridBottom  = 2 * (SlotSz + SlotGap) + SlotSz; // bottom edge of bottom row
 
-        var arrow = new BitmapFontLabel();
-        arrow.Text                = "↓";
-        arrow.HorizontalAlignment = HorizontalAlignment.Center;
-        arrow.Position            = new Vector2(gridX, gridBottom + (outputRowY - gridBottom) / 2f - 8f);
-        arrow.CustomMinimumSize   = new Vector2(3 * SlotSz + 2 * SlotGap, 16f);
-        arrow.AddThemeFontSizeOverride("font_size", 14);
-        arrow.AddThemeColorOverride("font_color", new Color(0.7f, 0.7f, 0.7f));
+        float gridPx = 3 * SlotSz + 2 * SlotGap;
+        var arrow = UiAtlasTextures.CreateArrow(UiArrowDirection.Down, 2);
+        arrow.Position = new Vector2(
+            gridX + (gridPx - arrow.Size.X) * 0.5f,
+            gridBottom + (outputRowY - gridBottom - arrow.Size.Y) * 0.5f);
         _socketRow.AddChild(arrow);
 
         _outputSlot           = MakePartSlot(outSz);
@@ -431,7 +439,7 @@ public partial class ToolBenchPanel : Control
         if (_currentResult.Success)
         {
             var resultItem = ItemRegistry.Instance.GetItem(_currentResult.ItemId);
-            _outputTex.Texture = resultItem?.Icon; // composited in ToolCrafting.CraftTool - null if part art is missing
+            PixelIconLayout.Fit(_outputTex, resultItem?.Icon, new Vector2(SlotSz, SlotSz), 6f); // preserve the composite at whole-pixel scale
             _outputLabel.Text  = resultItem?.DisplayName ?? _currentResult.ItemId;
             _statusLabel.Text  = "";
 
@@ -444,7 +452,7 @@ public partial class ToolBenchPanel : Control
         }
         else
         {
-            _outputTex.Texture = null;
+            PixelIconLayout.Fit(_outputTex, null, new Vector2(SlotSz, SlotSz), 6f);
             _outputLabel.Text  = "";
             _statusLabel.Text  = GetFilledSockets().Count > 0 ? _currentResult.FailReason : "";
             _outputSlot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.3f, 0.3f, 0.35f)));
@@ -497,7 +505,10 @@ public partial class ToolBenchPanel : Control
     private void RefreshSocketVisual(int idx)
     {
         var slot = _sockets[idx];
-        _socketTex[idx].Texture = GetIcon(slot.IsEmpty ? "" : slot.ItemId);
+        PixelIconLayout.Fit(_socketTex[idx],
+            slot.IsEmpty ? null : GetIcon(slot.ItemId, slot.Count),
+            new Vector2(56f, 56f), 6f);
+        _socketTex[idx].Rotation = -Mathf.Pi / 4f;
         _socketCount[idx].Text  = (!slot.IsEmpty && slot.Count > 1) ? slot.Count.ToString() : "";
     }
 
@@ -577,7 +588,8 @@ public partial class ToolBenchPanel : Control
             // Use the new flint scythe head as a fallback until a dedicated chalk/scythe icon is added.
             if (!ResourceLoader.Exists(path) && fam == ToolFamily.Scythe)
                 path = "res://Assets/Textures/Items/tool/scythe/flint_scythe_head.png";
-            tex.Texture = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+            Texture2D familyIcon = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+            PixelIconLayout.Fit(tex, familyIcon, new Vector2(SlotSz, SlotSz), 6f);
             slot.AddChild(tex);
 
             slot.MouseEntered += () => slot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.7f, 0.7f, 0.75f)));
@@ -616,7 +628,9 @@ public partial class ToolBenchPanel : Control
             : "res://Assets/Textures/Items/tool/chalk/unknown.png";
         if (PrimaryFamily == ToolFamily.Scythe && !ResourceLoader.Exists(path))
             path = "res://Assets/Textures/Items/tool/scythe/flint_scythe_head.png";
-        _centerIconTex.Texture = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+        Texture2D icon = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+        PixelIconLayout.Fit(_centerIconTex, icon, new Vector2(SlotSz, SlotSz), 6f);
+        _centerIconTex.Rotation = -Mathf.Pi / 4f;
     }
 
     // =========================================================================
@@ -720,22 +734,36 @@ public partial class ToolBenchPanel : Control
     }
 
     private Dictionary<string, Texture2D> _iconCache = new();
-    private Texture2D GetIcon(string itemId)
+    private Texture2D GetIcon(string itemId, int stackCount = 1)
     {
         if (string.IsNullOrEmpty(itemId)) return null;
-        if (_iconCache.TryGetValue(itemId, out var cached)) return cached;
-        // Stick variants now live in Items/stick/. Check this folder FIRST:
-        // there is also an older Items/stick.png at the root, and checking the
-        // root first would hide the newer stick/stick.png texture.
-        string stickPath = $"res://Assets/Textures/Items/stick/{itemId}.png";
-        var tex = ResourceLoader.Exists(stickPath) ? ResourceLoader.Load<Texture2D>(stickPath) : null;
+
+        stackCount = Mathf.Max(1, stackCount);
+        string cacheKey = stackCount > 1
+            ? $"{itemId}#stack:{stackCount}"
+            : itemId;
+        if (_iconCache.TryGetValue(cacheKey, out var cached)) return cached;
+
+        // Stick variants now live in Items/stick/. Prefer that folder over
+        // root Items art, then apply matching count-specific artwork if present.
+        string path = $"res://Assets/Textures/Items/stick/{itemId}.png";
+        if (!ResourceLoader.Exists(path))
+            path = $"res://Assets/Textures/Items/{itemId}.png";
+
+        Texture2D tex = ResourceLoader.Exists(path)
+            ? StackIconResolver.Load(path, stackCount)
+            : null;
 
         if (tex == null)
         {
-            string path = $"res://Assets/Textures/Items/{itemId}.png";
-            tex = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+            Texture2D itemIcon = ItemRegistry.Instance?.GetItem(itemId)?.Icon;
+            if (itemIcon is AtlasTexture || string.IsNullOrEmpty(itemIcon?.ResourcePath))
+                tex = itemIcon;
+            else
+                tex = StackIconResolver.Load(itemIcon.ResourcePath, stackCount);
         }
-        _iconCache[itemId] = tex;
+
+        _iconCache[cacheKey] = tex;
         return tex;
     }
 }

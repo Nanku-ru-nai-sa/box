@@ -1,0 +1,13 @@
+{
+  "id": "sharp_stick_pine",
+  "result": "sharp_stick",
+  "count": 1,
+  "shaped": true,
+  "pattern": [
+    "S",
+    "S"
+  ],
+  "key": {
+    "S": "pine_stick"
+  }
+}

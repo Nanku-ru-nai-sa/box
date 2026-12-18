@@ -1,6 +1,6 @@
 {
-  "id": "stick_to_torch",
-  "input": "stick",
+  "id": "oak_stick_to_torch",
+  "input": "oak_stick",
   "result": "torch",
   "cook_time_seconds": 8.0
 }

@@ -28,6 +28,8 @@ public static class ToolDefinition
         Sword,
         Scythe,
         Hammer,
+        Dagger,
+        Club,
         // Future upgrades:
         // IronPickaxe, DiamondPickaxe, etc.
     }
@@ -92,6 +94,8 @@ public static class ToolDefinition
         { ToolType.Sword,   5 }, // sword is weak at breaking blocks
         { ToolType.Scythe,  4 },
         { ToolType.Hammer,  3 }, // heavier, hits harder - tune as needed
+        { ToolType.Dagger,  5 },
+        { ToolType.Club,    3 },
     };
 
     // Item ID → tool type, for hand-authored/static tool items.
@@ -165,6 +169,8 @@ public static class ToolDefinition
         float baseDamage = type switch
         {
             ToolType.Sword => 4f,
+            ToolType.Dagger => 2f,
+            ToolType.Club => 3f,
             ToolType.Pickaxe => 2f,
             ToolType.Shovel => 2f,
             ToolType.Scythe => 1f,
@@ -174,7 +180,8 @@ public static class ToolDefinition
         };
         var item = ItemRegistry.Instance?.GetItem(heldItemId);
         float materialModifier = item != null && item.AttackDamage > 0f ? item.AttackDamage : 1f;
-        return baseDamage * materialModifier;
+        float sharpBonus = item?.GetToolTraitMagnitude("sharp") ?? 0f;
+        return baseDamage * materialModifier + sharpBonus;
     }
 
     // What tool type does this block require?

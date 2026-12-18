@@ -1,0 +1,11 @@
+{
+  "materialId": "bamboo",
+  "durabilityPerUnit": 64,
+  "miningSpeedMod": 1,
+  "attackDamageMod": 1,
+  "tier": 0,
+  "miningPower": 1,
+  "cooldownSeconds": 0.4,
+  "traitId": "looter",
+  "traitMagnitude": 0.25
+}

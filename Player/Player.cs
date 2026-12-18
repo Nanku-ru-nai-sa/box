@@ -83,7 +83,34 @@ public partial class Player : CharacterBody3D
     private bool _isBreaking = false;
 
     private float _breakTimer = 0f;
-    private const float BreakInterval = ToolDefinition.MiningSwingInterval;
+
+    public float GetHeldToolTraitMagnitude(string traitId)
+    {
+        if (string.IsNullOrEmpty(traitId) || _inventory?.Slots == null)
+            return 0f;
+
+        InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (selected == null || selected.IsEmpty)
+            return 0f;
+
+        ItemResource item = ItemRegistry.Instance?.GetItem(selected.ItemId);
+        return item?.GetToolTraitMagnitude(traitId) ?? 0f;
+    }
+
+    private float GetCurrentMiningInterval()
+    {
+        ItemResource item = null;
+        if (_inventory?.Slots != null)
+        {
+            InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+            if (selected != null && !selected.IsEmpty)
+                item = ItemRegistry.Instance?.GetItem(selected.ItemId);
+        }
+
+        float speedMultiplier = 1f + (item?.GetToolTraitMagnitude("speed") ?? 0f);
+
+        return ToolDefinition.MiningSwingInterval / Mathf.Max(0.1f, speedMultiplier);
+    }
     private float _breakSwingTimer = 0f;
     private const float BreakSwingDuration = 0.36f;
     private bool _isDropping = false;
@@ -1345,74 +1372,54 @@ public bool IsMounted =>
 
     private Texture2D _unknownItemIconTex;
 
-    private Texture2D GetItemIcon(string itemId)
+    private Texture2D GetItemIcon(string itemId, int stackCount = 1)
     {
         if (string.IsNullOrEmpty(itemId))
             return null;
 
-        if (_iconCache.TryGetValue(itemId, out var cached))
+        stackCount = Mathf.Max(1, stackCount);
+        string cacheKey = stackCount > 1
+            ? $"{itemId}#stack:{stackCount}"
+            : itemId;
+
+        if (_iconCache.TryGetValue(cacheKey, out var cached))
             return cached;
 
-        // Bamboo item art must take priority over generic ItemResource icons.
-        // The three bamboo textures live in Assets/Textures/Items/stick/.
-        string stickTexturePath =
-            $"res://Assets/Textures/Items/stick/{itemId}.png";
-
-        Texture2D tex = ResourceLoader.Exists(stickTexturePath)
-            ? ResourceLoader.Load<Texture2D>(stickTexturePath)
-            : null;
-
-        var item = ItemRegistry.Instance?.GetItem(itemId);
-
-        if (tex == null)
+        string baseTexturePath = $"res://Assets/Textures/Items/stick/{itemId}.png";
+        if (!ResourceLoader.Exists(baseTexturePath))
         {
-            string itemTexturePath =
-                FindItemTexturePath(
+            baseTexturePath = FindItemTexturePath(
+                "res://Assets/Textures/Items",
+                itemId
+            );
+        }
+
+        // Seed item IDs are singular, while their icon files use the
+        // plural "_seeds" naming convention.
+        if (string.IsNullOrEmpty(baseTexturePath))
+        {
+            string seedTextureId = itemId switch
+            {
+                "wheat_seed" => "wheat_seeds",
+                "tomato_seed" => "tomato_seeds",
+                "corn_seed" => "corn_seeds",
+                _ => ""
+            };
+
+            if (!string.IsNullOrEmpty(seedTextureId))
+            {
+                baseTexturePath = FindItemTexturePath(
                     "res://Assets/Textures/Items",
-                    itemId
+                    seedTextureId
                 );
-
-            if (!string.IsNullOrEmpty(itemTexturePath) &&
-                ResourceLoader.Exists(itemTexturePath))
-            {
-                tex =
-                    ResourceLoader.Load<Texture2D>(
-                        itemTexturePath
-                    );
-            }
-
-            // Seed item IDs are singular, while their icon files use
-            // the plural "_seeds" naming convention.
-            if (tex == null)
-            {
-                string seedTextureId = itemId switch
-                {
-                    "wheat_seed" => "wheat_seeds",
-                    "tomato_seed" => "tomato_seeds",
-                    "corn_seed" => "corn_seeds",
-                    _ => ""
-                };
-
-                if (!string.IsNullOrEmpty(seedTextureId))
-                {
-                    string seedTexturePath = FindItemTexturePath(
-                        "res://Assets/Textures/Items",
-                        seedTextureId
-                    );
-
-                    if (!string.IsNullOrEmpty(seedTexturePath) &&
-                        ResourceLoader.Exists(seedTexturePath))
-                    {
-                        tex = ResourceLoader.Load<Texture2D>(seedTexturePath);
-                    }
-                }
             }
         }
 
-        // Saplings use the Plants texture folder rather than Items.
-        // Do not load the retired generic Plants/sapling.png here.
-        // Dedicated sapling item art is resolved by the recursive Items lookup
-        // above; if none exists, the normal item/unknown icon fallback applies.
+        Texture2D tex = !string.IsNullOrEmpty(baseTexturePath)
+            ? StackIconResolver.Load(baseTexturePath, stackCount)
+            : null;
+
+        var item = ItemRegistry.Instance?.GetItem(itemId);
 
         // Use a custom ItemResource icon only after dedicated item-art lookup.
         if (tex == null)
@@ -1429,13 +1436,10 @@ public bool IsMounted =>
                     );
             }
 
-            tex =
-                _unknownItemIconTex;
+            tex = _unknownItemIconTex;
         }
 
-        _iconCache[itemId] =
-            tex;
-
+        _iconCache[cacheKey] = tex;
         return tex;
     }
 
@@ -2593,9 +2597,10 @@ if (_isBreaking)
     {
         _breakTimer += dt;
 
-        if (_breakTimer >= BreakInterval)
+        float miningInterval = GetCurrentMiningInterval();
+        if (_breakTimer >= miningInterval)
         {
-            _breakTimer -= BreakInterval;
+            _breakTimer -= miningInterval;
             TryBreakBlock();
         }
     }

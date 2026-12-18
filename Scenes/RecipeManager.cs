@@ -135,7 +135,12 @@ public partial class RecipeManager : Node
             "flint_sword",
             "flint_scythe",
             "flint_hammer",
-            "gravel_to_flint"
+            "gravel_to_flint",
+            "sharp_stick",
+            "sharp_stick_birch",
+            "sharp_stick_pine",
+            "sharp_bamboo",
+            "bone_club"
         };
 
         bool changed = false;
@@ -300,6 +305,9 @@ public partial class RecipeManager : Node
                    itemId == "birch_planks" || itemId == "pine_planks" ||
                    itemId.EndsWith("_planks", StringComparison.Ordinal);
 
+        if (ingredient == "any_bamboo")
+            return itemId is "bamboo" or "small_bamboo" or "big_bamboo";
+
         return ingredient == itemId;
     }
 
@@ -311,6 +319,7 @@ public partial class RecipeManager : Node
         {
             "wood_log" => "Any Wood Log",
             "wood_planks" => "Any Wood Planks",
+            "any_bamboo" => "Any Bamboo",
             _ => ingredient.Replace('_', ' ')
         };
     }

@@ -264,13 +264,10 @@ public partial class CraftingPanel : Control
         float outputRowY  = 253f; // hotbar row, relative to _gridView's own offset
         float outX        = (PanelW - outSz) / 2f;
 
-        var arrow = new BitmapFontLabel();
-        arrow.Text                = "↓";
-        arrow.HorizontalAlignment = HorizontalAlignment.Center;
-        arrow.Position            = new Vector2(gridX, gridBottom + (outputRowY - gridBottom) / 2f - 8f);
-        arrow.CustomMinimumSize   = new Vector2(gridPx, 16f);
-        arrow.AddThemeFontSizeOverride("font_size", 14);
-        arrow.AddThemeColorOverride("font_color", new Color(0.7f, 0.7f, 0.7f));
+        var arrow = UiAtlasTextures.CreateArrow(UiArrowDirection.Down, 2);
+        arrow.Position = new Vector2(
+            gridX + (gridPx - arrow.Size.X) * 0.5f,
+            gridBottom + (outputRowY - gridBottom - arrow.Size.Y) * 0.5f);
         _gridView.AddChild(arrow);
 
         _outputSlot           = MakeCraftSlot(outSz);
@@ -589,7 +586,8 @@ public partial class CraftingPanel : Control
             btn.MouseFilter = MouseFilterEnum.Stop;
 
             var tex = MakeTexRect();
-            tex.Texture = GetIcon(recipe.ResultId);
+            PixelIconLayout.Fit(tex, GetIcon(recipe.ResultId, recipe.ResultCount),
+                new Vector2(SlotSz, SlotSz), 6f);
             btn.AddChild(tex);
 
             var lbl = MakeCountLbl();
@@ -652,7 +650,9 @@ public partial class CraftingPanel : Control
         {
             if (_gridSlotTex[i] == null) continue;
             var s = grid[i];
-            _gridSlotTex[i].Texture  = s.IsEmpty ? null : GetIcon(s.ItemId);
+            PixelIconLayout.Fit(_gridSlotTex[i],
+                s.IsEmpty ? null : GetIcon(s.ItemId, s.Count),
+                new Vector2(SlotSz, SlotSz), 6f);
             _gridSlotCount[i].Text   = (!s.IsEmpty && s.Count > 1) ? s.Count.ToString() : "";
         }
     }
@@ -677,7 +677,8 @@ public partial class CraftingPanel : Control
 
         if (_currentMatch != null)
         {
-            _outputTex.Texture   = GetIcon(_currentMatch.ResultId);
+            PixelIconLayout.Fit(_outputTex, GetIcon(_currentMatch.ResultId, _currentMatch.ResultCount),
+                new Vector2(SlotSz, SlotSz), 6f);
             _outputCount.Text    = _currentMatch.ResultCount > 1 ? _currentMatch.ResultCount.ToString() : "";
             var hs = new StyleBoxFlat();
             hs.BgColor         = new Color(0.15f, 0.22f, 0.15f, 0.95f);
@@ -688,7 +689,7 @@ public partial class CraftingPanel : Control
         }
         else
         {
-            _outputTex.Texture = null;
+            PixelIconLayout.Fit(_outputTex, null, new Vector2(SlotSz, SlotSz), 6f);
             _outputCount.Text  = "";
             _outputSlot.AddThemeStyleboxOverride("panel", MakeSlotStyle(new Color(0.3f, 0.3f, 0.35f)));
         }
@@ -745,7 +746,7 @@ public partial class CraftingPanel : Control
             var icon = new TextureRect();
             string iconId = ingredient.Key == "wood_log" ? "oak_log" :
                             ingredient.Key == "wood_planks" ? "oak_planks" : ingredient.Key;
-            icon.Texture = GetIcon(iconId);
+            PixelIconLayout.Fit(icon, GetIcon(iconId), new Vector2(SlotSz, SlotSz), 6f);
             icon.ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize;
             icon.StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered;
             icon.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
@@ -901,10 +902,12 @@ public partial class CraftingPanel : Control
 
     private Dictionary<string, Texture2D> _iconCache = new();
 
-    private Texture2D GetIcon(string itemId)
+    private Texture2D GetIcon(string itemId, int stackCount = 1)
     {
         if (string.IsNullOrEmpty(itemId)) return null;
-        if (_iconCache.TryGetValue(itemId, out var cached)) return cached;
+        stackCount = Mathf.Max(1, stackCount);
+        string cacheKey = stackCount > 1 ? $"{itemId}#stack:{stackCount}" : itemId;
+        if (_iconCache.TryGetValue(cacheKey, out var cached)) return cached;
 
         Texture2D tex = null;
 
@@ -920,7 +923,7 @@ public partial class CraftingPanel : Control
         foreach (string path in preferredPaths)
         {
             if (!ResourceLoader.Exists(path)) continue;
-            tex = ResourceLoader.Load<Texture2D>(path);
+            tex = StackIconResolver.Load(path, stackCount);
             if (tex != null) break;
         }
 
@@ -949,7 +952,7 @@ public partial class CraftingPanel : Control
         {
             string recursivePath = FindItemIconPath("res://Assets/Textures/Items/", itemId + ".png");
             if (!string.IsNullOrEmpty(recursivePath))
-                tex = ResourceLoader.Load<Texture2D>(recursivePath);
+                tex = StackIconResolver.Load(recursivePath, stackCount);
         }
 
         if (tex == null && itemId == "sapling")
@@ -959,7 +962,7 @@ public partial class CraftingPanel : Control
                 tex = ResourceLoader.Load<Texture2D>(saplingPath);
         }
 
-        _iconCache[itemId] = tex;
+        _iconCache[cacheKey] = tex;
         return tex;
     }
 

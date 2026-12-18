@@ -31,7 +31,6 @@ public static class ToolBenchCraftResolver
             return Fail("Needs a Head A.");
         if (!filled.ContainsKey(PartSlot.Handle))
             return Fail("Needs a Handle.");
-
         var materialsBySlot = new Dictionary<PartSlot, string>();
 
         foreach (var kvp in filled)
@@ -42,20 +41,23 @@ public static class ToolBenchCraftResolver
 
             // Handle variants are texture-defined in Items/stick/ and inherit
             // the base stick stats. Other slots still require a material JSON.
-            var materialStats = slot == PartSlot.Handle
-                ? MaterialStatsDb.GetHandle(materialId)
-                : MaterialStatsDb.Get(materialId);
-
-            if (materialStats == null)
-                return Fail($"{ToolBenchPanel.SocketLabels[SlotIndex(slot)]}: '{materialId}' isn't set up as a crafting material yet.");
-
             ToolFamily familyForSlot = (slot == PartSlot.HeadB && panel.SecondaryFamily.HasValue)
                 ? panel.SecondaryFamily.Value
                 : panel.PrimaryFamily.Value;
 
+            bool isHandleOrSwordGuard =
+                slot == PartSlot.Handle ||
+                (familyForSlot == ToolFamily.Sword && slot == PartSlot.Binding);
+            var materialStats = isHandleOrSwordGuard
+                ? MaterialStatsDb.GetHandle(materialId)
+                : MaterialStatsDb.Get(materialId);
+
+            if (materialStats == null)
+                return Fail($"{ToolBenchPanel.GetSocketLabel(SlotIndex(slot), panel.PrimaryFamily)}: '{materialId}' isn't set up as a crafting material yet.");
+
             int required = ToolCraftingRules.GetRequiredQuantity(familyForSlot, slot);
             if (invSlot.Count < required)
-                return Fail($"{ToolBenchPanel.SocketLabels[SlotIndex(slot)]} needs {required}, only have {invSlot.Count}.");
+                return Fail($"{ToolBenchPanel.GetSocketLabel(SlotIndex(slot), panel.PrimaryFamily)} needs {required}, only have {invSlot.Count}.");
 
             materialsBySlot[slot] = materialId;
         }
