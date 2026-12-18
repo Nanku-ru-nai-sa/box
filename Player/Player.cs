@@ -870,7 +870,7 @@ public bool IsMounted =>
             IsInstanceValid(_playerUpperBodyPivot))
         {
             _playerUpperBodyPivot.Position = _upperBodyBasePosition +
-                                             Vector3.Down * (0.5f * _sneakBlend);
+                                             Vector3.Down * (0.625f * _sneakBlend);
         }
 
         if (_playerCamera != null)
@@ -1306,7 +1306,7 @@ public bool IsMounted =>
         if (_playerModelRoot == null || !IsInstanceValid(_playerModelRoot))
             return;
 
-        float slideBodyDrop = _isSliding ? 0.28f : 0f;
+        float slideBodyDrop = _isSliding ? 0.45f : 0f;
         Vector3 targetPosition = _locomotionBaseModelPosition +
                                  new Vector3(0f, bob - slideBodyDrop, 0f);
         _playerModelRoot.Position = _playerModelRoot.Position.Lerp(
@@ -2503,16 +2503,12 @@ public bool IsMounted =>
 
         if (_isCrouching)
         {
-            // A powerslide tucks the player into a one-block-tall capsule.
-            // Ordinary sneak remains at its existing crouch height.
-            // Keep the slide just under one block (16 px) so the physics
-            // safe margin does not catch on a one-block-high opening.
-            // Leave deliberate headroom for the 1.5-block crawl spaces.
-            // The previous 1.3-block capsule sat too close to low voxel
-            // ceilings and could catch the physics safe margin while moving.
+            // Ordinary sneak fits comfortably below a 1.5-block ceiling.
+            // Slides use a shorter profile with real clearance below a 1-block
+            // ceiling, rather than relying on an almost exact 0.95-block fit.
             float crouchHeight = _isSliding
-                ? 0.95f
-                : Mathf.Min(1.15f, _standingCapsuleHeight - 0.5f);
+                ? 0.85f
+                : Mathf.Min(1.0f, _standingCapsuleHeight - 0.5f);
             crouchHeight = Mathf.Max(crouchHeight, _playerCylinder.Radius * 2f);
             _playerCylinder.Height = crouchHeight;
             float centerDrop = (_standingCapsuleHeight - crouchHeight) * 0.5f;
@@ -3098,12 +3094,14 @@ if (_isBreaking)
 
 private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 {
-    // A Minecraft-like step is a collision adjustment, not a jump:
-    // find the actual ledge height (up to half a block), move the player
-    // vertically by exactly that amount, then let MoveAndSlide handle
-    // the horizontal movement once as usual.
-    const float maxStepHeight = 0.51f;
-    const float groundProbeDistance = 0.12f;
+    // Minecraft-like step assist: 0.60 blocks is just under ten pixels
+    // and clears the requested 9-pixel path-to-stair / half-slab transitions.
+    // A little extra lift is used only for the clearance probe; the player is
+    // moved up by the measured ledge height, not by the probe height.
+    const float maxStepHeight = 0.60f;
+    const float stepClearance = 0.025f;
+    const float stepLiftHeight = maxStepHeight + stepClearance;
+    const float groundProbeDistance = 0.18f;
 
     Vector3 horizontalVelocity = new Vector3(velocity.X, 0f, velocity.Z);
     if (_isFlying || _isInWater || IsMounted || _isClimbing ||
@@ -3122,7 +3120,7 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
         return false;
 
     Vector3 direction = horizontalVelocity.Normalized();
-    float probeDistance = Mathf.Max(horizontalVelocity.Length() * dt + 0.06f, 0.12f);
+    float probeDistance = Mathf.Max(horizontalVelocity.Length() * dt + 0.08f, 0.14f);
     Vector3 probeMotion = direction * probeDistance;
 
     // Only engage when the player's current collision shape is blocked.
@@ -3130,7 +3128,7 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
         return false;
 
     Transform3D raised = GlobalTransform;
-    raised.Origin += Vector3.Up * maxStepHeight;
+    raised.Origin += Vector3.Up * stepLiftHeight;
 
     // If the raised shape still hits something, this is too tall or blocked
     // overhead: leave the normal collision response untouched.
@@ -3141,14 +3139,14 @@ private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
     destination.Origin += probeMotion;
 
     KinematicCollision3D floorCollision = new KinematicCollision3D();
-    if (!TestMove(destination, Vector3.Down * (maxStepHeight + groundProbeDistance), floorCollision))
+    if (!TestMove(destination, Vector3.Down * (stepLiftHeight + groundProbeDistance), floorCollision))
         return false;
 
     if (floorCollision.GetNormal().Y < 0.6f)
         return false;
 
     float downTravel = Mathf.Abs(floorCollision.GetTravel().Y);
-    float actualRise = maxStepHeight - downTravel;
+    float actualRise = stepLiftHeight - downTravel;
     if (actualRise < 0.04f || actualRise > maxStepHeight)
         return false;
 
