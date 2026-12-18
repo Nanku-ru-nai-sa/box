@@ -261,7 +261,7 @@ public partial class EquipmentPanel : Control
         previewEnvironment.BackgroundMode = Godot.Environment.BGMode.Canvas;
         previewEnvironment.AmbientLightSource = Godot.Environment.AmbientSource.Color;
         previewEnvironment.AmbientLightColor = Colors.White;
-        previewEnvironment.AmbientLightEnergy = 0.85f;
+        previewEnvironment.AmbientLightEnergy = 0.65f;
 
         var worldEnvironment = new WorldEnvironment();
         worldEnvironment.Environment = previewEnvironment;
@@ -314,7 +314,7 @@ public partial class EquipmentPanel : Control
 
         var light = new DirectionalLight3D();
         light.RotationDegrees = new Vector3(-25f, -25f, 0f);
-        light.LightEnergy = 1.5f;
+        light.LightEnergy = 1.0f;
         viewport.AddChild(light);
     }
 
