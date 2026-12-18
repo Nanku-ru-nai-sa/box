@@ -727,9 +727,9 @@ public class MobAnimation
 
             string partName = part.Name.ToString().ToLowerInvariant();
 
-            if (partName.Contains("left") && partName.Contains("thigh"))
+            if ((partName.Contains("left") && partName.Contains("thigh")) || partName == "left leg")
                 leftThighs.Add(part);
-            else if (partName.Contains("right") && partName.Contains("thigh"))
+            else if ((partName.Contains("right") && partName.Contains("thigh")) || partName == "right leg")
                 rightThighs.Add(part);
         }
 
@@ -851,7 +851,17 @@ public class MobAnimation
 
     private Node3D FindHumanoidPart(string partName)
     {
-        return _humanoidModel?.FindChild(partName, true, false) as Node3D;
+        string resolvedName = partName switch
+        {
+            "left bicep" => "left arm",
+            "right bicep" => "right arm",
+            "left thigh" => "left leg",
+            "right thigh" => "right leg",
+            _ => partName
+        };
+
+        Node3D part = _humanoidModel?.FindChild(partName, true, false) as Node3D;
+        return part ?? (_humanoidModel?.FindChild(resolvedName, true, false) as Node3D);
     }
 
     private Node3D FindBonePart(string partName)
