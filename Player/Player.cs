@@ -2530,6 +2530,13 @@ public bool IsMounted =>
     private bool HasStandingClearance() =>
         HasClearanceForHeight(_standingCapsuleHeight);
 
+    // Sneak is 23px (one pixel below 1.5 blocks). Probe 1.5 blocks so
+    // the crouched collider keeps a little overhead clearance.
+    private bool HasSneakClearance() =>
+        HasClearanceForHeight(1.5f);
+
+    // Sliding can stay low through spaces above one block; a one-block
+    // tunnel transitions from slide to the 12px army crawl.
     private bool HasCrawlClearance() =>
         HasClearanceForHeight(CrawlTriggerClearance);
 
@@ -2540,9 +2547,9 @@ public bool IsMounted =>
 
         if (_isCrouching)
         {
-            // Sneak is 15px, slide is 14px, and army crawl is 12px high.
-            // The crawl radius is slightly narrower so the 12px cylinder
-            // remains a valid shape while its feet stay planted.
+            // Sneak is 23px (one pixel below 1.5 blocks), slide is 14px,
+            // and army crawl is 12px high. Crawl is slightly narrower so it
+            // fits a one-block tunnel while keeping the feet planted.
             float crouchRadius = _isCrawling ? 0.375f : _standingCylinderRadius;
             _playerCylinder.Radius = crouchRadius;
 
@@ -2550,7 +2557,7 @@ public bool IsMounted =>
                 ? 0.75f
                 : (_isSliding
                     ? 0.875f
-                    : Mathf.Min(0.9375f, _standingCapsuleHeight - 0.5f));
+                    : Mathf.Min(1.4375f, _standingCapsuleHeight - 0.5f));
             crouchHeight = Mathf.Max(crouchHeight, crouchRadius * 2f);
             _playerCylinder.Height = crouchHeight;
             float centerDrop = (_standingCapsuleHeight - crouchHeight) * 0.5f;
@@ -2899,9 +2906,10 @@ if (_isBreaking)
         Input.IsActionPressed("crouch") ||
         _toggleSneakActive;
 
-    // If the player sneaks into a tunnel with less than 1.125 blocks of
-    // clearance, switch straight into the lower crawl stance.
-    if (wantsCrouch && !_isCrawling && !HasCrawlClearance())
+    // If the player sneaks into a space that cannot fit the 23px crouch,
+    // switch to the lower 12px crawl stance before the collider hits the roof.
+    // A one-block opening always triggers crawl.
+    if (wantsCrouch && !_isCrawling && !HasSneakClearance())
     {
         _isCrawling = true;
         _crawlExitRequested = false;
