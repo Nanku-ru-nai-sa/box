@@ -33,15 +33,16 @@ public partial class Player : CharacterBody3D
     private Node3D _playerModelParts;
     private Node3D _bonesModel;
     private Node3D _playerHeadPivot;
+    private Vector3 _playerHeadCenterOffset = new(0f, 0.25f, 0f);
     private Node3D _playerUpperBodyPivot;
     private readonly List<GeometryInstance3D> _firstPersonBodyLegVisuals = new();
     private float _firstPersonBodyLegFade = 0f;
     private Vector3 _upperBodyBasePosition;
     private Vector3 _upperBodyBaseRotation;
     private float _sneakBlend = 0f;
-    private float _firstPersonEyeHeight = 1.5f;
-    private bool _firstPersonEyeHeightInitialized = false;
     private CylinderShape3D _playerCylinder;
+    private float _standingCylinderRadius = 0.4f;
+    private bool _barricadeEHandled;
     private float _standingCapsuleHeight = 1.8f;
     private Vector3 _standingCollisionPosition = Vector3.Zero;
     private float _playerHeadHalfDepth = 0.25f;
@@ -269,6 +270,7 @@ public bool IsMounted =>
         if (_playerCylinder != null)
         {
             _standingCapsuleHeight = _playerCylinder.Height;
+            _standingCylinderRadius = _playerCylinder.Radius;
             _standingCollisionPosition = _playerCollision.Position;
         }
 
@@ -280,6 +282,7 @@ public bool IsMounted =>
         _burningEffect.Position = new Vector3(0f, -0.9f, 0f);
         AddChild(_burningEffect);
         BuildCampfirePromptUi();
+        BuildBarricadePromptUi();
 
         AddToGroup("player");
 
@@ -613,12 +616,15 @@ public bool IsMounted =>
             Aabb headBounds = headMesh.GetAabb();
             _playerHeadHalfDepth = headBounds.Size.Z * 0.5f;
 
-            // Hinge at the bottom-centre of the head, where it meets the neck.
+            // Keep the neck hinge for head rotation, but use the actual
+            // centre of the head mesh as the third-person camera target.
+            Vector3 headCenterInHead = headBounds.GetCenter();
             headPivotInHead = new Vector3(
-                headBounds.GetCenter().X,
+                headCenterInHead.X,
                 headBounds.Position.Y,
-                headBounds.GetCenter().Z
+                headCenterInHead.Z
             );
+            _playerHeadCenterOffset = headCenterInHead - headPivotInHead;
         }
 
         // Place the pivot at the neck hinge and preserve the imported face
@@ -650,6 +656,9 @@ public bool IsMounted =>
             parentPitch = headParent.GlobalRotation.X;
         headRotation.X = _playerCamera.GetPitch() - parentPitch;
         _playerHeadPivot.Rotation = headRotation;
+
+        if (_cameraMode == 0)
+            SetFirstPersonCameraPosition(GetFirstPersonCameraWorldPosition());
     }
 
     private Node3D CreateLimbPivot(
@@ -711,6 +720,25 @@ public bool IsMounted =>
         UpdateCameraModeTransform();
     }
 
+    private Vector3 GetPlayerHeadCenterWorldPosition()
+    {
+        if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
+            return _playerHeadPivot.ToGlobal(_playerHeadCenterOffset);
+
+        return ToGlobal(new Vector3(0f, 0.9f, 0f));
+    }
+
+    private void UpdateThirdPersonCameraAnchor()
+    {
+        if (_cameraMode == 0 ||
+            _playerCamera == null ||
+            !IsInstanceValid(_playerCamera))
+            return;
+
+        // Both orbit cameras follow the animated centre of the head.
+        _playerCamera.Position = ToLocal(GetPlayerHeadCenterWorldPosition());
+    }
+
     private void UpdateCameraModeTransform()
     {
         Camera3D camera = _playerCamera?.GetCamera();
@@ -727,7 +755,7 @@ public bool IsMounted =>
         }
         else
         {
-            _playerCamera.Position = _defaultPlayerCameraPosition;
+            _playerCamera.Position = ToLocal(GetPlayerHeadCenterWorldPosition());
 
             float direction = _cameraMode == 2 ? -1f : 1f;
             Vector3 cameraPosition = new Vector3(
@@ -814,60 +842,21 @@ public bool IsMounted =>
 
     private Vector3 GetFirstPersonCameraWorldPosition(float delta = 0f)
     {
-        // Keep the camera aligned with the face horizontally, while deriving
-        // its height from the active stance so head pitch/lean cannot push it
-        // into a low ceiling or make it jump with the animated head.
-        bool crouchedBelowOneBlock = _isCrouching &&
-            !_isCrawling && !_isSliding && !HasCrawlClearance();
-        float targetEyeHeight = _isCrawling || _isSliding || crouchedBelowOneBlock
-            ? 0.55f
-            : (_isCrouching ? 1.10f : 1.50f);
-
-        if (!_firstPersonEyeHeightInitialized)
+        // Follow a point just in front of the actual face pivot. This carries
+        // the view with head pitch, upper-body lean, crouching and crawling,
+        // preventing the camera from slipping inside the skull when looking down.
+        if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
         {
-            _firstPersonEyeHeight = targetEyeHeight;
-            _firstPersonEyeHeightInitialized = true;
-        }
-        else if (targetEyeHeight < _firstPersonEyeHeight)
-        {
-            // Lower immediately on entering a tight space so the camera never
-            // spends a frame above the available ceiling clearance.
-            _firstPersonEyeHeight = targetEyeHeight;
-        }
-        else if (delta > 0f)
-        {
-            // Rise smoothly only after the collision clearance check allowed
-            // the player to leave the prone/crouched stance.
-            _firstPersonEyeHeight = Mathf.MoveToward(
-                _firstPersonEyeHeight, targetEyeHeight, delta * 4.5f);
+            Vector3 faceCameraOffset = new(
+                0f,
+                0.25f,
+                -(_playerHeadHalfDepth + 0.08f));
+            return _playerHeadPivot.ToGlobal(faceCameraOffset);
         }
 
         float feetOffset = _standingCollisionPosition.Y - _standingCapsuleHeight * 0.5f;
-        Vector3 localCameraPosition;
-
-        if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
-        {
-            // Use the animated face anchor for horizontal placement so the
-            // viewpoint stays in front of the head instead of inside the skull.
-            // The forward vector is taken from the player root (yaw only); the
-            // camera's vertical position remains controlled by stance clearance.
-            Vector3 faceAnchor = _playerHeadPivot.GlobalPosition;
-            Vector3 forward = -GlobalTransform.Basis.Z;
-            forward.Y = 0f;
-            if (forward.LengthSquared() > 0.0001f)
-                forward = forward.Normalized();
-
-            Vector3 faceFrontWorld = faceAnchor +
-                forward * (_playerHeadHalfDepth + 0.06f);
-            localCameraPosition = ToLocal(faceFrontWorld);
-        }
-        else
-        {
-            localCameraPosition = new Vector3(0f, 0f, -0.30f);
-        }
-
-        localCameraPosition.Y = feetOffset + _firstPersonEyeHeight;
-        return ToGlobal(localCameraPosition);
+        float eyeHeight = _isCrawling ? 0.55f : (_isCrouching ? 1.10f : 1.72f);
+        return ToGlobal(new Vector3(0f, feetOffset + eyeHeight, -0.33f));
     }
 
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
@@ -906,8 +895,10 @@ public bool IsMounted =>
         if (_playerUpperBodyPivot != null &&
             IsInstanceValid(_playerUpperBodyPivot))
         {
+            // Prone lowers the upper body and face another 4 pixels.
+            float crawlLowering = _isCrawling ? 0.25f : 0f;
             _playerUpperBodyPivot.Position = _upperBodyBasePosition +
-                                             Vector3.Down * (0.5f * _sneakBlend);
+                Vector3.Down * (0.5f * _sneakBlend + crawlLowering);
         }
 
         if (_playerCamera != null && _cameraMode != 0)
@@ -948,13 +939,21 @@ public bool IsMounted =>
         if (_isCrawling)
         {
             _locomotionBlend = Mathf.MoveToward(_locomotionBlend, 1f, delta * 10f);
-            _crawlAnimationPhase = Mathf.PosMod(
-                _crawlAnimationPhase + delta * (speed > 0.08f ? 5.8f : 1.0f),
-                Mathf.Tau);
-            float reach = Mathf.Sin(_crawlAnimationPhase);
-            float oppositeReach = Mathf.Sin(_crawlAnimationPhase + Mathf.Pi);
-            float pull = Mathf.Max(0f, Mathf.Cos(_crawlAnimationPhase));
-            float oppositePull = Mathf.Max(0f, Mathf.Cos(_crawlAnimationPhase + Mathf.Pi));
+            bool crawlMoving = speed > 0.08f && grounded;
+            if (crawlMoving)
+                _crawlAnimationPhase = Mathf.PosMod(
+                    _crawlAnimationPhase + delta * 5.8f, Mathf.Tau);
+            else
+                _crawlAnimationPhase = 0f;
+
+            // Hold a static prone pose while idle; alternate limbs only as the
+            // player moves forward, backward or sideways.
+            float reach = crawlMoving ? Mathf.Sin(_crawlAnimationPhase) : 0f;
+            float oppositeReach = crawlMoving
+                ? Mathf.Sin(_crawlAnimationPhase + Mathf.Pi) : 0f;
+            float pull = crawlMoving ? Mathf.Max(0f, Mathf.Cos(_crawlAnimationPhase)) : 0f;
+            float oppositePull = crawlMoving
+                ? Mathf.Max(0f, Mathf.Cos(_crawlAnimationPhase + Mathf.Pi)) : 0f;
 
             ApplyLimbRotation(_leftArmParts, 0.92f + reach * 0.28f, 0f, -0.08f);
             ApplyLimbRotation(_rightArmParts, 0.92f + oppositeReach * 0.28f, 0f, 0.08f);
@@ -2414,6 +2413,8 @@ public bool IsMounted =>
     UpdatePlayerHeadLook();
     if (_cameraMode == 0)
         SetFirstPersonCameraPosition(GetFirstPersonCameraWorldPosition((float)delta));
+    else
+        UpdateThirdPersonCameraAnchor();
     UpdateFirstPersonBodyLegFade((float)delta);
 
     if (_feedbackTimer > 0f)
@@ -2554,6 +2555,8 @@ public bool IsMounted =>
     private bool HasStandingClearance() =>
         HasClearanceForHeight(_standingCapsuleHeight);
 
+    // Sliding can stay low through spaces above one block; a one-block
+    // tunnel transitions from slide to the 12px army crawl.
     private bool HasCrawlClearance() =>
         HasClearanceForHeight(CrawlTriggerClearance);
 
@@ -2564,13 +2567,18 @@ public bool IsMounted =>
 
         if (_isCrouching)
         {
-            // Ordinary sneak is 15 pixels tall, leaving one pixel of headroom
-            // after a slide ends inside a one-block tunnel. Sliding tucks
-            // to 14 pixels for two pixels of clearance while moving.
-            float crouchHeight = (_isSliding || _isCrawling)
-                ? 0.875f
-                : Mathf.Min(0.9375f, _standingCapsuleHeight - 0.5f);
-            crouchHeight = Mathf.Max(crouchHeight, _playerCylinder.Radius * 2f);
+            // Sneak is 23px (one pixel below 1.5 blocks), slide is 14px,
+            // and army crawl is 12px high. Crawl is slightly narrower so it
+            // fits a one-block tunnel while keeping the feet planted.
+            float crouchRadius = _isCrawling ? 0.375f : _standingCylinderRadius;
+            _playerCylinder.Radius = crouchRadius;
+
+            float crouchHeight = _isCrawling
+                ? 0.75f
+                : (_isSliding
+                    ? 0.875f
+                    : Mathf.Min(1.4375f, _standingCapsuleHeight - 0.5f));
+            crouchHeight = Mathf.Max(crouchHeight, crouchRadius * 2f);
             _playerCylinder.Height = crouchHeight;
             float centerDrop = (_standingCapsuleHeight - crouchHeight) * 0.5f;
             _playerCollision.Position = _standingCollisionPosition +
@@ -2578,6 +2586,7 @@ public bool IsMounted =>
         }
         else
         {
+            _playerCylinder.Radius = _standingCylinderRadius;
             _playerCylinder.Height = _standingCapsuleHeight;
             _playerCollision.Position = _standingCollisionPosition;
         }
@@ -2626,6 +2635,7 @@ public bool IsMounted =>
     }
 
     UpdateCampfireInteraction(dt);
+    UpdateBarricadeInteraction(dt);
     UpdateBlockOutline();
 
     if (_isBreaking)
@@ -2915,6 +2925,14 @@ if (_isBreaking)
         _isCrawling ||
         Input.IsActionPressed("crouch") ||
         _toggleSneakActive;
+
+    // Only a true one-block opening switches from sneak into the 12px crawl.
+    // A 1.5-block (24px) opening remains a normal 23px crouch.
+    if (wantsCrouch && !_isCrawling && !HasCrawlClearance())
+    {
+        _isCrawling = true;
+        _crawlExitRequested = false;
+    }
 
     // Never expand the player's collision shape into a ceiling. Keep the
     // crouched pose until a full standing cylinder fits at the current spot.
@@ -3805,6 +3823,17 @@ private Mob GetMobUnderCrosshair()
 
 public override void _UnhandledInput(InputEvent @event)
 {
+    if (@event is InputEventKey barricadeEUp &&
+        !barricadeEUp.Pressed &&
+        barricadeEUp.Keycode == Key.E &&
+        _barricadeEHandled)
+    {
+        _barricadeEHandled = false;
+        CancelBarricadeRepairHold();
+        GetViewport().SetInputAsHandled();
+        return;
+    }
+
     // Finish the E press/hold interaction. A short press at a lit
     // campfire keeps the old inventory shortcut; a completed hold rests.
     if (@event is InputEventKey eUp &&
@@ -4132,6 +4161,13 @@ if (key.Keycode == Key.Escape)
 
         if (key.Keycode == Key.E && !_creativeMenuOpen)
         {
+            if (TryBeginBarricadeRepairHold())
+            {
+                _barricadeEHandled = true;
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (TryBeginCampfireRestHold())
                 return;
 
