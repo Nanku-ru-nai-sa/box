@@ -15,6 +15,7 @@ public partial class CharacterSelectWheelPanel : Control
 
     private readonly List<CharacterMeta> _characters = new();
     private readonly List<Node3D> _wheelEntries = new();
+    private readonly List<Node3D> _wheelModels = new();
 
     private SubViewport _viewport;
     private Node3D _wheelRoot;
@@ -47,6 +48,20 @@ public partial class CharacterSelectWheelPanel : Control
             Vector3 rotation = _wheelRoot.Rotation;
             rotation.Y = Mathf.LerpAngle(rotation.Y, _targetWheelRotation, blend);
             _wheelRoot.Rotation = rotation;
+
+            // The carousel root rotates to bring each slot to the front.
+            // Counter-rotate every preview so its face remains aimed at the
+            // camera instead of turning sideways/backwards with the wheel.
+            float previewYaw = Mathf.Pi - _wheelRoot.Rotation.Y;
+            foreach (Node3D previewModel in _wheelModels)
+            {
+                if (GodotObject.IsInstanceValid(previewModel))
+                {
+                    Vector3 modelRotation = previewModel.Rotation;
+                    modelRotation.Y = previewYaw;
+                    previewModel.Rotation = modelRotation;
+                }
+            }
         }
 
         _cubeSpin += (float)delta * 1.55f;
@@ -292,6 +307,7 @@ public partial class CharacterSelectWheelPanel : Control
             child.QueueFree();
         }
         _wheelEntries.Clear();
+        _wheelModels.Clear();
 
         int count = _characters.Count + 1; // Last position is the create-new silhouette.
         float radius = count <= 2 ? 2.35f : 2.8f;
@@ -306,6 +322,9 @@ public partial class CharacterSelectWheelPanel : Control
                 Name = isCreateSlot ? "CreateCharacterSlot" : $"CharacterSlot{i}",
                 Position = new Vector3(Mathf.Sin(angle) * radius, 0f, Mathf.Cos(angle) * radius)
             };
+            // Add the slot to the live viewport before calculating any global
+            // transforms for its imported model parts.
+            _wheelRoot.AddChild(entry);
 
             string previewRace = isCreateSlot ? "Human" : _characters[i].Race;
             PackedScene previewScene =
@@ -321,6 +340,8 @@ public partial class CharacterSelectWheelPanel : Control
                 model.Rotation = new Vector3(0f, Mathf.Pi, 0f);
                 float scale = isCreateSlot ? 0.88f : 0.82f;
                 model.Scale = new Vector3(scale, scale, scale);
+                entry.AddChild(model);
+                _wheelModels.Add(model);
 
                 Node3D playerParts = model.FindChild("player", true, false) as Node3D;
                 Node3D headNode = playerParts?.FindChild("head", true, false) as Node3D;
@@ -382,7 +403,6 @@ public partial class CharacterSelectWheelPanel : Control
                 }
             };
             entry.AddChild(pedestal);
-            _wheelRoot.AddChild(entry);
             _wheelEntries.Add(entry);
         }
 
