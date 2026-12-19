@@ -624,6 +624,8 @@ public partial class MainMenu : Control
                 };
                 model.AddChild(_activeCharacterHeadPivot);
                 _activeCharacterHeadPivot.Position = pivotInModel;
+                PlayerModelAppearance.AttachRaceEarsToHeadPivot(
+                    playerParts, headNode, _activeCharacterHeadPivot);
 
                 foreach (Node3D facePart in faceParts)
                 {

@@ -897,7 +897,6 @@ public class MobAnimation
         {
             if (node is not Node3D part)
                 continue;
-
             string partName = part.Name.ToString().ToLowerInvariant();
             if ((partName.Contains("thigh") && partName.Contains("left")) || partName == "left leg")
                 leftThighMeshes.Add(part);
@@ -916,100 +915,73 @@ public class MobAnimation
         Node3D skull = FindBonePart("skull");
         Node3D ribs = FindBonePart("ribs");
 
-        // Arms: a 9% chance per side to lose the complete arm.
-        bool loseLeftArm = rng.Randf() < 0.09f;
-        bool loseRightArm = rng.Randf() < 0.09f;
+        // Each arm, hand, leg and foot has its own independent 20% removal roll.
+        // Losing an upper limb also removes the smaller part attached below it.
+        bool loseLeftArm = rng.Randf() < 0.20f;
+        bool loseRightArm = rng.Randf() < 0.20f;
+        bool loseLeftHand = !loseLeftArm && rng.Randf() < 0.20f;
+        bool loseRightHand = !loseRightArm && rng.Randf() < 0.20f;
+        bool loseLeftLeg = rng.Randf() < 0.20f;
+        bool loseRightLeg = rng.Randf() < 0.20f;
+        bool loseLeftFoot = !loseLeftLeg && rng.Randf() < 0.20f;
+        bool loseRightFoot = !loseRightLeg && rng.Randf() < 0.20f;
+
         IsRunner = loseLeftArm && loseRightArm;
-
-        // Feet: each side has a 5% injury roll. A small subset of those
-        // injuries removes the entire leg; the rest leave the upper leg intact.
-        bool loseLeftFoot = rng.Randf() < 0.05f;
-        bool loseRightFoot = rng.Randf() < 0.05f;
-        bool loseLeftLeg = loseLeftFoot && rng.Randf() < 0.10f;
-        bool loseRightLeg = loseRightFoot && rng.Randf() < 0.10f;
-
-        // Losing both feet while retaining both upper legs creates the rare
-        // dwarf walker. Losing both complete legs creates a slow crawler.
         IsDwarf = loseLeftFoot && loseRightFoot && !loseLeftLeg && !loseRightLeg;
         IsSlowCrawler = loseLeftLeg && loseRightLeg;
         IsFastCrawler = false;
-        IsCrawler = (loseLeftFoot || loseRightFoot) && !IsDwarf;
+        IsCrawler = (loseLeftLeg || loseRightLeg || loseLeftFoot || loseRightFoot) &&
+                    !IsDwarf;
 
-        // A completely missing head includes its skull and reduces sight.
-        bool loseEntireHead = rng.Randf() < 0.05f;
+        bool loseTorsoFlesh = rng.Randf() < 0.10f;
+        bool loseEntireHead = rng.Randf() < 0.10f;
         HasNoHead = loseEntireHead;
-        bool skullOnlyHead = !loseEntireHead && rng.Randf() < 0.09f;
-        bool loseTorsoFlesh = rng.Randf() < 0.12f;
 
-        bool leftArmFlesh = !loseLeftArm && rng.Randf() >= 0.24f;
-        bool rightArmFlesh = !loseRightArm && rng.Randf() >= 0.24f;
-        SetVisible(leftUpper, leftArmFlesh);
-        SetVisible(leftHand, leftArmFlesh && rng.Randf() >= 0.28f);
-        SetVisible(rightUpper, rightArmFlesh);
-        SetVisible(rightHand, rightArmFlesh && rng.Randf() >= 0.28f);
-
-        bool leftLegFlesh = !loseLeftLeg && rng.Randf() >= 0.16f;
-        bool rightLegFlesh = !loseRightLeg && rng.Randf() >= 0.16f;
+        SetVisible(leftUpper, !loseLeftArm);
+        SetVisible(rightUpper, !loseRightArm);
+        SetVisible(leftHand, !loseLeftArm && !loseLeftHand);
+        SetVisible(rightHand, !loseRightArm && !loseRightHand);
         foreach (Node3D thigh in leftThighMeshes)
-            SetVisible(thigh, leftLegFlesh);
+            SetVisible(thigh, !loseLeftLeg);
         foreach (Node3D thigh in rightThighMeshes)
-            SetVisible(thigh, rightLegFlesh);
+            SetVisible(thigh, !loseRightLeg);
+        SetVisible(leftLowerLeg, !loseLeftLeg && !loseLeftFoot);
+        SetVisible(rightLowerLeg, !loseRightLeg && !loseRightFoot);
 
-        bool leftLowerLegFlesh = !loseLeftLeg && !loseLeftFoot &&
-                                 leftLegFlesh && rng.Randf() >= 0.20f;
-        bool rightLowerLegFlesh = !loseRightLeg && !loseRightFoot &&
-                                  rightLegFlesh && rng.Randf() >= 0.20f;
-        SetVisible(leftLowerLeg, leftLowerLegFlesh);
-        SetVisible(rightLowerLeg, rightLowerLegFlesh);
-
-        // Skeleton is only rendered where flesh is absent. If flesh is
-        // visible, its underlying bone is deliberately ignored.
-        bool leftArmBoneVisible = !leftArmFlesh && !loseLeftArm && rng.Randf() >= 0.18f;
-        bool rightArmBoneVisible = !rightArmFlesh && !loseRightArm && rng.Randf() >= 0.18f;
-        bool leftHandBoneVisible = leftArmBoneVisible &&
-                                   leftHand != null && !leftHand.Visible &&
-                                   !loseLeftArm && rng.Randf() >= 0.22f;
-        bool rightHandBoneVisible = rightArmBoneVisible &&
-                                    rightHand != null && !rightHand.Visible &&
-                                    !loseRightArm && rng.Randf() >= 0.22f;
-
-        bool leftLegBoneVisible = !leftLegFlesh && !loseLeftLeg;
-        bool rightLegBoneVisible = !rightLegFlesh && !loseRightLeg;
-
-        // The lower-leg/foot bone is a separate segment. It is visible when
-        // its flesh is absent, unless that foot itself was injured/missing.
-        // No bone-presence roll is performed underneath visible flesh.
-        bool leftLowerLegBoneVisible = leftLowerLeg != null &&
-                                       !leftLowerLegFlesh &&
-                                       !loseLeftFoot &&
-                                       !loseLeftLeg;
-        bool rightLowerLegBoneVisible = rightLowerLeg != null &&
-                                        !rightLowerLegFlesh &&
-                                        !loseRightFoot &&
-                                        !loseRightLeg;
-
-        SetVisible(leftArmBone, leftArmBoneVisible);
+        // Bones are exposed only where matching flesh is absent. Terminal
+        // hand/foot bones each have a 10% chance to be missing.
+        bool leftHandBoneVisible = (loseLeftArm || loseLeftHand) && rng.Randf() >= 0.10f;
+        bool rightHandBoneVisible = (loseRightArm || loseRightHand) && rng.Randf() >= 0.10f;
+        bool leftLowerLegBoneVisible = (loseLeftLeg || loseLeftFoot) && rng.Randf() >= 0.10f;
+        bool rightLowerLegBoneVisible = (loseRightLeg || loseRightFoot) && rng.Randf() >= 0.10f;
+        SetVisible(leftArmBone, loseLeftArm);
+        SetVisible(rightArmBone, loseRightArm);
         SetVisible(leftHandBone, leftHandBoneVisible);
-        SetVisible(rightArmBone, rightArmBoneVisible);
         SetVisible(rightHandBone, rightHandBoneVisible);
-        SetVisible(leftLegBone, leftLegBoneVisible);
+        SetVisible(leftLegBone, loseLeftLeg);
+        SetVisible(rightLegBone, loseRightLeg);
         SetVisible(leftLowerLegBone, leftLowerLegBoneVisible);
-        SetVisible(rightLegBone, rightLegBoneVisible);
         SetVisible(rightLowerLegBone, rightLowerLegBoneVisible);
 
         SetVisible(body, !loseTorsoFlesh);
-        SetVisible(ribs, body != null && !body.Visible && rng.Randf() >= 0.18f);
+        bool allArmsAndLegsGone = loseLeftArm && loseRightArm &&
+                                  loseLeftLeg && loseRightLeg;
+        // Ribs can disappear only in the all-limbs-gone case; otherwise
+        // the torso skeleton remains to support the head.
+        SetVisible(ribs, loseTorsoFlesh &&
+            (!allArmsAndLegsGone || rng.Randf() >= 0.10f));
 
         Node3D head = FindHumanoidPart("head");
-        bool showFleshHead = !loseEntireHead && !skullOnlyHead;
-        SetVisible(head, showFleshHead);
-        SetVisible(FindHumanoidPart("left eye"), showFleshHead);
-        SetVisible(FindHumanoidPart("left pupil"), showFleshHead);
-        SetVisible(FindHumanoidPart("right eye"), showFleshHead);
-        SetVisible(FindHumanoidPart("right pupil"), showFleshHead);
-        SetVisible(skull, !loseEntireHead && !showFleshHead && rng.Randf() >= 0.80f);
+        SetVisible(head, !loseEntireHead);
+        SetVisible(FindHumanoidPart("left eye"), !loseEntireHead);
+        SetVisible(FindHumanoidPart("left pupil"), !loseEntireHead);
+        SetVisible(FindHumanoidPart("right eye"), !loseEntireHead);
+        SetVisible(FindHumanoidPart("right pupil"), !loseEntireHead);
+        // Skull is the terminal bone of the head chain: it can be absent
+        // only when the head flesh is gone, with a 10% bone-loss roll.
+        SetVisible(skull, loseEntireHead && rng.Randf() >= 0.10f);
 
-        GD.Print("[MobAnimation] Rolled random undead damage.");
+        GD.Print("[MobAnimation] Rolled updated 20% limb / 10% torso-head undead damage.");
     }
 
     private void SetVisible(Node3D part, bool visible)

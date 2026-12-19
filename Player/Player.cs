@@ -638,26 +638,6 @@ public bool IsMounted =>
             _playerModelParts.FindChild("right pupil", true, false) as Node3D
         };
 
-        // Race models export the new ear pieces as generic "mesh" nodes.
-        // They sit above the head, so include those meshes in the head pivot
-        // without pulling the body, arms, or legs along.
-        foreach (Node node in _playerModelParts.FindChildren("*", "MeshInstance3D", true, false))
-        {
-            if (node is not MeshInstance3D extraMesh ||
-                extraMesh == headNode ||
-                faceParts.Contains(extraMesh))
-            {
-                continue;
-            }
-
-            string partName = extraMesh.Name.ToString().ToLowerInvariant();
-            if (partName == "mesh" &&
-                extraMesh.Position.Y > headNode.Position.Y + 0.2f)
-            {
-                faceParts.Add(extraMesh);
-            }
-        }
-
         Vector3 headPivotInHead = Vector3.Zero;
         if (headNode is MeshInstance3D headMesh && headMesh.Mesh != null)
         {
@@ -682,6 +662,8 @@ public bool IsMounted =>
         _playerHeadPivot = new Node3D { Name = "PlayerHeadPivot" };
         _playerModelParts.AddChild(_playerHeadPivot);
         _playerHeadPivot.Position = headPivotInModel;
+        PlayerModelAppearance.AttachRaceEarsToHeadPivot(
+            _playerModelParts, headNode, _playerHeadPivot);
 
         foreach (Node3D facePart in faceParts)
         {

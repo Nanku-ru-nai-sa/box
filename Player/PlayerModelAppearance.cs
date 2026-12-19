@@ -40,6 +40,38 @@ public static class PlayerModelAppearance
         return scene;
     }
 
+    /// <summary>
+    /// Reparents both race ear meshes to the head-look pivot. Ear meshes may
+    /// have different GLTF parents, so their centres are compared in model space.
+    /// </summary>
+    public static void AttachRaceEarsToHeadPivot(
+        Node3D playerParts, Node3D headNode, Node3D headPivot)
+    {
+        if (playerParts == null || headNode == null || headPivot == null)
+            return;
+
+        Vector3 headCenter = playerParts.ToLocal(
+            headNode.ToGlobal(headNode is MeshInstance3D headMesh && headMesh.Mesh != null
+                ? headMesh.GetAabb().GetCenter() : Vector3.Zero));
+
+        foreach (Node node in playerParts.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (node is not MeshInstance3D earMesh || earMesh == headNode ||
+                !string.Equals(earMesh.Name.ToString(), "mesh", System.StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            Vector3 earCenter = playerParts.ToLocal(
+                earMesh.ToGlobal(earMesh.Mesh != null
+                    ? earMesh.GetAabb().GetCenter() : Vector3.Zero));
+
+            if (earCenter.Y <= headCenter.Y + 0.05f)
+                continue;
+
+            earMesh.Owner = null;
+            earMesh.Reparent(headPivot, true);
+        }
+    }
+
     public static void ApplyMatte(Node root)
     {
         if (root == null)

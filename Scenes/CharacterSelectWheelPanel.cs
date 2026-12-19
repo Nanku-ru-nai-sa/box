@@ -322,6 +322,32 @@ public partial class CharacterSelectWheelPanel : Control
                 float scale = isCreateSlot ? 0.88f : 0.82f;
                 model.Scale = new Vector3(scale, scale, scale);
 
+                Node3D playerParts = model.FindChild("player", true, false) as Node3D;
+                Node3D headNode = playerParts?.FindChild("head", true, false) as Node3D;
+                if (playerParts != null && headNode != null)
+                {
+                    Vector3 headCenter = headNode is MeshInstance3D headMesh && headMesh.Mesh != null
+                        ? headMesh.GetAabb().GetCenter() : Vector3.Zero;
+                    float neckY = headNode is MeshInstance3D headMeshForPivot && headMeshForPivot.Mesh != null
+                        ? headMeshForPivot.GetAabb().Position.Y : headCenter.Y;
+                    Vector3 pivotInModel = model.ToLocal(headNode.ToGlobal(
+                        new Vector3(headCenter.X, neckY, headCenter.Z)));
+                    Node3D headPivot = new Node3D { Name = "WheelPreviewHeadPivot" };
+                    model.AddChild(headPivot);
+                    headPivot.Position = pivotInModel;
+                    PlayerModelAppearance.AttachRaceEarsToHeadPivot(
+                        playerParts, headNode, headPivot);
+                    foreach (string partName in new[] { "head", "left eye", "left pupil", "right eye", "right pupil" })
+                    {
+                        Node3D facePart = playerParts.FindChild(partName, true, false) as Node3D;
+                        if (facePart != null && GodotObject.IsInstanceValid(facePart))
+                        {
+                            facePart.Owner = null;
+                            facePart.Reparent(headPivot, true);
+                        }
+                    }
+                }
+
                 if (isCreateSlot)
                     ApplySilhouette(model);
 
