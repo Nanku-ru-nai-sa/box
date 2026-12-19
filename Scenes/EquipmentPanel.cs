@@ -308,15 +308,12 @@ public partial class EquipmentPanel : Control
 
         var camera = new Camera3D();
         _previewCamera = camera;
-        // The preview is rendered into a fixed-height SubViewport. The old
-        // 35-degree FOV at 3.5 units filled that viewport too tightly, so the
-        // top of the head was clipped by the SubViewportContainer's bounds.
-        // Pull the preview farther back so the character has more breathing
-        // room and the cursor remains easy to see around the model.
+        // Leave extra vertical margin for race-specific ears, especially
+        // the tall Bunny ears, within the inventory's fixed preview viewport.
         camera.Fov = 31f;
-        camera.Position = new Vector3(0f, 0.12f, -5.25f);
+        camera.Position = new Vector3(0f, 0.38f, -6.0f);
         viewport.AddChild(camera);
-        camera.LookAt(Vector3.Zero, Vector3.Up);
+        camera.LookAt(new Vector3(0f, 0.38f, 0f), Vector3.Up);
         camera.Current = true;
 
         var light = new DirectionalLight3D();
