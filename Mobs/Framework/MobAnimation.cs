@@ -993,9 +993,9 @@ public class MobAnimation
             leftLowerLegPresent = leftLowerLeg != null;
         }
 
-        // Safety net: an undead with no lower-leg section on either side
-        // must never use the upright walking animation.
-        if (!leftLowerLegPresent && !rightLowerLegPresent)
+        // Missing either lower-leg/foot section means the undead must crawl.
+        // A surviving flesh section or its exposed bone counts as a present foot.
+        if (!leftLowerLegPresent || !rightLowerLegPresent)
             IsCrawler = true;
 
         SetVisible(leftArmBone, leftArmBoneVisible);

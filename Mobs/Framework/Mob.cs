@@ -1625,7 +1625,7 @@ private void RollAppearance()
 
         var damageRng = new RandomNumberGenerator
         {
-            Seed = _undeadDamageSeed
+            Seed = unchecked((ulong)_undeadDamageSeed)
         };
         _animation.ApplyUndeadDamage(damageRng);
     }
