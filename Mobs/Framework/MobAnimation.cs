@@ -930,12 +930,19 @@ public class MobAnimation
         // flesh is missing. Each has the agreed 12% removal roll.
         bool leftFootBoneMissing = loseLeftFoot && rng.Randf() < 0.12f;
         bool rightFootBoneMissing = loseRightFoot && rng.Randf() < 0.12f;
-        // The upper leg bone is farther inward on the chain: it can only be
-        // removed when the leg flesh is gone and its foot bone is already gone.
+
+        // Bone loss follows the chain outward from the torso. Terminal hand
+        // and foot bones can be lost when their matching flesh is gone; the
+        // arm and leg bones can only roll after the corresponding terminal
+        // bone is already missing.
+        bool leftHandBoneMissing = (loseLeftArm || loseLeftHand) && rng.Randf() < 0.10f;
+        bool rightHandBoneMissing = (loseRightArm || loseRightHand) && rng.Randf() < 0.10f;
+        bool leftArmBoneMissing = loseLeftArm && leftHandBoneMissing && rng.Randf() < 0.10f;
+        bool rightArmBoneMissing = loseRightArm && rightHandBoneMissing && rng.Randf() < 0.10f;
         bool leftLegBoneMissing = loseLeftLeg && leftFootBoneMissing && rng.Randf() < 0.10f;
         bool rightLegBoneMissing = loseRightLeg && rightFootBoneMissing && rng.Randf() < 0.10f;
 
-        IsRunner = loseLeftArm && loseRightArm;
+        IsRunner = leftArmBoneMissing && rightArmBoneMissing;
         IsDwarf = leftFootBoneMissing && rightFootBoneMissing &&
                   !loseLeftLeg && !loseRightLeg;
         IsSlowCrawler = loseLeftLeg && loseRightLeg;
@@ -944,7 +951,8 @@ public class MobAnimation
 
         bool loseTorsoFlesh = rng.Randf() < 0.10f;
         bool loseEntireHead = rng.Randf() < 0.10f;
-        HasNoHead = loseEntireHead;
+        bool loseSkull = loseEntireHead && rng.Randf() < 0.10f;
+        HasNoHead = loseEntireHead && loseSkull;
 
         SetVisible(leftUpper, !loseLeftArm);
         SetVisible(rightUpper, !loseRightArm);
@@ -960,12 +968,12 @@ public class MobAnimation
         // Bones are exposed only where matching flesh is absent. The terminal
         // foot-bone rolls were made above at 12%, so crawler detection and the
         // visible skeleton use the exact same result.
-        bool leftHandBoneVisible = (loseLeftArm || loseLeftHand) && rng.Randf() >= 0.10f;
-        bool rightHandBoneVisible = (loseRightArm || loseRightHand) && rng.Randf() >= 0.10f;
+        bool leftHandBoneVisible = (loseLeftArm || loseLeftHand) && !leftHandBoneMissing;
+        bool rightHandBoneVisible = (loseRightArm || loseRightHand) && !rightHandBoneMissing;
         bool leftLowerLegBoneVisible = loseLeftFoot && !leftFootBoneMissing;
         bool rightLowerLegBoneVisible = loseRightFoot && !rightFootBoneMissing;
-        SetVisible(leftArmBone, loseLeftArm);
-        SetVisible(rightArmBone, loseRightArm);
+        SetVisible(leftArmBone, loseLeftArm && leftHandBoneMissing && !leftArmBoneMissing);
+        SetVisible(rightArmBone, loseRightArm && rightHandBoneMissing && !rightArmBoneMissing);
         SetVisible(leftHandBone, leftHandBoneVisible);
         SetVisible(rightHandBone, rightHandBoneVisible);
         SetVisible(leftLegBone, loseLeftLeg && leftFootBoneMissing && !leftLegBoneMissing);
@@ -974,12 +982,12 @@ public class MobAnimation
         SetVisible(rightLowerLegBone, rightLowerLegBoneVisible);
 
         SetVisible(body, !loseTorsoFlesh);
-        bool allArmsAndLegsGone = loseLeftArm && loseRightArm &&
-                                  loseLeftLeg && loseRightLeg;
-        // Ribs can disappear only in the all-limbs-gone case; otherwise
-        // the torso skeleton remains to support the head.
+        bool allLimbBonesGone = leftArmBoneMissing && rightArmBoneMissing &&
+                                leftLegBoneMissing && rightLegBoneMissing;
+        // The torso bone is farther inward than every limb bone, so it only
+        // gets its 10% removal roll after all four limb chains have vanished.
         SetVisible(ribs, loseTorsoFlesh &&
-            (!allArmsAndLegsGone || rng.Randf() >= 0.10f));
+            (!allLimbBonesGone || rng.Randf() >= 0.10f));
 
         Node3D head = FindHumanoidPart("head");
         SetVisible(head, !loseEntireHead);
@@ -989,9 +997,9 @@ public class MobAnimation
         SetVisible(FindHumanoidPart("right pupil"), !loseEntireHead);
         // Skull is the terminal bone of the head chain: it can be absent
         // only when the head flesh is gone, with a 10% bone-loss roll.
-        SetVisible(skull, loseEntireHead && rng.Randf() >= 0.10f);
+        SetVisible(skull, loseEntireHead && !loseSkull);
 
-        GD.Print("[MobAnimation] Rolled updated 20% limb / 10% torso-head undead damage.");
+        GD.Print("[MobAnimation] Rolled 20% limb / 10% torso-head flesh loss with 12% terminal foot-bone loss.");
     }
 
     private void SetVisible(Node3D part, bool visible)
