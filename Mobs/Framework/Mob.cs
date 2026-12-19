@@ -1644,11 +1644,10 @@ private void RollAppearance()
         _animation.SetMoveSpeed(MoveSpeed);
         DetectionRange = _animation.HasNoHead ? 5f : 30f;
 
+        // Dwarves keep the normal model scale. Their missing feet mean
+        // the lowest visible leg stumps become their ground contact instead.
         if (_mobModel != null && GodotObject.IsInstanceValid(_mobModel))
-        {
-            float roleScale = _animation.IsDwarf ? 0.65f : 1f;
-            _mobModel.Scale = Vector3.One * _mobScaleMultiplier * roleScale;
-        }
+            _mobModel.Scale = _adultModelScale;
     }
 
     // =========================================================
@@ -1714,8 +1713,14 @@ private void RollAppearance()
 
             if (_animation.IsCrawler)
             {
-                // Apply the crawler pose and align its visible body to ground.
+                // Apply the crawler pose, then align its visible body to ground.
                 _animation.Update(0f, Vector3.Zero);
+                AlignCrawlerModelToGround();
+            }
+            else if (_animation.IsDwarf)
+            {
+                // Keep full-size proportions, but lower the model until the
+                // remaining leg stumps rest on the ground.
                 AlignCrawlerModelToGround();
             }
 
