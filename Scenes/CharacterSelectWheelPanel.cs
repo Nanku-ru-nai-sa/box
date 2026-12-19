@@ -372,7 +372,6 @@ public partial class CharacterSelectWheelPanel : Control
                 if (isCreateSlot)
                     ApplySilhouette(model);
 
-                entry.AddChild(model);
             }
 
             var nameTag = new Label3D
