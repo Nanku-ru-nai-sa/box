@@ -50,30 +50,51 @@ public static class PlayerModelAppearance
         if (playerParts == null || headNode == null || headPivot == null)
             return;
 
-        // Race models export their ear pieces as separate MeshInstance3D
-        // nodes named "mesh". Do not infer which side is an ear from its height:
-        // the imported mesh bounds differ slightly, which caused one ear to be
-        // skipped in some views. Collect first, then reparent every matching
-        // piece while preserving its world transform.
+        // GLTF permits several nodes to share the name "mesh". Godot makes
+        // those names unique during import (mesh, mesh2, ...), so checking for
+        // the literal name "mesh" silently missed most Cat/Bear/Bunny ear
+        // pieces. In these race models, the ears are the only MeshInstance3D
+        // children of the player group that are not one of the named body,
+        // limb, head, or face parts. Gather them before reparenting so moving
+        // one cannot affect the search for the others.
+        var corePartNames = new System.Collections.Generic.HashSet<string>(
+            System.StringComparer.OrdinalIgnoreCase)
+        {
+            "body",
+            "right leg", "lower right leg",
+            "left leg", "lower left leg",
+            "left arm", "left bicep", "left hand",
+            "right arm", "right bicep", "right hand",
+            "right eye", "right pupil",
+            "left pupil", "left eye",
+            "head"
+        };
+
         var earMeshes = new System.Collections.Generic.List<MeshInstance3D>();
         foreach (Node node in playerParts.FindChildren("*", "MeshInstance3D", true, false))
         {
-            if (node is MeshInstance3D mesh &&
-                mesh != headNode &&
-                string.Equals(mesh.Name.ToString(), "mesh", System.StringComparison.OrdinalIgnoreCase))
-            {
+            if (node is not MeshInstance3D mesh || mesh == headNode)
+                continue;
+
+            string partName = mesh.Name.ToString();
+            if (corePartNames.Contains(partName))
+                continue;
+
+            // Only attach actual geometry; empty helper nodes are not ears.
+            if (mesh.Mesh != null)
                 earMeshes.Add(mesh);
-            }
         }
 
         foreach (MeshInstance3D earMesh in earMeshes)
         {
-            if (GodotObject.IsInstanceValid(earMesh))
-            {
-                earMesh.Owner = null;
-                earMesh.Reparent(headPivot, true);
-            }
+            if (!GodotObject.IsInstanceValid(earMesh))
+                continue;
+
+            earMesh.Owner = null;
+            earMesh.Reparent(headPivot, true);
         }
+
+        GD.Print($"[PlayerModelAppearance] Attached {earMeshes.Count} race ear mesh part(s) to head pivot.");
     }
 
     public static void ApplyMatte(Node root)
