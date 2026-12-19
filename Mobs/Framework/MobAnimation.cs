@@ -982,17 +982,6 @@ public class MobAnimation
             (rightLowerLeg != null && rightLowerLeg.Visible) ||
             rightLowerLegBoneVisible;
 
-        // Keep the original crawler frequency: the two independent 10%
-        // full-leg-loss rolls above remain the only way to add a crawler.
-        // If random flesh/bone wounds would otherwise leave an upright undead
-        // with neither lower leg, preserve one lower leg rather than silently
-        // increasing the crawler spawn percentage.
-        if (!IsCrawler && !leftLowerLegPresent && !rightLowerLegPresent)
-        {
-            SetVisible(leftLowerLeg, true);
-            leftLowerLegPresent = leftLowerLeg != null;
-        }
-
         // Missing either lower-leg/foot section means the undead must crawl.
         // A surviving flesh section or its exposed bone counts as a present foot.
         if (!leftLowerLegPresent || !rightLowerLegPresent)
