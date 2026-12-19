@@ -443,6 +443,13 @@ public partial class ChunkManager : Node3D
 {
     var block = GetBlockAtWorld(pos);
     if (block.IsAir()) return false;
+
+    // A barricade with every plank removed keeps its visible timber frame,
+    // but the opening is no longer an occupied cell for voxel pathfinding.
+    if (BarricadeUtils.IsBarricade(block) &&
+        BarricadeUtils.GetPlankCount(block) == 0)
+        return false;
+
     var resource = BlockRegistry.Instance.GetBlock(block.BlockId);
     return resource == null || !resource.IsLiquid;
     
