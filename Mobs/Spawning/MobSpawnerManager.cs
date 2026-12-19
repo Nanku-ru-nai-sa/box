@@ -109,6 +109,9 @@ public partial class MobSpawnerManager : Node
 
             mob.DefinitionPath =
                 saved.DefinitionPath;
+            mob.SavedShinyOverride = saved.IsShiny;
+            mob.SavedBigOverride = saved.IsBig;
+            mob.SavedUndeadDamageSeedOverride = saved.UndeadDamageSeed;
 
             parent.AddChild(mob);
 

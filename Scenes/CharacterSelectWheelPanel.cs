@@ -307,9 +307,13 @@ public partial class CharacterSelectWheelPanel : Control
                 Position = new Vector3(Mathf.Sin(angle) * radius, 0f, Mathf.Cos(angle) * radius)
             };
 
-            if (_playerScene != null)
+            string previewRace = isCreateSlot ? "Human" : _characters[i].Race;
+            PackedScene previewScene =
+                PlayerModelAppearance.LoadModelForRace(previewRace) ?? _playerScene;
+
+            if (previewScene != null)
             {
-                Node3D model = _playerScene.Instantiate<Node3D>();
+                Node3D model = previewScene.Instantiate<Node3D>();
                 PlayerModelAppearance.ApplyMatte(model);
                 model.Position = new Vector3(0f, -0.95f, 0f);
                 // The player model's authored front faces -Z; turn it toward

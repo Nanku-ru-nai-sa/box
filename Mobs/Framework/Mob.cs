@@ -111,6 +111,16 @@ private bool _isBig = false;
 private float _mobScaleMultiplier = 1f;
 public bool? SavedShinyOverride { get; set; }
 public bool? SavedBigOverride { get; set; }
+
+// Reuse the same deterministic damage roll when this undead is restored from
+// a world save, so missing limbs and exposed bones remain exactly as generated.
+private long _undeadDamageSeed;
+public long? SavedUndeadDamageSeedOverride { get; set; }
+public long? UndeadDamageSeed =>
+    _definition?.randomUndeadDamage == true
+        ? (_undeadDamageSeed != 0 ? _undeadDamageSeed : SavedUndeadDamageSeedOverride)
+        : null;
+
 public bool IsShiny =>
     _isShiny;
 
@@ -1600,6 +1610,26 @@ private void RollAppearance()
     }
 
 
+    private void ApplyRandomUndeadDamage()
+    {
+        if (_animation == null)
+            return;
+
+        if (_undeadDamageSeed == 0)
+        {
+            _undeadDamageSeed = SavedUndeadDamageSeedOverride ??
+                _rng.RandiRange(1, int.MaxValue);
+            if (_undeadDamageSeed == 0)
+                _undeadDamageSeed = 1;
+        }
+
+        var damageRng = new RandomNumberGenerator
+        {
+            Seed = _undeadDamageSeed
+        };
+        _animation.ApplyUndeadDamage(damageRng);
+    }
+
     // =========================================================
     // BUILD MOB MODEL
     // =========================================================
@@ -1659,7 +1689,7 @@ private void RollAppearance()
 
         if (_definition?.randomUndeadDamage == true)
         {
-            _animation.ApplyUndeadDamage(_rng);
+            ApplyRandomUndeadDamage();
 
             if (_animation.IsCrawler)
             {
@@ -1837,7 +1867,7 @@ private void RollAppearance()
 
         if (_definition?.randomUndeadDamage == true)
         {
-            _animation.ApplyUndeadDamage(_rng);
+            ApplyRandomUndeadDamage();
         }
 
         if (!string.IsNullOrWhiteSpace(

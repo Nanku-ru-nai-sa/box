@@ -1,7 +1,7 @@
 {
   "id": "undead",
   "displayName": "Undead",
-  "model": "res://Assets/Models/Player/human.gltf",
+  "model": "res://Assets/Models/Player/undead.gltf",
   "showSkeleton": true,
   "randomUndeadDamage": true,
   "stats": {

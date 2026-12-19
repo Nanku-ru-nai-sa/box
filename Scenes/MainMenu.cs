@@ -526,19 +526,60 @@ public partial class MainMenu : Control
         viewport.AddChild(worldEnvironment);
         _activeCharacterPreviewContainer.AddChild(viewport);
 
-        PackedScene playerScene = GD.Load<PackedScene>(
-            "res://Assets/Models/Player/human.gltf");
-        if (playerScene == null)
-        {
-            GD.PrintErr("[MainMenu] Could not load player character preview.");
-            return;
-        }
-
         _activeCharacterPreviewPivot = new Node3D
         {
             Name = "MenuCharacterPreviewPivot"
         };
         viewport.AddChild(_activeCharacterPreviewPivot);
+        RebuildActiveCharacterPreviewModel();
+
+        var camera = new Camera3D();
+        _activeCharacterPreviewCamera = camera;
+        camera.Fov = 31f;
+        camera.Position = new Vector3(0f, 0.12f, -4.75f);
+        viewport.AddChild(camera);
+        camera.LookAt(Vector3.Zero, Vector3.Up);
+        camera.Current = true;
+
+        var light = new DirectionalLight3D();
+        light.RotationDegrees = new Vector3(-25f, -25f, 0f);
+        light.LightEnergy = 1.5f;
+        viewport.AddChild(light);
+    }
+
+    private void RebuildActiveCharacterPreviewModel()
+    {
+        if (_activeCharacterPreviewPivot == null ||
+            !GodotObject.IsInstanceValid(_activeCharacterPreviewPivot))
+            return;
+
+        foreach (Node child in _activeCharacterPreviewPivot.GetChildren())
+        {
+            _activeCharacterPreviewPivot.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        _activeCharacterHeadPivot = null;
+        _activeCharacterRightShoulderPivot = null;
+        _activeCharacterRightElbowPivot = null;
+        _activeCharacterLookInitialized = false;
+        _activeCharacterWaveTimer = 0f;
+
+        CharacterMeta activeCharacter = null;
+        if (SaveManager.Instance != null &&
+            !string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+        {
+            activeCharacter = SaveManager.Instance.LoadCharacterMeta(
+                SaveManager.Instance.ActiveCharacterId);
+        }
+
+        PackedScene playerScene =
+            PlayerModelAppearance.LoadModelForRace(activeCharacter?.Race);
+        if (playerScene == null)
+        {
+            GD.PrintErr("[MainMenu] Could not load player character preview.");
+            return;
+        }
 
         Node3D model = playerScene.Instantiate<Node3D>();
         PlayerModelAppearance.ApplyMatte(model);
@@ -586,7 +627,7 @@ public partial class MainMenu : Control
 
                 foreach (Node3D facePart in faceParts)
                 {
-                    if (facePart != null && IsInstanceValid(facePart))
+                    if (facePart != null && GodotObject.IsInstanceValid(facePart))
                     {
                         // Imported GLTF nodes carry an owner from the source scene.
                         // Clear it before moving the node under our runtime pivot.
@@ -596,21 +637,7 @@ public partial class MainMenu : Control
                 }
             }
         }
-
-        var camera = new Camera3D();
-        _activeCharacterPreviewCamera = camera;
-        camera.Fov = 31f;
-        camera.Position = new Vector3(0f, 0.12f, -4.75f);
-        viewport.AddChild(camera);
-        camera.LookAt(Vector3.Zero, Vector3.Up);
-        camera.Current = true;
-
-        var light = new DirectionalLight3D();
-        light.RotationDegrees = new Vector3(-25f, -25f, 0f);
-        light.LightEnergy = 1.5f;
-        viewport.AddChild(light);
     }
-
 
     private void BuildActiveCharacterRightArmPivots(Node3D playerParts)
     {
@@ -794,6 +821,7 @@ public partial class MainMenu : Control
             if (_activeCharacterDetails != null)
                 _activeCharacterDetails.Text = "";
 
+            RebuildActiveCharacterPreviewModel();
             return;
         }
 
@@ -806,6 +834,7 @@ public partial class MainMenu : Control
             _activeCharacterName.Text = "No Character";
             if (_activeCharacterDetails != null)
                 _activeCharacterDetails.Text = "";
+            RebuildActiveCharacterPreviewModel();
             return;
         }
 
@@ -820,6 +849,7 @@ public partial class MainMenu : Control
             _activeCharacterDetails.Text = $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}";
         }
 
+        RebuildActiveCharacterPreviewModel();
     }
 
     // ── World select ─────────────────────────────────────────────────────────

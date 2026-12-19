@@ -271,9 +271,16 @@ public partial class EquipmentPanel : Control
         _previewPivot = new Node3D();
         viewport.AddChild(_previewPivot);
 
-        PackedScene playerScene = GD.Load<PackedScene>(
-            "res://Assets/Models/Player/human.gltf"
-        );
+        CharacterMeta activeCharacter = null;
+        if (SaveManager.Instance != null &&
+            !string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+        {
+            activeCharacter = SaveManager.Instance.LoadCharacterMeta(
+                SaveManager.Instance.ActiveCharacterId);
+        }
+
+        PackedScene playerScene =
+            PlayerModelAppearance.LoadModelForRace(activeCharacter?.Race);
 
         if (playerScene == null)
         {

@@ -724,7 +724,8 @@ public partial class MobSpawner : Node3D
         Vector3 spawnPosition,
         float rotationY = 0f,
         bool? isShiny = null,
-        bool? isBig = null)
+        bool? isBig = null,
+        long? undeadDamageSeed = null)
     {
         if (MobScene == null)
             return;
@@ -746,6 +747,7 @@ public partial class MobSpawner : Node3D
 
         mob.SavedShinyOverride = isShiny;
         mob.SavedBigOverride = isBig;
+        mob.SavedUndeadDamageSeedOverride = undeadDamageSeed;
 
         AddChild(mob);
 
@@ -849,7 +851,8 @@ public partial class MobSpawner : Node3D
                 position,
                 saved.RotationY,
                 saved.IsShiny,
-                saved.IsBig
+                saved.IsBig,
+                saved.UndeadDamageSeed
             );
         }
 

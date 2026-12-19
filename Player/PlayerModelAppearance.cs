@@ -6,6 +6,40 @@ using Godot;
 /// </summary>
 public static class PlayerModelAppearance
 {
+    public const string HumanModelPath = "res://Assets/Models/Player/human.gltf";
+
+    /// <summary>
+    /// Gets the lightweight player model associated with a character's saved race.
+    /// Older/unknown race values safely default to Human.
+    /// </summary>
+    public static string GetModelPathForRace(string race)
+    {
+        switch ((race ?? "Human").Trim().ToLowerInvariant())
+        {
+            case "cat":
+                return "res://Assets/Models/Npc/cat.gltf";
+            case "bear":
+                return "res://Assets/Models/Npc/bear.gltf";
+            case "bunny":
+                return "res://Assets/Models/Npc/bunny.gltf";
+            default:
+                return HumanModelPath;
+        }
+    }
+
+    public static PackedScene LoadModelForRace(string race)
+    {
+        string modelPath = GetModelPathForRace(race);
+        PackedScene scene = GD.Load<PackedScene>(modelPath);
+        if (scene == null && modelPath != HumanModelPath)
+        {
+            GD.PrintErr($"[PlayerModelAppearance] Could not load race model '{modelPath}'. Falling back to Human.");
+            scene = GD.Load<PackedScene>(HumanModelPath);
+        }
+
+        return scene;
+    }
+
     public static void ApplyMatte(Node root)
     {
         if (root == null)

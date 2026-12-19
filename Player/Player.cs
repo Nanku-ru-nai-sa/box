@@ -419,6 +419,34 @@ public bool IsMounted =>
             return;
         }
 
+        // Swap the default Human scene for the active character's chosen
+        // race before building the animation pivots and first-person arms.
+        CharacterMeta activeCharacter = null;
+        if (SaveManager.Instance != null &&
+            !string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+        {
+            activeCharacter = SaveManager.Instance.LoadCharacterMeta(
+                SaveManager.Instance.ActiveCharacterId);
+        }
+
+        string selectedRace = activeCharacter?.Race ?? "Human";
+        if (PlayerModelAppearance.GetModelPathForRace(selectedRace) !=
+            PlayerModelAppearance.HumanModelPath)
+        {
+            PackedScene raceModelScene =
+                PlayerModelAppearance.LoadModelForRace(selectedRace);
+
+            if (raceModelScene != null)
+            {
+                RemoveChild(_playerModelRoot);
+                _playerModelRoot.Free();
+
+                _playerModelRoot = raceModelScene.Instantiate<Node3D>();
+                _playerModelRoot.Name = "PlayerModel";
+                AddChild(_playerModelRoot);
+            }
+        }
+
         PlayerModelAppearance.ApplyMatte(_playerModelRoot);
 
         _playerModelParts =

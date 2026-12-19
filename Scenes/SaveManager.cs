@@ -30,6 +30,9 @@ public class SavedMobData
     public bool? IsShiny { get; set; } = null;
 
     public bool? IsBig { get; set; } = null;
+
+    // Deterministic visual-damage roll for undead; null on older saves.
+    public long? UndeadDamageSeed { get; set; } = null;
 }
 
 
@@ -831,7 +834,10 @@ savedMobs.Add(
             mob.IsShiny,
 
         IsBig =
-            mob.IsBig
+            mob.IsBig,
+
+        UndeadDamageSeed =
+            mob.UndeadDamageSeed
     }
 );
             }
