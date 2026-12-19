@@ -1628,6 +1628,27 @@ private void RollAppearance()
             Seed = unchecked((ulong)_undeadDamageSeed)
         };
         _animation.ApplyUndeadDamage(damageRng);
+
+        // Apply the role derived from the saved damage roll so restored mobs
+        // retain the same movement speed, scale, and sight range.
+        float baseSpeed = _definition?.stats != null
+            ? _definition.stats.moveSpeed
+            : MoveSpeed;
+        MoveSpeed = baseSpeed;
+
+        if (_animation.IsRunner)
+            MoveSpeed *= 2f;
+        else if (_animation.IsSlowCrawler)
+            MoveSpeed *= 0.5f;
+
+        _animation.SetMoveSpeed(MoveSpeed);
+        DetectionRange = _animation.HasNoHead ? 5f : 30f;
+
+        if (_mobModel != null && GodotObject.IsInstanceValid(_mobModel))
+        {
+            float roleScale = _animation.IsDwarf ? 0.65f : 1f;
+            _mobModel.Scale = Vector3.One * _mobScaleMultiplier * roleScale;
+        }
     }
 
     // =========================================================
@@ -1693,20 +1714,16 @@ private void RollAppearance()
 
             if (_animation.IsCrawler)
             {
-                // Crawlers move at half the speed of upright walkers.
-                MoveSpeed *= 0.5f;
-                _animation.SetMoveSpeed(MoveSpeed);
-
-                // Apply the crawler pose, then align its lowest visible mesh
-                // with the mob's ground level so the legs/body do not float.
+                // Apply the crawler pose and align its visible body to ground.
                 _animation.Update(0f, Vector3.Zero);
                 AlignCrawlerModelToGround();
+            }
 
-                GD.Print(
-                    $"{LogPrefix} {Name}: " +
-                    (_animation.IsFastCrawler ? "Fast crawler" : "Crawler") +
-                    $" variant. MoveSpeed={MoveSpeed:0.##}"
-                );
+            if (_animation.IsDwarf || _animation.IsRunner || _animation.IsSlowCrawler)
+            {
+                string variant = _animation.IsDwarf ? "Dwarf walker" :
+                    _animation.IsRunner ? "Runner" : "Slow crawler";
+                GD.Print($"{LogPrefix} {Name}: {variant} variant. MoveSpeed={MoveSpeed:0.##}");
             }
         }
 
