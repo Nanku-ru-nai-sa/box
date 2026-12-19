@@ -3829,10 +3829,7 @@ public override void _UnhandledInput(InputEvent @event)
         _barricadeEHandled)
     {
         _barricadeEHandled = false;
-        _barricadeHoldPending = false;
-        _barricadeHoldTimer = 0f;
-        if (_barricadeProgressBar != null)
-            _barricadeProgressBar.Visible = false;
+        CancelBarricadeRepairHold();
         GetViewport().SetInputAsHandled();
         return;
     }

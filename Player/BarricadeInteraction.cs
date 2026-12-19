@@ -9,8 +9,12 @@ public partial class Player : CharacterBody3D
     private float _barricadeHoldTimer;
     private Vector3I _barricadeHoldPosition;
 
-    private const float BarricadeRepairHoldSeconds = 0.85f;
+    // A short first hold starts construction; keeping E down automatically
+    // completes another board every half-second.
+    private const float BarricadeRepairHoldSeconds = 0.5f;
     private const float BarricadeInteractionRange = 3.5f;
+    private const float BarricadeRaySampleStep = 0.04f;
+    private const float BarricadeRayHitTolerance = 0.08f;
     private const int BarricadeRepairExperience = 10;
 
     private void BuildBarricadePromptUi()
@@ -28,15 +32,15 @@ public partial class Player : CharacterBody3D
         _barricadePromptLabel = new BitmapFontLabel
         {
             Name = "BarricadePrompt",
-            Text = "Hold E to Repair Barricade  (+10 XP)",
+            Text = "Hold E to Rebuild Barricade  (+10 XP / board)",
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             Visible = false
         };
         _barricadePromptLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _barricadePromptLabel.Position = new Vector2(-230f, -158f);
-        _barricadePromptLabel.Size = new Vector2(460f, 34f);
+        _barricadePromptLabel.Position = new Vector2(-250f, -158f);
+        _barricadePromptLabel.Size = new Vector2(500f, 34f);
         _barricadePromptLabel.AddThemeFontSizeOverride("font_size", 18);
         _barricadePromptLayer.AddChild(_barricadePromptLabel);
 
@@ -71,42 +75,77 @@ public partial class Player : CharacterBody3D
         lower = BlockState.Air;
         upper = BlockState.Air;
 
-        if (_rayCast == null || !_rayCast.IsColliding())
+        ChunkManager cm = ChunkManager.Instance;
+        if (cm == null || _rayCast == null ||
+            _playerCamera?.GetCamera() is not Camera3D camera)
             return false;
 
-        Node collider = _rayCast.GetCollider() as Node;
-        if (collider == null || !collider.HasMeta("chunk"))
+        // Sample the camera ray by voxel cell instead of requiring a physics
+        // hit on a board. This deliberately lets the player target a barricade
+        // through its transparent cracks and missing planks.
+        Vector3 rayOrigin = camera.GlobalPosition;
+        Vector3 rayDirection = -camera.GlobalTransform.Basis.Z.Normalized();
+        float rayLength = _rayCast.TargetPosition.Length();
+        if (rayLength <= 0.01f || rayDirection.LengthSquared() <= 0.001f)
             return false;
 
-        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
-        ChunkManager cm = chunk?.GetParent() as ChunkManager;
-        if (chunk == null || cm == null)
+        // If the real physics ray hits something behind a gap, that hit is a
+        // useful occlusion limit. We can still select the barricade if it lies
+        // before that point, but not a barricade hidden behind another wall.
+        float blockingHitDistance = float.PositiveInfinity;
+        if (_rayCast.IsColliding())
+        {
+            Vector3 hitOffset = _rayCast.GetCollisionPoint() - rayOrigin;
+            blockingHitDistance = hitOffset.Dot(rayDirection);
+            if (blockingHitDistance < 0f)
+                blockingHitDistance = 0f;
+        }
+
+        for (float distance = BarricadeRaySampleStep;
+             distance <= rayLength;
+             distance += BarricadeRaySampleStep)
+        {
+            if (distance > blockingHitDistance + BarricadeRayHitTolerance)
+                break;
+
+            Vector3 sample = rayOrigin + rayDirection * distance;
+            Vector3I cell = new(
+                Mathf.FloorToInt(sample.X),
+                Mathf.FloorToInt(sample.Y),
+                Mathf.FloorToInt(sample.Z));
+
+            BlockState hitBlock = cm.GetBlockAtWorld(cell);
+            if (!BarricadeUtils.IsBarricade(hitBlock))
+                continue;
+
+            bottomPosition = BarricadeUtils.GetBottomPosition(cell, hitBlock);
+            lower = cm.GetBlockAtWorld(bottomPosition);
+            upper = cm.GetBlockAtWorld(bottomPosition + Vector3I.Up);
+
+            if (!BarricadeUtils.IsBarricade(lower) ||
+                !BarricadeUtils.IsBarricade(upper))
+            {
+                bottomPosition = Vector3I.Zero;
+                lower = BlockState.Air;
+                upper = BlockState.Air;
+                continue;
+            }
+
+            Vector3 center = new(
+                bottomPosition.X + 0.5f,
+                bottomPosition.Y + 1f,
+                bottomPosition.Z + 0.5f);
+
+            if (GlobalPosition.DistanceTo(center) <= BarricadeInteractionRange)
+                return true;
+
+            bottomPosition = Vector3I.Zero;
+            lower = BlockState.Air;
+            upper = BlockState.Air;
             return false;
+        }
 
-        Vector3 hit = _rayCast.GetCollisionPoint() -
-            _rayCast.GetCollisionNormal() * 0.001f;
-        Vector3I hitPosition = new(
-            Mathf.FloorToInt(hit.X),
-            Mathf.FloorToInt(hit.Y),
-            Mathf.FloorToInt(hit.Z));
-
-        BlockState hitBlock = cm.GetBlockAtWorld(hitPosition);
-        if (!BarricadeUtils.IsBarricade(hitBlock))
-            return false;
-
-        bottomPosition = BarricadeUtils.GetBottomPosition(hitPosition, hitBlock);
-        lower = cm.GetBlockAtWorld(bottomPosition);
-        upper = cm.GetBlockAtWorld(bottomPosition + Vector3I.Up);
-
-        if (!BarricadeUtils.IsBarricade(lower) ||
-            !BarricadeUtils.IsBarricade(upper))
-            return false;
-
-        Vector3 center = new(
-            bottomPosition.X + 0.5f,
-            bottomPosition.Y + 1f,
-            bottomPosition.Z + 0.5f);
-        return GlobalPosition.DistanceTo(center) <= BarricadeInteractionRange;
+        return false;
     }
 
     private bool TryBeginBarricadeRepairHold()
@@ -186,7 +225,19 @@ public partial class Player : CharacterBody3D
                 Mathf.Clamp(_barricadeHoldTimer / BarricadeRepairHoldSeconds, 0f, 1f);
 
         if (_barricadeHoldTimer >= BarricadeRepairHoldSeconds)
-            CompleteBarricadeRepair();
+        {
+            if (!CompleteBarricadeRepair())
+            {
+                CancelBarricadeRepairHold();
+                return;
+            }
+
+            // Keep the interaction active while E stays held. The progress
+            // meter resets and immediately begins loading the next board.
+            _barricadeHoldTimer = 0f;
+            if (_barricadeProgressBar != null)
+                _barricadeProgressBar.Value = 0f;
+        }
     }
 
     private void CancelBarricadeRepairHold()
@@ -200,14 +251,11 @@ public partial class Player : CharacterBody3D
         }
     }
 
-    private void CompleteBarricadeRepair()
+    private bool CompleteBarricadeRepair()
     {
         ChunkManager cm = ChunkManager.Instance;
         if (cm == null)
-        {
-            CancelBarricadeRepairHold();
-            return;
-        }
+            return false;
 
         BlockState lower = cm.GetBlockAtWorld(_barricadeHoldPosition);
         BlockState upper = cm.GetBlockAtWorld(_barricadeHoldPosition + Vector3I.Up);
@@ -216,10 +264,7 @@ public partial class Player : CharacterBody3D
         if (!BarricadeUtils.IsBarricade(lower) ||
             !BarricadeUtils.IsBarricade(upper) ||
             currentPlanks >= BarricadeUtils.MaxPlanks)
-        {
-            CancelBarricadeRepairHold();
-            return;
-        }
+            return false;
 
         int repairedPlanks = currentPlanks + 1;
         lower = BarricadeUtils.SetPlankCount(lower, repairedPlanks);
@@ -227,26 +272,12 @@ public partial class Player : CharacterBody3D
         cm.SetBlockAtWorld(_barricadeHoldPosition, lower);
         cm.SetBlockAtWorld(_barricadeHoldPosition + Vector3I.Up, upper);
 
-        // Survival uses XP during this test pass. The Zombies mode points
-        // reward can be connected here when that mode is introduced.
-        if (GameModeManager.Instance == null ||
-            GameModeManager.Instance.IsSurvival)
-        {
-            _survivalProgression?.AddExperience(BarricadeRepairExperience);
-            RefreshExperienceBar();
-            ShowFeedback("Barricade repaired  +10 XP");
-        }
-        else
-        {
-            ShowFeedback("Barricade repaired");
-        }
+        // Award XP for every board rebuilt, including while testing in Create
+        // mode. The reward is tied to the repair action rather than a mode gate.
+        _survivalProgression?.AddExperience(BarricadeRepairExperience);
+        RefreshExperienceBar();
+        ShowFeedback($"+{BarricadeRepairExperience} XP  Barricade {repairedPlanks}/{BarricadeUtils.MaxPlanks}");
 
-        _barricadeHoldPending = false;
-        _barricadeHoldTimer = 0f;
-        if (_barricadeProgressBar != null)
-        {
-            _barricadeProgressBar.Value = 1;
-            _barricadeProgressBar.Visible = false;
-        }
+        return true;
     }
 }

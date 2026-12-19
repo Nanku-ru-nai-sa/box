@@ -18,7 +18,12 @@ public partial class Player : CharacterBody3D
 
     private void BuildHotbarHUD()
     {
-        _hotbarLayer = new CanvasLayer();
+        _hotbarLayer = new CanvasLayer
+        {
+            // Draw the hotbar and XP strip above the base stats HUD; inventory
+            // and modal layers remain higher and still cover it when opened.
+            Layer = 5
+        };
         GetTree().Root.CallDeferred("add_child", _hotbarLayer);
 
         float totalWidth = HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
