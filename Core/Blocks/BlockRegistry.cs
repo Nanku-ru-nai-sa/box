@@ -7,9 +7,7 @@ public partial class BlockRegistry : Node
     private Dictionary<string, BlockResource> _blocks = new();
     private readonly Dictionary<string, int> _cropStageCounts = new();
 
-    // Structure textures are exposed for the upcoming door/barricade model
-    // work. They are loaded now, but their placement and interaction logic
-    // is intentionally not part of this texture-registration pass.
+    // Structure textures are shared by the door and the destructible barricade.
     private Texture2D _oakDoorTexture;
     private readonly Texture2D[] _barricadeTextures = new Texture2D[6];
 
@@ -497,6 +495,21 @@ public partial class BlockRegistry : Node
         oakDoor.TextureBottom = _oakDoorTexture;
         oakDoor.Drops = new[] { "oak_door" };
         Register(oakDoor);
+
+        // Barricade: the same two-block-tall, 3-pixel-thick panel footprint as
+        // the oak door. Its plank count selects barricade.png through -5.png.
+        var barricade = new BlockResource();
+        barricade.BlockId = "barricade"; barricade.DisplayName = "Barricade";
+        barricade.IsSolid = true; barricade.CanChisel = false; barricade.Hardness = 1.0f;
+        barricade.IsCustomShape = true;
+        barricade.CustomShapeSize = new Vector3(1f, 1f, 3f / 16f);
+        barricade.CustomShapeUseFullSideTexture = true;
+        barricade.TextureTop = _barricadeTextures[0];
+        barricade.TextureSide = _barricadeTextures[0];
+        barricade.TextureBottom = _barricadeTextures[0];
+        barricade.IsFlammable = true;
+        barricade.Drops = new[] { "barricade" };
+        Register(barricade);
 
         var crafter = new BlockResource();
         crafter.BlockId = "crafter"; crafter.DisplayName = "Crafter";

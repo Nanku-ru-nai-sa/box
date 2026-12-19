@@ -838,6 +838,14 @@ public partial class Chunk : Node3D
         if (CampfireUtils.IsKindlingBlockId(previous.BlockId) && previous.BlockId == next.BlockId)
             return GetOakLogPileCollisionCount(previous) != GetOakLogPileCollisionCount(next);
 
+        if (previous.BlockId == "barricade" && next.BlockId == "barricade")
+        {
+            // Artwork changes as planks are pulled away, but collision only
+            // changes when the final plank is removed or restored.
+            return (BarricadeUtils.GetPlankCount(previous) == 0) !=
+                   (BarricadeUtils.GetPlankCount(next) == 0);
+        }
+
         if (previous.BlockId == "oak_door" && next.BlockId == "oak_door")
         {
             // Door state changes alter the actual panel geometry. Keep the
@@ -1095,6 +1103,11 @@ void fragment() {
         var solidSurfaces =
             new Dictionary<Texture2D, SurfaceTool>();
 
+        // The empty barricade frame stays visible but contributes no physical
+        // collision. It is committed to the render mesh only.
+        var visualOnlySurfaces =
+            new Dictionary<Texture2D, SurfaceTool>();
+
         var transparentSurfaces =
             new Dictionary<Texture2D, SurfaceTool>();
 
@@ -1274,14 +1287,26 @@ void fragment() {
                         // These are real solid blocks, so their geometry
                         // goes into solidSurfaces and therefore also into
                         // solidOnlyMesh for normal world collision.
+                        bool openBarricade =
+                            BarricadeUtils.IsBarricade(block) &&
+                            BarricadeUtils.GetPlankCount(block) == 0;
+
                         AddCustomShapeFaces(
-                            surfaces,
+                            openBarricade ? visualOnlySurfaces : surfaces,
                             block,
                             resource,
                             x,
                             y,
                             z
                         );
+
+                        // The final empty frame remains targetable for repair,
+                        // but its invisible target is not part of world collision.
+                        if (openBarricade && rebuildCollision)
+                        {
+                            AddPlantTargetCube(plantTargetSurface, x, y, z);
+                            hasPlantTargets = true;
+                        }
 
                         // Cookable items sit on four small positions over
                         // the top layer of the crossed logs.
@@ -1420,6 +1445,16 @@ void fragment() {
                     surfIdx,
                     GetAnimatedMaterial(kvp.Key) as Material ?? GetSolidMaterial(kvp.Key)
                 );
+        }
+
+        foreach (var kvp in visualOnlySurfaces)
+        {
+            kvp.Value.GenerateNormals();
+            kvp.Value.Commit(arrayMesh);
+
+            int surfIdx = arrayMesh.GetSurfaceCount() - 1;
+            if (surfIdx >= 0)
+                arrayMesh.SurfaceSetMaterial(surfIdx, GetSolidMaterial(kvp.Key));
         }
 
         foreach (var kvp in transparentSurfaces)
@@ -1982,9 +2017,11 @@ private void AddCustomShapeFaces(
     float height = Mathf.Clamp(size.Y, 0.001f, 1.0f);
     float depth = Mathf.Clamp(size.Z, 0.001f, 1.0f);
 
-    // Door rotation stores the Minecraft-style facing axis:
+    // Door and barricade rotation stores the facing axis:
     // even = north/south (panel spans X), odd = east/west (panel spans Z).
-    if (block.BlockId == "oak_door" && (block.Rotation & 1) != 0)
+    bool isBarricade = block.BlockId == "barricade";
+    bool isPanelShape = block.BlockId == "oak_door" || isBarricade;
+    if (isPanelShape && (block.Rotation & 1) != 0)
     {
         float swap = width;
         width = depth;
@@ -2022,7 +2059,14 @@ private void AddCustomShapeFaces(
         if (block.HasFeature("door:facing:east")) doorFacing = "east";
         else if (block.HasFeature("door:facing:south")) doorFacing = "south";
         else if (block.HasFeature("door:facing:west")) doorFacing = "west";
+    }
+    else if (isBarricade)
+    {
+        doorFacing = BarricadeUtils.GetFacing(block);
+    }
 
+    if (isPanelShape)
+    {
         const float thickness = 3f / 16f;
 
         if (!doorOpen)
@@ -2089,6 +2133,17 @@ private void AddCustomShapeFaces(
     Texture2D bottomTexture = resource.TextureBottom;
     Texture2D sideTexture = resource.TextureSide;
 
+    if (isBarricade)
+    {
+        Texture2D stageTexture = BlockRegistry.Instance?.GetBarricadeTexture(
+            BarricadeUtils.GetTextureVariant(block));
+        if (stageTexture != null)
+        {
+            topTexture = stageTexture;
+            bottomTexture = stageTexture;
+            sideTexture = stageTexture;
+        }
+    }
 
     // ============================================================
     // TEXTURE CROPPING
@@ -2141,17 +2196,18 @@ private void AddCustomShapeFaces(
         ? resource.CustomShapeBottomUV
         : new Vector4(uMin, vMin, uMax, vMax);
 
-    // Door sides use only the leftmost three source pixels. The two
-    // horizontal end faces use the topmost and bottommost three rows.
-    if (block.BlockId == "oak_door")
+    // Door and barricade edges use only their three-pixel thickness strip.
+    // Their 16x32 artwork is split across the two vertically stacked cells.
+    if (isPanelShape)
     {
+        bool upperHalf = isBarricade
+            ? BarricadeUtils.IsUpperHalf(block)
+            : block.HasFeature("door:upper");
+
         sideUMin = 0.0f;
         sideUMax = 3.0f / 16.0f;
-        // The 16x32 door texture is laid out top-half first:
-        // the upper door block samples rows 0-15, and the lower block
-        // samples rows 16-31. Keep the two block halves in that order.
-        sideVMin = block.HasFeature("door:upper") ? 0.0f : 0.5f;
-        sideVMax = block.HasFeature("door:upper") ? 0.5f : 1.0f;
+        sideVMin = upperHalf ? 0.0f : 0.5f;
+        sideVMax = upperHalf ? 0.5f : 1.0f;
         topUV = new Vector4(0f, 0f, 1f, 3f / 32f);
         bottomUV = new Vector4(0f, 29f / 32f, 1f, 1f);
     }
@@ -2199,16 +2255,16 @@ private void AddCustomShapeFaces(
                 // their 16px length along Z. Rotate the end-face UV region
                 // so the 16x3 texture strip follows the long axis instead
                 // of being squeezed into the narrow edge.
-                bool rotateDoorEndUv = block.BlockId == "oak_door" &&
+                bool rotatePanelEndUv = isPanelShape &&
                     (doorFacing == "east" || doorFacing == "west");
                 AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
                     uv.X, uv.Z, uv.Y, uv.W,
-                    rotateUV90: rotateDoorEndUv);
+                    rotateUV90: rotatePanelEndUv);
             }
         }
-        else if (block.BlockId == "oak_door")
+        else if (isPanelShape)
         {
-            // The broad front/back faces use the complete door texture.
+            // The broad front/back faces use the complete panel texture.
             // Only the narrow 3-pixel thickness faces use the edge strip.
             bool broadFace =
                 (depth < width &&
@@ -2216,7 +2272,21 @@ private void AddCustomShapeFaces(
                 (width < depth &&
                     (face == FaceDirection.East || face == FaceDirection.West));
 
-            if (broadFace)
+            if (broadFace && isBarricade)
+            {
+                bool frontFace = doorFacing switch
+                {
+                    "north" => face == FaceDirection.North,
+                    "south" => face == FaceDirection.South,
+                    "east" => face == FaceDirection.East,
+                    "west" => face == FaceDirection.West,
+                    _ => true
+                };
+
+                AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
+                    0f, 1f, sideVMin, sideVMax, !frontFace);
+            }
+            else if (broadFace)
             {
                 // Keep the door artwork upright on both sides. The back is
                 // mirrored horizontally so the hinge edge stays on the same
