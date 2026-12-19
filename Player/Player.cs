@@ -33,6 +33,7 @@ public partial class Player : CharacterBody3D
     private Node3D _playerModelParts;
     private Node3D _bonesModel;
     private Node3D _playerHeadPivot;
+    private Vector3 _playerHeadCenterOffset = new(0f, 0.25f, 0f);
     private Node3D _playerUpperBodyPivot;
     private readonly List<GeometryInstance3D> _firstPersonBodyLegVisuals = new();
     private float _firstPersonBodyLegFade = 0f;
@@ -615,12 +616,15 @@ public bool IsMounted =>
             Aabb headBounds = headMesh.GetAabb();
             _playerHeadHalfDepth = headBounds.Size.Z * 0.5f;
 
-            // Hinge at the bottom-centre of the head, where it meets the neck.
+            // Keep the neck hinge for head rotation, but use the actual
+            // centre of the head mesh as the third-person camera target.
+            Vector3 headCenterInHead = headBounds.GetCenter();
             headPivotInHead = new Vector3(
-                headBounds.GetCenter().X,
+                headCenterInHead.X,
                 headBounds.Position.Y,
-                headBounds.GetCenter().Z
+                headCenterInHead.Z
             );
+            _playerHeadCenterOffset = headCenterInHead - headPivotInHead;
         }
 
         // Place the pivot at the neck hinge and preserve the imported face
@@ -716,6 +720,25 @@ public bool IsMounted =>
         UpdateCameraModeTransform();
     }
 
+    private Vector3 GetPlayerHeadCenterWorldPosition()
+    {
+        if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
+            return _playerHeadPivot.ToGlobal(_playerHeadCenterOffset);
+
+        return ToGlobal(new Vector3(0f, 0.9f, 0f));
+    }
+
+    private void UpdateThirdPersonCameraAnchor()
+    {
+        if (_cameraMode == 0 ||
+            _playerCamera == null ||
+            !IsInstanceValid(_playerCamera))
+            return;
+
+        // Both orbit cameras follow the animated centre of the head.
+        _playerCamera.Position = ToLocal(GetPlayerHeadCenterWorldPosition());
+    }
+
     private void UpdateCameraModeTransform()
     {
         Camera3D camera = _playerCamera?.GetCamera();
@@ -732,7 +755,7 @@ public bool IsMounted =>
         }
         else
         {
-            _playerCamera.Position = _defaultPlayerCameraPosition;
+            _playerCamera.Position = ToLocal(GetPlayerHeadCenterWorldPosition());
 
             float direction = _cameraMode == 2 ? -1f : 1f;
             Vector3 cameraPosition = new Vector3(
@@ -2390,6 +2413,8 @@ public bool IsMounted =>
     UpdatePlayerHeadLook();
     if (_cameraMode == 0)
         SetFirstPersonCameraPosition(GetFirstPersonCameraWorldPosition((float)delta));
+    else
+        UpdateThirdPersonCameraAnchor();
     UpdateFirstPersonBodyLegFade((float)delta);
 
     if (_feedbackTimer > 0f)
@@ -2529,11 +2554,6 @@ public bool IsMounted =>
 
     private bool HasStandingClearance() =>
         HasClearanceForHeight(_standingCapsuleHeight);
-
-    // Sneak is 23px (one pixel below 1.5 blocks). Probe 1.5 blocks so
-    // the crouched collider keeps a little overhead clearance.
-    private bool HasSneakClearance() =>
-        HasClearanceForHeight(1.5f);
 
     // Sliding can stay low through spaces above one block; a one-block
     // tunnel transitions from slide to the 12px army crawl.
@@ -2906,10 +2926,9 @@ if (_isBreaking)
         Input.IsActionPressed("crouch") ||
         _toggleSneakActive;
 
-    // If the player sneaks into a space that cannot fit the 23px crouch,
-    // switch to the lower 12px crawl stance before the collider hits the roof.
-    // A one-block opening always triggers crawl.
-    if (wantsCrouch && !_isCrawling && !HasSneakClearance())
+    // Only a true one-block opening switches from sneak into the 12px crawl.
+    // A 1.5-block (24px) opening remains a normal 23px crouch.
+    if (wantsCrouch && !_isCrawling && !HasCrawlClearance())
     {
         _isCrawling = true;
         _crawlExitRequested = false;

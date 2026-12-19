@@ -5,6 +5,7 @@ using System.Collections.Generic;
 
 public partial class Chunk : Node3D
 {
+    private static readonly Dictionary<Texture2D, Image> BarricadeTextureImages = new();
     private static Texture2D _bambooLeavesTexture;
     private static Texture2D _torchTexture;
 
@@ -840,10 +841,10 @@ public partial class Chunk : Node3D
 
         if (previous.BlockId == "barricade" && next.BlockId == "barricade")
         {
-            // Artwork changes as planks are pulled away, but collision only
-            // changes when the final plank is removed or restored.
-            return (BarricadeUtils.GetPlankCount(previous) == 0) !=
-                   (BarricadeUtils.GetPlankCount(next) == 0);
+            // Each plank stage changes the visible board geometry and its
+            // physical collision, not only the final open/closed state.
+            return BarricadeUtils.GetPlankCount(previous) !=
+                   BarricadeUtils.GetPlankCount(next);
         }
 
         if (previous.BlockId == "oak_door" && next.BlockId == "oak_door")
@@ -1118,7 +1119,14 @@ void fragment() {
         // shape/target changed. Liquid level updates and visual overlays can
         // rebuild the render mesh without touching physics geometry.
         bool rebuildCollision = _collisionDirty;
+        SurfaceTool barricadeCollisionSurface = null;
+        if (rebuildCollision)
+        {
+            barricadeCollisionSurface = new SurfaceTool();
+            barricadeCollisionSurface.Begin(Mesh.PrimitiveType.Triangles);
+        }
 
+        bool hasBarricadeCollisionGeometry = false;
         SurfaceTool plantTargetSurface = null;
         if (rebuildCollision)
         {
@@ -1281,31 +1289,40 @@ void fragment() {
                     }
                     else if (resource.IsCustomShape)
                     {
-                        // Custom solid shapes such as Twig, Tiny Log,
-                        // and Small Log.
-                        //
-                        // These are real solid blocks, so their geometry
-                        // goes into solidSurfaces and therefore also into
-                        // solidOnlyMesh for normal world collision.
+                        // Barricades are pixel-extruded boards. Alpha-scissor
+                        // leaves the cracks visible; collision uses the same
+                        // remaining pixels, so undead cannot pass prematurely.
                         bool openBarricade =
                             BarricadeUtils.IsBarricade(block) &&
                             BarricadeUtils.GetPlankCount(block) == 0;
 
-                        AddCustomShapeFaces(
-                            openBarricade ? visualOnlySurfaces : surfaces,
-                            block,
-                            resource,
-                            x,
-                            y,
-                            z
-                        );
-
-                        // The final empty frame remains targetable for repair,
-                        // but its invisible target is not part of world collision.
-                        if (openBarricade && rebuildCollision)
+                        if (BarricadeUtils.IsBarricade(block))
                         {
-                            AddPlantTargetCube(plantTargetSurface, x, y, z);
-                            hasPlantTargets = true;
+                            Texture2D barricadeTexture =
+                                BlockRegistry.Instance?.GetBarricadeTexture(
+                                    BarricadeUtils.GetTextureVariant(block));
+
+                            bool hasBoardGeometry = AddBarricadePixelPrisms(
+                                cutoutSurfaces,
+                                openBarricade ? null : barricadeCollisionSurface,
+                                block,
+                                barricadeTexture,
+                                x, y, z);
+
+                            if (!openBarricade && rebuildCollision && hasBoardGeometry)
+                                hasBarricadeCollisionGeometry = true;
+
+                            // The open frame remains visible and targetable
+                            // for repair, but stops blocking movement.
+                            if (openBarricade && rebuildCollision)
+                            {
+                                AddPlantTargetCube(plantTargetSurface, x, y, z);
+                                hasPlantTargets = true;
+                            }
+                        }
+                        else
+                        {
+                            AddCustomShapeFaces(surfaces, block, resource, x, y, z);
                         }
 
                         // Cookable items sit on four small positions over
@@ -1445,6 +1462,14 @@ void fragment() {
                     surfIdx,
                     GetAnimatedMaterial(kvp.Key) as Material ?? GetSolidMaterial(kvp.Key)
                 );
+        }
+
+        if (rebuildCollision &&
+            hasBarricadeCollisionGeometry &&
+            barricadeCollisionSurface != null)
+        {
+            barricadeCollisionSurface.GenerateNormals();
+            barricadeCollisionSurface.Commit(solidOnlyMesh);
         }
 
         foreach (var kvp in visualOnlySurfaces)
@@ -1994,6 +2019,166 @@ private void AddCampfireFoodFaces(
         SurfaceTool surface = GetOrCreateSurface(surfaces, icon);
         AddCampfireFoodVoxelModel(surface, icon, centerX, topY, centerZ);
     }
+}
+
+private bool AddBarricadePixelPrisms(
+    Dictionary<Texture2D, SurfaceTool> surfaces,
+    SurfaceTool collisionSurface,
+    BlockState block,
+    Texture2D texture,
+    int x,
+    int y,
+    int z)
+{
+    if (texture == null)
+        return false;
+
+    if (!BarricadeTextureImages.TryGetValue(texture, out Image image) ||
+        image == null || image.IsEmpty())
+    {
+        image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+            return false;
+
+        image.Convert(Image.Format.Rgba8);
+        BarricadeTextureImages[texture] = image;
+    }
+
+    // Barricade artwork is a 16x32 sheet. Each block cell samples one
+    // 16x16 half, at the same one-texel-per-world-pixel scale as blocks.
+    if (image.GetWidth() < 16 || image.GetHeight() < 32)
+        return false;
+
+    string facing = BarricadeUtils.GetFacing(block);
+    bool panelRunsAlongX = facing == "north" || facing == "south";
+    int sourceY = BarricadeUtils.IsUpperHalf(block) ? 0 : 16;
+
+    const float pixel = 1f / 16f;
+    const float thickness = 3f / 16f;
+
+    float panelX = x;
+    float panelZ = z;
+    if (facing == "north")
+        panelZ = z + 1f - thickness;
+    else if (facing == "west")
+        panelX = x + 1f - thickness;
+
+    bool[,] opaque = new bool[16, 16];
+    bool hasPixels = false;
+    for (int py = 0; py < 16; py++)
+    for (int px = 0; px < 16; px++)
+    {
+        opaque[px, py] = image.GetPixel(px, sourceY + py).A > 0.1f;
+        hasPixels |= opaque[px, py];
+    }
+
+    if (!hasPixels)
+        return false;
+
+    SurfaceTool renderSurface = GetOrCreateSurface(surfaces, texture);
+
+    void AddVoxelQuad(
+        Vector3[] vertices,
+        float uMin,
+        float uMax,
+        float vMin,
+        float vMax,
+        bool flipU = false)
+    {
+        AddQuadUV(renderSurface, vertices, uMin, uMax, vMin, vMax, flipU);
+        if (collisionSurface != null)
+            AddQuadUV(collisionSurface, vertices, uMin, uMax, vMin, vMax, flipU);
+    }
+
+    for (int py = 0; py < 16; py++)
+    {
+        for (int px = 0; px < 16; px++)
+        {
+            if (!opaque[px, py])
+                continue;
+
+            float u0 = (float)px / image.GetWidth();
+            float u1 = (float)(px + 1) / image.GetWidth();
+            float v0 = (float)(sourceY + py) / image.GetHeight();
+            float v1 = (float)(sourceY + py + 1) / image.GetHeight();
+
+            float y0 = y + 1f - (py + 1) * pixel;
+            float y1 = y + 1f - py * pixel;
+
+            if (panelRunsAlongX)
+            {
+                float x0 = panelX + px * pixel;
+                float x1 = panelX + (px + 1) * pixel;
+
+                AddVoxelQuad(
+                    GetCustomShapeFaceVertices(x0, y0, panelZ,
+                        pixel, pixel, thickness, FaceDirection.North),
+                    u0, u1, v0, v1, facing != "north");
+                AddVoxelQuad(
+                    GetCustomShapeFaceVertices(x0, y0, panelZ,
+                        pixel, pixel, thickness, FaceDirection.South),
+                    u0, u1, v0, v1, facing != "south");
+
+                if (px == 0 || !opaque[px - 1, py])
+                    AddVoxelQuad(
+                        GetCustomShapeFaceVertices(x0, y0, panelZ,
+                            pixel, pixel, thickness, FaceDirection.West),
+                        u0, u1, v0, v1, true);
+                if (px == 15 || !opaque[px + 1, py])
+                    AddVoxelQuad(
+                        GetCustomShapeFaceVertices(x0, y0, panelZ,
+                            pixel, pixel, thickness, FaceDirection.East),
+                        u0, u1, v0, v1, true);
+                if (py == 0 || !opaque[px, py - 1])
+                    AddVoxelQuad(
+                        GetCustomShapeFaceVertices(x0, y0, panelZ,
+                            pixel, pixel, thickness, FaceDirection.Top),
+                        u0, u1, v0, v1);
+                if (py == 15 || !opaque[px, py + 1])
+                    AddVoxelQuad(
+                        GetCustomShapeFaceVertices(x0, y0, panelZ,
+                            pixel, pixel, thickness, FaceDirection.Bottom),
+                        u0, u1, v0, v1);
+            }
+            else
+            {
+                float z0 = panelZ + px * pixel;
+                float z1 = panelZ + (px + 1) * pixel;
+
+                AddVoxelQuad(
+                    GetCustomShapeFaceVertices(panelX, y0, z0,
+                        thickness, pixel, pixel, FaceDirection.East),
+                    u0, u1, v0, v1, facing != "east");
+                AddVoxelQuad(
+                    GetCustomShapeFaceVertices(panelX, y0, z0,
+                        thickness, pixel, pixel, FaceDirection.West),
+                    u0, u1, v0, v1, facing != "west");
+
+                if (px == 0 || !opaque[px - 1, py])
+                    AddVoxelQuad(
+                        GetCustomShapeFaceVertices(panelX, y0, z0,
+                            thickness, pixel, pixel, FaceDirection.North),
+                        u0, u1, v0, v1, true);
+                if (px == 15 || !opaque[px + 1, py])
+                    AddVoxelQuad(
+                        GetCustomShapeFaceVertices(panelX, y0, z0,
+                            thickness, pixel, pixel, FaceDirection.South),
+                        u0, u1, v0, v1, true);
+                if (py == 0 || !opaque[px, py - 1])
+                    AddVoxelQuad(
+                        GetCustomShapeFaceVertices(panelX, y0, z0,
+                            thickness, pixel, pixel, FaceDirection.Top),
+                        u0, u1, v0, v1);
+                if (py == 15 || !opaque[px, py + 1])
+                    AddVoxelQuad(
+                        GetCustomShapeFaceVertices(panelX, y0, z0,
+                            thickness, pixel, pixel, FaceDirection.Bottom),
+                        u0, u1, v0, v1);
+            }
+        }
+    }
+
+    return true;
 }
 
 private void AddCustomShapeFaces(

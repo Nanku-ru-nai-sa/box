@@ -2686,13 +2686,13 @@ private void RollAppearance()
         // CHECK WHETHER WE ARE ABOUT TO HIT A WALL
         // -----------------------------------------------------
 
+        // Read barricade plank state before physical collision so undead
+        // still attack when their movement probe happens to hit a visible gap.
+        if (TryAttackBarricadeAhead(direction, dt, ref velocity))
+            return;
+
         if (IsMovementBlocked(direction, out bool bambooAhead))
         {
-            // Undead attack a barricade directly in their path rather than
-            // steering around it. Each completed hit removes one plank.
-            if (TryAttackBarricadeAhead(direction, dt, ref velocity))
-                return;
-
             // A player is a physical body. When the undead reaches
             // contact distance, stop pushing sideways around them and
             // hold position facing them so the attack state can connect.
@@ -2915,6 +2915,16 @@ private void RollAppearance()
                         !BarricadeUtils.IsBarricade(upper))
                         continue;
 
+                    int remainingPlanks = BarricadeUtils.GetPlankCount(lower);
+                    if (remainingPlanks <= 0)
+                    {
+                        // The empty frame is visual-only; never keep an
+                        // undead stopped at it after the fifth plank is gone.
+                        _barricadeAttackTimer = 0f;
+                        _lastBarricadeAttackPosition = new Vector3I(int.MinValue, 0, 0);
+                        continue;
+                    }
+
                     if (_lastBarricadeAttackPosition != bottom)
                     {
                         _lastBarricadeAttackPosition = bottom;
@@ -2925,18 +2935,14 @@ private void RollAppearance()
                     if (_barricadeAttackTimer >= 1.0f)
                     {
                         _barricadeAttackTimer = 0f;
-                        int planks = BarricadeUtils.GetPlankCount(lower);
-                        if (planks > 0)
-                        {
-                            lower = BarricadeUtils.SetPlankCount(lower, planks - 1);
-                            upper = BarricadeUtils.SetPlankCount(upper, planks - 1);
-                            world.SetBlockAtWorld(bottom, lower);
-                            world.SetBlockAtWorld(bottom + Vector3I.Up, upper);
+                        lower = BarricadeUtils.SetPlankCount(lower, remainingPlanks - 1);
+                        upper = BarricadeUtils.SetPlankCount(upper, remainingPlanks - 1);
+                        world.SetBlockAtWorld(bottom, lower);
+                        world.SetBlockAtWorld(bottom + Vector3I.Up, upper);
 
-                            GD.Print(
-                                $"[Undead] {Name} pulled a plank from barricade at {bottom}. " +
-                                $"Remaining planks: {planks - 1}/{BarricadeUtils.MaxPlanks}.");
-                        }
+                        GD.Print(
+                            $"[Undead] {Name} pulled a plank from barricade at {bottom}. " +
+                            $"Remaining planks: {remainingPlanks - 1}/{BarricadeUtils.MaxPlanks}.");
                     }
 
                     velocity.X = 0f;
