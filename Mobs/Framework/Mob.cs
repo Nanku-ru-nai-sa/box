@@ -830,8 +830,36 @@ private void RollAppearance()
         size.Y = Mathf.Max(size.Y, 0.1f);
         size.Z = Mathf.Max(size.Z, 0.1f);
 
+        // The undead use the same human-sized doorway clearance as the player.
+        // Their imported model can include outstretched limbs and a slightly
+        // oversized vertical AABB, so keep the physical body inside a one-block
+        // wide, two-block tall opening. Crawler damage variants remain shorter
+        // because these are maximums, not forced dimensions.
+        bool isUndead = string.Equals(
+            _definition?.id,
+            "undead",
+            StringComparison.OrdinalIgnoreCase);
+
+        if (isUndead)
+        {
+            const float UndeadDoorwayWidth = 0.70f;
+            const float UndeadDoorwayHeight = 1.90f;
+
+            size.X = Mathf.Min(size.X, UndeadDoorwayWidth);
+            size.Y = Mathf.Min(size.Y, UndeadDoorwayHeight);
+            size.Z = Mathf.Min(size.Z, UndeadDoorwayWidth);
+        }
+
         Vector3 collisionCenter =
             combinedBounds.Position + combinedBounds.Size * 0.5f;
+
+        if (isUndead)
+        {
+            // Keep the shortened collider's feet at the model's original
+            // lowest point instead of shrinking equally toward the head.
+            collisionCenter.Y =
+                combinedBounds.Position.Y + size.Y * 0.5f;
+        }
 
         var box = new BoxShape3D
         {

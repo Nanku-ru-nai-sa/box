@@ -82,7 +82,9 @@ public partial class Player : CharacterBody3D
             Value = _survivalProgression?.ExperienceProgress ?? 0,
             ShowPercentage = false,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            CustomMinimumSize = new Vector2(totalWidth, 5)
+            TooltipText = "Experience",
+            CustomMinimumSize = new Vector2(totalWidth, 7),
+            ZIndex = 10
         };
         _xpProgressBar.AnchorLeft = 0.5f;
         _xpProgressBar.AnchorRight = 0.5f;
@@ -90,15 +92,31 @@ public partial class Player : CharacterBody3D
         _xpProgressBar.AnchorBottom = 1f;
         _xpProgressBar.OffsetLeft = -totalWidth / 2f;
         _xpProgressBar.OffsetRight = totalWidth / 2f;
-        _xpProgressBar.OffsetTop = -72f;
+        _xpProgressBar.OffsetTop = -74f;
         _xpProgressBar.OffsetBottom = -67f;
-        _xpProgressBar.AddThemeStyleboxOverride(
-            "background",
-            new StyleBoxFlat { BgColor = new Color(0.10f, 0.12f, 0.10f, 0.95f) });
-        _xpProgressBar.AddThemeStyleboxOverride(
-            "fill",
-            new StyleBoxFlat { BgColor = new Color(0.48f, 0.78f, 0.28f, 1f) });
+
+        var xpBackground = new StyleBoxFlat
+        {
+            BgColor = new Color(0.035f, 0.045f, 0.035f, 1f),
+            BorderColor = new Color(0.68f, 0.73f, 0.62f, 1f),
+            BorderWidthLeft = 1,
+            BorderWidthTop = 1,
+            BorderWidthRight = 1,
+            BorderWidthBottom = 1
+        };
+        var xpFill = new StyleBoxFlat
+        {
+            BgColor = new Color(0.48f, 0.88f, 0.25f, 1f)
+        };
+        _xpProgressBar.AddThemeStyleboxOverride("background", xpBackground);
+        _xpProgressBar.AddThemeStyleboxOverride("fill", xpFill);
         _hotbarLayer.CallDeferred("add_child", _xpProgressBar);
+
+        // Keep the bar synchronized with every progression change, including
+        // XP granted by future rewards and progress resets.
+        if (_survivalProgression != null)
+            _survivalProgression.ProgressChanged += RefreshExperienceBar;
+
         RefreshExperienceBar();
 
         _hotbarTooltip = new ItemTooltip();
