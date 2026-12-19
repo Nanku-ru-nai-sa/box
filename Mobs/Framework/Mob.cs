@@ -44,6 +44,9 @@ public partial class Mob : CharacterBody3D
 
     private MobDefinition _definition;
 
+    private float _barricadeAttackTimer;
+    private Vector3I _lastBarricadeAttackPosition = new(int.MinValue, 0, 0);
+
     private Vector3 _mountedMoveDirection = Vector3.Zero;
     private bool _mountedSprinting = false;
     private bool _mountedJumpRequested = false;
@@ -2685,6 +2688,10 @@ private void RollAppearance()
 
         if (IsMovementBlocked(direction, out bool bambooAhead))
         {
+            // Undead attack a barricade directly in their path rather than
+            // steering around it. Each completed hit removes one plank.
+            if (TryAttackBarricadeAhead(direction, dt, ref velocity))
+                return;
 
             // A player is a physical body. When the undead reaches
             // contact distance, stop pushing sideways around them and
@@ -2839,6 +2846,109 @@ private void RollAppearance()
         return true;
     }
 
+
+    private bool TryAttackBarricadeAhead(
+        Vector3 direction,
+        float delta,
+        ref Vector3 velocity)
+    {
+        if (string.IsNullOrWhiteSpace(DefinitionPath) ||
+            !DefinitionPath.Contains(
+                "undead",
+                System.StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        ChunkManager world = ChunkManager.Instance;
+        if (world == null)
+            return false;
+
+        direction.Y = 0f;
+        if (direction.LengthSquared() < 0.0001f)
+            return false;
+        direction = direction.Normalized();
+
+        Vector3 lateral = new(-direction.Z, 0f, direction.X);
+        Vector3 collisionSize = _adultCollisionSize;
+        Vector3 collisionPosition = _adultCollisionPosition;
+
+        if (_modelCollision?.Shape is BoxShape3D collisionBox)
+        {
+            collisionSize = collisionBox.Size;
+            collisionPosition = _modelCollision.Position;
+        }
+
+        float feetY = GlobalPosition.Y +
+            (_collisionBuilt
+                ? collisionPosition.Y - collisionSize.Y * 0.5f
+                : 0.05f);
+        int baseY = Mathf.FloorToInt(feetY + 0.05f);
+        var checkedCells = new System.Collections.Generic.HashSet<Vector3I>();
+
+        // Probe the mob's forward footprint and both cells of the tall panel.
+        // A small lateral spread helps corner approaches without making an
+        // undead attack a barricade that is merely beside its route.
+        for (float forward = 0.30f; forward <= 1.25f; forward += 0.20f)
+        {
+            foreach (float side in new[] { -0.22f, 0f, 0.22f })
+            {
+                Vector3 sample = GlobalPosition +
+                    direction * forward +
+                    lateral * side;
+
+                int x = Mathf.FloorToInt(sample.X);
+                int z = Mathf.FloorToInt(sample.Z);
+
+                for (int yOffset = 0; yOffset <= 1; yOffset++)
+                {
+                    Vector3I cell = new(x, baseY + yOffset, z);
+                    if (!checkedCells.Add(cell))
+                        continue;
+
+                    BlockState block = world.GetBlockAtWorld(cell);
+                    if (!BarricadeUtils.IsBarricade(block))
+                        continue;
+
+                    Vector3I bottom = BarricadeUtils.GetBottomPosition(cell, block);
+                    BlockState lower = world.GetBlockAtWorld(bottom);
+                    BlockState upper = world.GetBlockAtWorld(bottom + Vector3I.Up);
+                    if (!BarricadeUtils.IsBarricade(lower) ||
+                        !BarricadeUtils.IsBarricade(upper))
+                        continue;
+
+                    if (_lastBarricadeAttackPosition != bottom)
+                    {
+                        _lastBarricadeAttackPosition = bottom;
+                        _barricadeAttackTimer = 0f;
+                    }
+
+                    _barricadeAttackTimer += delta;
+                    if (_barricadeAttackTimer >= 1.0f)
+                    {
+                        _barricadeAttackTimer = 0f;
+                        int planks = BarricadeUtils.GetPlankCount(lower);
+                        if (planks > 0)
+                        {
+                            lower = BarricadeUtils.SetPlankCount(lower, planks - 1);
+                            upper = BarricadeUtils.SetPlankCount(upper, planks - 1);
+                            world.SetBlockAtWorld(bottom, lower);
+                            world.SetBlockAtWorld(bottom + Vector3I.Up, upper);
+
+                            GD.Print(
+                                $"[Undead] {Name} pulled a plank from barricade at {bottom}. " +
+                                $"Remaining planks: {planks - 1}/{BarricadeUtils.MaxPlanks}.");
+                        }
+                    }
+
+                    velocity.X = 0f;
+                    velocity.Z = 0f;
+                    FaceDirection(direction, Mathf.Max(delta, 0.001f));
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     // =========================================================
     // BAMBOO VOXEL NAVIGATION
