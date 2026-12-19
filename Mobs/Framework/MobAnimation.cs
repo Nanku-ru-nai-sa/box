@@ -930,6 +930,10 @@ public class MobAnimation
         // flesh is missing. Each has the agreed 12% removal roll.
         bool leftFootBoneMissing = loseLeftFoot && rng.Randf() < 0.12f;
         bool rightFootBoneMissing = loseRightFoot && rng.Randf() < 0.12f;
+        // The upper leg bone is farther inward on the chain: it can only be
+        // removed when the leg flesh is gone and its foot bone is already gone.
+        bool leftLegBoneMissing = loseLeftLeg && leftFootBoneMissing && rng.Randf() < 0.10f;
+        bool rightLegBoneMissing = loseRightLeg && rightFootBoneMissing && rng.Randf() < 0.10f;
 
         IsRunner = loseLeftArm && loseRightArm;
         IsDwarf = leftFootBoneMissing && rightFootBoneMissing &&
@@ -964,8 +968,8 @@ public class MobAnimation
         SetVisible(rightArmBone, loseRightArm);
         SetVisible(leftHandBone, leftHandBoneVisible);
         SetVisible(rightHandBone, rightHandBoneVisible);
-        SetVisible(leftLegBone, loseLeftLeg && leftFootBoneMissing);
-        SetVisible(rightLegBone, loseRightLeg && rightFootBoneMissing);
+        SetVisible(leftLegBone, loseLeftLeg && leftFootBoneMissing && !leftLegBoneMissing);
+        SetVisible(rightLegBone, loseRightLeg && rightFootBoneMissing && !rightLegBoneMissing);
         SetVisible(leftLowerLegBone, leftLowerLegBoneVisible);
         SetVisible(rightLowerLegBone, rightLowerLegBoneVisible);
 
