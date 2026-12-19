@@ -63,7 +63,8 @@ public partial class Player : CharacterBody3D
             float height = Mathf.Clamp(size.Y, 0.001f, 1f);
             float depth = Mathf.Clamp(size.Z, 0.001f, 1f);
 
-            if (block.BlockId == "oak_door" && (block.Rotation & 1) != 0)
+            if ((block.BlockId == "oak_door" || block.BlockId == "barricade") &&
+                (block.Rotation & 1) != 0)
                 (width, depth) = (depth, width);
 
             if (resource.IsAxisOrientedLog)
@@ -115,6 +116,16 @@ public partial class Player : CharacterBody3D
                     width = 1f; depth = thickness;
                     x = 0f; z = hingeLeft ? 1f - thickness : 0f;
                 }
+            }
+            else if (block.BlockId == "barricade")
+            {
+                string facing = BarricadeUtils.GetFacing(block);
+                const float thickness = 3f / 16f;
+
+                if (facing == "north") z = 1f - thickness;
+                else if (facing == "south") z = 0f;
+                else if (facing == "east") { x = 0f; z = 0f; }
+                else { x = 1f - thickness; z = 0f; }
             }
 
             min = new Vector3(x, y, z);
@@ -424,17 +435,22 @@ public partial class Player : CharacterBody3D
     // Breaking either half of a door also removes its matching half.
     private static void RemoveDoorPartner(Vector3I brokenPosition, BlockState brokenBlock)
     {
-        if (brokenBlock.BlockId != "oak_door")
+        bool isDoor = brokenBlock.BlockId == "oak_door";
+        bool isBarricade = BarricadeUtils.IsBarricade(brokenBlock);
+        if (!isDoor && !isBarricade)
             return;
 
         ChunkManager cm = ChunkManager.Instance;
         if (cm == null)
             return;
 
+        bool upper = isBarricade
+            ? BarricadeUtils.IsUpperHalf(brokenBlock)
+            : brokenBlock.HasFeature("door:upper");
         Vector3I partnerPosition = brokenPosition +
-            (brokenBlock.HasFeature("door:upper") ? Vector3I.Down : Vector3I.Up);
+            (upper ? Vector3I.Down : Vector3I.Up);
         BlockState partner = cm.GetBlockAtWorld(partnerPosition);
-        if (partner.BlockId == "oak_door")
+        if (partner.BlockId == brokenBlock.BlockId)
             cm.SetBlockAtWorld(partnerPosition, BlockState.Air);
     }
 
@@ -1029,7 +1045,7 @@ else if (b.BlockId is "crate" or "barrel")
         // than simply erasing it. Other tools retain the normal fire behavior.
         bool silkTouchCanCollect = heldItemResource != null &&
             heldItemResource.GetToolTraitMagnitude("silk") > 0f &&
-            b.BlockId is not ("oak_door" or "kiln" or "crate" or "barrel");
+            b.BlockId is not ("oak_door" or "barricade" or "kiln" or "crate" or "barrel");
 
         if (b.BlockId == "fire")
         {
@@ -1971,6 +1987,65 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
         if (center.DistanceTo(GlobalPosition) < 0.9f)
             return;
+
+        // A barricade uses the same two-cell, thin-panel placement as a door.
+        // Its plank count is saved on both halves so damage persists.
+        if (placementBlockId == "barricade")
+        {
+            Vector3I barricadeBottom = new(
+                Mathf.FloorToInt(worldTarget.X),
+                Mathf.FloorToInt(worldTarget.Y),
+                Mathf.FloorToInt(worldTarget.Z));
+            Vector3I barricadeTop = barricadeBottom + Vector3I.Up;
+
+            if (!cm.GetBlockAtWorld(barricadeBottom).IsAir() ||
+                !cm.GetBlockAtWorld(barricadeTop).IsAir())
+            {
+                ShowFeedback("Barricade needs two empty blocks");
+                return;
+            }
+
+            Vector3 topCenter = new(
+                barricadeTop.X + 0.5f,
+                barricadeTop.Y + 0.5f,
+                barricadeTop.Z + 0.5f);
+            if (center.DistanceTo(GlobalPosition) < 0.9f ||
+                topCenter.DistanceTo(GlobalPosition) < 0.9f)
+                return;
+
+            Vector3 facingVector = -GlobalTransform.Basis.Z;
+            facingVector.Y = 0f;
+            facingVector = facingVector.LengthSquared() > 0.0001f
+                ? facingVector.Normalized()
+                : Vector3.Forward;
+
+            string facing;
+            byte barricadeRotation;
+            if (Mathf.Abs(facingVector.X) > Mathf.Abs(facingVector.Z))
+            {
+                facing = facingVector.X >= 0f ? "east" : "west";
+                barricadeRotation = 1;
+            }
+            else
+            {
+                facing = facingVector.Z >= 0f ? "south" : "north";
+                barricadeRotation = 0;
+            }
+
+            cm.SetBlockAtWorld(
+                barricadeBottom,
+                BarricadeUtils.CreatePartState(
+                    barricadeRotation, facing, BarricadeUtils.MaxPlanks, false));
+            cm.SetBlockAtWorld(
+                barricadeTop,
+                BarricadeUtils.CreatePartState(
+                    barricadeRotation, facing, BarricadeUtils.MaxPlanks, true));
+
+            _worldStats?.RecordBlockPlaced();
+            if (consume)
+                _inventory.RemoveItem(_selectedBlockId, 1);
+            return;
+        }
 
         // Doors occupy two vertical cells and use one inventory item.
         // The upper half is tagged so the mesh uses the matching 16px of

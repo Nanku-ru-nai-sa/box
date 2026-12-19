@@ -10,6 +10,10 @@ public partial class SurvivalProgression : Node
     public bool GotWoodUnlocked { get; private set; }
     public bool CraftieUnlocked { get; private set; }
 
+    public const int ExperiencePerBar = 100;
+    public int TotalExperience { get; private set; }
+    public int ExperienceProgress => TotalExperience % ExperiencePerBar;
+
     public event Action ProgressChanged;
 
     private sealed class ProgressionSave
@@ -18,6 +22,7 @@ public partial class SurvivalProgression : Node
 
         public bool GotWoodUnlocked { get; set; }
         public bool CraftieUnlocked { get; set; }
+        public int TotalExperience { get; set; }
     }
 
     public void Init(Inventory inventory)
@@ -33,9 +38,21 @@ public partial class SurvivalProgression : Node
     {
         GotWoodUnlocked = false;
         CraftieUnlocked = false;
+        TotalExperience = 0;
         SaveProgress();
         ProgressChanged?.Invoke();
         GD.Print("[Progression] Progress reset.");
+    }
+
+    public void AddExperience(int amount)
+    {
+        if (amount <= 0)
+            return;
+
+        TotalExperience = Mathf.Max(0, TotalExperience + amount);
+        SaveProgress();
+        ProgressChanged?.Invoke();
+        GD.Print($"[Progression] +{amount} XP. Total={TotalExperience}, bar={ExperienceProgress}/{ExperiencePerBar}.");
     }
 
     public void CheckInventory()
@@ -128,6 +145,7 @@ public partial class SurvivalProgression : Node
 
             GotWoodUnlocked = data.GotWoodUnlocked;
             CraftieUnlocked = data.CraftieUnlocked;
+            TotalExperience = Mathf.Max(0, data.TotalExperience);
         }
         catch (Exception e)
         {
@@ -152,7 +170,8 @@ public partial class SurvivalProgression : Node
             file.StoreString(JsonSerializer.Serialize(new ProgressionSave
             {
                 GotWoodUnlocked = GotWoodUnlocked,
-                CraftieUnlocked = CraftieUnlocked
+                CraftieUnlocked = CraftieUnlocked,
+                TotalExperience = TotalExperience
             }));
         }
         catch (Exception e)

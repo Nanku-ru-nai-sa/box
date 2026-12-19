@@ -11,6 +11,7 @@ public partial class Player : CharacterBody3D
     private bool _skillTreeTransitioning = false;
     private Tween _skillTreeTransitionTween;
     private const float SkillTreeSlideDuration = 0.80f;
+    private ProgressBar _xpProgressBar;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -71,10 +72,48 @@ public partial class Player : CharacterBody3D
 
         _hotbarLayer.CallDeferred("add_child", container);
 
+        // A thin progress strip exactly as wide as the hotbar. Its 5px height
+        // fits between the stats pips and the top edge of the slot row.
+        _xpProgressBar = new ProgressBar
+        {
+            Name = "ExperienceProgress",
+            MinValue = 0,
+            MaxValue = SurvivalProgression.ExperiencePerBar,
+            Value = _survivalProgression?.ExperienceProgress ?? 0,
+            ShowPercentage = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            CustomMinimumSize = new Vector2(totalWidth, 5)
+        };
+        _xpProgressBar.AnchorLeft = 0.5f;
+        _xpProgressBar.AnchorRight = 0.5f;
+        _xpProgressBar.AnchorTop = 1f;
+        _xpProgressBar.AnchorBottom = 1f;
+        _xpProgressBar.OffsetLeft = -totalWidth / 2f;
+        _xpProgressBar.OffsetRight = totalWidth / 2f;
+        _xpProgressBar.OffsetTop = -72f;
+        _xpProgressBar.OffsetBottom = -67f;
+        _xpProgressBar.AddThemeStyleboxOverride(
+            "background",
+            new StyleBoxFlat { BgColor = new Color(0.10f, 0.12f, 0.10f, 0.95f) });
+        _xpProgressBar.AddThemeStyleboxOverride(
+            "fill",
+            new StyleBoxFlat { BgColor = new Color(0.48f, 0.78f, 0.28f, 1f) });
+        _hotbarLayer.CallDeferred("add_child", _xpProgressBar);
+        RefreshExperienceBar();
+
         _hotbarTooltip = new ItemTooltip();
 
         // Added after the container so it renders above the slots.
         _hotbarLayer.CallDeferred("add_child", _hotbarTooltip);
+    }
+
+    private void RefreshExperienceBar()
+    {
+        if (_xpProgressBar == null || !GodotObject.IsInstanceValid(_xpProgressBar))
+            return;
+
+        _xpProgressBar.MaxValue = SurvivalProgression.ExperiencePerBar;
+        _xpProgressBar.Value = _survivalProgression?.ExperienceProgress ?? 0;
     }
 
     // =========================================================================
