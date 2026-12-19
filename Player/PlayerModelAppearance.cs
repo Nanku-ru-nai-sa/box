@@ -50,25 +50,29 @@ public static class PlayerModelAppearance
         if (playerParts == null || headNode == null || headPivot == null)
             return;
 
-        Vector3 headCenter = playerParts.ToLocal(
-            headNode.ToGlobal(headNode is MeshInstance3D headMesh && headMesh.Mesh != null
-                ? headMesh.GetAabb().GetCenter() : Vector3.Zero));
-
+        // Race models export their ear pieces as separate MeshInstance3D
+        // nodes named "mesh". Do not infer which side is an ear from its height:
+        // the imported mesh bounds differ slightly, which caused one ear to be
+        // skipped in some views. Collect first, then reparent every matching
+        // piece while preserving its world transform.
+        var earMeshes = new System.Collections.Generic.List<MeshInstance3D>();
         foreach (Node node in playerParts.FindChildren("*", "MeshInstance3D", true, false))
         {
-            if (node is not MeshInstance3D earMesh || earMesh == headNode ||
-                !string.Equals(earMesh.Name.ToString(), "mesh", System.StringComparison.OrdinalIgnoreCase))
-                continue;
+            if (node is MeshInstance3D mesh &&
+                mesh != headNode &&
+                string.Equals(mesh.Name.ToString(), "mesh", System.StringComparison.OrdinalIgnoreCase))
+            {
+                earMeshes.Add(mesh);
+            }
+        }
 
-            Vector3 earCenter = playerParts.ToLocal(
-                earMesh.ToGlobal(earMesh.Mesh != null
-                    ? earMesh.GetAabb().GetCenter() : Vector3.Zero));
-
-            if (earCenter.Y <= headCenter.Y + 0.05f)
-                continue;
-
-            earMesh.Owner = null;
-            earMesh.Reparent(headPivot, true);
+        foreach (MeshInstance3D earMesh in earMeshes)
+        {
+            if (GodotObject.IsInstanceValid(earMesh))
+            {
+                earMesh.Owner = null;
+                earMesh.Reparent(headPivot, true);
+            }
         }
     }
 

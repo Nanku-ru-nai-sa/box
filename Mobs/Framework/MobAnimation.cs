@@ -923,15 +923,20 @@ public class MobAnimation
         bool loseRightHand = !loseRightArm && rng.Randf() < 0.20f;
         bool loseLeftLeg = rng.Randf() < 0.20f;
         bool loseRightLeg = rng.Randf() < 0.20f;
-        bool loseLeftFoot = !loseLeftLeg && rng.Randf() < 0.20f;
-        bool loseRightFoot = !loseRightLeg && rng.Randf() < 0.20f;
+        bool loseLeftFoot = rng.Randf() < 0.20f;
+        bool loseRightFoot = rng.Randf() < 0.20f;
+
+        // The terminal foot bones are eligible only when their matching foot
+        // flesh is missing. Each has the agreed 12% removal roll.
+        bool leftFootBoneMissing = loseLeftFoot && rng.Randf() < 0.12f;
+        bool rightFootBoneMissing = loseRightFoot && rng.Randf() < 0.12f;
 
         IsRunner = loseLeftArm && loseRightArm;
-        IsDwarf = loseLeftFoot && loseRightFoot && !loseLeftLeg && !loseRightLeg;
+        IsDwarf = leftFootBoneMissing && rightFootBoneMissing &&
+                  !loseLeftLeg && !loseRightLeg;
         IsSlowCrawler = loseLeftLeg && loseRightLeg;
         IsFastCrawler = false;
-        IsCrawler = (loseLeftLeg || loseRightLeg || loseLeftFoot || loseRightFoot) &&
-                    !IsDwarf;
+        IsCrawler = leftFootBoneMissing || rightFootBoneMissing;
 
         bool loseTorsoFlesh = rng.Randf() < 0.10f;
         bool loseEntireHead = rng.Randf() < 0.10f;
@@ -948,18 +953,19 @@ public class MobAnimation
         SetVisible(leftLowerLeg, !loseLeftLeg && !loseLeftFoot);
         SetVisible(rightLowerLeg, !loseRightLeg && !loseRightFoot);
 
-        // Bones are exposed only where matching flesh is absent. Terminal
-        // hand/foot bones each have a 10% chance to be missing.
+        // Bones are exposed only where matching flesh is absent. The terminal
+        // foot-bone rolls were made above at 12%, so crawler detection and the
+        // visible skeleton use the exact same result.
         bool leftHandBoneVisible = (loseLeftArm || loseLeftHand) && rng.Randf() >= 0.10f;
         bool rightHandBoneVisible = (loseRightArm || loseRightHand) && rng.Randf() >= 0.10f;
-        bool leftLowerLegBoneVisible = (loseLeftLeg || loseLeftFoot) && rng.Randf() >= 0.10f;
-        bool rightLowerLegBoneVisible = (loseRightLeg || loseRightFoot) && rng.Randf() >= 0.10f;
+        bool leftLowerLegBoneVisible = loseLeftFoot && !leftFootBoneMissing;
+        bool rightLowerLegBoneVisible = loseRightFoot && !rightFootBoneMissing;
         SetVisible(leftArmBone, loseLeftArm);
         SetVisible(rightArmBone, loseRightArm);
         SetVisible(leftHandBone, leftHandBoneVisible);
         SetVisible(rightHandBone, rightHandBoneVisible);
-        SetVisible(leftLegBone, loseLeftLeg);
-        SetVisible(rightLegBone, loseRightLeg);
+        SetVisible(leftLegBone, loseLeftLeg && leftFootBoneMissing);
+        SetVisible(rightLegBone, loseRightLeg && rightFootBoneMissing);
         SetVisible(leftLowerLegBone, leftLowerLegBoneVisible);
         SetVisible(rightLowerLegBone, rightLowerLegBoneVisible);
 

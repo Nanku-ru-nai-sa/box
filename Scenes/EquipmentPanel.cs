@@ -362,11 +362,16 @@ public partial class EquipmentPanel : Control
         _previewHeadPivot = new Node3D { Name = "PreviewHeadPivot" };
         model.AddChild(_previewHeadPivot);
         _previewHeadPivot.Position = headPivotInModel;
+        PlayerModelAppearance.AttachRaceEarsToHeadPivot(
+            playerParts, headNode, _previewHeadPivot);
 
         foreach (Node3D facePart in faceParts)
         {
             if (facePart != null && IsInstanceValid(facePart))
+            {
+                facePart.Owner = null;
                 facePart.Reparent(_previewHeadPivot, true);
+            }
         }
     }
 
