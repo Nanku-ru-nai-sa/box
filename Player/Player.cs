@@ -2839,12 +2839,9 @@ if (_isBreaking)
     {
         Vector2 ladderInput = Input.GetVector(
             "move_left", "move_right", "move_forward", "move_back");
-        Vector3 ladderMove = Transform.Basis *
-            new Vector3(ladderInput.X, 0f, ladderInput.Y);
-        ladderMove.Y = 0f;
-        bool pushingIntoLadder = ladderMove.LengthSquared() > 0.0001f &&
-                                ladderMove.Normalized().Dot(-ladderNormal) > 0.15f;
-        if (pushingIntoLadder || Input.IsActionPressed("jump"))
+        // Ladder controls are input-based, not compass-side based:
+        // W/forward or Space mounts and starts climbing from either side.
+        if (ladderInput.Y < -0.05f || Input.IsActionPressed("jump"))
         {
             StartLadderClimbing(ladderNormal);
         }

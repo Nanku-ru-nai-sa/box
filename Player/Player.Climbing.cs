@@ -181,10 +181,11 @@ public partial class Player
                 new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) - normal * 0.5f;
             Vector3 offset = bodyCenter - panelCenter;
 
-            // Positive gap means the capsule center is on the player's side
-            // of the thin panel and close enough for physical contact.
-            float gap = offset.Dot(normal);
-            if (gap < 0.015f || gap > radius + 0.035f) continue;
+            // Contact is valid from either side of the actual thin panel.
+            // The panel's plane and 16px footprint still define the ladder;
+            // we do not assume which compass-facing side the player approaches.
+            float gap = Mathf.Abs(offset.Dot(normal));
+            if (gap > radius + 0.035f) continue;
 
             Vector3 right = new(-normal.Z, 0f, normal.X);
             if (Mathf.Abs(offset.Dot(right)) > 0.5f + radius) continue;
@@ -231,15 +232,12 @@ public partial class Player
         if (moveDirection.LengthSquared() > 0.0001f)
             moveDirection = moveDirection.Normalized();
 
-        bool pushingIntoLadder = moveDirection.Dot(-currentNormal) > 0.15f;
-        bool pullingAway = moveDirection.Dot(currentNormal) > 0.15f;
         bool walkingBackward = input.Y > 0.05f;
         bool slideOff = Input.IsActionJustPressed("slide");
 
-        // Backing away or starting a slide releases the ladder immediately.
-        // The caller then continues through ordinary movement during this
-        // same physics frame, so movement and jumping work normally again.
-        if (walkingBackward || pullingAway || slideOff)
+        // S/backward or slide releases the ladder regardless of its rotation.
+        // Normal movement resumes in the same physics frame.
+        if (walkingBackward || slideOff)
         {
             bool jumpOff = Input.IsActionJustPressed("jump");
             _isClimbing = false;
@@ -252,7 +250,9 @@ public partial class Player
             return;
         }
 
-        bool moveUp = Input.IsActionPressed("jump") || pushingIntoLadder;
+        // W/forward or Space climbs. Neither input depends on the ladder's
+        // compass-facing direction.
+        bool moveUp = Input.IsActionPressed("jump") || input.Y < -0.05f;
         bool moveDown = Input.IsActionPressed("crouch");
 
         // No input means hold position on the ladder. Only Jump or pressing
