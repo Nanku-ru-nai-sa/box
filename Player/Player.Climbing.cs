@@ -28,6 +28,9 @@ public partial class Player
             _pauseMenu?.IsOpen == true || _stats.IsDead)
             return false;
 
+        if (TryGetLadderContact(out _))
+            return false;
+
         if (!TryGetClimbSurface(out Vector3 normal, out _))
             return false;
 
