@@ -2036,12 +2036,12 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             if (ladderCenter.DistanceTo(GlobalPosition) < 0.9f)
                 return;
 
-            // Rotation matches the actual face occupied by the extruded
-            // ladder model: 0=+Z, 1=-X, 2=-Z, 3=+X.
+            // The model's thin panel occupies the face toward its support.
+            // This rotation leaves its broad climbing surface facing the player.
             byte ladderRotation =
-                faceNormal.Z > 0 ? (byte)0 :
-                faceNormal.X < 0 ? (byte)1 :
-                faceNormal.Z < 0 ? (byte)2 : (byte)3;
+                faceNormal.Z < 0 ? (byte)0 :
+                faceNormal.X > 0 ? (byte)1 :
+                faceNormal.Z > 0 ? (byte)2 : (byte)3;
 
             cm.SetBlockAtWorld(ladderPosition, new BlockState
             {
