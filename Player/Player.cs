@@ -2858,8 +2858,13 @@ if (_isBreaking)
 
     if (_isClimbing)
     {
+        bool wasLadderClimbing = _isOnLadder;
         HandleClimbing(dt);
-        return;
+
+        // Free climbing keeps its existing dedicated movement path. A ladder
+        // detach falls through into normal movement immediately this frame.
+        if (!wasLadderClimbing || _isClimbing)
+            return;
     }
 
     Vector3 velocity = Velocity;
