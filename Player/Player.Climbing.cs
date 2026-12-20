@@ -126,14 +126,15 @@ public partial class Player
 
     private static Vector3 GetLadderFacingNormal(byte rotation)
     {
-        // Match the mounted face selected by the ladder's rotated 3D mesh:
-        // 0 = +Z, 1 = -X, 2 = -Z, 3 = +X.
+        // The ladder panel sits on the side facing its supporting block;
+        // this normal points outward from that wall toward the player.
+        // 0 = -Z, 1 = +X, 2 = +Z, 3 = -X.
         return (rotation % 4) switch
         {
-            0 => new Vector3(0f, 0f, 1f),
-            1 => new Vector3(-1f, 0f, 0f),
-            2 => new Vector3(0f, 0f, -1f),
-            _ => new Vector3(1f, 0f, 0f)
+            0 => new Vector3(0f, 0f, -1f),
+            1 => new Vector3(1f, 0f, 0f),
+            2 => new Vector3(0f, 0f, 1f),
+            _ => new Vector3(-1f, 0f, 0f)
         };
     }
 
