@@ -907,10 +907,12 @@ public bool IsMounted =>
         if (_playerCamera == null || !IsInstanceValid(_playerCamera))
             return;
 
-        // Preserve the existing animated-head anchor. Clamp only the short
-        // face-to-camera segment when a solid world collider is in the way.
-        Vector3 anchorWorld = _playerHeadPivot != null && IsInstanceValid(_playerHeadPivot)
-            ? _playerHeadPivot.GlobalPosition
+        // Start the collision ray from the physical body center, which stays
+        // outside solid blocks. The destination remains the current animated
+        // head-follow camera position, so the camera is still attached to its
+        // existing pivot and only moves inward when a wall blocks the view.
+        Vector3 anchorWorld = _playerCollision != null && IsInstanceValid(_playerCollision)
+            ? _playerCollision.GlobalPosition
             : GlobalPosition + Vector3.Up * (_isCrawling ? 0.55f : (_isCrouching ? 1.1f : 1.72f));
 
         Vector3 segment = desiredWorldPosition - anchorWorld;
