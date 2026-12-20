@@ -26,20 +26,26 @@ public partial class Player
             _pauseMenu?.IsOpen == true || _stats.IsDead)
             return false;
 
-        if (!TryGetClimbSurface(out Vector3 normal, out bool onLadder))
+        // A real placed ladder is detected by occupying its block space,
+        // independently of the ray-based free-climb surface check.
+        if (TryGetLadderContact(out Vector3 ladderNormal))
+        {
+            StartLadderClimbing(ladderNormal);
+            return true;
+        }
+
+        if (!TryGetClimbSurface(out Vector3 normal, out _))
             return false;
 
-        // Free climbing is stamina-based and E-triggered while airborne.
-        // Ladders can be mounted from the ground and never consume stamina.
-        if (!onLadder && (IsOnFloor() || _stats.Stamina <= 0.001f))
+        // Free climbing remains stamina-based and E-triggered while airborne.
+        if (IsOnFloor() || _stats.Stamina <= 0.001f)
             return false;
 
         _isClimbing = true;
-        _isOnLadder = onLadder;
+        _isOnLadder = false;
         _climbWallNormal = normal;
-        _stats.SetStaminaActivity(!onLadder);
+        _stats.SetStaminaActivity(true);
 
-        // Face the surface so left/right movement follows its plane.
         LookAt(GlobalPosition - normal, Vector3.Up);
         Velocity = Vector3.Zero;
         return true;
@@ -100,19 +106,137 @@ public partial class Player
                 if (Mathf.Abs(normal.Y) > 0.55f)
                     continue;
 
+                // This ray check is exclusively for free climbing.
+                // Ladder contact is handled from the player's occupied volume.
                 wallNormal = normal.Normalized();
-                Vector3 hitPosition = hit["position"].AsVector3();
-                Vector3 insideBlock = hitPosition - wallNormal * 0.01f;
-                Vector3I blockPosition = new(
-                    Mathf.FloorToInt(insideBlock.X),
-                    Mathf.FloorToInt(insideBlock.Y),
-                    Mathf.FloorToInt(insideBlock.Z));
-                isLadder = ChunkManager.Instance?.GetBlockAtWorld(blockPosition).BlockId == "ladder";
+                isLadder = false;
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static Vector3 GetLadderFacingNormal(byte rotation)
+    {
+        return (rotation % 4) switch
+        {
+            0 => new Vector3(0f, 0f, -1f),
+            1 => new Vector3(1f, 0f, 0f),
+            2 => new Vector3(0f, 0f, 1f),
+            _ => new Vector3(-1f, 0f, 0f)
+        };
+    }
+
+    // A ladder is active while the player's horizontal capsule overlaps its
+    // block cell and the lower half of the body intersects that vertical cell.
+    private bool TryGetLadderContact(out Vector3 ladderNormal)
+    {
+        ladderNormal = Vector3.Zero;
+        ChunkManager chunks = ChunkManager.Instance;
+        if (chunks == null)
+            return false;
+
+        float radius = Mathf.Max(0.05f, _standingCylinderRadius);
+        float feetY = _playerCollision != null
+            ? _playerCollision.GlobalPosition.Y - _standingCapsuleHeight * 0.5f
+            : GlobalPosition.Y - _standingCapsuleHeight * 0.5f;
+        float lowerBodyTop = feetY + Mathf.Min(_standingCapsuleHeight * 0.5f, 0.95f);
+
+        int minX = Mathf.FloorToInt(GlobalPosition.X - radius);
+        int maxX = Mathf.FloorToInt(GlobalPosition.X + radius);
+        int minZ = Mathf.FloorToInt(GlobalPosition.Z - radius);
+        int maxZ = Mathf.FloorToInt(GlobalPosition.Z + radius);
+        int minY = Mathf.FloorToInt(feetY + 0.001f);
+        int maxY = Mathf.FloorToInt(lowerBodyTop - 0.001f);
+
+        float bestDistanceSquared = float.MaxValue;
+        bool found = false;
+
+        for (int x = minX; x <= maxX; x++)
+        for (int y = minY; y <= maxY; y++)
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            float dx = Mathf.Max(Mathf.Max(x - GlobalPosition.X, 0f),
+                                 GlobalPosition.X - (x + 1f));
+            float dz = Mathf.Max(Mathf.Max(z - GlobalPosition.Z, 0f),
+                                 GlobalPosition.Z - (z + 1f));
+            float distanceSquared = dx * dx + dz * dz;
+            if (distanceSquared > radius * radius + 0.0001f ||
+                distanceSquared >= bestDistanceSquared)
+                continue;
+
+            BlockState candidate = chunks.GetBlockAtWorld(new Vector3I(x, y, z));
+            if (candidate.BlockId != "ladder")
+                continue;
+
+            bestDistanceSquared = distanceSquared;
+            ladderNormal = GetLadderFacingNormal(candidate.Rotation);
+            found = true;
+        }
+
+        return found;
+    }
+
+    private void StartLadderClimbing(Vector3 ladderNormal)
+    {
+        _isClimbing = true;
+        _isOnLadder = true;
+        _climbWallNormal = ladderNormal;
+        _stats?.SetStaminaActivity(false);
+        LookAt(GlobalPosition - ladderNormal, Vector3.Up);
+        Velocity = Vector3.Zero;
+    }
+
+    private void HandleLadderClimbing(float delta)
+    {
+        if (!TryGetLadderContact(out Vector3 currentNormal))
+        {
+            _isClimbing = false;
+            _isOnLadder = false;
+            _stats?.SetStaminaActivity(false);
+            return;
+        }
+
+        _climbWallNormal = currentNormal;
+        _stats?.SetStaminaActivity(false);
+        LookAt(GlobalPosition - currentNormal, Vector3.Up);
+
+        Vector2 input = Input.GetVector(
+            "move_left", "move_right", "move_forward", "move_back");
+        Vector3 moveDirection = Transform.Basis *
+            new Vector3(input.X, 0f, input.Y);
+        moveDirection.Y = 0f;
+        if (moveDirection.LengthSquared() > 0.0001f)
+            moveDirection = moveDirection.Normalized();
+
+        bool pushingIntoLadder = moveDirection.Dot(-currentNormal) > 0.15f;
+        bool pullingAway = moveDirection.Dot(currentNormal) > 0.15f;
+        bool moveUp = Input.IsActionPressed("jump") || pushingIntoLadder;
+        bool moveDown = Input.IsActionPressed("crouch") || pullingAway;
+
+        float verticalSpeed;
+        if (moveUp && !moveDown)
+            verticalSpeed = ClimbSpeed;
+        else if (moveDown && !moveUp)
+            verticalSpeed = -ClimbSpeed;
+        else
+            verticalSpeed = Mathf.Max(Velocity.Y - _gravity * delta, -3f);
+
+        // Strafe along the wall; pressing into the ladder changes vertical
+        // speed instead of pushing the player through the supporting block.
+        Vector3 lateral = moveDirection - currentNormal * moveDirection.Dot(currentNormal);
+        lateral *= 2.0f;
+
+        Velocity = new Vector3(lateral.X, verticalSpeed, lateral.Z);
+        MoveAndSlide();
+
+        if (!TryGetLadderContact(out _))
+        {
+            _isClimbing = false;
+            _isOnLadder = false;
+            _stats?.SetStaminaActivity(false);
+        }
     }
 
     // A mantle is available when the wall continues at hand/waist height
@@ -224,13 +348,21 @@ public partial class Player
                            _chatOpen || _pauseMenu?.IsOpen == true || _stats?.IsDead == true;
         bool canPrompt = !blockedByUi && !_isClimbing && !IsOnFloor() &&
                          !_isFlying && !IsMounted && !_isInWater &&
-                         TryGetClimbSurface(out _, out bool onLadder) && !onLadder;
+                         !TryGetLadderContact(out _) &&
+                         TryGetClimbSurface(out _, out _);
         _climbPromptLabel.Visible = canPrompt;
     }
 
     private void HandleClimbing(float delta)
     {
-        // Jump kicks away from the wall; crouch deliberately lets go.
+        // Ladder climbing has separate contact and movement rules from free climbing.
+        if (_isOnLadder)
+        {
+            HandleLadderClimbing(delta);
+            return;
+        }
+
+        // Jump kicks away from the free-climb wall; crouch deliberately lets go.
         if (Input.IsActionJustPressed("jump"))
         {
             ReleaseClimb(true);
