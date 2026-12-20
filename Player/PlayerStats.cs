@@ -1,4 +1,5 @@
 using Godot;
+using System;
 
 /// <summary>
 /// Handles player stats - HP, Stamina, Mana
@@ -52,6 +53,14 @@ public partial class PlayerStats : Node
 
     public int Level       { get; private set; } = 1;
     public int SkillPoints { get; private set; } = 0;
+    private int _allocatedHealthPips;
+    private int _allocatedManaPips;
+    private int _allocatedStaminaPips;
+    private float _baseMaxHealth = 12f;
+    private float _baseMaxMana = 12f;
+    private float _baseMaxStamina = 12f;
+
+    public event Action<int> LevelChanged;
 
     // How much Max*/current increase per allocated point. Kept as a multiple
     // of 4 so it always grants exactly one whole pip.
@@ -67,6 +76,10 @@ public partial class PlayerStats : Node
 
     public override void _Ready()
     {
+        _baseMaxHealth = MaxHealth;
+        _baseMaxMana = MaxMana;
+        _baseMaxStamina = MaxStamina;
+
         // Start at full stats
         Health  = MaxHealth;
         Stamina = MaxStamina;
@@ -223,7 +236,72 @@ EmitSignal(
     {
         Level++;
         GrantSkillPoint(1);
+        LevelChanged?.Invoke(Level);
         EmitSignal(SignalName.LeveledUp, Level);
+    }
+
+    public void RestoreProgression(
+        int level,
+        int healthPips,
+        int manaPips,
+        int staminaPips,
+        int unspentChoices)
+    {
+        float healthRatio = MaxHealth > 0f ? Health / MaxHealth : 1f;
+        float manaRatio = MaxMana > 0f ? Mana / MaxMana : 1f;
+        float staminaRatio = MaxStamina > 0f ? Stamina / MaxStamina : 1f;
+
+        _allocatedHealthPips = Mathf.Max(0, healthPips);
+        _allocatedManaPips = Mathf.Max(0, manaPips);
+        _allocatedStaminaPips = Mathf.Max(0, staminaPips);
+
+        MaxHealth = _baseMaxHealth + _allocatedHealthPips * PointsPerAllocation;
+        MaxMana = _baseMaxMana + _allocatedManaPips * PointsPerAllocation;
+        MaxStamina = _baseMaxStamina + _allocatedStaminaPips * PointsPerAllocation;
+
+        Health = Mathf.Clamp(healthRatio * MaxHealth, 0f, MaxHealth);
+        Mana = Mathf.Clamp(manaRatio * MaxMana, 0f, MaxMana);
+        Stamina = Mathf.Clamp(staminaRatio * MaxStamina, 0f, MaxStamina);
+
+        Level = Mathf.Max(1, level);
+        SkillPoints = Mathf.Max(0, unspentChoices);
+        LevelChanged?.Invoke(Level);
+        EmitSignal(SignalName.SkillPointsChanged, SkillPoints);
+        EmitSignal(SignalName.HealthChanged, Health, MaxHealth);
+        EmitSignal(SignalName.ManaChanged, Mana, MaxMana);
+        EmitSignal(SignalName.StaminaChanged, Stamina, MaxStamina);
+    }
+
+    public bool RemoveAllocatedPip(StatType type)
+    {
+        switch (type)
+        {
+            case StatType.Health:
+                if (_allocatedHealthPips <= 0) return false;
+                _allocatedHealthPips--;
+                MaxHealth = Mathf.Max(_baseMaxHealth, MaxHealth - PointsPerAllocation);
+                Health = Mathf.Min(Health, MaxHealth);
+                EmitSignal(SignalName.HealthChanged, Health, MaxHealth);
+                return true;
+
+            case StatType.Mana:
+                if (_allocatedManaPips <= 0) return false;
+                _allocatedManaPips--;
+                MaxMana = Mathf.Max(_baseMaxMana, MaxMana - PointsPerAllocation);
+                Mana = Mathf.Min(Mana, MaxMana);
+                EmitSignal(SignalName.ManaChanged, Mana, MaxMana);
+                return true;
+
+            case StatType.Stamina:
+                if (_allocatedStaminaPips <= 0) return false;
+                _allocatedStaminaPips--;
+                MaxStamina = Mathf.Max(_baseMaxStamina, MaxStamina - PointsPerAllocation);
+                Stamina = Mathf.Min(Stamina, MaxStamina);
+                EmitSignal(SignalName.StaminaChanged, Stamina, MaxStamina);
+                return true;
+        }
+
+        return false;
     }
 
     public void GrantSkillPoint(int amount = 1)
@@ -242,16 +320,19 @@ EmitSignal(
         switch (type)
         {
             case StatType.Health:
+                _allocatedHealthPips++;
                 MaxHealth += PointsPerAllocation;
                 Health    += PointsPerAllocation;
                 EmitSignal(SignalName.HealthChanged, Health, MaxHealth);
                 break;
             case StatType.Stamina:
+                _allocatedStaminaPips++;
                 MaxStamina += PointsPerAllocation;
                 Stamina    += PointsPerAllocation;
                 EmitSignal(SignalName.StaminaChanged, Stamina, MaxStamina);
                 break;
             case StatType.Mana:
+                _allocatedManaPips++;
                 MaxMana += PointsPerAllocation;
                 Mana    += PointsPerAllocation;
                 EmitSignal(SignalName.ManaChanged, Mana, MaxMana);

@@ -1844,6 +1844,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
             chunkManager.SetBlockAtWorld(placement.Position, placement.State);
             _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
             placedCount++;
         }
 
@@ -1970,6 +1971,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 CropManager.Instance.TryPlant(_selectedBlockId, hitBlockPosition))
             {
                 _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
                 if (consume)
                     _inventory.RemoveItem(_selectedBlockId, 1);
             }
@@ -2052,6 +2054,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             });
 
             _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
             if (consume)
                 _inventory.RemoveItem(_selectedBlockId, 1);
             return;
@@ -2111,6 +2114,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                     barricadeRotation, facing, BarricadeUtils.MaxPlanks, true));
 
             _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
             if (consume)
                 _inventory.RemoveItem(_selectedBlockId, 1);
             return;
@@ -2218,6 +2222,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             cm.SetBlockAtWorld(doorBottom, lowerDoor);
             cm.SetBlockAtWorld(doorTop, upperDoor);
             _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
             if (consume)
                 _inventory.RemoveItem(_selectedBlockId, 1);
             return;
@@ -2369,6 +2374,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         }
 
         _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
 
         if (consume)
             _inventory.RemoveItem(_selectedBlockId, 1);

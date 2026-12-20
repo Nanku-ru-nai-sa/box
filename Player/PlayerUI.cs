@@ -12,6 +12,10 @@ public partial class Player : CharacterBody3D
     private Tween _skillTreeTransitionTween;
     private const float SkillTreeSlideDuration = 0.80f;
     private ProgressBar _xpProgressBar;
+    private BitmapFontLabel _xpHudLabel;
+    private ColorRect _inventoryXpFill;
+    private BitmapFontLabel _inventoryXpLabel;
+    private float _inventoryXpBarWidth;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -117,6 +121,26 @@ public partial class Player : CharacterBody3D
         _xpProgressBar.AddThemeStyleboxOverride("fill", xpFill);
         _hotbarLayer.CallDeferred("add_child", _xpProgressBar);
 
+        _xpHudLabel = new BitmapFontLabel
+        {
+            Name = "ExperienceCount",
+            Text = $"{_survivalProgression?.ExperienceProgress ?? 0}/{_survivalProgression?.ExperienceToNextLevel ?? SurvivalProgression.ExperiencePerBar}",
+            PixelScale = 1,
+            FontColor = new Color(0.92f, 0.98f, 0.86f),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _xpHudLabel.AnchorLeft = 0.5f;
+        _xpHudLabel.AnchorRight = 0.5f;
+        _xpHudLabel.AnchorTop = 1f;
+        _xpHudLabel.AnchorBottom = 1f;
+        _xpHudLabel.OffsetLeft = totalWidth / 2f - 64f;
+        _xpHudLabel.OffsetRight = totalWidth / 2f;
+        _xpHudLabel.OffsetTop = -84f;
+        _xpHudLabel.OffsetBottom = -77f;
+        _hotbarLayer.CallDeferred("add_child", _xpHudLabel);
+
         // Keep the bar synchronized with every progression change, including
         // XP granted by future rewards and progress resets.
         if (_survivalProgression != null)
@@ -135,8 +159,22 @@ public partial class Player : CharacterBody3D
         if (_xpProgressBar == null || !GodotObject.IsInstanceValid(_xpProgressBar))
             return;
 
-        _xpProgressBar.MaxValue = SurvivalProgression.ExperiencePerBar;
-        _xpProgressBar.Value = _survivalProgression?.ExperienceProgress ?? 0;
+        int progress = _survivalProgression?.ExperienceProgress ?? 0;
+        int required = _survivalProgression?.ExperienceToNextLevel ?? SurvivalProgression.ExperiencePerBar;
+        _xpProgressBar.MaxValue = Mathf.Max(1, required);
+        _xpProgressBar.Value = progress;
+
+        if (_xpHudLabel != null)
+            _xpHudLabel.Text = $"{progress}/{required}";
+
+        if (_inventoryXpFill != null)
+        {
+            float ratio = required <= 0 ? 0f : Mathf.Clamp((float)progress / required, 0f, 1f);
+            _inventoryXpFill.Size = new Vector2(_inventoryXpBarWidth * ratio, 2f);
+        }
+
+        if (_inventoryXpLabel != null)
+            _inventoryXpLabel.Text = $"{progress}/{required}";
     }
 
     // =========================================================================
@@ -302,6 +340,31 @@ public partial class Player : CharacterBody3D
             );
 
         _inventoryScreen.AddChild(divider);
+        _inventoryXpBarWidth = gridW;
+
+        _inventoryXpFill = new ColorRect
+        {
+            Name = "InventoryExperienceFill",
+            Color = new Color(0.48f, 0.88f, 0.25f, 1f),
+            Position = divider.Position,
+            Size = Vector2.Zero,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _inventoryScreen.AddChild(_inventoryXpFill);
+
+        _inventoryXpLabel = new BitmapFontLabel
+        {
+            Name = "InventoryExperienceCount",
+            PixelScale = 1,
+            FontColor = new Color(0.92f, 0.98f, 0.86f),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _inventoryXpLabel.Position = new Vector2(pad + gridW - 58f, divider.Position.Y - 8f);
+        _inventoryXpLabel.Size = new Vector2(58f, 7f);
+        _inventoryScreen.AddChild(_inventoryXpLabel);
+        RefreshExperienceBar();
 
         // ---------------------------------------------------------------------
         // Inventory hotbar row

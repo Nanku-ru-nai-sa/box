@@ -294,6 +294,14 @@ public bool IsMounted =>
         _survivalProgression.Name = "SurvivalProgression";
         AddChild(_survivalProgression);
         _survivalProgression.Init(_inventory);
+        _survivalProgression.LevelReached += OnProgressionLevelReached;
+        _survivalProgression.AllocationsReset += OnProgressionAllocationsReset;
+        _stats.RestoreProgression(
+            _survivalProgression.Level,
+            _survivalProgression.HealthPips,
+            _survivalProgression.ManaPips,
+            _survivalProgression.StaminaPips,
+            _survivalProgression.PendingStatChoices);
 
         _worldStats = new PlayerWorldStats();
         _worldStats.Name = "PlayerWorldStats";
@@ -395,6 +403,8 @@ public bool IsMounted =>
         AddChild(_pauseMenu);
 
         BuildChatBar();
+        BuildLevelUpChoiceUi();
+        RestorePendingLevelChoices();
 
         // Load after the inventory UI panels have entered the tree and built
         // their slot controls, so saved crafting/equipment contents render too.
@@ -894,10 +904,35 @@ public bool IsMounted =>
 
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
     {
-        // Keep a stable camera position inside the player's supported
-        // footprint instead of ray-pushing it based on the animated head.
-        if (_playerCamera != null && IsInstanceValid(_playerCamera))
-            _playerCamera.Position = ToLocal(desiredWorldPosition);
+        if (_playerCamera == null || !IsInstanceValid(_playerCamera))
+            return;
+
+        // Preserve the existing animated-head anchor. Clamp only the short
+        // face-to-camera segment when a solid world collider is in the way.
+        Vector3 anchorWorld = _playerHeadPivot != null && IsInstanceValid(_playerHeadPivot)
+            ? _playerHeadPivot.GlobalPosition
+            : GlobalPosition + Vector3.Up * (_isCrawling ? 0.55f : (_isCrouching ? 1.1f : 1.72f));
+
+        Vector3 segment = desiredWorldPosition - anchorWorld;
+        if (segment.LengthSquared() > 0.0004f && GetWorld3D() != null)
+        {
+            var query = PhysicsRayQueryParameters3D.Create(
+                anchorWorld,
+                desiredWorldPosition,
+                CollisionMask);
+            query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+
+            var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
+            if (!hit.IsEmpty())
+            {
+                Vector3 hitPosition = hit["position"].AsVector3();
+                Vector3 hitNormal = hit["normal"].AsVector3();
+                desiredWorldPosition = hitPosition + hitNormal * 0.045f;
+            }
+        }
+
+        // The camera remains parented to PlayerCamera exactly as before.
+        _playerCamera.Position = ToLocal(desiredWorldPosition);
     }
 
     private void UpdateFirstPersonArms(float delta)
@@ -5004,6 +5039,11 @@ if (key.Keycode == Key.Escape)
             FeedbackDuration;
     }
 
+    public void GrantExperience(int amount)
+    {
+        _survivalProgression?.AddExperience(amount);
+    }
+
     private void ParseCommand(string input)
     {
         if (!input.StartsWith("/"))
@@ -5033,6 +5073,35 @@ if (key.Keycode == Key.Escape)
 
                 _survivalProgression.ResetProgress();
                 ShowFeedback("Survival progress reset.");
+                break;
+            }
+
+            case "level":
+            {
+                if (_survivalProgression == null)
+                {
+                    ShowFeedback("Progression is not available.");
+                    return;
+                }
+
+                if (parts.Length >= 2 &&
+                    parts[1].Equals("clear", StringComparison.OrdinalIgnoreCase))
+                {
+                    _survivalProgression.ClearLevel();
+                    ShowFeedback("Level and XP cleared. Level 1.");
+                    break;
+                }
+
+                if (parts.Length >= 3 &&
+                    parts[1].Equals("set", StringComparison.OrdinalIgnoreCase) &&
+                    int.TryParse(parts[2], out int requestedLevel))
+                {
+                    _survivalProgression.SetLevel(requestedLevel);
+                    ShowFeedback($"Level set to {_survivalProgression.Level}.");
+                    break;
+                }
+
+                ShowFeedback("Usage: /level set <number>  or  /level clear");
                 break;
             }
 

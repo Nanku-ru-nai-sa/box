@@ -12,9 +12,18 @@ public partial class SurvivalProgression : Node
 
     public const int ExperiencePerBar = 100;
     public int TotalExperience { get; private set; }
-    public int ExperienceProgress => TotalExperience % ExperiencePerBar;
+    public int Level { get; private set; } = 1;
+    // Level 1 -> 2 costs 100 XP, level 2 -> 3 costs 200, then 300, and so on.
+    public int ExperienceToNextLevel => Mathf.Max(ExperiencePerBar, Level * ExperiencePerBar);
+    public int ExperienceProgress => Mathf.Max(0, TotalExperience - ExperienceForLevel(Level));
+    public int HealthPips { get; private set; }
+    public int ManaPips { get; private set; }
+    public int StaminaPips { get; private set; }
+    public int PendingStatChoices { get; private set; }
 
     public event Action ProgressChanged;
+    public event Action<int> LevelReached;
+    public event Action AllocationsReset;
 
     private sealed class ProgressionSave
     {
@@ -23,6 +32,11 @@ public partial class SurvivalProgression : Node
         public bool GotWoodUnlocked { get; set; }
         public bool CraftieUnlocked { get; set; }
         public int TotalExperience { get; set; }
+        public int Level { get; set; } = 1;
+        public int HealthPips { get; set; }
+        public int ManaPips { get; set; }
+        public int StaminaPips { get; set; }
+        public int PendingStatChoices { get; set; }
     }
 
     public void Init(Inventory inventory)
@@ -39,6 +53,9 @@ public partial class SurvivalProgression : Node
         GotWoodUnlocked = false;
         CraftieUnlocked = false;
         TotalExperience = 0;
+        Level = 1;
+        HealthPips = ManaPips = StaminaPips = PendingStatChoices = 0;
+        AllocationsReset?.Invoke();
         SaveProgress();
         ProgressChanged?.Invoke();
         GD.Print("[Progression] Progress reset.");
@@ -49,10 +66,21 @@ public partial class SurvivalProgression : Node
         if (amount <= 0)
             return;
 
-        TotalExperience = Mathf.Max(0, TotalExperience + amount);
+        int previousLevel = Level;
+        long newTotal = (long)TotalExperience + amount;
+        TotalExperience = (int)Math.Min((long)int.MaxValue, newTotal);
+        Level = GetLevelForExperience(TotalExperience);
+
+        int levelsGained = Mathf.Max(0, Level - previousLevel);
+        PendingStatChoices += levelsGained;
+
         SaveProgress();
         ProgressChanged?.Invoke();
-        GD.Print($"[Progression] +{amount} XP. Total={TotalExperience}, bar={ExperienceProgress}/{ExperiencePerBar}.");
+
+        for (int reached = previousLevel + 1; reached <= Level; reached++)
+            LevelReached?.Invoke(reached);
+
+        GD.Print($"[Progression] +{amount} XP. Total={TotalExperience}, Level={Level}, bar={ExperienceProgress}/{ExperienceToNextLevel}.");
     }
 
     public void CheckInventory()
@@ -146,6 +174,12 @@ public partial class SurvivalProgression : Node
             GotWoodUnlocked = data.GotWoodUnlocked;
             CraftieUnlocked = data.CraftieUnlocked;
             TotalExperience = Mathf.Max(0, data.TotalExperience);
+            // Total XP is authoritative and remains compatible with older saves.
+            Level = GetLevelForExperience(TotalExperience);
+            HealthPips = Mathf.Max(0, data.HealthPips);
+            ManaPips = Mathf.Max(0, data.ManaPips);
+            StaminaPips = Mathf.Max(0, data.StaminaPips);
+            PendingStatChoices = Mathf.Max(0, data.PendingStatChoices);
         }
         catch (Exception e)
         {
@@ -171,13 +205,102 @@ public partial class SurvivalProgression : Node
             {
                 GotWoodUnlocked = GotWoodUnlocked,
                 CraftieUnlocked = CraftieUnlocked,
-                TotalExperience = TotalExperience
+                TotalExperience = TotalExperience,
+                Level = Level,
+                HealthPips = HealthPips,
+                ManaPips = ManaPips,
+                StaminaPips = StaminaPips,
+                PendingStatChoices = PendingStatChoices
             }));
         }
         catch (Exception e)
         {
             GD.PrintErr($"[Progression] Could not save progression: {e.Message}");
         }
+    }
+
+    private static int ExperienceForLevel(int level)
+    {
+        long nextLevel = Math.Max(1, level);
+        long priorLevels = nextLevel - 1;
+        long total = (long)ExperiencePerBar * priorLevels * nextLevel / 2;
+        return (int)Math.Min((long)int.MaxValue, total);
+    }
+
+    private static int GetLevelForExperience(int experience)
+    {
+        int level = 1;
+        while (level < 10000 && experience >= ExperienceForLevel(level + 1))
+            level++;
+        return level;
+    }
+
+    public void SetLevel(int level)
+    {
+        int targetLevel = Mathf.Clamp(level, 1, 10000);
+        Level = targetLevel;
+        TotalExperience = ExperienceForLevel(targetLevel);
+
+        HealthPips = ManaPips = StaminaPips = 0;
+        PendingStatChoices = Mathf.Max(0, targetLevel - 1);
+
+        AllocationsReset?.Invoke();
+        SaveProgress();
+        ProgressChanged?.Invoke();
+    }
+
+    public void ClearLevel() => SetLevel(1);
+
+    // Death removes one pip from the stat with the largest allocation count.
+    // Allocations never fall below the original three pips per stat.
+    public bool RemoveHighestAllocatedPip(out PlayerStats.StatType stat)
+    {
+        int highest = Math.Max(HealthPips, Math.Max(ManaPips, StaminaPips));
+        if (highest <= 0)
+        {
+            stat = PlayerStats.StatType.Health;
+            return false;
+        }
+
+        // Stable tie order: HP, then MP, then SP.
+        if (HealthPips == highest)
+        {
+            stat = PlayerStats.StatType.Health;
+            HealthPips--;
+        }
+        else if (ManaPips == highest)
+        {
+            stat = PlayerStats.StatType.Mana;
+            ManaPips--;
+        }
+        else
+        {
+            stat = PlayerStats.StatType.Stamina;
+            StaminaPips--;
+        }
+
+        SaveProgress();
+        ProgressChanged?.Invoke();
+        return true;
+    }
+
+    public bool CompleteStatChoice(PlayerStats.StatType stat)
+    {
+        if (PendingStatChoices <= 0)
+            return false;
+
+        switch (stat)
+        {
+            case PlayerStats.StatType.Health: HealthPips++; break;
+            case PlayerStats.StatType.Mana: ManaPips++; break;
+            case PlayerStats.StatType.Stamina: StaminaPips++; break;
+            default: return false;
+        }
+
+        PendingStatChoices--;
+        SaveProgress();
+        ProgressChanged?.Invoke();
+        return true;
     }
 
     private void UnlockGotWood()
