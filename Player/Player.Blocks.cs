@@ -131,7 +131,7 @@ public partial class Player : CharacterBody3D
             {
                 // Match the actual one-pixel panel position after the same
                 // quarter-turn used by the custom-model renderer.
-                const float thickness = 1f / 16f;
+                const float thickness = 2f / 16f;
                 switch (block.Rotation % 4)
                 {
                     case 0: width = 1f; depth = thickness; x = 0f; z = 1f - thickness; break;
@@ -2282,7 +2282,10 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 placementRotation = 2; // Z axis
         }
         else if (CampfireUtils.IsKindlingBlockId(placementBlockId) ||
-                 (placedResource != null && placedResource.TextureFront != null))
+                 (placedResource != null &&
+                  (placedResource.TextureFront != null ||
+                   (placedResource.CanRotate &&
+                    !string.IsNullOrWhiteSpace(placedResource.CustomModelPath)))))
         {
             Vector3 towardPlayer = GlobalTransform.Basis.Z;
             if (Mathf.Abs(towardPlayer.X) > Mathf.Abs(towardPlayer.Z))
