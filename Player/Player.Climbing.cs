@@ -228,12 +228,8 @@ public partial class Player
 
         bool pushingIntoLadder = moveDirection.Dot(-currentNormal) > 0.15f;
         bool pullingAway = moveDirection.Dot(currentNormal) > 0.15f;
-        bool moveUp = input.Y < -0.05f ||
-                      Input.IsActionPressed("jump") ||
-                      pushingIntoLadder;
-        bool moveDown = input.Y > 0.05f ||
-                        Input.IsActionPressed("crouch") ||
-                        pullingAway;
+        bool moveUp = Input.IsActionPressed("jump") || pushingIntoLadder;
+        bool moveDown = Input.IsActionPressed("crouch") || pullingAway;
 
         float verticalSpeed;
         if (moveUp && !moveDown)
