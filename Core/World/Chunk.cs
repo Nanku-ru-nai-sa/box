@@ -1790,9 +1790,12 @@ private void AddCustomModelFaces(
                 face == FaceDirection.South ||
                 face == FaceDirection.East;
 
-            Texture2D texture = isEnd
-                ? (positiveEnd ? resource.TextureTop : resource.TextureBottom)
-                : resource.TextureSide;
+            bool isLadder = block.BlockId == "ladder";
+            Texture2D texture = isLadder
+                ? resource.TextureSide
+                : (isEnd
+                    ? (positiveEnd ? resource.TextureTop : resource.TextureBottom)
+                    : resource.TextureSide);
 
             if (texture == null)
                 continue;
@@ -1800,17 +1803,17 @@ private void AddCustomModelFaces(
             Vector3[] vertices = GetCustomShapeFaceVertices(
                 x0, y0, z0, sx, sy, sz, face);
 
-            // Rotate every bark face so the grain follows the log's length,
-            // including the broad top/bottom faces as well as the vertical sides.
-            int uvRotation = (modelFace.Rotation + (quarterTurns * 90) + (isEnd ? 0 : 90)) % 360;
+            // Ladder faces preserve their authored UVs; log models instead
+            // rotate/crop bark UVs to keep the wood grain aligned.
+            int uvRotation = isLadder
+                ? (modelFace.Rotation + quarterTurns * 90) % 360
+                : (modelFace.Rotation + (quarterTurns * 90) + (isEnd ? 0 : 90)) % 360;
 
-            // End-grain faces keep the centered 4x4 sample.
-            // Bark faces use a centered crop whose pixel dimensions match the
-            // face after rotation. This keeps texels 1:1 instead of stretching
-            // a 16x4 strip across a 4x16 (or vice versa) surface.
-            Vector4 faceUv = isEnd
-                ? new Vector4(6f, 6f, 10f, 10f)
-                : GetCenteredLogBarkUv(sx, sy, sz, face, uvRotation);
+            Vector4 faceUv = isLadder
+                ? modelFace.Uv
+                : (isEnd
+                    ? new Vector4(6f, 6f, 10f, 10f)
+                    : GetCenteredLogBarkUv(sx, sy, sz, face, uvRotation));
 
             AddCustomModelQuad(
                 GetOrCreateSurface(surfaces, texture),
