@@ -2263,7 +2263,7 @@ private bool AddLadderPixelPrisms(
 
     SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
     const float pixel = 1f / 16f;
-    const float depth = 2f / 16f;
+    const float depth = 1f / 16f;
     int turns = rotation % 4;
 
     for (int py = 0; py < 16; py++)
