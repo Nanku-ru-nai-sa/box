@@ -140,64 +140,58 @@ public partial class Player
 
     // A ladder is active while the player's horizontal capsule overlaps its
     // block cell and the lower half of the body intersects that vertical cell.
+    // Detect physical contact with the thin ladder panel, not merely overlap
+    // with the voxel that contains it. The player must be on the exposed side.
     private bool TryGetLadderContact(out Vector3 ladderNormal)
     {
         ladderNormal = Vector3.Zero;
         ChunkManager chunks = ChunkManager.Instance;
-        if (chunks == null)
-            return false;
+        if (chunks == null) return false;
 
+        Vector3 bodyCenter = _playerCollision != null
+            ? _playerCollision.GlobalPosition : GlobalPosition;
         float radius = Mathf.Max(0.05f, _standingCylinderRadius);
-        float feetY = _playerCollision != null
-            ? _playerCollision.GlobalPosition.Y - _standingCapsuleHeight * 0.5f
-            : GlobalPosition.Y - _standingCapsuleHeight * 0.5f;
-        float lowerBodyTop = feetY + Mathf.Min(_standingCapsuleHeight * 0.5f, 0.95f);
+        float feetY = bodyCenter.Y - _standingCapsuleHeight * 0.5f;
+        float headY = bodyCenter.Y + _standingCapsuleHeight * 0.5f;
 
-        int minX = Mathf.FloorToInt(GlobalPosition.X - radius);
-        int maxX = Mathf.FloorToInt(GlobalPosition.X + radius);
-        int minZ = Mathf.FloorToInt(GlobalPosition.Z - radius);
-        int maxZ = Mathf.FloorToInt(GlobalPosition.Z + radius);
-        int minY = Mathf.FloorToInt(feetY + 0.001f);
-        int maxY = Mathf.FloorToInt(lowerBodyTop - 0.001f);
-
-        float bestDistanceSquared = float.MaxValue;
-        bool found = false;
+        int minX = Mathf.FloorToInt(bodyCenter.X - radius - 0.05f);
+        int maxX = Mathf.FloorToInt(bodyCenter.X + radius + 0.05f);
+        int minZ = Mathf.FloorToInt(bodyCenter.Z - radius - 0.05f);
+        int maxZ = Mathf.FloorToInt(bodyCenter.Z + radius + 0.05f);
+        int minY = Mathf.FloorToInt(feetY);
+        int maxY = Mathf.FloorToInt(headY);
+        float bestGap = float.MaxValue;
 
         for (int x = minX; x <= maxX; x++)
         for (int y = minY; y <= maxY; y++)
         for (int z = minZ; z <= maxZ; z++)
         {
             BlockState candidate = chunks.GetBlockAtWorld(new Vector3I(x, y, z));
-            if (candidate.BlockId != "ladder")
-                continue;
+            if (candidate.BlockId != "ladder") continue;
+
+            float verticalOverlap = Mathf.Min(headY, y + 1f) - Mathf.Max(feetY, y);
+            if (verticalOverlap <= 0.015f) continue;
 
             Vector3 normal = GetLadderFacingNormal(candidate.Rotation);
-            Vector3 ladderCenter = new(x + 0.5f, y + 0.5f, z + 0.5f);
-            Vector3 offset = GlobalPosition - ladderCenter;
+            Vector3 panelCenter = new(x + 0.5f, y + 0.5f, z + 0.5f);
+            Vector3 offset = bodyCenter - panelCenter;
 
-            // The ladder is mounted on the face opposite its outward normal.
-            // Require the player capsule to be within touching distance of
-            // that exact wall plane; simply entering its voxel is not enough.
-            float gapFromWall = offset.Dot(normal) - 0.5f;
-            if (gapFromWall < -0.02f || gapFromWall > radius + 0.06f)
-                continue;
+            // A positive gap is on the front of the panel. Reject positions
+            // inside/behind the ladder's voxel even if the capsule overlaps it.
+            float gap = offset.Dot(normal) - 0.5f;
+            if (gap < 0.015f || gap > radius + 0.035f) continue;
 
-            Vector3 alongWall = new(-normal.Z, 0f, normal.X);
-            float lateralOffset = Mathf.Abs(offset.Dot(alongWall));
-            if (lateralOffset > 0.5f + radius)
-                continue;
+            Vector3 right = new(-normal.Z, 0f, normal.X);
+            if (Mathf.Abs(offset.Dot(right)) > 0.5f + radius) continue;
 
-            float distanceSquared = gapFromWall * gapFromWall +
-                                    lateralOffset * lateralOffset * 0.01f;
-            if (distanceSquared >= bestDistanceSquared)
-                continue;
-
-            bestDistanceSquared = distanceSquared;
-            ladderNormal = normal;
-            found = true;
+            if (gap < bestGap)
+            {
+                bestGap = gap;
+                ladderNormal = normal;
+            }
         }
 
-        return found;
+        return bestGap < float.MaxValue;
     }
 
     private void StartLadderClimbing(Vector3 ladderNormal)
