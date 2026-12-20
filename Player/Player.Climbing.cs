@@ -126,12 +126,14 @@ public partial class Player
 
     private static Vector3 GetLadderFacingNormal(byte rotation)
     {
+        // Match the mounted face selected by the ladder's rotated 3D mesh:
+        // 0 = +Z, 1 = -X, 2 = -Z, 3 = +X.
         return (rotation % 4) switch
         {
-            0 => new Vector3(0f, 0f, -1f),
-            1 => new Vector3(1f, 0f, 0f),
-            2 => new Vector3(0f, 0f, 1f),
-            _ => new Vector3(-1f, 0f, 0f)
+            0 => new Vector3(0f, 0f, 1f),
+            1 => new Vector3(-1f, 0f, 0f),
+            2 => new Vector3(0f, 0f, -1f),
+            _ => new Vector3(1f, 0f, 0f)
         };
     }
 
@@ -175,7 +177,7 @@ public partial class Player
             // The ladder is mounted on the face opposite its outward normal.
             // Require the player capsule to be within touching distance of
             // that exact wall plane; simply entering its voxel is not enough.
-            float gapFromWall = offset.Dot(normal) + 0.5f;
+            float gapFromWall = offset.Dot(normal) - 0.5f;
             if (gapFromWall < -0.02f || gapFromWall > radius + 0.06f)
                 continue;
 
@@ -219,7 +221,7 @@ public partial class Player
 
         _climbWallNormal = currentNormal;
         _stats?.SetStaminaActivity(false);
-        // Do not steer the camera or rotate the player on a ladder.
+        // Keep mouse-look and player facing completely independent of ladders.
 
         Vector2 input = Input.GetVector(
             "move_left", "move_right", "move_forward", "move_back");
@@ -231,20 +233,39 @@ public partial class Player
 
         bool pushingIntoLadder = moveDirection.Dot(-currentNormal) > 0.15f;
         bool pullingAway = moveDirection.Dot(currentNormal) > 0.15f;
+        bool walkingBackward = input.Y > 0.05f;
+        bool slideOff = Input.IsActionJustPressed("slide");
+
+        // Backing away or starting a slide releases the ladder immediately.
+        // The caller then continues through ordinary movement during this
+        // same physics frame, so movement and jumping work normally again.
+        if (walkingBackward || pullingAway || slideOff)
+        {
+            bool jumpOff = Input.IsActionJustPressed("jump");
+            _isClimbing = false;
+            _isOnLadder = false;
+            _stats?.SetStaminaActivity(false);
+            Velocity = new Vector3(
+                Velocity.X,
+                jumpOff ? JumpVelocity : Mathf.Min(Velocity.Y, 0f),
+                Velocity.Z);
+            return;
+        }
+
         bool moveUp = Input.IsActionPressed("jump") || pushingIntoLadder;
-        bool moveDown = Input.IsActionPressed("crouch") || pullingAway;
+        bool moveDown = Input.IsActionPressed("crouch");
 
-        float verticalSpeed;
-        if (moveUp && !moveDown)
-            verticalSpeed = LadderClimbSpeed;
-        else if (moveDown && !moveUp)
-            verticalSpeed = -LadderClimbSpeed;
-        else
-            verticalSpeed = Mathf.Max(Velocity.Y - _gravity * delta, -3f);
+        // No input means hold position on the ladder. Only Jump or pressing
+        // forward into the supporting wall climbs upward.
+        float verticalSpeed = moveUp && !moveDown
+            ? LadderClimbSpeed
+            : moveDown && !moveUp
+                ? -LadderClimbSpeed
+                : 0f;
 
-        // Strafe along the wall; pressing into the ladder changes vertical
-        // speed instead of pushing the player through the supporting block.
-        Vector3 lateral = moveDirection - currentNormal * moveDirection.Dot(currentNormal);
+        // Sideways movement follows the ladder wall without rotating the view.
+        Vector3 lateral = moveDirection -
+            currentNormal * moveDirection.Dot(currentNormal);
         lateral *= 2.0f;
 
         Velocity = new Vector3(lateral.X, verticalSpeed, lateral.Z);
