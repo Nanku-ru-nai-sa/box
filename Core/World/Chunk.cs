@@ -1324,9 +1324,17 @@ void fragment() {
                         else if (block.BlockId == "ladder")
                         {
                             if (!AddLadderPixelPrisms(
-                                    surfaces, resource.TextureSide, block.Rotation, x, y, z))
+                                    surfaces, rebuildCollision ? barricadeCollisionSurface : null,
+                                    resource.TextureSide, block.Rotation, x, y, z))
                             {
                                 AddCustomShapeFaces(surfaces, block, resource, x, y, z);
+                            }
+                            else if (rebuildCollision)
+                            {
+                                // Ladder pixel prisms are also the physical
+                                // collider: the thin panel can be stood on at
+                                // its upper edge instead of being selection-only.
+                                hasBarricadeCollisionGeometry = true;
                             }
                         }
                         else
@@ -2237,6 +2245,7 @@ private Vector3 RotateLadderPixelPoint(Vector3 point, int x, int z, int quarterT
 
 private bool AddLadderPixelPrisms(
     Dictionary<Texture2D, SurfaceTool> surfaces,
+    SurfaceTool collisionSurface,
     Texture2D texture,
     byte rotation,
     int x,
@@ -2298,11 +2307,10 @@ private bool AddLadderPixelPrisms(
 
             // Each source pixel becomes a tiny textured prism, like the
             // extruded pixel geometry used by held tools and other props.
-            AddCustomModelQuad(
-                surface,
-                vertices,
-                new Vector4(px, py, px + 1, py + 1),
-                0);
+            Vector4 pixelUv = new Vector4(px, py, px + 1, py + 1);
+            AddCustomModelQuad(surface, vertices, pixelUv, 0);
+            if (collisionSurface != null)
+                AddCustomModelQuad(collisionSurface, vertices, pixelUv, 0);
         }
 
         AddPixelFace(FaceDirection.North);
