@@ -1,16 +1,18 @@
 {
-  "textures": { "1": "block/juggernog" },
+  "textures": {
+    "1": "block/juggernog"
+  },
   "elements": [
     {
       "from": [1, 0, 1],
       "to": [15, 32, 15],
       "faces": {
-        "north": { "uv": [0, 0, 16, 32], "texture": "#1" },
-        "east": { "uv": [0, 0, 16, 32], "texture": "#1" },
-        "south": { "uv": [0, 0, 16, 32], "texture": "#1" },
-        "west": { "uv": [0, 0, 16, 32], "texture": "#1" },
-        "up": { "uv": [0, 0, 16, 16], "texture": "#1" },
-        "down": { "uv": [0, 0, 16, 16], "texture": "#1" }
+        "north": { "uv": [3.5, 3.5, 7, 11.5], "texture": "#1" },
+        "east":  { "uv": [0, 3.5, 3.5, 11.5], "texture": "#1" },
+        "south": { "uv": [10.5, 3.5, 14, 11.5], "texture": "#1" },
+        "west":  { "uv": [7, 3.5, 10.5, 11.5], "texture": "#1" },
+        "up":    { "uv": [7, 3.5, 3.5, 0], "texture": "#1" },
+        "down":  { "uv": [10.5, 0, 7, 3.5], "texture": "#1" }
       }
     }
   ]
