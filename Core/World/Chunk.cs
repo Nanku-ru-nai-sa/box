@@ -6,6 +6,7 @@ using System.Collections.Generic;
 public partial class Chunk : Node3D
 {
     private static readonly Dictionary<Texture2D, Image> BarricadeTextureImages = new();
+    private static readonly Dictionary<Texture2D, Image> LadderTextureImages = new();
     private static Texture2D _bambooLeavesTexture;
     private static Texture2D _torchTexture;
 
@@ -1320,6 +1321,14 @@ void fragment() {
                                 hasPlantTargets = true;
                             }
                         }
+                        else if (block.BlockId == "ladder")
+                        {
+                            if (!AddLadderPixelPrisms(
+                                    surfaces, resource.TextureSide, block.Rotation, x, y, z))
+                            {
+                                AddCustomShapeFaces(surfaces, block, resource, x, y, z);
+                            }
+                        }
                         else
                         {
                             AddCustomShapeFaces(surfaces, block, resource, x, y, z);
@@ -1726,8 +1735,10 @@ private void AddCustomModelFaces(
         // Kindling piles rotate in four horizontal directions around the
         // block center. This turns the crossed-log model as a whole rather
         // than putting the logs on their sides like ordinary axis logs.
+        // Any rotatable custom model (including perk machines) keeps its
+        // model-defined face UVs while its geometry turns to the placed facing.
         int quarterTurns =
-            (CampfireUtils.IsKindling(block) || block.BlockId == "ladder")
+            (CampfireUtils.IsKindling(block) || resource.CanRotate)
                 ? block.Rotation % 4
                 : 0;
         if (quarterTurns != 0)
@@ -1764,8 +1775,7 @@ private void AddCustomModelFaces(
         float sy = y1 - y0;
         float sz = z1 - z0;
 
-        // The longest dimension is the log's length. Its two end faces use
-        // the end-grain texture; the remaining faces use the bark texture.
+        bool isKindling = CampfireUtils.IsKindling(block);
         bool alongX = sx >= sy && sx >= sz;
         bool alongZ = sz >= sx && sz >= sy;
 
@@ -1780,43 +1790,54 @@ private void AddCustomModelFaces(
                 continue;
 
             FaceDirection face = RotateKindlingFace(sourceFace, quarterTurns);
-            bool isEnd =
-                (alongX && (face == FaceDirection.East || face == FaceDirection.West)) ||
-                (alongZ && (face == FaceDirection.North || face == FaceDirection.South)) ||
-                (!alongX && !alongZ && (face == FaceDirection.Top || face == FaceDirection.Bottom));
+            Texture2D texture;
+            Vector4 faceUv;
+            int uvRotation;
 
-            bool positiveEnd =
-                face == FaceDirection.Top ||
-                face == FaceDirection.South ||
-                face == FaceDirection.East;
+            if (isKindling)
+            {
+                // Only crossed log piles use the special bark/end-grain crop.
+                // Applying it to every custom model discarded perk-machine UVs.
+                bool isEnd =
+                    (alongX && (face == FaceDirection.East || face == FaceDirection.West)) ||
+                    (alongZ && (face == FaceDirection.North || face == FaceDirection.South)) ||
+                    (!alongX && !alongZ &&
+                     (face == FaceDirection.Top || face == FaceDirection.Bottom));
 
-            bool isLadder = block.BlockId == "ladder";
-            Texture2D texture = isLadder
-                ? resource.TextureSide
-                : (isEnd
+                bool positiveEnd =
+                    face == FaceDirection.Top ||
+                    face == FaceDirection.South ||
+                    face == FaceDirection.East;
+
+                texture = isEnd
                     ? (positiveEnd ? resource.TextureTop : resource.TextureBottom)
-                    : resource.TextureSide);
+                    : resource.TextureSide;
+
+                uvRotation =
+                    (modelFace.Rotation + (quarterTurns * 90) + (isEnd ? 0 : 90)) % 360;
+                faceUv = isEnd
+                    ? new Vector4(6f, 6f, 10f, 10f)
+                    : GetCenteredLogBarkUv(sx, sy, sz, face, uvRotation);
+            }
+            else
+            {
+                // Perk machines and other Blockbench models use their own
+                // authored face UV rectangles and optional face rotations.
+                texture = face == FaceDirection.Top
+                    ? (resource.TextureTop ?? resource.TextureSide)
+                    : face == FaceDirection.Bottom
+                        ? (resource.TextureBottom ?? resource.TextureSide)
+                        : (resource.TextureSide ?? resource.TextureTop);
+
+                uvRotation = modelFace.Rotation;
+                faceUv = modelFace.Uv;
+            }
 
             if (texture == null)
                 continue;
 
             Vector3[] vertices = GetCustomShapeFaceVertices(
                 x0, y0, z0, sx, sy, sz, face);
-
-            // Ladder faces preserve their authored UVs; log models instead
-            // rotate/crop bark UVs to keep the wood grain aligned.
-            // Rotating a wall-mounted ladder changes which block face it
-            // occupies, not the upright orientation of its painted texture.
-            // Keep the authored UV rotation; rotate only the geometry.
-            int uvRotation = isLadder
-                ? modelFace.Rotation
-                : (modelFace.Rotation + (quarterTurns * 90) + (isEnd ? 0 : 90)) % 360;
-
-            Vector4 faceUv = isLadder
-                ? modelFace.Uv
-                : (isEnd
-                    ? new Vector4(6f, 6f, 10f, 10f)
-                    : GetCenteredLogBarkUv(sx, sy, sz, face, uvRotation));
 
             AddCustomModelQuad(
                 GetOrCreateSurface(surfaces, texture),
@@ -2185,6 +2206,105 @@ private bool AddBarricadePixelPrisms(
                         u0, u1, v0, v1);
             }
         }
+    }
+
+    return true;
+}
+
+private Vector3 RotateLadderPixelPoint(Vector3 point, int x, int z, int quarterTurns)
+{
+    Vector2 local = new Vector2(point.X - x, point.Z - z);
+    Vector2 rotated = quarterTurns switch
+    {
+        1 => new Vector2(1f - local.Y, local.X),
+        2 => new Vector2(1f - local.X, 1f - local.Y),
+        3 => new Vector2(local.Y, 1f - local.X),
+        _ => local
+    };
+    return new Vector3(x + rotated.X, point.Y, z + rotated.Y);
+}
+
+private bool AddLadderPixelPrisms(
+    Dictionary<Texture2D, SurfaceTool> surfaces,
+    Texture2D texture,
+    byte rotation,
+    int x,
+    int y,
+    int z)
+{
+    if (texture == null)
+        return false;
+
+    if (!LadderTextureImages.TryGetValue(texture, out Image image) ||
+        image == null || image.IsEmpty())
+    {
+        image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+            return false;
+
+        image.Convert(Image.Format.Rgba8);
+        LadderTextureImages[texture] = image;
+    }
+
+    if (image.GetWidth() < 16 || image.GetHeight() < 16)
+        return false;
+
+    bool[,] opaque = new bool[16, 16];
+    bool hasPixels = false;
+    for (int py = 0; py < 16; py++)
+    for (int px = 0; px < 16; px++)
+    {
+        opaque[px, py] = image.GetPixel(px, py).A > 0.1f;
+        hasPixels |= opaque[px, py];
+    }
+
+    if (!hasPixels)
+        return false;
+
+    SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
+    const float pixel = 1f / 16f;
+    const float depth = 2f / 16f;
+    int turns = rotation % 4;
+
+    for (int py = 0; py < 16; py++)
+    for (int px = 0; px < 16; px++)
+    {
+        if (!opaque[px, py])
+            continue;
+
+        float x0 = x + px * pixel;
+        float y0 = y + 1f - (py + 1) * pixel;
+        float z0 = z + 1f - depth;
+
+        void AddPixelFace(FaceDirection direction)
+        {
+            Vector3[] vertices = GetCustomShapeFaceVertices(
+                x0, y0, z0, pixel, pixel, depth, direction);
+
+            for (int vertex = 0; vertex < vertices.Length; vertex++)
+                vertices[vertex] = RotateLadderPixelPoint(
+                    vertices[vertex], x, z, turns);
+
+            // Each source pixel becomes a tiny textured prism, like the
+            // extruded pixel geometry used by held tools and other props.
+            AddCustomModelQuad(
+                surface,
+                vertices,
+                new Vector4(px, py, px + 1, py + 1),
+                0);
+        }
+
+        AddPixelFace(FaceDirection.North);
+        AddPixelFace(FaceDirection.South);
+
+        if (py == 0 || !opaque[px, py - 1])
+            AddPixelFace(FaceDirection.Top);
+        if (py == 15 || !opaque[px, py + 1])
+            AddPixelFace(FaceDirection.Bottom);
+        if (px == 0 || !opaque[px - 1, py])
+            AddPixelFace(FaceDirection.West);
+        if (px == 15 || !opaque[px + 1, py])
+            AddPixelFace(FaceDirection.East);
     }
 
     return true;
