@@ -1917,8 +1917,10 @@ private void AddCustomModelQuad(
 {
     float u1 = pixelUv.X / 16f;
     float u2 = pixelUv.Z / 16f;
-    float v1 = 1f - pixelUv.Y / 16f;
-    float v2 = 1f - pixelUv.W / 16f;
+    // Godot's 3D mesh UV origin is the top-left of the texture, matching
+    // Minecraft/Blockbench model UV coordinates. Do not invert V here.
+    float v1 = pixelUv.Y / 16f;
+    float v2 = pixelUv.W / 16f;
 
     float uMin = Mathf.Min(u1, u2);
     float uMax = Mathf.Max(u1, u2);
