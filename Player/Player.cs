@@ -2845,7 +2845,15 @@ if (_isBreaking)
         bool pushingIntoLadder = ladderMove.LengthSquared() > 0.0001f &&
                                 ladderMove.Normalized().Dot(-ladderNormal) > 0.15f;
         if (pushingIntoLadder || Input.IsActionPressed("jump"))
+        {
             StartLadderClimbing(ladderNormal);
+        }
+        else if (Velocity.Y < -3f)
+        {
+            // Even without active input, contact with a ladder cushions descent
+            // to Minecraft's normal ladder fall speed.
+            Velocity = new Vector3(Velocity.X, -3f, Velocity.Z);
+        }
     }
 
     if (_isClimbing)
