@@ -925,7 +925,7 @@ public bool IsMounted =>
             query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
 
             var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
-            if (!hit.IsEmpty())
+            if (hit.Count > 0)
             {
                 Vector3 hitPosition = hit["position"].AsVector3();
                 Vector3 hitNormal = hit["normal"].AsVector3();
