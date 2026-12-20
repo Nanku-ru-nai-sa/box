@@ -320,6 +320,9 @@ public bool IsMounted =>
         _crosshairLayer.CallDeferred("add_child", crosshair);
 
         _blockOutline = new MeshInstance3D();
+        // The selection wireframe is a screen-space aid, never a world
+        // shadow caster. Prevent its cube silhouette from appearing in shadows.
+        _blockOutline.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Lines);
 

@@ -1549,7 +1549,12 @@ void fragment() {
                 LightColor = new Color(1.0f, 0.72f, 0.42f),
                 LightEnergy = 1.35f,
                 OmniRange = Mathf.Clamp(source.LightLevel * 0.65f, 2.0f, 12.0f),
-                ShadowEnabled = false
+                // Torches and lit log piles cast crisp local shadows too.
+                // Keep emitters perfectly point-sized and remove blur so
+                // their shadows use the same hard style as the sun.
+                LightSize = 0f,
+                ShadowBlur = 0f,
+                ShadowEnabled = true
             };
 
             AddChild(light);

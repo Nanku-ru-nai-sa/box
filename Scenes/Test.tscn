@@ -16,9 +16,11 @@ Sun = NodePath("DirectionalLight3D")
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="DayNightCycle" unique_id=156471249]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0)
 shadow_enabled = true
-directional_shadow_mode = 0
+# Four cascades reserve much more resolution for nearby block-scale shadows.
+directional_shadow_mode = 2
 directional_shadow_max_distance = 120.0
 directional_shadow_fade_start = 0.72
+light_angular_distance = 0.0
 shadow_blur = 0.0
 sky_mode = 1
 
