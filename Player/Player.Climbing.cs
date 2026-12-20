@@ -107,7 +107,17 @@ public partial class Player
                     continue;
 
                 // This ray check is exclusively for free climbing.
-                // Ladder contact is handled from the player's occupied volume.
+                // Ignore the ladder's selectable (non-solid) target volume;
+                // real ladder contact is detected from the player's body overlap.
+                Vector3 hitPosition = hit["position"].AsVector3();
+                Vector3 insideBlock = hitPosition - normal.Normalized() * 0.01f;
+                Vector3I hitBlock = new(
+                    Mathf.FloorToInt(insideBlock.X),
+                    Mathf.FloorToInt(insideBlock.Y),
+                    Mathf.FloorToInt(insideBlock.Z));
+                if (ChunkManager.Instance?.GetBlockAtWorld(hitBlock).BlockId == "ladder")
+                    continue;
+
                 wallNormal = normal.Normalized();
                 isLadder = false;
                 return true;
