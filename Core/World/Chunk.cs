@@ -1805,8 +1805,11 @@ private void AddCustomModelFaces(
 
             // Ladder faces preserve their authored UVs; log models instead
             // rotate/crop bark UVs to keep the wood grain aligned.
+            // Rotating a wall-mounted ladder changes which block face it
+            // occupies, not the upright orientation of its painted texture.
+            // Keep the authored UV rotation; rotate only the geometry.
             int uvRotation = isLadder
-                ? (modelFace.Rotation + quarterTurns * 90) % 360
+                ? modelFace.Rotation
                 : (modelFace.Rotation + (quarterTurns * 90) + (isEnd ? 0 : 90)) % 360;
 
             Vector4 faceUv = isLadder
