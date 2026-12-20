@@ -2,9 +2,8 @@ using Godot;
 
 /// <summary>
 /// Breath-of-the-Wild-inspired free climbing.
-/// Jump toward a solid, mostly vertical surface to grab it. Use movement
-/// controls to climb up/down/across. Stamina drains while moving; empty
-/// stamina makes the player let go and fall.
+/// Press E while airborne and facing a solid, mostly vertical surface to grab it.
+/// Placed ladders are climbed by moving into them and do not use stamina.
 /// </summary>
 public partial class Player
 {
@@ -22,7 +21,9 @@ public partial class Player
 
     private bool TryStartClimbing()
     {
-        if (_isFlying || IsMounted || _isInWater || _stats == null)
+        if (_isFlying || IsMounted || _isInWater || _stats == null ||
+            _inventoryOpen || _containerOpen || _creativeMenuOpen || _chatOpen ||
+            _pauseMenu?.IsOpen == true || _stats.IsDead)
             return false;
 
         if (!TryGetClimbSurface(out Vector3 normal, out bool onLadder))
