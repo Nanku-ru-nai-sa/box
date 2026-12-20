@@ -131,7 +131,7 @@ public partial class Player : CharacterBody3D
             {
                 // Match the actual one-pixel panel position after the same
                 // quarter-turn used by the custom-model renderer.
-                const float thickness = 2f / 16f;
+                const float thickness = 1f / 16f;
                 switch (block.Rotation % 4)
                 {
                     case 0: width = 1f; depth = thickness; x = 0f; z = 1f - thickness; break;
