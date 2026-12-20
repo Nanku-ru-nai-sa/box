@@ -15,6 +15,8 @@ public partial class Player
 
     private const float ClimbGrabDistance = 1.05f;
     private const float ClimbSpeed = 2.15f;
+    // Java-style ladder ascent/descent speed; ladder movement is stamina-free.
+    private const float LadderClimbSpeed = 2.35f;
     private const float ClimbStaminaDrain = 2.0f;
     private const float ClimbSidewaysStaminaDrain = 1.5f;
     private const float ClimbFallSpeed = 1.8f;
@@ -227,9 +229,9 @@ public partial class Player
 
         float verticalSpeed;
         if (moveUp && !moveDown)
-            verticalSpeed = ClimbSpeed;
+            verticalSpeed = LadderClimbSpeed;
         else if (moveDown && !moveUp)
-            verticalSpeed = -ClimbSpeed;
+            verticalSpeed = -LadderClimbSpeed;
         else
             verticalSpeed = Mathf.Max(Velocity.Y - _gravity * delta, -3f);
 
