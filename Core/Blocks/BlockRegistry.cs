@@ -852,7 +852,10 @@ Register(root);
         var ladder = new BlockResource();
         ladder.BlockId = "ladder";
         ladder.DisplayName = "Ladder";
-        ladder.IsSolid = true;
+        // A ladder is a climbable, non-blocking surface. Its invisible
+        // target volume is used for selection; it must not stop the player.
+        ladder.IsSolid = false;
+        ladder.IsTransparent = true;
         ladder.CanChisel = false;
         ladder.CanRotate = true;
         ladder.Hardness = 0.6f;
