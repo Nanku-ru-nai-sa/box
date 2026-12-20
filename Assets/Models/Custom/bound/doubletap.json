@@ -1,7 +1,7 @@
 {
 	"credit": "Made with Blockbench",
 	"textures": {
-		"1": "block/doubletap"
+		"1": "block/double_tap"
 	},
 	"elements": [
 		{
