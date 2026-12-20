@@ -1843,7 +1843,8 @@ private void AddCustomModelFaces(
                 GetOrCreateSurface(surfaces, texture),
                 vertices,
                 faceUv,
-                uvRotation);
+                uvRotation,
+                invertVerticalUv: isKindling);
         }
     }
 }
@@ -1913,14 +1914,22 @@ private void AddCustomModelQuad(
     SurfaceTool surface,
     Vector3[] vertices,
     Vector4 pixelUv,
-    int rotationDegrees)
+    int rotationDegrees,
+    bool invertVerticalUv = false)
 {
     float u1 = pixelUv.X / 16f;
     float u2 = pixelUv.Z / 16f;
     // Godot's 3D mesh UV origin is the top-left of the texture, matching
-    // Minecraft/Blockbench model UV coordinates. Do not invert V here.
+    // Minecraft/Blockbench model UV coordinates. Keep that mapping for
+    // Blockbench props and vending machines. Oak log-pile bark keeps its
+    // earlier orientation so this fix does not change an unrelated asset.
     float v1 = pixelUv.Y / 16f;
     float v2 = pixelUv.W / 16f;
+    if (invertVerticalUv)
+    {
+        v1 = 1f - v1;
+        v2 = 1f - v2;
+    }
 
     float uMin = Mathf.Min(u1, u2);
     float uMax = Mathf.Max(u1, u2);
