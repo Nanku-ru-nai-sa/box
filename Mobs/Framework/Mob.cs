@@ -10,16 +10,14 @@ using System.Collections.Generic;
 //
 // MOVEMENT MODEL
 // -------------------------------------------------------------
-// Mobs use simple X/Z steering rather than vertical voxel A*.
+// Mobs use X/Z destinations, collision-aware step-up, and voxel A* routing.
 //
 // - AI chooses an X/Z destination.
-// - Mob walks toward that destination.
-// - A one-block obstacle can be automatically stepped over.
-// - Two-block+ obstacles are treated as walls.
-// - Drop-offs are allowed.
-// - Gravity handles falling naturally.
-// - The automatically generated collision box is used as the
-//   physical size of the mob.
+// - Mob follows the next waypoint on its active path.
+// - A one-block obstacle can still be stepped over directly.
+// - Tall walls and narrow obstacles trigger a bounded A* route search.
+// - Stuck checks discard stale paths and retry without wall-pushing.
+// - Drop-offs are allowed and gravity handles falling naturally.
 //
 // =============================================================
 
@@ -2610,10 +2608,21 @@ private void RollAppearance()
             return false;
 
         float height = _collisionBuilt ? Mathf.Max(1f, _adultCollisionSize.Y) : 1.8f;
+        float feetOffset = _collisionBuilt
+            ? _adultCollisionPosition.Y - _adultCollisionSize.Y * 0.5f
+            : 0f;
         float halfWidth = _collisionBuilt
             ? Mathf.Clamp(Mathf.Max(_adultCollisionSize.X, _adultCollisionSize.Z) * 0.4f, 0.2f, 0.45f)
             : 0.3f;
-        float[] sampleHeights = { 0.15f, height * 0.5f, Mathf.Max(0.8f, height - 0.1f) };
+        // Include the feet/ground contact point as well as the body. A mob
+        // standing on top of a lit campfire must still catch fire from it.
+        float[] sampleHeights =
+        {
+            feetOffset - 0.05f,
+            feetOffset + 0.15f,
+            feetOffset + height * 0.5f,
+            Mathf.Max(feetOffset + 0.8f, feetOffset + height - 0.1f)
+        };
         float[] footprintOffsets = { -halfWidth, 0f, halfWidth };
         foreach (float sampleHeight in sampleHeights)
         foreach (float offsetX in footprintOffsets)
