@@ -346,6 +346,9 @@ private float _stepTargetY = 0f;
     private Vector3 _movementTarget;
 
     private bool _hasMovementTarget = false;
+    private List<Vector3> _navigationPath;
+    private int _navigationPathIndex;
+    private float _navigationRetryTimer;
 
 
     // =========================================================
@@ -1679,6 +1682,12 @@ private void RollAppearance()
         _mobModel =
             scene.Instantiate<Node3D>();
 
+        // Bulba's source model faces the opposite local forward axis.
+        // Correct the model root once so both its walk and turn poses face
+        // the direction selected by the shared mob navigation.
+        if (string.Equals(_definition?.id, "bulba", StringComparison.OrdinalIgnoreCase))
+            _mobModel.RotateY(Mathf.Pi);
+
         AddChild(
             _mobModel
         );
@@ -2615,7 +2624,8 @@ private void RollAppearance()
                 Mathf.FloorToInt(sample.X),
                 Mathf.FloorToInt(sample.Y),
                 Mathf.FloorToInt(sample.Z)));
-            if (block.BlockId == "fire")
+            if (block.BlockId == "fire" ||
+                (CampfireUtils.IsKindling(block) && CampfireUtils.IsLit(block)))
                 return true;
         }
         return false;
@@ -2707,6 +2717,8 @@ private void RollAppearance()
         float dt,
         ref Vector3 velocity)
     {
+        _navigationRetryTimer = Mathf.Max(0f, _navigationRetryTimer - dt);
+
         if (_isSleeping)
         {
             velocity.X = 0f;
@@ -2716,72 +2728,47 @@ private void RollAppearance()
 
         if (!_hasMovementTarget)
         {
-            velocity.X =
-                Mathf.MoveToward(
-                    velocity.X,
-                    0f,
-                    MoveSpeed * 6f * dt
-                );
-
-            velocity.Z =
-                Mathf.MoveToward(
-                    velocity.Z,
-                    0f,
-                    MoveSpeed * 6f * dt
-                );
-
+            _navigationPath = null;
+            _navigationPathIndex = 0;
+            velocity.X = Mathf.MoveToward(velocity.X, 0f, MoveSpeed * 6f * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, MoveSpeed * 6f * dt);
             return;
         }
 
-        Vector3 toTarget =
-            _movementTarget -
-            GlobalPosition;
-
+        Vector3 steeringTarget = GetNavigationSteeringTarget();
+        Vector3 toTarget = steeringTarget - GlobalPosition;
         toTarget.Y = 0f;
+        float distance = toTarget.Length();
 
-        float distance =
-            toTarget.Length();
-
-        // Target reached.
+        // The active navigation target has been reached.
         if (distance < 0.35f)
         {
             _hasMovementTarget = false;
-
+            _navigationPath = null;
+            _navigationPathIndex = 0;
             velocity.X = 0f;
             velocity.Z = 0f;
 
-            if (_state == State.Wander ||
-                _state == State.Flee)
-            {
+            if (_state == State.Wander || _state == State.Flee)
                 EnterIdle();
-            }
-
             return;
         }
 
-        Vector3 direction =
-            toTarget.Normalized();
+        Vector3 direction = toTarget.Normalized();
 
-        // -----------------------------------------------------
-        // CHECK WHETHER WE ARE ABOUT TO HIT A WALL
-        // -----------------------------------------------------
-
-        // Read barricade plank state before physical collision so undead
-        // still attack when their movement probe happens to hit a visible gap.
+        // Undead still attack an actual barricade in front of them.
         if (TryAttackBarricadeAhead(direction, dt, ref velocity))
             return;
 
         if (IsMovementBlocked(direction, out bool bambooAhead))
         {
-            // A player is a physical body. When the undead reaches
-            // contact distance, stop pushing sideways around them and
-            // hold position facing them so the attack state can connect.
+            // A physical player target should be held at attack reach, not
+            // treated as a wall that the mob tries to circle around.
             if (!bambooAhead &&
                 _state == State.Chase &&
                 _hostileTarget != null &&
                 IsInstanceValid(_hostileTarget) &&
-                GetFlatDistance(GlobalPosition, _hostileTarget.GlobalPosition)
-                    <= AttackRange + 0.35f)
+                GetFlatDistance(GlobalPosition, _hostileTarget.GlobalPosition) <= AttackRange + 0.35f)
             {
                 velocity.X = 0f;
                 velocity.Z = 0f;
@@ -2789,96 +2776,118 @@ private void RollAppearance()
                 return;
             }
 
-            // Bamboo is visually narrow, but mobs should route around its
-            // entire occupied voxel instead of trying to squeeze through it.
-            // Do not step over it using the physical thin-shape collision.
+            // Preserve the established one-block step-up behavior.
             if (!bambooAhead && TryStepUp(direction))
             {
-                // We stepped successfully.
-                velocity.X =
-                    direction.X * MoveSpeed;
-
-                velocity.Z =
-                    direction.Z * MoveSpeed;
-
-                FaceDirection(
-                    direction,
-                    dt
-                );
-
+                velocity.X = direction.X * MoveSpeed;
+                velocity.Z = direction.Z * MoveSpeed;
+                FaceDirection(direction, dt);
                 return;
             }
 
-            // -------------------------------------------------
-            // REAL WALL
-            // -------------------------------------------------
-            //
-            // Don't push directly into it.
-            //
-            // Instead choose a sideways direction.
-            //
+            // Tall walls and bamboo use voxel A* and stable waypoint steering.
+            if (_navigationPath == null && _navigationRetryTimer <= 0f)
+                TryBuildNavigationPath();
 
-            Vector3 alternate =
-                FindAlternateDirection(
-                    direction
-                );
+            steeringTarget = GetNavigationSteeringTarget();
+            Vector3 toWaypoint = steeringTarget - GlobalPosition;
+            toWaypoint.Y = 0f;
 
-            if (alternate != Vector3.Zero)
+            if (_navigationPath != null && toWaypoint.LengthSquared() > 0.0001f)
             {
-                velocity.X =
-                    alternate.X *
-                    MoveSpeed *
-                    0.8f;
+                Vector3 routeDirection = toWaypoint.Normalized();
+                if (!IsMovementBlocked(routeDirection))
+                {
+                    velocity.X = routeDirection.X * MoveSpeed;
+                    velocity.Z = routeDirection.Z * MoveSpeed;
+                    FaceDirection(routeDirection, dt);
+                    CheckIfStuck(dt);
+                    return;
+                }
 
-                velocity.Z =
-                    alternate.Z *
-                    MoveSpeed *
-                    0.8f;
-
-                FaceDirection(
-                    alternate,
-                    dt
-                );
-
-                return;
+                // The cached route became obstructed (e.g. a block was placed).
+                // Drop it and wait for the bounded retry timer.
+                _navigationPath = null;
+                _navigationPathIndex = 0;
+                _navigationRetryTimer = 0.9f;
             }
 
-            // No valid direction.
-            velocity.X =
-                Mathf.MoveToward(
-                    velocity.X,
-                    0f,
-                    MoveSpeed * 8f * dt
-                );
-
-            velocity.Z =
-                Mathf.MoveToward(
-                    velocity.Z,
-                    0f,
-                    MoveSpeed * 8f * dt
-                );
-
+            // No route currently exists. Stop instead of oscillating into the
+            // wall; CheckIfStuck requests a fresh route or ends wandering.
+            velocity.X = Mathf.MoveToward(velocity.X, 0f, MoveSpeed * 8f * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, MoveSpeed * 8f * dt);
+            CheckIfStuck(dt);
             return;
         }
 
-        // -----------------------------------------------------
-        // NORMAL MOVEMENT
-        // -----------------------------------------------------
-
-        velocity.X =
-            direction.X *
-            MoveSpeed;
-
-        velocity.Z =
-            direction.Z *
-            MoveSpeed;
-
-        FaceDirection(
-            direction,
-            dt
-        );
-
+        velocity.X = direction.X * MoveSpeed;
+        velocity.Z = direction.Z * MoveSpeed;
+        FaceDirection(direction, dt);
         CheckIfStuck(dt);
+    }
+
+    private Vector3 GetNavigationSteeringTarget()
+    {
+        if (_navigationPath != null)
+        {
+            while (_navigationPathIndex < _navigationPath.Count)
+            {
+                Vector3 waypoint = _navigationPath[_navigationPathIndex];
+                Vector3 offset = waypoint - GlobalPosition;
+                offset.Y = 0f;
+
+                if (offset.Length() < 0.42f &&
+                    Mathf.Abs(waypoint.Y - GlobalPosition.Y) < 0.85f)
+                {
+                    _navigationPathIndex++;
+                    continue;
+                }
+
+                return waypoint;
+            }
+
+            _navigationPath = null;
+            _navigationPathIndex = 0;
+        }
+
+        return _movementTarget;
+    }
+
+    private bool TryBuildNavigationPath()
+    {
+        if (!_hasMovementTarget || _navigationRetryTimer > 0f)
+            return false;
+
+        // A* runs only after an obstruction and is rate-limited, not once per
+        // physics frame. Actual collision dimensions are used for clearance.
+        _navigationRetryTimer = 0.9f;
+
+        float width = _collisionBuilt
+            ? Mathf.Max(0.25f, _adultCollisionSize.X)
+            : 0.7f;
+        float depth = _collisionBuilt
+            ? Mathf.Max(0.25f, _adultCollisionSize.Z)
+            : 0.7f;
+        float height = _collisionBuilt
+            ? Mathf.Max(0.5f, _adultCollisionSize.Y)
+            : 1.8f;
+
+        List<Vector3> route = VoxelPathfinder.FindPath(
+            GlobalPosition,
+            _movementTarget,
+            24,
+            width,
+            depth,
+            height);
+
+        if (route == null || route.Count < 2)
+            return false;
+
+        _navigationPath = route;
+        _navigationPathIndex = 1; // Index 0 is the pathfinder's start position.
+        // FindPath can adjust an invalid goal to the nearest standable voxel.
+        _movementTarget = route[route.Count - 1];
+        return true;
     }
 
 
@@ -4565,15 +4574,19 @@ private void RollAppearance()
     private void SetMovementTarget(
         Vector3 target)
     {
-        _movementTarget =
-            new Vector3(
-                target.X,
-                GlobalPosition.Y,
-                target.Z
-            );
+        Vector3 newTarget = new(target.X, GlobalPosition.Y, target.Z);
+        bool targetChanged = !_hasMovementTarget ||
+            GetFlatDistance(_movementTarget, newTarget) > 0.9f;
 
-        _hasMovementTarget =
-            true;
+        _movementTarget = newTarget;
+        _hasMovementTarget = true;
+
+        if (targetChanged)
+        {
+            _navigationPath = null;
+            _navigationPathIndex = 0;
+            _navigationRetryTimer = 0f;
+        }
     }
 
 
@@ -4738,48 +4751,35 @@ private void RollAppearance()
         float dt)
     {
         _stuckCheckTimer += dt;
-
-        if (_stuckCheckTimer <
-            StuckCheckInterval)
-        {
+        if (_stuckCheckTimer < StuckCheckInterval)
             return;
-        }
 
-        _stuckCheckTimer =
-            0f;
+        _stuckCheckTimer = 0f;
+        float moved = GlobalPosition.DistanceTo(_stuckCheckLastPosition);
+        _stuckCheckLastPosition = GlobalPosition;
 
-        float moved =
-            GlobalPosition.DistanceTo(
-                _stuckCheckLastPosition
-            );
-
-        _stuckCheckLastPosition =
-            GlobalPosition;
-
-        if (moved <
-            StuckDistanceThreshold)
+        if (moved < StuckDistanceThreshold)
         {
             _stuckCheckFailCount++;
-
-            if (_stuckCheckFailCount >=
-                StuckChecksBeforeGivingUp)
+            if (_stuckCheckFailCount >= StuckChecksBeforeGivingUp)
             {
-                _hasMovementTarget =
-                    false;
-
                 _stuckCheckFailCount = 0;
+                _navigationPath = null;
+                _navigationPathIndex = 0;
+                _navigationRetryTimer = 0f;
 
-                _idleTimer =
-                    _rng.RandfRange(
-                        MinIdleTime,
-                        MaxIdleTime
-                    );
+                // Chasers retain their target and retry a route. Wanderers and
+                // fleeing mobs only abandon after repeated failed attempts.
+                if (_state == State.Wander || _state == State.Flee)
+                {
+                    _hasMovementTarget = false;
+                    EnterIdle();
+                }
             }
         }
         else
         {
-            _stuckCheckFailCount =
-                0;
+            _stuckCheckFailCount = 0;
         }
     }
 
@@ -5285,6 +5285,10 @@ private void RollAppearance()
 
         if (_health <= 0f)
         {
+            // Only a direct player finishing blow earns the kill XP reward.
+            if (sourceEntity is Player killer && IsInstanceValid(killer))
+                killer.GrantExperience((int)_rng.RandiRange(1, 10));
+
             Die();
         }
     }

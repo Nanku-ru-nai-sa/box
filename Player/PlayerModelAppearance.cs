@@ -92,6 +92,10 @@ public static class PlayerModelAppearance
 
             earMesh.Owner = null;
             earMesh.Reparent(headPivot, true);
+
+            // Keep the ear surface just in front of the head mesh.
+            // One model pixel prevents the head from hiding the ear bases.
+            earMesh.GlobalPosition += headPivot.GlobalBasis * new Vector3(0f, 0f, -1f / 16f);
         }
 
         GD.Print($"[PlayerModelAppearance] Attached {earMeshes.Count} race ear mesh part(s) to head pivot.");

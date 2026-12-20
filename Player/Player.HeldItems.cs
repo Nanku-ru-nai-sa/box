@@ -15,8 +15,9 @@ public partial class Player : CharacterBody3D
     private const int HeldDropPixels = 4;
     private const int HeldBlockPixels = 2;
     private const float PixelWorldSize = 1f / 16f;
-    // Held visuals use one quarter of their placed/world model scale.
-    private const float HeldItemScale = 0.25f;
+    // Standard held items retain their original scale. Only authored custom
+    // models are reduced at the final MeshInstance transform.
+    private const float HeldItemScale = 1f;
 
     private Node3D _heldItemRoot;
     private MeshInstance3D _heldItemMesh;
@@ -326,7 +327,7 @@ public partial class Player : CharacterBody3D
             Mesh = mesh,
             MaterialOverride = material,
             Position = new Vector3(0f, objectHeight * 0.5f, 0f),
-            Scale = Vector3.One * HeldItemScale,
+            Scale = Vector3.One * HeldItemScale * (usesAuthoredModel ? 0.25f : 1f),
             // Turn the extruded pixel-art item inward by 90 degrees so its
             // narrow side faces the camera, like a held Minecraft tool,
             // rather than presenting the broad face like food.

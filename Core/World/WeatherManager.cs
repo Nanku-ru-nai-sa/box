@@ -562,14 +562,15 @@ public partial class WeatherManager : Node
             if (layer.Multimesh.Mesh is BoxMesh cloudMesh &&
                 cloudMesh.Material is StandardMaterial3D cloudMaterial)
             {
-                // Clouds are half as bright in normal weather and receive
-                // an additional dark overcast tint while it is raining.
-                float brightness = 0.5f * (IsRaining ? 0.55f : 1f);
-                Color darkenedCloudTint = cloudTint * brightness;
+                // Day/night tint is already calculated by DayNightCycle.
+                // Clear daytime clouds stay white; rain adds gray overcast.
+                Color adjustedCloudTint = IsRaining
+                    ? cloudTint * new Color(0.62f, 0.62f, 0.64f)
+                    : cloudTint;
                 cloudMaterial.AlbedoColor = new Color(
-                    darkenedCloudTint.R,
-                    darkenedCloudTint.G,
-                    darkenedCloudTint.B,
+                    adjustedCloudTint.R,
+                    adjustedCloudTint.G,
+                    adjustedCloudTint.B,
                     0.24f);
             }
 

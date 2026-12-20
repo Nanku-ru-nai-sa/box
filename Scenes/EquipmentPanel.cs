@@ -16,7 +16,7 @@ public partial class EquipmentPanel : Control
     private const int SlotSz  = 56;
     private const int SlotGap = 5;
     private const int PanelW  = 271;
-    private const int PanelH  = 339;
+    private const int PanelH  = 356;
 
     private Panel _bg;
     private ItemTooltip _itemTooltip;
@@ -150,6 +150,7 @@ public partial class EquipmentPanel : Control
     private BitmapFontLabel _healthLabel;
     private BitmapFontLabel _staminaLabel;
     private BitmapFontLabel _manaLabel;
+    private BitmapFontLabel _levelLabel;
 
     private CanvasLayer _previewLayer;
     private SubViewportContainer _previewContainer;
@@ -178,6 +179,8 @@ public partial class EquipmentPanel : Control
         _stats.HealthChanged  += OnHealthChanged;
         _stats.StaminaChanged += OnStaminaChanged;
         _stats.ManaChanged    += OnManaChanged;
+        _stats.LevelChanged   += OnLevelChanged;
+        UpdateLevelLabel(_stats.Level);
     }
 
     public override void _ExitTree()
@@ -187,6 +190,7 @@ public partial class EquipmentPanel : Control
             _stats.HealthChanged  -= OnHealthChanged;
             _stats.StaminaChanged -= OnStaminaChanged;
             _stats.ManaChanged    -= OnManaChanged;
+            _stats.LevelChanged   -= OnLevelChanged;
         }
 
         // The preview uses a separate root CanvasLayer, so explicitly clean
@@ -198,6 +202,13 @@ public partial class EquipmentPanel : Control
     private void OnHealthChanged(float current, float max) => UpdateStatLabel(_healthLabel, "Health Points", current, max);
     private void OnStaminaChanged(float current, float max) => UpdateStatLabel(_staminaLabel, "Stamina Points", current, max);
     private void OnManaChanged(float current, float max) => UpdateStatLabel(_manaLabel, "Mana Points", current, max);
+    private void OnLevelChanged(int level) => UpdateLevelLabel(level);
+
+    private void UpdateLevelLabel(int level)
+    {
+        if (_levelLabel != null)
+            _levelLabel.Text = $"Level: {level}";
+    }
 
     public override void _Ready()
     {
@@ -208,6 +219,7 @@ public partial class EquipmentPanel : Control
         BuildExternalTitle();
         BuildColumn(GearLabels,    0, GearSlots);
         BuildColumn(ApparelLabels, 1, ApparelSlots);
+        BuildStatsSection();
         _itemTooltip = new ItemTooltip();
         AddChild(_itemTooltip);
         BuildPlayerPreview();
@@ -230,7 +242,7 @@ public partial class EquipmentPanel : Control
         // clipped the waving arm as soon as it swung across a slot; changing
         // CanvasLayer order cannot show pixels clipped by the SubViewport.
         _previewContainer.Position = new Vector2(0f, 28f);
-        _previewContainer.Size = new Vector2(PanelW, 239f);
+        _previewContainer.Size = new Vector2(PanelW, 247f);
         _previewContainer.Stretch = true;
         _previewContainer.MouseFilter = MouseFilterEnum.Ignore;
         // Draw the player preview at the front of the equipment UI.
@@ -252,7 +264,7 @@ public partial class EquipmentPanel : Control
 
         var viewport = new SubViewport();
         _previewViewport = viewport;
-        viewport.Size = new Vector2I(542, 478);
+        viewport.Size = new Vector2I(542, 494);
         viewport.World3D = new World3D();
         viewport.TransparentBg = true;
         viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
@@ -313,7 +325,7 @@ public partial class EquipmentPanel : Control
         _previewCamera = camera;
         // Keep the character at its normal preview scale. The preview's
         // CanvasLayer, not camera zoom, controls which UI draws in front.
-        camera.Fov = 31f;
+        camera.Fov = 34f;
         camera.Position = new Vector3(0f, 0.12f, -5.25f);
         viewport.AddChild(camera);
         camera.LookAt(Vector3.Zero, Vector3.Up);
@@ -626,9 +638,11 @@ public partial class EquipmentPanel : Control
         _healthLabel  = MakeStatLabel();
         _staminaLabel = MakeStatLabel();
         _manaLabel    = MakeStatLabel();
+        _levelLabel   = MakeStatLabel();
         vb.AddChild(_healthLabel);
         vb.AddChild(_staminaLabel);
         vb.AddChild(_manaLabel);
+        vb.AddChild(_levelLabel);
 
         // Initial text — if Init() already ran (it does, before _Ready, per
         // Player's build order), _stats is already set here.
@@ -637,6 +651,7 @@ public partial class EquipmentPanel : Control
             UpdateStatLabel(_healthLabel,  "Health Points",  _stats.Health,  _stats.MaxHealth);
             UpdateStatLabel(_staminaLabel, "Stamina Points", _stats.Stamina, _stats.MaxStamina);
             UpdateStatLabel(_manaLabel,    "Mana Points",    _stats.Mana,    _stats.MaxMana);
+            UpdateLevelLabel(_stats.Level);
         }
     }
 

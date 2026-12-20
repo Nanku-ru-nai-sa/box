@@ -966,21 +966,8 @@ public partial class Chunk : Node3D
             material.RenderPriority = 0;
         }
 
-        if (useTransparency &&
-            !cutout &&
-            texture != null)
-        {
-            _torchTexture ??= BlockRegistry.Instance?.GetBlock("torch")?.TextureSide;
-
-            if (_torchTexture != null && texture == _torchTexture)
-            {
-                material.EmissionEnabled = true;
-                material.Emission = new Color(1.0f, 0.72f, 0.42f);
-                material.EmissionEnergyMultiplier = 0.9f;
-                material.EmissionTexture = texture;
-            }
-        }
-
+        // Torch light comes from the block LightLevel pass, not material
+        // emission. This keeps the torch sprite from visibly glowing.
         return material;
     }
 

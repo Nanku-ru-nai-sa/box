@@ -9,9 +9,10 @@ public partial class BitmapFontLabel : Control
 {
     private const string AtlasPath = "res://Assets/Textures/UI/abc.png";
     private const int AtlasColumns = 16;
-    private const int CellSize = 6;
     private const int GlyphSize = 5;
-    private const int AtlasMargin = 1;
+    private const int GlyphSpacing = 1;
+    private const int CellSize = GlyphSize + GlyphSpacing;
+    private const int AtlasMargin = GlyphSpacing;
 
     private Texture2D _atlas;
     private string _text = "";

@@ -140,7 +140,8 @@ public partial class RecipeManager : Node
             "sharp_stick_birch",
             "sharp_stick_pine",
             "sharp_bamboo",
-            "bone_club"
+            "bone_club",
+            "ladders"
         };
 
         bool changed = false;
@@ -308,6 +309,9 @@ public partial class RecipeManager : Node
         if (ingredient == "any_bamboo")
             return itemId is "bamboo" or "small_bamboo" or "big_bamboo";
 
+        if (ingredient == "wood_stick")
+            return itemId is "stick" or "oak_stick" or "birch_stick" or "pine_stick";
+
         return ingredient == itemId;
     }
 
@@ -320,6 +324,7 @@ public partial class RecipeManager : Node
             "wood_log" => "Any Wood Log",
             "wood_planks" => "Any Wood Planks",
             "any_bamboo" => "Any Bamboo",
+            "wood_stick" => "Any Wooden Stick",
             _ => ingredient.Replace('_', ' ')
         };
     }
