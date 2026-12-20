@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 
 /// <summary>
 /// Builds the selected hotbar item as a small 3D object attached to the
@@ -14,6 +15,8 @@ public partial class Player : CharacterBody3D
     private const int HeldDropPixels = 4;
     private const int HeldBlockPixels = 2;
     private const float PixelWorldSize = 1f / 16f;
+    // Held visuals use one quarter of their placed/world model scale.
+    private const float HeldItemScale = 0.25f;
 
     private Node3D _heldItemRoot;
     private MeshInstance3D _heldItemMesh;
@@ -173,6 +176,7 @@ public partial class Player : CharacterBody3D
         Mesh mesh = null;
         float objectHeight = 0f;
         bool isCustomShapeHeld = false;
+        bool usesAuthoredModel = false;
 
         if (isBlock)
         {
@@ -196,7 +200,27 @@ public partial class Player : CharacterBody3D
             }
             else if (useCustomShape)
             {
-                if (block.CustomShapeUseExplicitUVs)
+                if (!string.IsNullOrWhiteSpace(block.CustomModelPath))
+                {
+                    // The placed ladder is pixel-extruded from its actual
+                    // alpha mask; use the same per-pixel prisms in the hand.
+                    // Other JSON custom models reuse their authored cuboids
+                    // and per-face UVs, including all perk vending machines.
+                    texture = source;
+                    if (string.Equals(block.BlockId, "ladder", StringComparison.OrdinalIgnoreCase))
+                    {
+                        mesh = BuildHeldLadderMesh(source);
+                        objectHeight = 1f;
+                    }
+                    else
+                    {
+                        mesh = BuildHeldCustomModelMesh(
+                            block.CustomModelPath, out objectHeight);
+                    }
+
+                    usesAuthoredModel = mesh != null;
+                }
+                else if (block.CustomShapeUseExplicitUVs)
                 {
                     Vector4 sideUv = block.CustomShapeSideUV;
                     texture = CropHeldTextureRegion(
@@ -233,8 +257,15 @@ public partial class Player : CharacterBody3D
                 // Reuse the block's registered dimensions so narrow bamboo,
                 // twig, tiny-log and small-log models keep their real silhouette
                 // in the player's hand instead of becoming generic 2px cubes.
-                mesh = BuildHeldBlockMesh(heldSize);
-                objectHeight = heldSize.Y;
+                if (!usesAuthoredModel)
+                {
+                    mesh = BuildHeldBlockMesh(heldSize);
+                    objectHeight = heldSize.Y;
+                }
+                else
+                {
+                    objectHeight = Mathf.Max(objectHeight, 0.001f);
+                }
                 // Custom block models sit eight pixels farther down the lower
                 // arm so they are gripped at the hand instead of floating near
                 // the elbow. Standard 2px blocks keep their established offset.
@@ -295,6 +326,7 @@ public partial class Player : CharacterBody3D
             Mesh = mesh,
             MaterialOverride = material,
             Position = new Vector3(0f, objectHeight * 0.5f, 0f),
+            Scale = Vector3.One * HeldItemScale,
             // Turn the extruded pixel-art item inward by 90 degrees so its
             // narrow side faces the camera, like a held Minecraft tool,
             // rather than presenting the broad face like food.
@@ -312,6 +344,281 @@ public partial class Player : CharacterBody3D
                         : new Vector3(0f, 270f, 405f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
+    }
+
+    private enum HeldModelFace
+    {
+        Top, Bottom, North, South, East, West
+    }
+
+    // Mirrors the placed ladder renderer: each opaque texture pixel becomes
+    // a one-pixel-deep prism, with only exposed edge faces emitted.
+    private Mesh BuildHeldLadderMesh(Texture2D texture)
+    {
+        if (texture == null)
+            return null;
+
+        Image image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+            return null;
+        image.Convert(Image.Format.Rgba8);
+        if (image.GetWidth() < 16 || image.GetHeight() < 16)
+            return null;
+
+        bool[,] opaque = new bool[16, 16];
+        bool hasPixels = false;
+        for (int py = 0; py < 16; py++)
+        for (int px = 0; px < 16; px++)
+        {
+            opaque[px, py] = image.GetPixel(px, py).A > 0.1f;
+            hasPixels |= opaque[px, py];
+        }
+        if (!hasPixels)
+            return null;
+
+        const float pixel = 1f / 16f;
+        const float depth = 1f / 16f;
+        float z0 = 1f - depth - 0.5f;
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        for (int py = 0; py < 16; py++)
+        for (int px = 0; px < 16; px++)
+        {
+            if (!opaque[px, py])
+                continue;
+
+            float x0 = px * pixel - 0.5f;
+            float y0 = 1f - (py + 1) * pixel - 0.5f;
+            Vector4 pixelUv = new(px, py, px + 1, py + 1);
+
+            void AddPixelFace(HeldModelFace face)
+            {
+                Vector3[] vertices = GetHeldModelFaceVertices(
+                    x0, y0, z0, pixel, pixel, depth, face);
+                AddHeldModelQuad(st, vertices, pixelUv, 0);
+            }
+
+            // Both broad faces are always visible. Side faces are emitted
+            // only around transparent pixels, matching the world mesh.
+            AddPixelFace(HeldModelFace.North);
+            AddPixelFace(HeldModelFace.South);
+
+            if (py == 0 || !opaque[px, py - 1])
+                AddPixelFace(HeldModelFace.Top);
+            if (py == 15 || !opaque[px, py + 1])
+                AddPixelFace(HeldModelFace.Bottom);
+            if (px == 0 || !opaque[px - 1, py])
+                AddPixelFace(HeldModelFace.West);
+            if (px == 15 || !opaque[px + 1, py])
+                AddPixelFace(HeldModelFace.East);
+        }
+
+        st.GenerateNormals();
+        return st.Commit();
+    }
+
+    // Reads the same Blockbench cuboids and face UVs used by Chunk.cs.
+    // Model coordinates are centered around the hand item's origin so the
+    // regular held-item transform can shrink the entire model uniformly.
+    private Mesh BuildHeldCustomModelMesh(string modelPath, out float modelHeight)
+    {
+        modelHeight = 0f;
+        if (string.IsNullOrWhiteSpace(modelPath) ||
+            !Godot.FileAccess.FileExists(modelPath))
+            return null;
+
+        try
+        {
+            using var file = Godot.FileAccess.Open(
+                modelPath, Godot.FileAccess.ModeFlags.Read);
+            if (file == null)
+                return null;
+
+            using JsonDocument document = JsonDocument.Parse(file.GetAsText());
+            if (!document.RootElement.TryGetProperty("elements", out JsonElement array) ||
+                array.ValueKind != JsonValueKind.Array)
+                return null;
+
+            var elements = new List<(Vector3 From, Vector3 To, JsonElement Faces)>();
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+
+            foreach (JsonElement element in array.EnumerateArray())
+            {
+                if (!element.TryGetProperty("from", out JsonElement from) ||
+                    !element.TryGetProperty("to", out JsonElement to) ||
+                    from.ValueKind != JsonValueKind.Array ||
+                    to.ValueKind != JsonValueKind.Array ||
+                    from.GetArrayLength() < 3 ||
+                    to.GetArrayLength() < 3 ||
+                    !element.TryGetProperty("faces", out JsonElement faces) ||
+                    faces.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                Vector3 fromVector = new(
+                    from[0].GetSingle(), from[1].GetSingle(), from[2].GetSingle());
+                Vector3 toVector = new(
+                    to[0].GetSingle(), to[1].GetSingle(), to[2].GetSingle());
+
+                minY = Mathf.Min(minY, fromVector.Y);
+                maxY = Mathf.Max(maxY, toVector.Y);
+                elements.Add((fromVector, toVector, faces));
+            }
+
+            if (elements.Count == 0 || maxY <= minY)
+                return null;
+
+            modelHeight = (maxY - minY) / 16f;
+            float verticalCenter = (maxY + minY) * 0.5f;
+
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+
+            foreach (var element in elements)
+            {
+                float x0 = element.From.X / 16f - 0.5f;
+                float y0 = (element.From.Y - verticalCenter) / 16f;
+                float z0 = element.From.Z / 16f - 0.5f;
+                float sx = (element.To.X - element.From.X) / 16f;
+                float sy = (element.To.Y - element.From.Y) / 16f;
+                float sz = (element.To.Z - element.From.Z) / 16f;
+
+                foreach (JsonProperty faceProperty in element.Faces.EnumerateObject())
+                {
+                    HeldModelFace direction;
+                    switch (faceProperty.Name.ToLowerInvariant())
+                    {
+                        case "up": direction = HeldModelFace.Top; break;
+                        case "down": direction = HeldModelFace.Bottom; break;
+                        case "north": direction = HeldModelFace.North; break;
+                        case "south": direction = HeldModelFace.South; break;
+                        case "east": direction = HeldModelFace.East; break;
+                        case "west": direction = HeldModelFace.West; break;
+                        default: continue;
+                    }
+
+                    JsonElement faceData = faceProperty.Value;
+                    if (!faceData.TryGetProperty("uv", out JsonElement uv) ||
+                        uv.ValueKind != JsonValueKind.Array ||
+                        uv.GetArrayLength() < 4)
+                        continue;
+
+                    Vector4 pixelUv = new(
+                        uv[0].GetSingle(), uv[1].GetSingle(),
+                        uv[2].GetSingle(), uv[3].GetSingle());
+                    int rotation = faceData.TryGetProperty("rotation", out JsonElement rotationElement)
+                        ? rotationElement.GetInt32()
+                        : 0;
+
+                    Vector3[] vertices = GetHeldModelFaceVertices(
+                        x0, y0, z0, sx, sy, sz, direction);
+                    AddHeldModelQuad(st, vertices, pixelUv, rotation);
+                }
+            }
+
+            st.GenerateNormals();
+            return st.Commit();
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"[Player] Could not build held custom model '{modelPath}': {e.Message}");
+            modelHeight = 0f;
+            return null;
+        }
+    }
+
+    private static Vector3[] GetHeldModelFaceVertices(
+        float x, float y, float z,
+        float width, float height, float depth,
+        HeldModelFace face)
+    {
+        float x2 = x + width;
+        float y2 = y + height;
+        float z2 = z + depth;
+
+        return face switch
+        {
+            HeldModelFace.Top => new Vector3[]
+            {
+                new(x, y2, z), new(x2, y2, z),
+                new(x2, y2, z2), new(x, y2, z2)
+            },
+            HeldModelFace.Bottom => new Vector3[]
+            {
+                new(x, y, z2), new(x2, y, z2),
+                new(x2, y, z), new(x, y, z)
+            },
+            HeldModelFace.North => new Vector3[]
+            {
+                new(x, y, z), new(x2, y, z),
+                new(x2, y2, z), new(x, y2, z)
+            },
+            HeldModelFace.South => new Vector3[]
+            {
+                new(x2, y, z2), new(x, y, z2),
+                new(x, y2, z2), new(x2, y2, z2)
+            },
+            HeldModelFace.East => new Vector3[]
+            {
+                new(x2, y, z), new(x2, y, z2),
+                new(x2, y2, z2), new(x2, y2, z)
+            },
+            HeldModelFace.West => new Vector3[]
+            {
+                new(x, y, z2), new(x, y, z),
+                new(x, y2, z), new(x, y2, z2)
+            },
+            _ => new Vector3[4]
+        };
+    }
+
+    private static void AddHeldModelQuad(
+        SurfaceTool surface,
+        Vector3[] vertices,
+        Vector4 pixelUv,
+        int rotationDegrees)
+    {
+        float u1 = pixelUv.X / 16f;
+        float u2 = pixelUv.Z / 16f;
+        float v1 = pixelUv.Y / 16f;
+        float v2 = pixelUv.W / 16f;
+
+        float uMin = Mathf.Min(u1, u2);
+        float uMax = Mathf.Max(u1, u2);
+        float vMin = Mathf.Min(v1, v2);
+        float vMax = Mathf.Max(v1, v2);
+
+        Vector2[] uvs =
+        {
+            new(uMin, vMax),
+            new(uMax, vMax),
+            new(uMax, vMin),
+            new(uMin, vMin)
+        };
+
+        if (u2 < u1)
+            for (int i = 0; i < uvs.Length; i++)
+                uvs[i].X = uMin + uMax - uvs[i].X;
+        if (v2 < v1)
+            for (int i = 0; i < uvs.Length; i++)
+                uvs[i].Y = vMin + vMax - uvs[i].Y;
+
+        int turns = ((rotationDegrees / 90) % 4 + 4) % 4;
+        if (turns > 0)
+        {
+            Vector2[] originalUvs = (Vector2[])uvs.Clone();
+            for (int i = 0; i < uvs.Length; i++)
+                uvs[i] = originalUvs[(i + turns) % 4];
+        }
+
+        surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
+        surface.SetUV(uvs[1]); surface.AddVertex(vertices[1]);
+        surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
+        surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
+        surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
+        surface.SetUV(uvs[3]); surface.AddVertex(vertices[3]);
     }
 
     private Texture2D FindHeldItemTexture(string itemId)

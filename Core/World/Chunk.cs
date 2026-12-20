@@ -965,22 +965,6 @@ public partial class Chunk : Node3D
             material.AlphaScissorThreshold = 0.1f;
             material.RenderPriority = 0;
         }
-
-        if (useTransparency &&
-            !cutout &&
-            texture != null)
-        {
-            _torchTexture ??= BlockRegistry.Instance?.GetBlock("torch")?.TextureSide;
-
-            if (_torchTexture != null && texture == _torchTexture)
-            {
-                material.EmissionEnabled = true;
-                material.Emission = new Color(1.0f, 0.72f, 0.42f);
-                material.EmissionEnergyMultiplier = 0.9f;
-                material.EmissionTexture = texture;
-            }
-        }
-
         return material;
     }
 
