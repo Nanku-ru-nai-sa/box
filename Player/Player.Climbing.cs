@@ -174,12 +174,16 @@ public partial class Player
             if (verticalOverlap <= 0.015f) continue;
 
             Vector3 normal = GetLadderFacingNormal(candidate.Rotation);
-            Vector3 panelCenter = new(x + 0.5f, y + 0.5f, z + 0.5f);
+            // The rendered panel sits on the block face opposite the
+            // player-facing normal. Measure from that actual face, not from
+            // the voxel center (which incorrectly rejected the approach side).
+            Vector3 panelCenter =
+                new Vector3(x + 0.5f, y + 0.5f, z + 0.5f) - normal * 0.5f;
             Vector3 offset = bodyCenter - panelCenter;
 
-            // A positive gap is on the front of the panel. Reject positions
-            // inside/behind the ladder's voxel even if the capsule overlaps it.
-            float gap = offset.Dot(normal) - 0.5f;
+            // Positive gap means the capsule center is on the player's side
+            // of the thin panel and close enough for physical contact.
+            float gap = offset.Dot(normal);
             if (gap < 0.015f || gap > radius + 0.035f) continue;
 
             Vector3 right = new(-normal.Z, 0f, normal.X);
