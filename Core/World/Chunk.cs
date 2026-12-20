@@ -8,7 +8,6 @@ public partial class Chunk : Node3D
     private static readonly Dictionary<Texture2D, Image> BarricadeTextureImages = new();
     private static readonly Dictionary<Texture2D, Image> LadderTextureImages = new();
     private static Texture2D _bambooLeavesTexture;
-    private static Texture2D _torchTexture;
 
     // Chunk meshes share a small set of block textures. Reuse materials
     // across chunks instead of allocating several new materials every time
