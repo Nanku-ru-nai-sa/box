@@ -2832,9 +2832,8 @@ if (_isBreaking)
     CheckWaterStatus();
     _stats?.SetStaminaActivity(_isClimbing && !_isOnLadder);
 
-    // Minecraft-style ladders are mounted by overlapping their block cell
-    // and pushing into the attached wall (or holding jump to climb upward).
-    // Free climbing remains a separate E-triggered stamina mechanic.
+    // Minecraft-style ladder climbing only begins at the actual wall-mounted
+    // face, not anywhere inside the ladder's voxel. Mouse-look stays free.
     if (!_isClimbing && !_isCrawling && !_isFlying && !IsMounted && !_isInWater &&
         TryGetLadderContact(out Vector3 ladderNormal))
     {
