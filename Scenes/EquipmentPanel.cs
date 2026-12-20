@@ -219,7 +219,10 @@ public partial class EquipmentPanel : Control
         // slots. A SubViewportContainer's ZIndex alone was not consistently
         // winning against the slot controls during the arm-wave animation.
         _previewLayer = new CanvasLayer();
-        _previewLayer.Layer = 20;
+        // Render the full-size player preview above inventory/equipment UI
+        // (inventory layer 10 and equipment layer 19), while keeping global
+        // tooltips on their higher dedicated layer.
+        _previewLayer.Layer = 50;
         GetTree().Root.AddChild(_previewLayer);
 
         _previewContainer = new SubViewportContainer();
@@ -308,12 +311,12 @@ public partial class EquipmentPanel : Control
 
         var camera = new Camera3D();
         _previewCamera = camera;
-        // Leave extra vertical margin for race-specific ears, especially
-        // the tall Bunny ears, within the inventory's fixed preview viewport.
+        // Keep the character at its normal preview scale. The preview's
+        // CanvasLayer, not camera zoom, controls which UI draws in front.
         camera.Fov = 31f;
-        camera.Position = new Vector3(0f, 0.38f, -6.0f);
+        camera.Position = new Vector3(0f, 0.12f, -5.25f);
         viewport.AddChild(camera);
-        camera.LookAt(new Vector3(0f, 0.38f, 0f), Vector3.Up);
+        camera.LookAt(Vector3.Zero, Vector3.Up);
         camera.Current = true;
 
         var light = new DirectionalLight3D();
