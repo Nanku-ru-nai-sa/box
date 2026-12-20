@@ -28,14 +28,6 @@ public partial class Player
             _pauseMenu?.IsOpen == true || _stats.IsDead)
             return false;
 
-        // A real placed ladder is detected by occupying its block space,
-        // independently of the ray-based free-climb surface check.
-        if (TryGetLadderContact(out Vector3 ladderNormal))
-        {
-            StartLadderClimbing(ladderNormal);
-            return true;
-        }
-
         if (!TryGetClimbSurface(out Vector3 normal, out _))
             return false;
 
@@ -169,21 +161,33 @@ public partial class Player
         for (int y = minY; y <= maxY; y++)
         for (int z = minZ; z <= maxZ; z++)
         {
-            float dx = Mathf.Max(Mathf.Max(x - GlobalPosition.X, 0f),
-                                 GlobalPosition.X - (x + 1f));
-            float dz = Mathf.Max(Mathf.Max(z - GlobalPosition.Z, 0f),
-                                 GlobalPosition.Z - (z + 1f));
-            float distanceSquared = dx * dx + dz * dz;
-            if (distanceSquared > radius * radius + 0.0001f ||
-                distanceSquared >= bestDistanceSquared)
-                continue;
-
             BlockState candidate = chunks.GetBlockAtWorld(new Vector3I(x, y, z));
             if (candidate.BlockId != "ladder")
                 continue;
 
+            Vector3 normal = GetLadderFacingNormal(candidate.Rotation);
+            Vector3 ladderCenter = new(x + 0.5f, y + 0.5f, z + 0.5f);
+            Vector3 offset = GlobalPosition - ladderCenter;
+
+            // The ladder is mounted on the face opposite its outward normal.
+            // Require the player capsule to be within touching distance of
+            // that exact wall plane; simply entering its voxel is not enough.
+            float gapFromWall = offset.Dot(normal) + 0.5f;
+            if (gapFromWall < -0.02f || gapFromWall > radius + 0.06f)
+                continue;
+
+            Vector3 alongWall = new(-normal.Z, 0f, normal.X);
+            float lateralOffset = Mathf.Abs(offset.Dot(alongWall));
+            if (lateralOffset > 0.5f + radius)
+                continue;
+
+            float distanceSquared = gapFromWall * gapFromWall +
+                                    lateralOffset * lateralOffset * 0.01f;
+            if (distanceSquared >= bestDistanceSquared)
+                continue;
+
             bestDistanceSquared = distanceSquared;
-            ladderNormal = GetLadderFacingNormal(candidate.Rotation);
+            ladderNormal = normal;
             found = true;
         }
 
@@ -196,7 +200,7 @@ public partial class Player
         _isOnLadder = true;
         _climbWallNormal = ladderNormal;
         _stats?.SetStaminaActivity(false);
-        LookAt(GlobalPosition - ladderNormal, Vector3.Up);
+        // Keep the player's facing and camera unchanged while mounting.
         Velocity = Vector3.Zero;
     }
 
@@ -212,7 +216,7 @@ public partial class Player
 
         _climbWallNormal = currentNormal;
         _stats?.SetStaminaActivity(false);
-        LookAt(GlobalPosition - currentNormal, Vector3.Up);
+        // Do not steer the camera or rotate the player on a ladder.
 
         Vector2 input = Input.GetVector(
             "move_left", "move_right", "move_forward", "move_back");
@@ -224,8 +228,12 @@ public partial class Player
 
         bool pushingIntoLadder = moveDirection.Dot(-currentNormal) > 0.15f;
         bool pullingAway = moveDirection.Dot(currentNormal) > 0.15f;
-        bool moveUp = Input.IsActionPressed("jump") || pushingIntoLadder;
-        bool moveDown = Input.IsActionPressed("crouch") || pullingAway;
+        bool moveUp = input.Y < -0.05f ||
+                      Input.IsActionPressed("jump") ||
+                      pushingIntoLadder;
+        bool moveDown = input.Y > 0.05f ||
+                        Input.IsActionPressed("crouch") ||
+                        pullingAway;
 
         float verticalSpeed;
         if (moveUp && !moveDown)
