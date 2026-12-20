@@ -219,7 +219,10 @@ public partial class EquipmentPanel : Control
         // slots. A SubViewportContainer's ZIndex alone was not consistently
         // winning against the slot controls during the arm-wave animation.
         _previewLayer = new CanvasLayer();
-        _previewLayer.Layer = 20;
+        // Render the full-size player preview above inventory/equipment UI
+        // (inventory layer 10 and equipment layer 19), while keeping global
+        // tooltips on their higher dedicated layer.
+        _previewLayer.Layer = 50;
         GetTree().Root.AddChild(_previewLayer);
 
         _previewContainer = new SubViewportContainer();
@@ -271,9 +274,16 @@ public partial class EquipmentPanel : Control
         _previewPivot = new Node3D();
         viewport.AddChild(_previewPivot);
 
-        PackedScene playerScene = GD.Load<PackedScene>(
-            "res://Assets/Models/Player/human.gltf"
-        );
+        CharacterMeta activeCharacter = null;
+        if (SaveManager.Instance != null &&
+            !string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+        {
+            activeCharacter = SaveManager.Instance.LoadCharacterMeta(
+                SaveManager.Instance.ActiveCharacterId);
+        }
+
+        PackedScene playerScene =
+            PlayerModelAppearance.LoadModelForRace(activeCharacter?.Race);
 
         if (playerScene == null)
         {
@@ -301,11 +311,8 @@ public partial class EquipmentPanel : Control
 
         var camera = new Camera3D();
         _previewCamera = camera;
-        // The preview is rendered into a fixed-height SubViewport. The old
-        // 35-degree FOV at 3.5 units filled that viewport too tightly, so the
-        // top of the head was clipped by the SubViewportContainer's bounds.
-        // Pull the preview farther back so the character has more breathing
-        // room and the cursor remains easy to see around the model.
+        // Keep the character at its normal preview scale. The preview's
+        // CanvasLayer, not camera zoom, controls which UI draws in front.
         camera.Fov = 31f;
         camera.Position = new Vector3(0f, 0.12f, -5.25f);
         viewport.AddChild(camera);
@@ -355,11 +362,16 @@ public partial class EquipmentPanel : Control
         _previewHeadPivot = new Node3D { Name = "PreviewHeadPivot" };
         model.AddChild(_previewHeadPivot);
         _previewHeadPivot.Position = headPivotInModel;
+        PlayerModelAppearance.AttachRaceEarsToHeadPivot(
+            playerParts, headNode, _previewHeadPivot);
 
         foreach (Node3D facePart in faceParts)
         {
             if (facePart != null && IsInstanceValid(facePart))
+            {
+                facePart.Owner = null;
                 facePart.Reparent(_previewHeadPivot, true);
+            }
         }
     }
 

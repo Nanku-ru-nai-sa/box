@@ -111,6 +111,16 @@ private bool _isBig = false;
 private float _mobScaleMultiplier = 1f;
 public bool? SavedShinyOverride { get; set; }
 public bool? SavedBigOverride { get; set; }
+
+// Reuse the same deterministic damage roll when this undead is restored from
+// a world save, so missing limbs and exposed bones remain exactly as generated.
+private long _undeadDamageSeed;
+public long? SavedUndeadDamageSeedOverride { get; set; }
+public long? UndeadDamageSeed =>
+    _definition?.randomUndeadDamage == true
+        ? (_undeadDamageSeed != 0 ? _undeadDamageSeed : SavedUndeadDamageSeedOverride)
+        : null;
+
 public bool IsShiny =>
     _isShiny;
 
@@ -1600,6 +1610,46 @@ private void RollAppearance()
     }
 
 
+    private void ApplyRandomUndeadDamage()
+    {
+        if (_animation == null)
+            return;
+
+        if (_undeadDamageSeed == 0)
+        {
+            _undeadDamageSeed = SavedUndeadDamageSeedOverride ??
+                _rng.RandiRange(1, int.MaxValue);
+            if (_undeadDamageSeed == 0)
+                _undeadDamageSeed = 1;
+        }
+
+        var damageRng = new RandomNumberGenerator
+        {
+            Seed = unchecked((ulong)_undeadDamageSeed)
+        };
+        _animation.ApplyUndeadDamage(damageRng);
+
+        // Apply the role derived from the saved damage roll so restored mobs
+        // retain the same movement speed, scale, and sight range.
+        float baseSpeed = _definition?.stats != null
+            ? _definition.stats.moveSpeed
+            : MoveSpeed;
+        MoveSpeed = baseSpeed;
+
+        if (_animation.IsRunner)
+            MoveSpeed *= 2f;
+        else if (_animation.IsSlowCrawler)
+            MoveSpeed *= 0.5f;
+
+        _animation.SetMoveSpeed(MoveSpeed);
+        DetectionRange = _animation.HasNoHead ? 5f : 30f;
+
+        // Dwarves keep the normal model scale. Their missing feet mean
+        // the lowest visible leg stumps become their ground contact instead.
+        if (_mobModel != null && GodotObject.IsInstanceValid(_mobModel))
+            _mobModel.Scale = _adultModelScale;
+    }
+
     // =========================================================
     // BUILD MOB MODEL
     // =========================================================
@@ -1659,24 +1709,26 @@ private void RollAppearance()
 
         if (_definition?.randomUndeadDamage == true)
         {
-            _animation.ApplyUndeadDamage(_rng);
+            ApplyRandomUndeadDamage();
 
             if (_animation.IsCrawler)
             {
-                // Crawlers move at half the speed of upright walkers.
-                MoveSpeed *= 0.5f;
-                _animation.SetMoveSpeed(MoveSpeed);
-
-                // Apply the crawler pose, then align its lowest visible mesh
-                // with the mob's ground level so the legs/body do not float.
+                // Apply the crawler pose, then align its visible body to ground.
                 _animation.Update(0f, Vector3.Zero);
                 AlignCrawlerModelToGround();
+            }
+            else if (_animation.IsDwarf)
+            {
+                // Keep full-size proportions, but lower the model until the
+                // remaining leg stumps rest on the ground.
+                AlignCrawlerModelToGround();
+            }
 
-                GD.Print(
-                    $"{LogPrefix} {Name}: " +
-                    (_animation.IsFastCrawler ? "Fast crawler" : "Crawler") +
-                    $" variant. MoveSpeed={MoveSpeed:0.##}"
-                );
+            if (_animation.IsDwarf || _animation.IsRunner || _animation.IsSlowCrawler)
+            {
+                string variant = _animation.IsDwarf ? "Dwarf walker" :
+                    _animation.IsRunner ? "Runner" : "Slow crawler";
+                GD.Print($"{LogPrefix} {Name}: {variant} variant. MoveSpeed={MoveSpeed:0.##}");
             }
         }
 
@@ -1837,7 +1889,7 @@ private void RollAppearance()
 
         if (_definition?.randomUndeadDamage == true)
         {
-            _animation.ApplyUndeadDamage(_rng);
+            ApplyRandomUndeadDamage();
         }
 
         if (!string.IsNullOrWhiteSpace(

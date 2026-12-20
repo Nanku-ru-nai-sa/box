@@ -33,6 +33,11 @@ public partial class SkillTreePanel : Panel
             ? null
             : SaveManager.Instance.LoadCharacterMeta(SaveManager.Instance.ActiveCharacterId);
 
+        string selectedRace = string.IsNullOrWhiteSpace(character?.Race)
+            ? "HUMAN"
+            : character.Race.ToUpperInvariant();
+        string raceTitle = selectedRace == "HUMAN" ? "???" : selectedRace;
+
         string selectedClass = string.IsNullOrWhiteSpace(character?.Class)
             ? "SABER"
             : character.Class.ToUpperInvariant();
@@ -65,7 +70,7 @@ public partial class SkillTreePanel : Panel
         for (int treeIndex = 0; treeIndex < 4; treeIndex++)
         {
             bool isRace = treeIndex == 0;
-            string treeTitle = isRace ? "RACE" : activeOptions[treeIndex - 1];
+            string treeTitle = isRace ? raceTitle : activeOptions[treeIndex - 1];
             Color accent = isRace ? RaceAccent : ClassAccent;
             Color fill = isRace ? RaceFill : ClassFill;
 

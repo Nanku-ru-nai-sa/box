@@ -15,6 +15,7 @@ public partial class CharacterSelectWheelPanel : Control
 
     private readonly List<CharacterMeta> _characters = new();
     private readonly List<Node3D> _wheelEntries = new();
+    private readonly List<Node3D> _wheelModels = new();
 
     private SubViewport _viewport;
     private Node3D _wheelRoot;
@@ -47,6 +48,20 @@ public partial class CharacterSelectWheelPanel : Control
             Vector3 rotation = _wheelRoot.Rotation;
             rotation.Y = Mathf.LerpAngle(rotation.Y, _targetWheelRotation, blend);
             _wheelRoot.Rotation = rotation;
+
+            // The carousel root rotates to bring each slot to the front.
+            // Counter-rotate every preview so its face remains aimed at the
+            // camera instead of turning sideways/backwards with the wheel.
+            float previewYaw = Mathf.Pi - _wheelRoot.Rotation.Y;
+            foreach (Node3D previewModel in _wheelModels)
+            {
+                if (GodotObject.IsInstanceValid(previewModel))
+                {
+                    Vector3 modelRotation = previewModel.Rotation;
+                    modelRotation.Y = previewYaw;
+                    previewModel.Rotation = modelRotation;
+                }
+            }
         }
 
         _cubeSpin += (float)delta * 1.55f;
@@ -292,6 +307,7 @@ public partial class CharacterSelectWheelPanel : Control
             child.QueueFree();
         }
         _wheelEntries.Clear();
+        _wheelModels.Clear();
 
         int count = _characters.Count + 1; // Last position is the create-new silhouette.
         float radius = count <= 2 ? 2.35f : 2.8f;
@@ -306,10 +322,17 @@ public partial class CharacterSelectWheelPanel : Control
                 Name = isCreateSlot ? "CreateCharacterSlot" : $"CharacterSlot{i}",
                 Position = new Vector3(Mathf.Sin(angle) * radius, 0f, Mathf.Cos(angle) * radius)
             };
+            // Add the slot to the live viewport before calculating any global
+            // transforms for its imported model parts.
+            _wheelRoot.AddChild(entry);
 
-            if (_playerScene != null)
+            string previewRace = isCreateSlot ? "Human" : _characters[i].Race;
+            PackedScene previewScene =
+                PlayerModelAppearance.LoadModelForRace(previewRace) ?? _playerScene;
+
+            if (previewScene != null)
             {
-                Node3D model = _playerScene.Instantiate<Node3D>();
+                Node3D model = previewScene.Instantiate<Node3D>();
                 PlayerModelAppearance.ApplyMatte(model);
                 model.Position = new Vector3(0f, -0.95f, 0f);
                 // The player model's authored front faces -Z; turn it toward
@@ -317,11 +340,38 @@ public partial class CharacterSelectWheelPanel : Control
                 model.Rotation = new Vector3(0f, Mathf.Pi, 0f);
                 float scale = isCreateSlot ? 0.88f : 0.82f;
                 model.Scale = new Vector3(scale, scale, scale);
+                entry.AddChild(model);
+                _wheelModels.Add(model);
+
+                Node3D playerParts = model.FindChild("player", true, false) as Node3D;
+                Node3D headNode = playerParts?.FindChild("head", true, false) as Node3D;
+                if (playerParts != null && headNode != null)
+                {
+                    Vector3 headCenter = headNode is MeshInstance3D headMesh && headMesh.Mesh != null
+                        ? headMesh.GetAabb().GetCenter() : Vector3.Zero;
+                    float neckY = headNode is MeshInstance3D headMeshForPivot && headMeshForPivot.Mesh != null
+                        ? headMeshForPivot.GetAabb().Position.Y : headCenter.Y;
+                    Vector3 pivotInModel = model.ToLocal(headNode.ToGlobal(
+                        new Vector3(headCenter.X, neckY, headCenter.Z)));
+                    Node3D headPivot = new Node3D { Name = "WheelPreviewHeadPivot" };
+                    model.AddChild(headPivot);
+                    headPivot.Position = pivotInModel;
+                    PlayerModelAppearance.AttachRaceEarsToHeadPivot(
+                        playerParts, headNode, headPivot);
+                    foreach (string partName in new[] { "head", "left eye", "left pupil", "right eye", "right pupil" })
+                    {
+                        Node3D facePart = playerParts.FindChild(partName, true, false) as Node3D;
+                        if (facePart != null && GodotObject.IsInstanceValid(facePart))
+                        {
+                            facePart.Owner = null;
+                            facePart.Reparent(headPivot, true);
+                        }
+                    }
+                }
 
                 if (isCreateSlot)
                     ApplySilhouette(model);
 
-                entry.AddChild(model);
             }
 
             var nameTag = new Label3D
@@ -352,7 +402,6 @@ public partial class CharacterSelectWheelPanel : Control
                 }
             };
             entry.AddChild(pedestal);
-            _wheelRoot.AddChild(entry);
             _wheelEntries.Add(entry);
         }
 

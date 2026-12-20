@@ -1,7 +1,7 @@
 {
   "id": "undead",
   "displayName": "Undead",
-  "model": "res://Assets/Models/Player/human.gltf",
+  "model": "res://Assets/Models/Player/undead.gltf",
   "showSkeleton": true,
   "randomUndeadDamage": true,
   "stats": {
@@ -14,7 +14,7 @@
     "wanderRadius": 5.0,
     "minIdleTime": 1.0,
     "maxIdleTime": 3.0,
-    "detectionRange": 14.0,
+    "detectionRange": 30.0,
     "attackRange": 1.45,
     "attackDamage": 3.0,
     "attackInterval": 1.0

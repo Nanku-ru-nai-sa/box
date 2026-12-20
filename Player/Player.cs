@@ -419,6 +419,34 @@ public bool IsMounted =>
             return;
         }
 
+        // Swap the default Human scene for the active character's chosen
+        // race before building the animation pivots and first-person arms.
+        CharacterMeta activeCharacter = null;
+        if (SaveManager.Instance != null &&
+            !string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+        {
+            activeCharacter = SaveManager.Instance.LoadCharacterMeta(
+                SaveManager.Instance.ActiveCharacterId);
+        }
+
+        string selectedRace = activeCharacter?.Race ?? "Human";
+        if (PlayerModelAppearance.GetModelPathForRace(selectedRace) !=
+            PlayerModelAppearance.HumanModelPath)
+        {
+            PackedScene raceModelScene =
+                PlayerModelAppearance.LoadModelForRace(selectedRace);
+
+            if (raceModelScene != null)
+            {
+                RemoveChild(_playerModelRoot);
+                _playerModelRoot.Free();
+
+                _playerModelRoot = raceModelScene.Instantiate<Node3D>();
+                _playerModelRoot.Name = "PlayerModel";
+                AddChild(_playerModelRoot);
+            }
+        }
+
         PlayerModelAppearance.ApplyMatte(_playerModelRoot);
 
         _playerModelParts =
@@ -601,7 +629,7 @@ public bool IsMounted =>
 
         // Eyes and pupils are separate imported meshes, so attach all five
         // pieces to the same pivot to keep the face together while looking.
-        Node3D[] faceParts =
+        var faceParts = new List<Node3D>
         {
             headNode,
             _playerModelParts.FindChild("left eye", true, false) as Node3D,
@@ -634,6 +662,8 @@ public bool IsMounted =>
         _playerHeadPivot = new Node3D { Name = "PlayerHeadPivot" };
         _playerModelParts.AddChild(_playerHeadPivot);
         _playerHeadPivot.Position = headPivotInModel;
+        PlayerModelAppearance.AttachRaceEarsToHeadPivot(
+            _playerModelParts, headNode, _playerHeadPivot);
 
         foreach (Node3D facePart in faceParts)
         {
