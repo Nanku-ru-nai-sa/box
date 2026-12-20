@@ -860,7 +860,7 @@ Register(root);
         ladder.CanRotate = true;
         ladder.Hardness = 0.6f;
         ladder.IsCustomShape = true;
-        ladder.CustomShapeSize = new Vector3(1f, 1f, 1f / 16f);
+        ladder.CustomShapeSize = new Vector3(1f, 1f, 2f / 16f);
         ladder.CustomModelPath = "res://Assets/Models/Custom/ladder.json";
         ladder.TextureTop = ladderTexture;
         ladder.TextureSide = ladderTexture;
