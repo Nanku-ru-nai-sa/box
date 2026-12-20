@@ -126,15 +126,17 @@ public partial class Player
 
     private static Vector3 GetLadderFacingNormal(byte rotation)
     {
-        // The ladder panel sits on the side facing its supporting block;
-        // this normal points outward from that wall toward the player.
-        // 0 = -Z, 1 = +X, 2 = +Z, 3 = -X.
+        // Match the actual custom-model plane in ladder.json. Its unrotated
+        // panel is at Z=15..16 (the +Z edge), so the exposed/player side is
+        // +Z. Chunk rotates the model around the block center using the same
+        // quarter-turn mapping below.
+        // 0 = +Z, 1 = -X, 2 = -Z, 3 = +X.
         return (rotation % 4) switch
         {
-            0 => new Vector3(0f, 0f, -1f),
-            1 => new Vector3(1f, 0f, 0f),
-            2 => new Vector3(0f, 0f, 1f),
-            _ => new Vector3(-1f, 0f, 0f)
+            0 => new Vector3(0f, 0f, 1f),
+            1 => new Vector3(-1f, 0f, 0f),
+            2 => new Vector3(0f, 0f, -1f),
+            _ => new Vector3(1f, 0f, 0f)
         };
     }
 
