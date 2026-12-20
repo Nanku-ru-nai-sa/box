@@ -183,6 +183,7 @@ public partial class Player : CharacterBody3D
         _levelUpChoiceVisible = true;
         _levelUpTitle.Text = $"LEVEL {_levelUpChoiceQueue.Peek()}!";
         _levelUpChoiceLayer.Visible = true;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
     private void ChooseLevelStat(PlayerStats.StatType stat)
@@ -206,6 +207,14 @@ public partial class Player : CharacterBody3D
 
         _levelUpChoiceVisible = false;
         _levelUpChoiceLayer.Visible = false;
+
+        if (_levelUpChoiceQueue.Count == 0 &&
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true)
+        {
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+        }
+
         ShowNextLevelChoice();
     }
 
