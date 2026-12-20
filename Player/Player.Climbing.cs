@@ -185,7 +185,12 @@ public partial class Player
             // The panel's plane and 16px footprint still define the ladder;
             // we do not assume which compass-facing side the player approaches.
             float gap = Mathf.Abs(offset.Dot(normal));
-            if (gap > radius + 0.035f) continue;
+            // Also allow the player to be inside the ladder's own voxel.
+            // The visible panel is at the edge of that voxel, so a player
+            // standing near its center can be up to half a block from it
+            // while still occupying the ladder block and intentionally
+            // pressing into the ladder to climb.
+            if (gap > radius + 0.5f + 0.035f) continue;
 
             Vector3 right = new(-normal.Z, 0f, normal.X);
             if (Mathf.Abs(offset.Dot(right)) > 0.5f + radius) continue;
