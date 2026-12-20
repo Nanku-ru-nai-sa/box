@@ -2666,6 +2666,7 @@ public bool IsMounted =>
 
     UpdateCampfireInteraction(dt);
     UpdateBarricadeInteraction(dt);
+    UpdateClimbPrompt();
     UpdateBlockOutline();
 
     if (_isBreaking)
@@ -2829,22 +2830,24 @@ if (_isBreaking)
     // =========================================================
 
     CheckWaterStatus();
-    _stats?.SetStaminaActivity(_isClimbing);
+    _stats?.SetStaminaActivity(_isClimbing && !_isOnLadder);
 
-    // Climbing is a standard player ability and is not tied to Pilot gear.
-    // Press jump while facing a solid wall to grab it.
+    // Ladders behave like Minecraft: pressing into one and moving upward
+    // starts climbing without a stamina cost. Free climbing is E-triggered.
+    if (!_isClimbing && !_isCrawling)
+    {
+        Vector2 ladderInput = Input.GetVector(
+            "move_left", "move_right", "move_forward", "move_back");
+        if (ladderInput.Y < -0.05f &&
+            TryGetClimbSurface(out _, out bool onLadder) && onLadder)
+        {
+            TryStartClimbing();
+        }
+    }
+
     if (_isClimbing)
     {
         HandleClimbing(dt);
-        return;
-    }
-
-    if (!_isCrawling && Input.IsActionJustPressed("jump") && TryStartClimbing())
-    {
-        // Do not process the same jump press as a wall-jump release on the
-        // frame the player first grabs the wall.
-        Velocity = Vector3.Zero;
-        MoveAndSlide();
         return;
     }
 
@@ -4191,6 +4194,12 @@ if (key.Keycode == Key.Escape)
 
         if (key.Keycode == Key.E && !_creativeMenuOpen)
         {
+            if (TryStartClimbing())
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (TryBeginBarricadeRepairHold())
             {
                 _barricadeEHandled = true;

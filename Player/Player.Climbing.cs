@@ -167,6 +167,7 @@ public partial class Player
         GlobalPosition = targetBodyPosition;
         Velocity = Vector3.Zero;
         _isClimbing = false;
+        _isOnLadder = false;
         _stats?.SetStaminaActivity(false);
         MoveAndSlide();
         return true;
@@ -204,6 +205,8 @@ public partial class Player
             Vector2 edgeInput = input;
 
             _isClimbing = false;
+            _isOnLadder = false;
+            _stats?.SetStaminaActivity(false);
             if (-edgeInput.Y > 0.1f)
             {
                 Velocity = -_climbWallNormal * 2.0f + Vector3.Up * 2.3f;

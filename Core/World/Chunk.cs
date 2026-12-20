@@ -1726,7 +1726,10 @@ private void AddCustomModelFaces(
         // Kindling piles rotate in four horizontal directions around the
         // block center. This turns the crossed-log model as a whole rather
         // than putting the logs on their sides like ordinary axis logs.
-        int quarterTurns = CampfireUtils.IsKindling(block) ? block.Rotation % 4 : 0;
+        int quarterTurns =
+            (CampfireUtils.IsKindling(block) || block.BlockId == "ladder")
+                ? block.Rotation % 4
+                : 0;
         if (quarterTurns != 0)
         {
             Vector2[] corners =

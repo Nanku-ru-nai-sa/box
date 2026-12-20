@@ -844,6 +844,72 @@ Register(root);
         bomb.TextureBottom = bombTex;
         Register(bomb);
 
+
+        // Ladders are a one-pixel-thick upright model. Their physical
+        // surface is still solid so the player can detect and mount it.
+        Texture2D ladderTexture = ResourceLoader.Load<Texture2D>(
+            "res://Assets/Textures/Blocks/ladder.png");
+        var ladder = new BlockResource();
+        ladder.BlockId = "ladder";
+        ladder.DisplayName = "Ladder";
+        ladder.IsSolid = true;
+        ladder.CanChisel = false;
+        ladder.CanRotate = true;
+        ladder.Hardness = 0.6f;
+        ladder.IsCustomShape = true;
+        ladder.CustomShapeSize = new Vector3(1f, 1f, 1f / 16f);
+        ladder.CustomModelPath = "res://Assets/Models/Custom/ladder.json";
+        ladder.TextureTop = ladderTexture;
+        ladder.TextureSide = ladderTexture;
+        ladder.TextureBottom = ladderTexture;
+        ladder.Drops = new[] { "ladder" };
+        Register(ladder);
+
+        // Perk machines use their existing 14x32x14 Blockbench models and
+        // matching artwork from Assets/Textures/Items/vending. Registering
+        // each as a block automatically gives it a placeable inventory item.
+        void RegisterPerkMachine(string id, string displayName, string textureName, string modelName)
+        {
+            string texturePath = "res://Assets/Textures/Items/vending/" + textureName + ".png";
+            Texture2D machineTexture = ResourceLoader.Exists(texturePath)
+                ? ResourceLoader.Load<Texture2D>(texturePath)
+                : null;
+            string modelPath = "res://Assets/Models/Custom/bound/" + modelName + ".json";
+            if (!ResourceLoader.Exists(modelPath))
+                GD.PrintErr($"[BlockRegistry] Perk machine model missing: {modelPath}");
+
+            var machine = new BlockResource();
+            machine.BlockId = id;
+            machine.DisplayName = displayName;
+            machine.IsSolid = true;
+            machine.CanChisel = false;
+            machine.CanRotate = true;
+            machine.Hardness = 2.0f;
+            machine.IsCustomShape = true;
+            machine.CustomShapeSize = new Vector3(14f / 16f, 2f, 14f / 16f);
+            machine.CustomModelPath = modelPath;
+            machine.TextureTop = machineTexture;
+            machine.TextureSide = machineTexture;
+            machine.TextureBottom = machineTexture;
+            machine.Drops = new[] { id };
+            Register(machine);
+        }
+
+        RegisterPerkMachine("juggernog", "Juggernog Machine", "juggernog", "juggernog");
+        RegisterPerkMachine("quick_revive_machine", "Quick Revive Machine", "quick_revive", "revive");
+        RegisterPerkMachine("speed_cola_machine", "Speed Cola Machine", "speed_cola", "speed");
+        RegisterPerkMachine("double_tap_machine", "Double Tap Machine", "double_tap", "doubletap");
+        RegisterPerkMachine("staminup_machine", "Stamin-Up Machine", "staminup", "staminup");
+        RegisterPerkMachine("phd_flopper_machine", "PHD Flopper Machine", "phd_flopper", "phd");
+        RegisterPerkMachine("deadshot_machine", "Deadshot Daiquiri Machine", "deadshot_daiquiri", "deadshot");
+        RegisterPerkMachine("mule_kick_machine", "Mule Kick Machine", "mule_kick", "mule");
+        RegisterPerkMachine("electric_cherry_machine", "Electric Cherry Machine", "electric_cherry", "cherry");
+        RegisterPerkMachine("tombstone_machine", "Tombstone Machine", "tombstone", "tomb");
+        RegisterPerkMachine("vulture_aid_machine", "Vulture Aid Machine", "vulture_aid", "vulture");
+        RegisterPerkMachine("widows_wine_machine", "Widow's Wine Machine", "widows_wine", "widows");
+        RegisterPerkMachine("der_wunderfizz_machine", "Der Wunderfizz Machine", "der_wunderfizz", "fizz");
+        RegisterPerkMachine("pack_a_punch_machine", "Pack-a-Punch Machine", "pap", "pap");
+
         var bambooShoot = new BlockResource();
         bambooShoot.BlockId = "bamboo_shoot";
         bambooShoot.DisplayName = "Bamboo Shoot";
