@@ -127,6 +127,19 @@ public partial class Player : CharacterBody3D
                 else if (facing == "east") { x = 0f; z = 0f; }
                 else { x = 1f - thickness; z = 0f; }
             }
+            else if (block.BlockId == "ladder")
+            {
+                // Match the actual one-pixel panel position after the same
+                // quarter-turn used by the custom-model renderer.
+                const float thickness = 1f / 16f;
+                switch (block.Rotation % 4)
+                {
+                    case 0: width = 1f; depth = thickness; x = 0f; z = 1f - thickness; break;
+                    case 1: width = thickness; depth = 1f; x = 0f; z = 0f; break;
+                    case 2: width = 1f; depth = thickness; x = 0f; z = 0f; break;
+                    default: width = thickness; depth = 1f; x = 1f - thickness; z = 0f; break;
+                }
+            }
 
             min = new Vector3(x, y, z);
             max = min + new Vector3(width, height, depth);
@@ -1987,6 +2000,60 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
         if (center.DistanceTo(GlobalPosition) < 0.9f)
             return;
+
+        // Ladders attach to the side of a supporting block. Rotation stores
+        // the outward direction from the support toward the ladder/player:
+        // 0 = north (-Z), 1 = east (+X), 2 = south (+Z), 3 = west (-X).
+        if (placementBlockId == "ladder")
+        {
+            Vector3I faceNormal = GetWandFaceNormal(_rayCast.GetCollisionNormal());
+            if (faceNormal.Y != 0 || faceNormal == Vector3I.Zero)
+            {
+                ShowFeedback("Ladders must be placed on a wall");
+                return;
+            }
+
+            BlockState supportState = cm.GetBlockAtWorld(hitBlockPosition);
+            BlockResource supportResource = BlockRegistry.Instance?.GetBlock(supportState.BlockId);
+            if (supportState.IsAir() || supportResource == null ||
+                !supportResource.IsSolid || supportResource.IsLiquid)
+            {
+                ShowFeedback("Ladders need a solid supporting block");
+                return;
+            }
+
+            Vector3I ladderPosition = hitBlockPosition + faceNormal;
+            if (!cm.GetBlockAtWorld(ladderPosition).IsAir())
+            {
+                ShowFeedback("That space is occupied");
+                return;
+            }
+
+            Vector3 ladderCenter = new(
+                ladderPosition.X + 0.5f,
+                ladderPosition.Y + 0.5f,
+                ladderPosition.Z + 0.5f);
+            if (ladderCenter.DistanceTo(GlobalPosition) < 0.9f)
+                return;
+
+            byte ladderRotation =
+                faceNormal.Z < 0 ? (byte)0 :
+                faceNormal.X > 0 ? (byte)1 :
+                faceNormal.Z > 0 ? (byte)2 : (byte)3;
+
+            cm.SetBlockAtWorld(ladderPosition, new BlockState
+            {
+                BlockId = "ladder",
+                BitMask = 0xFF,
+                Rotation = ladderRotation,
+                Features = Array.Empty<string>()
+            });
+
+            _worldStats?.RecordBlockPlaced();
+            if (consume)
+                _inventory.RemoveItem(_selectedBlockId, 1);
+            return;
+        }
 
         // A barricade uses the same two-cell, thin-panel placement as a door.
         // Its plank count is saved on both halves so damage persists.
