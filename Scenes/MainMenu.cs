@@ -535,11 +535,12 @@ public partial class MainMenu : Control
 
         var camera = new Camera3D();
         _activeCharacterPreviewCamera = camera;
-        // Frame the full race silhouette, including tall Bunny ears.
+        // Keep the character at its normal preview scale; UI layering must
+        // handle overlap rather than zooming the model out to fit.
         camera.Fov = 31f;
-        camera.Position = new Vector3(0f, 0.38f, -5.9f);
+        camera.Position = new Vector3(0f, 0.12f, -4.75f);
         viewport.AddChild(camera);
-        camera.LookAt(new Vector3(0f, 0.38f, 0f), Vector3.Up);
+        camera.LookAt(Vector3.Zero, Vector3.Up);
         camera.Current = true;
 
         var light = new DirectionalLight3D();
