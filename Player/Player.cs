@@ -2832,17 +2832,21 @@ if (_isBreaking)
     CheckWaterStatus();
     _stats?.SetStaminaActivity(_isClimbing && !_isOnLadder);
 
-    // Ladders behave like Minecraft: pressing into one and moving upward
-    // starts climbing without a stamina cost. Free climbing is E-triggered.
-    if (!_isClimbing && !_isCrawling)
+    // Minecraft-style ladders are mounted by overlapping their block cell
+    // and pushing into the attached wall (or holding jump to climb upward).
+    // Free climbing remains a separate E-triggered stamina mechanic.
+    if (!_isClimbing && !_isCrawling && !_isFlying && !IsMounted && !_isInWater &&
+        TryGetLadderContact(out Vector3 ladderNormal))
     {
         Vector2 ladderInput = Input.GetVector(
             "move_left", "move_right", "move_forward", "move_back");
-        if (ladderInput.Y < -0.05f &&
-            TryGetClimbSurface(out _, out bool onLadder) && onLadder)
-        {
-            TryStartClimbing();
-        }
+        Vector3 ladderMove = Transform.Basis *
+            new Vector3(ladderInput.X, 0f, ladderInput.Y);
+        ladderMove.Y = 0f;
+        bool pushingIntoLadder = ladderMove.LengthSquared() > 0.0001f &&
+                                ladderMove.Normalized().Dot(-ladderNormal) > 0.15f;
+        if (pushingIntoLadder || Input.IsActionPressed("jump"))
+            StartLadderClimbing(ladderNormal);
     }
 
     if (_isClimbing)
