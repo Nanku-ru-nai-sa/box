@@ -965,6 +965,22 @@ public partial class Chunk : Node3D
             material.AlphaScissorThreshold = 0.1f;
             material.RenderPriority = 0;
         }
+
+        if (useTransparency &&
+            !cutout &&
+            texture != null)
+        {
+            _torchTexture ??= BlockRegistry.Instance?.GetBlock("torch")?.TextureSide;
+
+            if (_torchTexture != null && texture == _torchTexture)
+            {
+                material.EmissionEnabled = true;
+                material.Emission = new Color(1.0f, 0.72f, 0.42f);
+                material.EmissionEnergyMultiplier = 0.9f;
+                material.EmissionTexture = texture;
+            }
+        }
+
         return material;
     }
 
@@ -1549,12 +1565,7 @@ void fragment() {
                 LightColor = new Color(1.0f, 0.72f, 0.42f),
                 LightEnergy = 1.35f,
                 OmniRange = Mathf.Clamp(source.LightLevel * 0.65f, 2.0f, 12.0f),
-                // Torches and lit log piles cast crisp local shadows too.
-                // Keep emitters perfectly point-sized and remove blur so
-                // their shadows use the same hard style as the sun.
-                LightSize = 0f,
-                ShadowBlur = 0f,
-                ShadowEnabled = true
+                ShadowEnabled = false
             };
 
             AddChild(light);

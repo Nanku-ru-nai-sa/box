@@ -92,12 +92,5 @@ move_right={
 
 [rendering]
 
-# Hard shadow maps with four directional cascades. The higher resolution keeps
-# block-scale edges crisp; Godot's native 3D shadow sampler remains bilinear.
-lights_and_shadows/directional_shadow/size=4096
-lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0
-# Higher atlas resolution for hard OmniLight3D shadows from torches/campfires.
-lights_and_shadows/positional_shadow/atlas_size=4096
-lights_and_shadows/positional_shadow/soft_shadow_filter_quality=0
 rendering_device/d3d12/max_resource_descriptors=131072
 rendering_device/driver.windows="d3d12"
