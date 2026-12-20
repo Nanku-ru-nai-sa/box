@@ -9,7 +9,10 @@ using Godot;
 public partial class Player
 {
     private bool _isClimbing = false;
+    private bool _isOnLadder = false;
     private Vector3 _climbWallNormal = Vector3.Zero;
+    private CanvasLayer _climbPromptLayer;
+    private BitmapFontLabel _climbPromptLabel;
 
     private const float ClimbGrabDistance = 1.05f;
     private const float ClimbSpeed = 2.15f;
@@ -19,16 +22,21 @@ public partial class Player
 
     private bool TryStartClimbing()
     {
-        if (_isFlying || IsMounted || _isInWater ||
-            _stats == null || _stats.Stamina <= 0.001f)
+        if (_isFlying || IsMounted || _isInWater || _stats == null)
             return false;
 
-        if (!TryGetClimbSurface(out Vector3 normal))
+        if (!TryGetClimbSurface(out Vector3 normal, out bool onLadder))
+            return false;
+
+        // Free climbing is stamina-based and E-triggered while airborne.
+        // Ladders can be mounted from the ground and never consume stamina.
+        if (!onLadder && (IsOnFloor() || _stats.Stamina <= 0.001f))
             return false;
 
         _isClimbing = true;
+        _isOnLadder = onLadder;
         _climbWallNormal = normal;
-        _stats.SetStaminaActivity(true);
+        _stats.SetStaminaActivity(!onLadder);
 
         // Face the surface so left/right movement follows its plane.
         LookAt(GlobalPosition - normal, Vector3.Up);
@@ -36,9 +44,13 @@ public partial class Player
         return true;
     }
 
-    private bool TryGetClimbSurface(out Vector3 wallNormal, Vector3 preferredDirection = default)
+    private bool TryGetClimbSurface(
+        out Vector3 wallNormal,
+        out bool isLadder,
+        Vector3 preferredDirection = default)
     {
         wallNormal = Vector3.Zero;
+        isLadder = false;
 
         PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
         if (space == null)
@@ -88,6 +100,13 @@ public partial class Player
                     continue;
 
                 wallNormal = normal.Normalized();
+                Vector3 hitPosition = hit["position"].AsVector3();
+                Vector3 insideBlock = hitPosition - wallNormal * 0.01f;
+                Vector3I blockPosition = new(
+                    Mathf.FloorToInt(insideBlock.X),
+                    Mathf.FloorToInt(insideBlock.Y),
+                    Mathf.FloorToInt(insideBlock.Z));
+                isLadder = ChunkManager.Instance?.GetBlockAtWorld(blockPosition).BlockId == "ladder";
                 return true;
             }
         }
@@ -173,6 +192,41 @@ public partial class Player
         return true;
     }
 
+
+    private void UpdateClimbPrompt()
+    {
+        if (_climbPromptLayer == null)
+        {
+            _climbPromptLayer = new CanvasLayer
+            {
+                Name = "ClimbPromptLayer",
+                Layer = 46
+            };
+            AddChild(_climbPromptLayer);
+            _climbPromptLabel = new BitmapFontLabel
+            {
+                Name = "ClimbPrompt",
+                Text = "Press E to climb!",
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Visible = false
+            };
+            _climbPromptLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+            _climbPromptLabel.Position = new Vector2(-150f, -158f);
+            _climbPromptLabel.Size = new Vector2(300f, 34f);
+            _climbPromptLabel.AddThemeFontSizeOverride("font_size", 18);
+            _climbPromptLayer.AddChild(_climbPromptLabel);
+        }
+
+        bool blockedByUi = _inventoryOpen || _containerOpen || _creativeMenuOpen ||
+                           _chatOpen || _pauseMenu?.IsOpen == true || _stats?.IsDead == true;
+        bool canPrompt = !blockedByUi && !_isClimbing && !IsOnFloor() &&
+                         !_isFlying && !IsMounted && !_isInWater &&
+                         TryGetClimbSurface(out _, out bool onLadder) && !onLadder;
+        _climbPromptLabel.Visible = canPrompt;
+    }
+
     private void HandleClimbing(float delta)
     {
         // Jump kicks away from the wall; crouch deliberately lets go.
@@ -198,7 +252,7 @@ public partial class Player
         if (input.Y < -0.1f && TryMantleOverClimb())
             return;
 
-        if (!TryGetClimbSurface(out Vector3 currentNormal, preferredSide))
+        if (!TryGetClimbSurface(out Vector3 currentNormal, out bool currentIsLadder, preferredSide))
         {
             // If the player was moving upward and reached the top edge,
             // give a small outward/upward boost to help them get over it.
@@ -221,6 +275,8 @@ public partial class Player
         }
 
         _climbWallNormal = currentNormal;
+        _isOnLadder = currentIsLadder;
+        _stats?.SetStaminaActivity(!_isOnLadder);
         LookAt(GlobalPosition - _climbWallNormal, Vector3.Up);
 
         float vertical = -input.Y;
@@ -242,7 +298,7 @@ public partial class Player
         if (climbDirection.LengthSquared() > 1f)
             climbDirection = climbDirection.Normalized();
 
-        if (climbDirection.LengthSquared() > 0.001f)
+        if (climbDirection.LengthSquared() > 0.001f && !_isOnLadder)
         {
             float drainRate = Mathf.Abs(input.X) > 0.05f &&
                               Mathf.Abs(vertical) < 0.05f
@@ -252,8 +308,9 @@ public partial class Player
             if (_stats == null ||
                 !_stats.DrainStamina(drainRate * delta))
             {
-                // Empty stamina means an immediate release, just like BOTW.
                 _isClimbing = false;
+                _isOnLadder = false;
+                _stats?.SetStaminaActivity(false);
                 Velocity = Vector3.Down * ClimbFallSpeed;
                 MoveAndSlide();
                 return;
@@ -267,6 +324,8 @@ public partial class Player
     private void ReleaseClimb(bool jumpAway)
     {
         _isClimbing = false;
+        _isOnLadder = false;
+        _stats?.SetStaminaActivity(false);
 
         if (jumpAway)
         {
