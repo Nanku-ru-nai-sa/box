@@ -6,6 +6,9 @@ public partial class Player : CharacterBody3D
     private CanvasLayer _levelUpChoiceLayer;
     private Panel _levelUpChoicePanel;
     private BitmapFontLabel _levelUpTitle;
+    private BitmapFontLabel _manaChoiceText;
+    private BitmapFontLabel _healthChoiceText;
+    private BitmapFontLabel _staminaChoiceText;
     private readonly Queue<int> _levelUpChoiceQueue = new();
     private bool _levelUpChoiceVisible;
     private string _lastDeathPipPenalty = "No extra stat pips to lose.";
@@ -22,27 +25,22 @@ public partial class Player : CharacterBody3D
         };
         GetTree().Root.AddChild(_levelUpChoiceLayer);
 
-        var dim = new ColorRect
-        {
-            Color = new Color(0f, 0f, 0f, 0.48f),
-            MouseFilter = Control.MouseFilterEnum.Stop
-        };
-        dim.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _levelUpChoiceLayer.AddChild(dim);
-
+        // The choice strip is attached visually below the inventory panel.
+        // It does not dim the world or interrupt normal inventory interaction.
         _levelUpChoicePanel = new Panel
         {
             Name = "LevelUpChoicePanel",
-            MouseFilter = Control.MouseFilterEnum.Stop
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            Visible = false
         };
         _levelUpChoicePanel.AnchorLeft = 0.5f;
         _levelUpChoicePanel.AnchorRight = 0.5f;
         _levelUpChoicePanel.AnchorTop = 0.5f;
         _levelUpChoicePanel.AnchorBottom = 0.5f;
-        _levelUpChoicePanel.OffsetLeft = -205f;
-        _levelUpChoicePanel.OffsetRight = 205f;
-        _levelUpChoicePanel.OffsetTop = -86f;
-        _levelUpChoicePanel.OffsetBottom = 86f;
+        _levelUpChoicePanel.OffsetLeft = -318.5f;
+        _levelUpChoicePanel.OffsetRight = 318.5f;
+        _levelUpChoicePanel.OffsetTop = 213.5f;
+        _levelUpChoicePanel.OffsetBottom = 313.5f;
         _levelUpChoicePanel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
         {
             BgColor = new Color(0.08f, 0.09f, 0.11f, 0.98f),
@@ -56,46 +54,49 @@ public partial class Player : CharacterBody3D
 
         _levelUpTitle = new BitmapFontLabel
         {
-            Text = "LEVEL UP!",
-            PixelScale = 5,
-            FontColor = new Color(0.8f, 1f, 0.55f),
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        _levelUpTitle.Position = new Vector2(12f, 12f);
-        _levelUpTitle.Size = new Vector2(386f, 26f);
-        _levelUpChoicePanel.AddChild(_levelUpTitle);
-
-        var prompt = new BitmapFontLabel
-        {
-            Text = "Choose one stat pip to improve",
+            Text = "LEVEL UP - CHOOSE ONE STAT PIP",
             PixelScale = 2,
-            FontColor = new Color(0.88f, 0.88f, 0.88f),
-            HorizontalAlignment = HorizontalAlignment.Center
+            FontColor = new Color(0.8f, 1f, 0.55f),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        prompt.Position = new Vector2(12f, 43f);
-        prompt.Size = new Vector2(386f, 16f);
-        _levelUpChoicePanel.AddChild(prompt);
+        _levelUpTitle.Position = new Vector2(12f, 5f);
+        _levelUpTitle.Size = new Vector2(613f, 23f);
+        _levelUpChoicePanel.AddChild(_levelUpTitle);
 
         var buttons = new HBoxContainer
         {
-            Position = new Vector2(12f, 78f),
-            Size = new Vector2(386f, 66f)
+            Position = new Vector2(12f, 32f),
+            Size = new Vector2(613f, 58f)
         };
         buttons.AddThemeConstantOverride("separation", 9);
         _levelUpChoicePanel.AddChild(buttons);
 
-        buttons.AddChild(CreateLevelChoiceButton("HP  +1 PIP", PlayerStats.StatType.Health));
-        buttons.AddChild(CreateLevelChoiceButton("MP  +1 PIP", PlayerStats.StatType.Mana));
-        buttons.AddChild(CreateLevelChoiceButton("SP  +1 PIP", PlayerStats.StatType.Stamina));
+        Button manaButton = CreateLevelChoiceButton(
+            "MANA 3 PIPS", PlayerStats.StatType.Mana);
+        Button healthButton = CreateLevelChoiceButton(
+            "HP 3 PIPS", PlayerStats.StatType.Health);
+        Button staminaButton = CreateLevelChoiceButton(
+            "SP 3 PIPS", PlayerStats.StatType.Stamina);
 
-        _levelUpChoiceLayer.Visible = false;
+        _manaChoiceText = manaButton.GetChild<BitmapFontLabel>(0);
+        _healthChoiceText = healthButton.GetChild<BitmapFontLabel>(0);
+        _staminaChoiceText = staminaButton.GetChild<BitmapFontLabel>(0);
+        buttons.AddChild(manaButton);
+        buttons.AddChild(healthButton);
+        buttons.AddChild(staminaButton);
+
+        UpdateLevelChoiceLabels();
+        _levelUpChoiceLayer.Visible = true;
+        RefreshLevelUpChoiceVisibility();
     }
 
     private Button CreateLevelChoiceButton(string label, PlayerStats.StatType stat)
     {
         var button = new Button
         {
-            CustomMinimumSize = new Vector2(122f, 64f),
+            CustomMinimumSize = new Vector2(194f, 54f),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             Text = "",
             MouseFilter = Control.MouseFilterEnum.Stop
@@ -134,12 +135,27 @@ public partial class Player : CharacterBody3D
         return button;
     }
 
+    private void UpdateLevelChoiceLabels()
+    {
+        int manaPips = 3 + (_survivalProgression?.ManaPips ?? 0);
+        int healthPips = 3 + (_survivalProgression?.HealthPips ?? 0);
+        int staminaPips = 3 + (_survivalProgression?.StaminaPips ?? 0);
+
+        if (_manaChoiceText != null)
+            _manaChoiceText.Text = $"MANA {manaPips} PIPS";
+        if (_healthChoiceText != null)
+            _healthChoiceText.Text = $"HP {healthPips} PIPS";
+        if (_staminaChoiceText != null)
+            _staminaChoiceText.Text = $"SP {staminaPips} PIPS";
+    }
+
     private void OnProgressionLevelReached(int newLevel)
     {
         if (_stats != null && _stats.Level < newLevel)
             _stats.LevelUp();
 
         _levelUpChoiceQueue.Enqueue(newLevel);
+        ShowFeedback($"LEVEL UP! LEVEL {newLevel} - Open inventory to choose a stat pip.");
         ShowNextLevelChoice();
     }
 
@@ -147,8 +163,8 @@ public partial class Player : CharacterBody3D
     {
         _levelUpChoiceQueue.Clear();
         _levelUpChoiceVisible = false;
-        if (_levelUpChoiceLayer != null)
-            _levelUpChoiceLayer.Visible = false;
+        if (_levelUpChoicePanel != null)
+            _levelUpChoicePanel.Visible = false;
 
         _stats?.RestoreProgression(
             _survivalProgression?.Level ?? 1,
@@ -173,17 +189,29 @@ public partial class Player : CharacterBody3D
         ShowNextLevelChoice();
     }
 
-    private void ShowNextLevelChoice()
+    private void RefreshLevelUpChoiceVisibility()
     {
-        if (_levelUpChoiceLayer == null ||
-            _levelUpChoiceQueue.Count == 0 ||
-            _levelUpChoiceVisible)
+        if (_levelUpChoicePanel == null)
             return;
 
-        _levelUpChoiceVisible = true;
-        _levelUpTitle.Text = $"LEVEL {_levelUpChoiceQueue.Peek()}!";
-        _levelUpChoiceLayer.Visible = true;
-        Input.MouseMode = Input.MouseModeEnum.Visible;
+        bool show = _inventoryOpen && !_skillTreeMode &&
+                    _levelUpChoiceQueue.Count > 0;
+        _levelUpChoicePanel.Visible = show;
+        _levelUpChoiceVisible = show;
+        if (show)
+            UpdateLevelChoiceLabels();
+    }
+
+    private void ShowNextLevelChoice()
+    {
+        if (_levelUpChoicePanel == null)
+            return;
+
+        if (_levelUpChoiceQueue.Count > 0 && _levelUpTitle != null)
+            _levelUpTitle.Text = $"LEVEL {_levelUpChoiceQueue.Peek()} - CHOOSE ONE STAT PIP";
+
+        UpdateLevelChoiceLabels();
+        RefreshLevelUpChoiceVisibility();
     }
 
     private void ChooseLevelStat(PlayerStats.StatType stat)
@@ -204,16 +232,6 @@ public partial class Player : CharacterBody3D
 
         if (_levelUpChoiceQueue.Count > 0)
             _levelUpChoiceQueue.Dequeue();
-
-        _levelUpChoiceVisible = false;
-        _levelUpChoiceLayer.Visible = false;
-
-        if (_levelUpChoiceQueue.Count == 0 &&
-            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
-            !_chatOpen && _pauseMenu?.IsOpen != true)
-        {
-            Input.MouseMode = Input.MouseModeEnum.Captured;
-        }
 
         ShowNextLevelChoice();
     }
