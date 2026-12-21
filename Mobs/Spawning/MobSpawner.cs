@@ -26,7 +26,7 @@ public partial class MobSpawner : Node3D
     // A world-wide cap prevents multiple species/spawners from collectively
     // creating an unbounded population. Per-species JSON limits still apply.
     [Export]
-    public int MaxTotalWorldMobs = 64;
+    public int MaxTotalWorldMobs = 256;
 
     [Export]
     public bool SpawnAutomatically = true;
