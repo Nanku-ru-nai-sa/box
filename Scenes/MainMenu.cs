@@ -487,6 +487,14 @@ public partial class MainMenu : Control
         _activeCharacterDetails.AddThemeColorOverride("font_color", new Color(0.68f, 0.76f, 0.86f));
         vbox.AddChild(_activeCharacterDetails);
 
+        // Leave a small pixel-art spacer between the character details and
+        // the Switch button so the control does not crowd the name.
+        vbox.AddChild(new Control
+        {
+            CustomMinimumSize = new Vector2(0f, 6f),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        });
+
         var switchBtn = MakeButton("Switch");
 
         switchBtn.Pressed += () =>
