@@ -204,7 +204,7 @@ public partial class Player : CharacterBody3D
                 // below the hand reference without adding forward drift.
                 _heldItemRoot.Position = new Vector3(
                     0f,
-                    _heldItemAnchorY - PixelWorldSize * 8f,
+                    _heldItemAnchorY - PixelWorldSize * 7f,
                     _heldItemFrontZ);
             }
             else if (useCustomShape)
@@ -284,9 +284,11 @@ public partial class Player : CharacterBody3D
                 // Legacy custom shapes keep main's eight-pixel grip offset.
                 // Newly authored models retain their specific grip correction.
                 float customShapeHandLowering = usesAuthoredModel
-                    ? (isLadder ? 11f : 4f)
+                    ? (isLadder ? 10f : 4f)
                     : 8f;
-                float customShapeHandForwardOffset = usesAuthoredModel ? 2f : 0f;
+                float customShapeHandForwardOffset = usesAuthoredModel
+                    ? (isLadder ? 1f : 2f)
+                    : 0f;
                 _heldItemRoot.Position = new Vector3(
                     useCustomShape ? 0f : _heldItemRoot.Position.X,
                     _heldItemAnchorY - PixelWorldSize *
@@ -303,7 +305,8 @@ public partial class Player : CharacterBody3D
             // Keep their existing forward depth and vertical placement.
             // Restore main's held-tool/item position. Torch keeps its
             // dedicated correction so its newer upright hand model is preserved.
-            float itemVerticalOffset = isTorch ? 2f : 7f;
+            bool isToolItem = !string.IsNullOrWhiteSpace(item.ToolType);
+            float itemVerticalOffset = isTorch ? 3f : (isToolItem ? 9f : 7f);
             float itemForwardOffset = isTorch
                 ? (isPlantItem ? 1f : -2f)
                 : (isPlantItem ? 5f : 1f);
