@@ -199,19 +199,418 @@ public partial class EquipmentPanel : Control
     public override void _Ready()
     {
         CustomMinimumSize = new Vector2(PanelW, PanelH);
-        Size = CustomMinimumSize;
+        MouseFilter       = MouseFilterEnum.Stop;
 
+        BuildBackground();
         BuildExternalTitle();
-        BuildEquipmentSlots();
-        BuildAppearanceSlots();
+        BuildColumn(GearLabels,    0, GearSlots);
+        BuildColumn(ApparelLabels, 1, ApparelSlots);
         BuildStatsSection();
-
-        if (_stats != null)
-            UpdateLevelLabel(_stats.Level);
+        _itemTooltip = new ItemTooltip();
+        AddChild(_itemTooltip);
+        BuildPlayerPreview();
     }
 
-    // The equipment panel only displays the character level. Core stat values
-    // remain in the HUD and are intentionally not repeated here.
+    private void BuildPlayerPreview()
+    {
+        // Render the 3D preview on its own canvas layer above the equipment
+        // slots. A SubViewportContainer's ZIndex alone was not consistently
+        // winning against the slot controls during the arm-wave animation.
+        _previewLayer = new CanvasLayer();
+        // Render the full-size player preview above inventory/equipment UI
+        // (inventory layer 10 and equipment layer 19), while keeping global
+        // tooltips on their higher dedicated layer.
+        _previewLayer.Layer = 50;
+        GetTree().Root.AddChild(_previewLayer);
+
+        _previewContainer = new SubViewportContainer();
+        // Give the viewport the full panel width. The old narrow viewport
+        // clipped the waving arm as soon as it swung across a slot; changing
+        // CanvasLayer order cannot show pixels clipped by the SubViewport.
+        _previewContainer.Position = new Vector2(0f, 28f);
+        _previewContainer.Size = new Vector2(PanelW, 247f);
+        _previewContainer.Stretch = true;
+        _previewContainer.MouseFilter = MouseFilterEnum.Ignore;
+        // Draw the player preview at the front of the equipment UI.
+        // The equipment CanvasLayer sits below the cursor-item layer, so
+        // held items and the operating-system mouse cursor remain on top.
+        _previewContainer.ZIndex = 0;
+        _previewContainer.ZAsRelative = false;
+        _previewContainer.ShowBehindParent = false;
+        _previewLayer.AddChild(_previewContainer);
+
+        // Keep click-to-wave limited to the character's original footprint.
+        // The wider transparent viewport must not steal clicks from gear slots.
+        _previewClickArea = new Control();
+        _previewClickArea.Position = new Vector2(70f, 28f);
+        _previewClickArea.Size = new Vector2(131f, 239f);
+        _previewClickArea.MouseFilter = MouseFilterEnum.Stop;
+        _previewClickArea.GuiInput += OnPreviewGuiInput;
+        _previewLayer.AddChild(_previewClickArea);
+
+        var viewport = new SubViewport();
+        _previewViewport = viewport;
+        viewport.Size = new Vector2I(542, 494);
+        viewport.World3D = new World3D();
+        viewport.TransparentBg = true;
+        viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+
+        // A private preview world has no ambient lighting by default. Keep
+        // the background transparent, but add soft white ambient light so
+        // the model's original textures and colors remain visible.
+        var previewEnvironment = new Godot.Environment();
+        previewEnvironment.BackgroundMode = Godot.Environment.BGMode.Canvas;
+        previewEnvironment.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+        previewEnvironment.AmbientLightColor = Colors.White;
+        previewEnvironment.AmbientLightEnergy = 0.65f;
+
+        var worldEnvironment = new WorldEnvironment();
+        worldEnvironment.Environment = previewEnvironment;
+        viewport.AddChild(worldEnvironment);
+        _previewContainer.AddChild(viewport);
+
+        _previewPivot = new Node3D();
+        viewport.AddChild(_previewPivot);
+
+        CharacterMeta activeCharacter = null;
+        if (SaveManager.Instance != null &&
+            !string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+        {
+            activeCharacter = SaveManager.Instance.LoadCharacterMeta(
+                SaveManager.Instance.ActiveCharacterId);
+        }
+
+        PackedScene playerScene =
+            PlayerModelAppearance.LoadModelForRace(activeCharacter?.Race);
+
+        if (playerScene == null)
+        {
+            GD.PrintErr("[EquipmentPanel] Could not load player preview model.");
+            return;
+        }
+
+        Node3D model = playerScene.Instantiate<Node3D>();
+        PlayerModelAppearance.ApplyMatte(model);
+        _previewPivot.AddChild(model);
+        model.Position = new Vector3(0f, -0.9f, 0f);
+
+        Node3D playerParts = model.FindChild("player", true, false) as Node3D;
+        Node3D bones = model.FindChild("bones", true, false) as Node3D;
+
+        if (bones != null)
+            bones.Visible = false;
+
+        if (playerParts != null)
+        {
+            SetPreviewMeshesVisible(playerParts, true);
+            BuildHeadPreviewPivot(model, playerParts);
+            BuildRightArmPreviewPivots(playerParts);
+        }
+
+        var camera = new Camera3D();
+        _previewCamera = camera;
+        // Keep the character at its normal preview scale. The preview's
+        // CanvasLayer, not camera zoom, controls which UI draws in front.
+        camera.Fov = 34f;
+        camera.Position = new Vector3(0f, 0.12f, -5.25f);
+        viewport.AddChild(camera);
+        camera.LookAt(Vector3.Zero, Vector3.Up);
+        camera.Current = true;
+
+        var light = new DirectionalLight3D();
+        light.RotationDegrees = new Vector3(-25f, -25f, 0f);
+        light.LightEnergy = 1.0f;
+        viewport.AddChild(light);
+    }
+
+    private void BuildHeadPreviewPivot(Node3D model, Node3D playerParts)
+    {
+        Node3D headNode = playerParts.FindChild("head", true, false) as Node3D;
+        if (headNode == null)
+            return;
+
+        // Keep every facial piece on the same pivot so the inventory preview
+        // head turns as one model instead of leaving the eyes and pupils behind.
+        Node3D[] faceParts =
+        {
+            headNode,
+            playerParts.FindChild("left eye", true, false) as Node3D,
+            playerParts.FindChild("left pupil", true, false) as Node3D,
+            playerParts.FindChild("right eye", true, false) as Node3D,
+            playerParts.FindChild("right pupil", true, false) as Node3D
+        };
+
+        Vector3 headPivotInHead = Vector3.Zero;
+        if (headNode is MeshInstance3D headMesh && headMesh.Mesh != null)
+        {
+            // The head mesh's local AABB starts at the bottom of the head.
+            // Use its bottom-centre as the hinge so rotation happens where
+            // the head meets the neck, rather than around the middle of the cube.
+            Aabb headBounds = headMesh.GetAabb();
+            headPivotInHead = new Vector3(
+                headBounds.GetCenter().X,
+                headBounds.Position.Y,
+                headBounds.GetCenter().Z
+            );
+        }
+
+        // Preserve every imported face-part transform while moving the shared
+        // pivot down to the neck hinge at the bottom-centre of the head.
+        Vector3 headPivotInModel = model.ToLocal(headNode.ToGlobal(headPivotInHead));
+        _previewHeadPivot = new Node3D { Name = "PreviewHeadPivot" };
+        model.AddChild(_previewHeadPivot);
+        _previewHeadPivot.Position = headPivotInModel;
+        PlayerModelAppearance.AttachRaceEarsToHeadPivot(
+            playerParts, headNode, _previewHeadPivot);
+
+        foreach (Node3D facePart in faceParts)
+        {
+            if (facePart != null && IsInstanceValid(facePart))
+            {
+                facePart.Owner = null;
+                facePart.Reparent(_previewHeadPivot, true);
+            }
+        }
+    }
+
+    private void BuildRightArmPreviewPivots(Node3D playerParts)
+    {
+        Node3D rightBicep = (playerParts.FindChild("right bicep", true, false) ??
+                             playerParts.FindChild("right arm", true, false)) as Node3D;
+        Node3D rightHand = playerParts.FindChild("right hand", true, false) as Node3D;
+        if (rightBicep == null || rightHand == null)
+            return;
+
+        _previewRightShoulderPivot = CreatePreviewLimbPivot(
+            playerParts, null, "PreviewRightShoulderPivot",
+            new Vector3(0.25f, 1.5f, 0f), rightBicep);
+
+        _previewRightElbowPivot = CreatePreviewLimbPivot(
+            playerParts, _previewRightShoulderPivot, "PreviewRightElbowPivot",
+            new Vector3(0.34375f, 1.125f, 0f), rightHand);
+    }
+
+    private Node3D CreatePreviewLimbPivot(
+        Node3D playerParts,
+        Node3D parentPivot,
+        string pivotName,
+        Vector3 jointPosition,
+        Node3D mesh)
+    {
+        Node3D pivot = new Node3D { Name = pivotName };
+        Node3D pivotParent = parentPivot ?? playerParts;
+        pivotParent.AddChild(pivot);
+        Vector3 jointWorldPosition = playerParts.ToGlobal(jointPosition);
+        pivot.Position = pivotParent.ToLocal(jointWorldPosition);
+        mesh.Owner = null;
+        mesh.Reparent(pivot, true);
+        return pivot;
+    }
+
+    private void OnPreviewGuiInput(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton mouseButton &&
+            mouseButton.ButtonIndex == MouseButton.Left &&
+            mouseButton.Pressed)
+        {
+            _previewWaveTimer = PreviewWaveDuration;
+            AcceptEvent();
+        }
+    }
+
+    private void UpdatePreviewWave(float delta)
+    {
+        if (_previewRightShoulderPivot == null ||
+            _previewRightElbowPivot == null)
+            return;
+
+        if (_previewWaveTimer > 0f)
+            _previewWaveTimer = Mathf.Max(0f, _previewWaveTimer - delta);
+
+        float progress = 1f - _previewWaveTimer / PreviewWaveDuration;
+        float envelope = _previewWaveTimer > 0f
+            ? Mathf.Sin(progress * Mathf.Pi)
+            : 0f;
+        float wave = Mathf.Sin((float)Time.GetTicksMsec() * 0.018f);
+
+        Vector3 shoulderTarget = new Vector3(
+            0.18f * envelope,
+            0f,
+            1.72f * envelope);
+        Vector3 elbowTarget = new Vector3(
+            0.72f * envelope,
+            0f,
+            wave * 0.72f * envelope);
+
+        float weight = 1f - Mathf.Exp(-delta * 14f);
+        _previewRightShoulderPivot.Rotation = new Vector3(
+            Mathf.LerpAngle(_previewRightShoulderPivot.Rotation.X, shoulderTarget.X, weight),
+            Mathf.LerpAngle(_previewRightShoulderPivot.Rotation.Y, shoulderTarget.Y, weight),
+            Mathf.LerpAngle(_previewRightShoulderPivot.Rotation.Z, shoulderTarget.Z, weight));
+        _previewRightElbowPivot.Rotation = new Vector3(
+            Mathf.LerpAngle(_previewRightElbowPivot.Rotation.X, elbowTarget.X, weight),
+            Mathf.LerpAngle(_previewRightElbowPivot.Rotation.Y, elbowTarget.Y, weight),
+            Mathf.LerpAngle(_previewRightElbowPivot.Rotation.Z, elbowTarget.Z, weight));
+    }
+
+    private void SetPreviewMeshesVisible(Node parent, bool visible)
+    {
+        foreach (Node child in parent.GetChildren())
+        {
+            if (child is GeometryInstance3D visual)
+                visual.Visible = visible;
+
+            SetPreviewMeshesVisible(child, visible);
+        }
+    }
+
+    // Keep the current pose when the inventory opens, then ease toward the
+    // cursor. This avoids the abrupt first-frame snap.
+    public void ResetPreviewLook()
+    {
+        _previewLookInitialized = true;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_previewContainer == null || _previewLayer == null)
+            return;
+
+        // The preview now lives on its own CanvasLayer, so keep its screen
+        // position aligned with this panel while the inventory moves/scales.
+        bool previewVisible = IsVisibleInTree();
+        _previewLayer.Visible = previewVisible;
+        if (!previewVisible)
+            return;
+
+        _previewContainer.Position =
+            GetGlobalTransformWithCanvas() * new Vector2(0f, 28f);
+        if (_previewClickArea != null)
+        {
+            _previewClickArea.Position =
+                GetGlobalTransformWithCanvas() * new Vector2(70f, 28f);
+        }
+
+        if (_previewPivot == null)
+            return;
+
+        // Use the main game viewport, not this small equipment panel, so the
+        // preview keeps following the cursor anywhere while the inventory is open.
+        // Map the real mouse position into the preview SubViewport. The old
+        // code measured from the centre of the entire game window, which is
+        // not where the inventory character is drawn and caused the sideways
+        // gaze offset.
+        Rect2 previewRect = _previewContainer.GetGlobalRect();
+        if (previewRect.Size.X <= 0f || previewRect.Size.Y <= 0f ||
+            _previewViewport == null || _previewCamera == null)
+            return;
+
+        Vector2 mouse = GetViewport().GetMousePosition();
+        Vector2 previewMouse = new Vector2(
+            (mouse.X - previewRect.Position.X) / previewRect.Size.X * _previewViewport.Size.X,
+            (mouse.Y - previewRect.Position.Y) / previewRect.Size.Y * _previewViewport.Size.Y
+        );
+
+        // Cast a ray through the cursor and intersect it with a plane just in
+        // front of the model's head. This makes the head look at the actual
+        // cursor position, including when the cursor is directly over it.
+        Vector3 headWorld = _previewHeadPivot != null &&
+            IsInstanceValid(_previewHeadPivot)
+                ? _previewHeadPivot.GlobalPosition
+                : _previewPivot.GlobalPosition + new Vector3(0f, 1.35f, 0f);
+
+        Vector3 cameraBack = _previewCamera.GlobalBasis.Z.Normalized();
+        Vector3 lookPlanePoint = headWorld + cameraBack * 2.0f;
+        Vector3 rayOrigin = _previewCamera.ProjectRayOrigin(previewMouse);
+        Vector3 rayDirection = _previewCamera.ProjectRayNormal(previewMouse);
+        float denominator = rayDirection.Dot(cameraBack);
+
+        if (Mathf.Abs(denominator) < 0.0001f)
+            return;
+
+        float rayDistance = (lookPlanePoint - rayOrigin).Dot(cameraBack) / denominator;
+        Vector3 mouseTarget = rayOrigin + rayDirection * rayDistance;
+        Vector3 lookDirection = mouseTarget - headWorld;
+
+        // The preview model faces -Z. Negative yaw turns its face toward a
+        // cursor on the right side of the preview, matching the cursor.
+        float horizontalDistance = new Vector2(
+            lookDirection.X, lookDirection.Z
+        ).Length();
+
+        float totalYaw = -Mathf.Atan2(lookDirection.X, -lookDirection.Z);
+        float totalPitch = Mathf.Atan2(lookDirection.Y, horizontalDistance);
+
+        totalYaw = Mathf.Clamp(totalYaw, -1.05f, 1.05f);
+        totalPitch = Mathf.Clamp(totalPitch, -0.7f, 0.7f);
+
+        // Let the body follow a little, while the head completes the turn.
+        // Let the shoulders and torso follow more of the cursor turn;
+        // the head still completes the remaining movement.
+        _previewTargetYaw = totalYaw * 0.30f;
+        _previewTargetHeadYaw = totalYaw - _previewTargetYaw;
+        _previewTargetPitch = totalPitch;
+
+        // On the first visible frame, snap the model to the cursor's current
+        // position. Starting at a neutral forward pose makes the preview feel
+        // offset until the mouse moves, especially when opening the inventory.
+        // A gentler exponential follow makes the gaze feel alive instead
+        // of snapping to every cursor movement. This is frame-rate independent.
+        float weight = _previewLookInitialized
+            ? 1f - Mathf.Exp(-(float)delta * 4.0f)
+            : 1f;
+
+        Vector3 bodyRotation = _previewPivot.Rotation;
+        bodyRotation.Y = _previewLookInitialized
+            ? Mathf.LerpAngle(bodyRotation.Y, _previewTargetYaw, weight)
+            : _previewTargetYaw;
+        _previewPivot.Rotation = bodyRotation;
+
+        if (_previewHeadPivot != null && IsInstanceValid(_previewHeadPivot))
+        {
+            Vector3 headRotation = _previewHeadPivot.Rotation;
+            headRotation.X = _previewLookInitialized
+                ? Mathf.LerpAngle(headRotation.X, _previewTargetPitch, weight)
+                : _previewTargetPitch;
+            headRotation.Y = _previewLookInitialized
+                ? Mathf.LerpAngle(headRotation.Y, _previewTargetHeadYaw, weight)
+                : _previewTargetHeadYaw;
+            _previewHeadPivot.Rotation = headRotation;
+        }
+
+        _previewLookInitialized = true;
+        UpdatePreviewWave((float)delta);
+    }
+
+    private void BuildBackground()
+    {
+        _bg = new Panel();
+        _bg.AnchorRight  = 1f;
+        _bg.AnchorBottom = 1f;
+        var s = new StyleBoxFlat();
+        s.BgColor                = new Color(0.08f, 0.08f, 0.10f, 0.97f);
+        s.BorderColor            = new Color(0.35f, 0.35f, 0.40f);
+        s.BorderWidthTop         = 2; s.BorderWidthBottom = 2;
+        s.BorderWidthLeft        = 2; s.BorderWidthRight  = 2;
+        s.CornerRadiusTopLeft    = 4; s.CornerRadiusTopRight    = 4;
+        s.CornerRadiusBottomLeft = 4; s.CornerRadiusBottomRight = 4;
+        _bg.AddThemeStyleboxOverride("panel", s);
+        AddChild(_bg);
+    }
+
+    private void BuildExternalTitle()
+    {
+        var title = new BitmapFontLabel();
+        title.Text = "Equipment";
+        title.Position = new Vector2(0f, -14f);
+        title.AddThemeFontSizeOverride("font_size", 10);
+        title.AddThemeColorOverride("font_color", new Color(0.75f, 0.75f, 0.75f));
+        title.MouseFilter = MouseFilterEnum.Ignore;
+        AddChild(title);
+    }
+
+    // The level is the only progression value repeated on this panel.
+    // Keep it in the reserved bottom strip, below the four equipment slots.
     private void BuildStatsSection()
     {
         _levelLabel = MakeStatLabel();
