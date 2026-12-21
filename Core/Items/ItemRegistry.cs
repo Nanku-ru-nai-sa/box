@@ -167,6 +167,7 @@ public partial class ItemRegistry : Node
         RegisterCopperOreItem();
         RegisterCopperOreCreativeItems();
         RegisterWand();
+        RegisterEarthStaff();
         RegisterLightSpeedShoes();
         RegisterFireStarterItems();
     }
@@ -360,6 +361,29 @@ public partial class ItemRegistry : Node
         wand.Description =
             "Right-click a solid block face to extend connected matching blocks by one layer.";
         wand.ToolType = "Wand";
+    }
+
+    private void RegisterEarthStaff()
+    {
+        if (!_items.TryGetValue("earth_staff", out ItemResource staff))
+            staff = new ItemResource();
+
+        staff.ItemId = "earth_staff";
+        staff.DisplayName = "Earth Staff";
+        staff.Description =
+            "Right-click a solid block face to extend connected matching blocks by one layer. Uses 1 durability per successful use.";
+        staff.ToolType = "Wand";
+        staff.IsStackable = false;
+        staff.MaxStackSize = 1;
+        staff.HasDurability = true;
+        staff.MaxDurability = 200;
+        staff.PlacesBlockId = "";
+
+        const string iconPath = "res://Assets/Textures/Items/tool/wand/earth_staff.png";
+        if (ResourceLoader.Exists(iconPath))
+            staff.Icon = ResourceLoader.Load<Texture2D>(iconPath);
+
+        _items[staff.ItemId] = staff;
     }
 
     private void RegisterLightSpeedShoes()
