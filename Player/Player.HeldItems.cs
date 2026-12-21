@@ -174,7 +174,9 @@ public partial class Player : CharacterBody3D
         bool isTorch = string.Equals(itemId, "torch", StringComparison.OrdinalIgnoreCase) ||
                        string.Equals(item.PlacesBlockId, "torch", StringComparison.OrdinalIgnoreCase);
         bool isLogBlock = heldBlock?.IsAxisOrientedLog == true;
-        bool shrinkHeldQuarter = isKindling || isLogBlock;
+        bool isLadder = string.Equals(
+            heldBlock?.BlockId, "ladder", StringComparison.OrdinalIgnoreCase);
+        bool shrinkHeldQuarter = isKindling || isLogBlock || isLadder;
         bool isBlock = heldBlock != null && !isPlantItem && !isInventorySpriteItem;
 
         Texture2D texture = null;
@@ -219,8 +221,11 @@ public partial class Player : CharacterBody3D
                     }
                     else
                     {
+                        bool isPerkMachine =
+                            string.Equals(block.BlockId, "juggernog", StringComparison.OrdinalIgnoreCase) ||
+                            block.BlockId.EndsWith("_machine", StringComparison.OrdinalIgnoreCase);
                         mesh = BuildHeldCustomModelMesh(
-                            block.CustomModelPath, out objectHeight);
+                            block.CustomModelPath, out objectHeight, isPerkMachine);
                     }
 
                     usesAuthoredModel = mesh != null;
@@ -274,9 +279,7 @@ public partial class Player : CharacterBody3D
                 // Custom block models sit eight pixels farther down the lower
                 // arm so they are gripped at the hand instead of floating near
                 // the elbow. Standard 2px blocks keep their established offset.
-                bool isLadder = string.Equals(
-                    block.BlockId, "ladder", StringComparison.OrdinalIgnoreCase);
-                float customShapeHandLowering = isLadder ? 14f : 8f;
+                float customShapeHandLowering = isLadder ? 15f : 8f;
                 float customShapeHandForwardOffset = isLadder ? 2f : 0f;
                 _heldItemRoot.Position = new Vector3(
                     useCustomShape ? 0f : _heldItemRoot.Position.X,
@@ -350,11 +353,11 @@ public partial class Player : CharacterBody3D
             // Keep the block's existing held angle. Restore only the ordinary
             // item PNG to its earlier upright, inward-facing orientation.
             RotationDegrees = isTorch
-                ? new Vector3(90f, 90f, 180f)
+                ? new Vector3(90f, 90f, 90f)
                 : isKindling
-                    ? new Vector3(-90f, 90f, 180f)
+                    ? new Vector3(-90f, 90f, 90f)
                 : isLogBlock
-                    ? new Vector3(45f, 0f, 45f)
+                    ? new Vector3(45f, 0f, 0f)
                 : isCustomShapeHeld
                     ? new Vector3(-90f, 90f, 45f)
                 : isBlock
@@ -442,7 +445,8 @@ public partial class Player : CharacterBody3D
     // Reads the same Blockbench cuboids and face UVs used by Chunk.cs.
     // Model coordinates are centered around the hand item's origin so the
     // regular held-item transform can shrink the entire model uniformly.
-    private Mesh BuildHeldCustomModelMesh(string modelPath, out float modelHeight)
+    private Mesh BuildHeldCustomModelMesh(
+        string modelPath, out float modelHeight, bool reverseEastWestFaces = false)
     {
         modelHeight = 0f;
         if (string.IsNullOrWhiteSpace(modelPath) ||
@@ -517,6 +521,16 @@ public partial class Player : CharacterBody3D
                         case "east": direction = HeldModelFace.East; break;
                         case "west": direction = HeldModelFace.West; break;
                         default: continue;
+                    }
+
+                    if (reverseEastWestFaces)
+                    {
+                        direction = direction switch
+                        {
+                            HeldModelFace.East => HeldModelFace.West,
+                            HeldModelFace.West => HeldModelFace.East,
+                            _ => direction
+                        };
                     }
 
                     JsonElement faceData = faceProperty.Value;
