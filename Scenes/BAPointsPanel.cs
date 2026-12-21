@@ -40,7 +40,7 @@ public partial class BAPointsPanel : Panel
 
         DisplayOption = new CheckBox
         {
-            Position = new Vector2(226f, 14f),
+            Position = new Vector2(226f, 11f),
             CustomMinimumSize = new Vector2(23f, 23f),
             Size = new Vector2(23f, 23f),
             TooltipText = "BA Points display option (function coming later)",
