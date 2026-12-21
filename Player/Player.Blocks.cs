@@ -1678,6 +1678,37 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
     // BUILDER'S WAND
     // =========================================================================
 
+    private void DamageEarthStaffDurability()
+    {
+        if (_inventory?.Slots == null)
+            return;
+
+        int slotIndex = MainInvSize + _selectedSlot;
+        if (slotIndex < 0 || slotIndex >= _inventory.Slots.Length)
+            return;
+
+        InventorySlot slot = _inventory.Slots[slotIndex];
+        if (slot == null || slot.IsEmpty || slot.ItemId != "earth_staff")
+            return;
+
+        // Older saves may already contain an Earth Staff from before it
+        // gained durability. Treat that legacy zero as a fresh full staff.
+        if (slot.CurrentDurability <= 0)
+            slot.CurrentDurability =
+                ItemRegistry.Instance?.GetItem("earth_staff")?.MaxDurability ?? 200;
+
+        DamageHeldToolDurability(1);
+    }
+
+    private bool IsBuilderWandSelected()
+    {
+        if (_selectedBlockId == "wand" || _selectedBlockId == "earth_staff")
+            return true;
+
+        string toolType = ItemRegistry.Instance?.GetItem(_selectedBlockId)?.ToolType ?? "";
+        return string.Equals(toolType, "Wand", StringComparison.OrdinalIgnoreCase);
+    }
+
     // Extends the clicked block's connected face by one layer. The source
     // blocks are sampled in the plane of the clicked face, and each matching
     // source state is copied one cell outward along the face normal.
@@ -1849,7 +1880,11 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         }
 
         if (consumeBlocks && placedCount > 0)
+        {
             _inventory.RemoveItem(clickedState.BlockId, placedCount);
+            if (_selectedBlockId == "earth_staff")
+                DamageEarthStaffDurability();
+        }
 
         if (placedCount > 0)
         {
@@ -1882,7 +1917,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
     private void TryPlaceBlock()
     {
-        if (_selectedBlockId == "wand")
+        if (IsBuilderWandSelected())
         {
             UseBuildersWand();
             return;
