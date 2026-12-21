@@ -192,7 +192,7 @@ public partial class Player : CharacterBody3D
         if (_levelUpChoicePanel == null)
             return;
 
-        bool show = _inventoryOpen && !_skillTreeMode &&
+        bool show = _inventoryOpen && !_skillTreeMode && !_creativeMenuOpen &&
                     _levelUpChoiceQueue.Count > 0;
         _levelUpChoicePanel.Visible = show;
         if (show)
