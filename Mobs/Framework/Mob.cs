@@ -318,9 +318,10 @@ private float _stepTargetY = 0f;
     private static float GetMobAiThinkInterval()
     {
         int count = ActiveMobCount;
-        if (count > 128) return 0.45f;
-        if (count > 64) return 0.35f;
-        if (count > 24) return 0.28f;
+        if (count > 128) return 0.85f;
+        if (count > 64) return 0.65f;
+        if (count > 24) return 0.50f;
+        if (count > 8) return 0.35f;
         return 0.22f;
     }
 
@@ -2899,12 +2900,15 @@ private void RollAppearance()
 
         Vector3 direction = toTarget.Normalized();
 
-        // Undead still attack an actual barricade in front of them.
-        if (TryAttackBarricadeAhead(direction, dt, ref velocity))
-            return;
-
         if (IsMovementBlocked(direction, out bool bambooAhead))
         {
+            // Barricades have physical collision. Only scan voxel cells for a
+            // barricade after the physics probe confirms an actual obstacle;
+            // open-ground chasers should not pay for a full barricade scan.
+            if (!bambooAhead &&
+                TryAttackBarricadeAhead(direction, dt, ref velocity))
+                return;
+
             // A physical player target should be held at attack reach, not
             // treated as a wall that the mob tries to circle around.
             if (!bambooAhead &&
@@ -3114,15 +3118,15 @@ private void RollAppearance()
                 ? collisionPosition.Y - collisionSize.Y * 0.5f
                 : 0.05f);
         int baseY = Mathf.FloorToInt(feetY + 0.05f);
-        var checkedCells = new System.Collections.Generic.HashSet<Vector3I>();
-
         // Probe the mob's forward footprint and both cells of the tall panel.
-        // A small lateral spread helps corner approaches without making an
-        // undead attack a barricade that is merely beside its route.
-        for (float forward = 0.30f; forward <= 1.25f; forward += 0.20f)
+        // This method only runs after a physical movement obstruction is found,
+        // so a small fixed sample grid is enough and avoids per-check collections.
+        for (int forwardIndex = 0; forwardIndex <= 5; forwardIndex++)
         {
-            foreach (float side in new[] { -0.22f, 0f, 0.22f })
+            float forward = 0.30f + forwardIndex * 0.19f;
+            for (int sideIndex = -1; sideIndex <= 1; sideIndex++)
             {
+                float side = sideIndex * 0.22f;
                 Vector3 sample = GlobalPosition +
                     direction * forward +
                     lateral * side;
@@ -3133,8 +3137,6 @@ private void RollAppearance()
                 for (int yOffset = 0; yOffset <= 1; yOffset++)
                 {
                     Vector3I cell = new(x, baseY + yOffset, z);
-                    if (!checkedCells.Add(cell))
-                        continue;
 
                     BlockState block = world.GetBlockAtWorld(cell);
                     if (!BarricadeUtils.IsBarricade(block))
@@ -3826,36 +3828,46 @@ private void RollAppearance()
         float closestDistanceSquared =
             float.MaxValue;
 
-        foreach (Node node in
-                 GetTree().GetNodesInGroup("player"))
+        if (_player != null && IsInstanceValid(_player))
         {
-            if (node is not Node3D candidate)
-                continue;
+            bool playerIsAlive =
+                _player is not Player cachedPlayer ||
+                cachedPlayer.GetStats() == null ||
+                !cachedPlayer.GetStats().IsDead;
 
-            if (!IsInstanceValid(candidate))
-                continue;
-
-            // Dead players are not valid hostile targets until they respawn.
-            if (candidate is Player player &&
-                player.GetStats() != null &&
-                player.GetStats().IsDead)
+            if (playerIsAlive)
             {
-                continue;
+                Vector3 playerOffset = _player.GlobalPosition - GlobalPosition;
+                playerOffset.Y = 0f;
+                closestDistanceSquared = playerOffset.LengthSquared();
+                closest = _player;
             }
+        }
 
-            Vector3 playerOffset =
-                candidate.GlobalPosition - GlobalPosition;
-            playerOffset.Y = 0f;
-
-            float distanceSquared =
-                playerOffset.LengthSquared();
-
-            if (distanceSquared <
-                closestDistanceSquared)
+        // Recovery path for unusual scenes where the cached player reference
+        // has not been assigned yet.
+        if (closest == null)
+        {
+            foreach (Node node in GetTree().GetNodesInGroup("player"))
             {
-                closest = candidate;
-                closestDistanceSquared =
-                    distanceSquared;
+                if (node is not Node3D candidate ||
+                    !IsInstanceValid(candidate))
+                    continue;
+
+                if (candidate is Player player &&
+                    player.GetStats() != null &&
+                    player.GetStats().IsDead)
+                    continue;
+
+                Vector3 playerOffset = candidate.GlobalPosition - GlobalPosition;
+                playerOffset.Y = 0f;
+                float distanceSquared = playerOffset.LengthSquared();
+
+                if (distanceSquared < closestDistanceSquared)
+                {
+                    closest = candidate;
+                    closestDistanceSquared = distanceSquared;
+                }
             }
         }
 
