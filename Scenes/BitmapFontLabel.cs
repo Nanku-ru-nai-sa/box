@@ -159,9 +159,8 @@ public partial class BitmapFontLabel : Control
             return ThemeDB.FallbackFont.GetStringSize(displayText, HorizontalAlignment.Left, -1, fontSize);
         }
 
-        float advance = GlyphSize * _pixelScale + GlyphSpacing;
-        float width = displayText.Length * GlyphSize * _pixelScale +
-                      Mathf.Max(0, displayText.Length - 1) * GlyphSpacing;
+        float advance = CellSize * _pixelScale;
+        float width = (displayText.Length * advance) - _pixelScale;
         float height = GlyphSize * _pixelScale;
         return new Vector2(width, height);
     }
@@ -183,11 +182,10 @@ public partial class BitmapFontLabel : Control
         if (_atlas == null)
             return;
 
-        float advance = GlyphSize * drawScale + GlyphSpacing;
+        float advance = CellSize * drawScale;
         float glyphWidth = GlyphSize * drawScale;
         float glyphHeight = GlyphSize * drawScale;
-        float totalWidth = displayText.Length * glyphWidth +
-                           Mathf.Max(0, displayText.Length - 1) * GlyphSpacing;
+        float totalWidth = (displayText.Length * advance) - drawScale;
 
         float startX = 0f;
         if (_horizontalAlignment == HorizontalAlignment.Center)
