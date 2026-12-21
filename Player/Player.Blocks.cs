@@ -2114,7 +2114,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                     barricadeRotation, facing, BarricadeUtils.MaxPlanks, true));
 
             _worldStats?.RecordBlockPlaced();
-                GrantExperience(1);
+            _worldStats?.RecordBlockPlaced();
+            GrantExperience(2);
             if (consume)
                 _inventory.RemoveItem(_selectedBlockId, 1);
             return;
