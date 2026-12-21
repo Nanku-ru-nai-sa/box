@@ -339,7 +339,6 @@ public partial class Player : CharacterBody3D
         List<Vector3I> connected = GetConnectedBarricades(
             cm, _barricadeHoldPosition);
         int repairedSegments = 0;
-        int repairedPlankCount = 0;
 
         foreach (Vector3I position in connected)
         {
@@ -360,7 +359,6 @@ public partial class Player : CharacterBody3D
             cm.SetBlockAtWorld(position + Vector3I.Up, upper);
 
             repairedSegments++;
-            repairedPlankCount = Mathf.Max(repairedPlankCount, nextPlanks);
         }
 
         if (repairedSegments == 0)
@@ -374,4 +372,5 @@ public partial class Player : CharacterBody3D
             $"+{awardedExperience} XP  Repaired {repairedSegments} connected barricade(s)");
 
         return true;
-    }}
+    }
+}
