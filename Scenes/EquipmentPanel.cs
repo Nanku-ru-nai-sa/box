@@ -14,7 +14,7 @@ public partial class EquipmentPanel : Control
     private const int SlotSz  = 56;
     private const int SlotGap = 5;
     private const int PanelW  = 271;
-    private const int PanelH  = 356;
+    private const int PanelH  = 339;
 
     private Panel _bg;
     private ItemTooltip _itemTooltip;
@@ -625,7 +625,7 @@ public partial class EquipmentPanel : Control
     private BitmapFontLabel MakeStatLabel()
     {
         var lbl = new BitmapFontLabel();
-        lbl.AddThemeFontSizeOverride("font_size", 12);
+        lbl.AddThemeFontSizeOverride("font_size", 8);
         lbl.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
         lbl.MouseFilter = MouseFilterEnum.Ignore;
         return lbl;
