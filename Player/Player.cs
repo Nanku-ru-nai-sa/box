@@ -929,7 +929,11 @@ public bool IsMounted =>
             {
                 Vector3 hitPosition = hit["position"].AsVector3();
                 Vector3 hitNormal = hit["normal"].AsVector3();
-                desiredWorldPosition = hitPosition + hitNormal * 0.045f;
+                float nearPlaneClearance = _playerCamera.GetCamera() is Camera3D camera
+                    ? camera.Near + 0.08f
+                    : 0.13f;
+                desiredWorldPosition = hitPosition +
+                    hitNormal * Mathf.Max(0.13f, nearPlaneClearance);
             }
         }
 
@@ -1308,7 +1312,15 @@ public bool IsMounted =>
             // While walking, retain the normal gait pose. As movement fades
             // out, smoothly raise the arm into its item-holding position.
             float idleBlend = 1f - Mathf.Clamp(_locomotionBlend, 0f, 1f);
-            float heldPitch = isHeldUpperArm ? 0.6412032f : 0.1765632f;
+            float cameraPitchFollow = _cameraMode == 0 && _playerCamera != null
+                ? _playerCamera.GetPitch() * (isHeldUpperArm ? 0.55f : 0.30f)
+                : 0f;
+            // Raise the hand grip by roughly three source-art pixels, and let
+            // the arm track first-person camera pitch instead of staying fixed
+            // to the torso when the player looks up or down.
+            float gripRaise = isHeldUpperArm ? 0.10f : 0.08f;
+            float heldPitch = (isHeldUpperArm ? 0.6412032f : 0.1765632f) +
+                              gripRaise + cameraPitchFollow;
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
@@ -4472,6 +4484,8 @@ if (key.Keycode == Key.Escape)
             _skillTreeMode = false;
             ApplySkillTreeModeLayout();
         }
+
+        RefreshLevelUpChoiceVisibility();
 
         // Apply visibility after deferred panel parenting / proximity updates.
         CallDeferred(nameof(RefreshInventorySidePanelVisibility));
