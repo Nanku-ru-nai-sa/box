@@ -287,8 +287,8 @@ public partial class DebugMenu : CanvasLayer
             }
         }
 
-        SetDebugLines($"KILLED {killed} MOBS");
         UpdateDisplay();
+        SetDebugLines($"KILLED {killed} MOBS");
     }
 
     private void OnClearWeatherPressed()
