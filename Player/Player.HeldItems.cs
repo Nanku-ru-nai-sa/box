@@ -276,12 +276,13 @@ public partial class Player : CharacterBody3D
                 // the elbow. Standard 2px blocks keep their established offset.
                 bool isLadder = string.Equals(
                     block.BlockId, "ladder", StringComparison.OrdinalIgnoreCase);
-                float customShapeHandLowering = isLadder ? 5f : 8f;
+                float customShapeHandLowering = isLadder ? 14f : 8f;
+                float customShapeHandForwardOffset = isLadder ? 2f : 0f;
                 _heldItemRoot.Position = new Vector3(
                     useCustomShape ? 0f : _heldItemRoot.Position.X,
                     _heldItemAnchorY - PixelWorldSize *
                         (useCustomShape ? customShapeHandLowering : 0.5f),
-                    _heldItemFrontZ);
+                    _heldItemFrontZ + PixelWorldSize * customShapeHandForwardOffset);
             }
         }
         else
@@ -352,10 +353,10 @@ public partial class Player : CharacterBody3D
                 ? new Vector3(90f, 90f, 180f)
                 : isKindling
                     ? new Vector3(-90f, 90f, 180f)
-                : isCustomShapeHeld
-                    ? new Vector3(-90f, 90f, 45f)
                 : isLogBlock
                     ? new Vector3(45f, 0f, 45f)
+                : isCustomShapeHeld
+                    ? new Vector3(-90f, 90f, 45f)
                 : isBlock
                     ? new Vector3(45f, 0f, 0f)
                     : isPlantItem
