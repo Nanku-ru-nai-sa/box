@@ -2660,8 +2660,12 @@ private void AddCustomShapeFaces(
         }
         else
         {
+            // Match full-block logs: rotate bark grain 90 degrees on either
+            // horizontal axis so it follows the length of logs and bamboo.
+            bool rotateLogBarkUv = resource.IsAxisOrientedLog && logAxis != 0;
             AddQuadUV(GetOrCreateSurface(surfaces, texture), vertices,
-                sideUMin, sideUMax, sideVMin, sideVMax, true);
+                sideUMin, sideUMax, sideVMin, sideVMax,
+                flipU: true, rotateUV90: rotateLogBarkUv);
         }
     }
 
