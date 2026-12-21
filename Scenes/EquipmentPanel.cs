@@ -1,10 +1,8 @@
 using Godot;
 using System;
 
-// EquipmentPanel — gear/appearance slot layout, plus a simple text readout of
-// the player's core stats (Health / Stamina / Mana) in the panel's reserved
-// bottom space. Slots are still placeholder-only (no equip logic yet); the
-// stats readout is live and updates whenever PlayerStats changes.
+// EquipmentPanel — gear/appearance slot layout with the character level
+// displayed at the bottom. Slots are still placeholder-only (no equip logic yet).
 
 public partial class EquipmentPanel : Control
 {
