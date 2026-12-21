@@ -1388,14 +1388,25 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         Vector3 local = hit - chunk.GlobalPosition;
         Vector3I cell = new(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
         BlockState target = chunk.GetBlock(cell.X, cell.Y, cell.Z);
-        if (target.BlockId != "grass_block" && target.BlockId != "dirt") return false;
-
-        ChunkManager manager = ChunkManager.Instance;
-        if (manager == null) return false;
         Vector3I world = new(
             chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
             chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
             chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+        ChunkManager manager = ChunkManager.Instance;
+        if (manager == null) return false;
+
+        // A shovel right-click on a burning wood pile puts the flames out.
+        if (CampfireUtils.IsKindling(target) && CampfireUtils.IsLit(target))
+        {
+            CampfireUtils.SetLit(ref target, false);
+            manager.SetBlockAtWorld(world, target);
+            manager.SaveCampfireBlockState(world);
+            DamageHeldToolDurability(1);
+            ShowFeedback("Campfire extinguished");
+            return true;
+        }
+
+        if (target.BlockId != "grass_block" && target.BlockId != "dirt") return false;
         manager.SetBlockAtWorld(world, new BlockState("path"));
         DamageHeldToolDurability();
         return true;
@@ -1537,9 +1548,10 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
             CampfireUtils.SetLit(ref target, true);
             manager.SetBlockAtWorld(world, target);
+            bool respawnSaved = manager.SaveCampfireRespawn(world);
             if (GameModeManager.Instance?.IsCreate != true)
                 DamageHeldToolDurability(1);
-            ShowFeedback("Campfire lit!");
+            ShowFeedback(respawnSaved ? "Campfire lit! Respawn set" : "Campfire lit!");
             return true;
         }
 
