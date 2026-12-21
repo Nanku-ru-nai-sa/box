@@ -187,6 +187,8 @@ public partial class DebugMenu : CanvasLayer
         _pauseTimeButton = CreateTestButton("Pause Time", OnPauseTimePressed);
         CreateTestButton("Advance One Day  [F7]", AdvanceDay);
         CreateTestButton("Advance One Hour  [F10]", AdvanceHour);
+        CreateTestButton("High Sun (Midday)", JumpToHighSun);
+        CreateTestButton("High Moon (Midnight)", JumpToHighMoon);
         _seasonLockButton = CreateTestButton("Toggle Season Lock  [F9]", ToggleSeasonLock);
         _chunkBordersButton = CreateTestButton("Chunk Borders: OFF", ToggleChunkBorders);
         CreateTestButton("Clear Weather", OnClearWeatherPressed);
@@ -375,6 +377,22 @@ public partial class DebugMenu : CanvasLayer
         DayNightCycle dayNight = GetDayNightCycle();
         if (dayNight == null) return;
         dayNight.AdvanceDebugHour();
+        UpdateDisplay();
+    }
+
+    private void JumpToHighSun()
+    {
+        DayNightCycle dayNight = GetDayNightCycle();
+        if (dayNight == null) return;
+        dayNight.SetDebugTime(12f);
+        UpdateDisplay();
+    }
+
+    private void JumpToHighMoon()
+    {
+        DayNightCycle dayNight = GetDayNightCycle();
+        if (dayNight == null) return;
+        dayNight.SetDebugTime(24f);
         UpdateDisplay();
     }
 
