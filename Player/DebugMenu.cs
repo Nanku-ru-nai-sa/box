@@ -192,6 +192,7 @@ public partial class DebugMenu : CanvasLayer
         _seasonLockButton = CreateTestButton("Toggle Season Lock  [F9]", ToggleSeasonLock);
         _chunkBordersButton = CreateTestButton("Chunk Borders: OFF", ToggleChunkBorders);
         CreateTestButton("Clear Weather", OnClearWeatherPressed);
+        CreateTestButton("KILL ALL MOBS", KillAllMobs);
         CreateTestButton("Close Debug Menu  [F6]", () => SetMenuVisible(false));
     }
 
@@ -270,6 +271,23 @@ public partial class DebugMenu : CanvasLayer
         Player player = GetTree().GetFirstNodeInGroup("player") as Player;
         if (player == null) return;
         player.SetChunkBordersFromDebugMenu(!player.AreChunkBordersVisible);
+        UpdateDisplay();
+    }
+
+    private void KillAllMobs()
+    {
+        var mobs = GetTree().GetNodesInGroup("mobs");
+        int killed = 0;
+        foreach (Node node in mobs)
+        {
+            if (node is Mob mob && GodotObject.IsInstanceValid(mob))
+            {
+                mob.QueueFree();
+                killed++;
+            }
+        }
+
+        SetDebugLines($"KILLED {killed} MOBS");
         UpdateDisplay();
     }
 
