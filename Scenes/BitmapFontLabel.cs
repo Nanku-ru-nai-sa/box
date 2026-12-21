@@ -39,7 +39,8 @@ public partial class BitmapFontLabel : Control
             return _pixelScale;
 
         // Shrink text to fit its actual control bounds without stretching pixels.
-        float widthPerScale = (displayText.Length * CellSize) - 1f;
+        float widthPerScale = displayText.Length * GlyphSize +
+                              Mathf.Max(0, displayText.Length - 1) * GlyphSpacing;
         int widthScale = Mathf.FloorToInt(Size.X / widthPerScale);
         int heightScale = Mathf.FloorToInt(Size.Y / GlyphSize);
         return Mathf.Max(1, Mathf.Min(_pixelScale, Mathf.Min(widthScale, heightScale)));
@@ -158,8 +159,9 @@ public partial class BitmapFontLabel : Control
             return ThemeDB.FallbackFont.GetStringSize(displayText, HorizontalAlignment.Left, -1, fontSize);
         }
 
-        float advance = CellSize * _pixelScale;
-        float width = (displayText.Length * advance) - _pixelScale;
+        float advance = GlyphSize * _pixelScale + GlyphSpacing;
+        float width = displayText.Length * GlyphSize * _pixelScale +
+                      Mathf.Max(0, displayText.Length - 1) * GlyphSpacing;
         float height = GlyphSize * _pixelScale;
         return new Vector2(width, height);
     }
@@ -181,10 +183,11 @@ public partial class BitmapFontLabel : Control
         if (_atlas == null)
             return;
 
-        float advance = CellSize * drawScale;
+        float advance = GlyphSize * drawScale + GlyphSpacing;
         float glyphWidth = GlyphSize * drawScale;
         float glyphHeight = GlyphSize * drawScale;
-        float totalWidth = (displayText.Length * advance) - drawScale;
+        float totalWidth = displayText.Length * glyphWidth +
+                           Mathf.Max(0, displayText.Length - 1) * GlyphSpacing;
 
         float startX = 0f;
         if (_horizontalAlignment == HorizontalAlignment.Center)
