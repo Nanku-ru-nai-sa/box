@@ -34,6 +34,19 @@ public partial class Mob : CharacterBody3D
     // work globally without every mob scanning the "mobs" group each frame.
     public static int ActiveMobCount { get; private set; }
 
+    public static int CrowdPhysicsRate
+    {
+        get
+        {
+            int count = ActiveMobCount;
+            if (count > 128) return 15;
+            if (count > 64) return 20;
+            if (count > 24) return 24;
+            if (count > 8) return 30;
+            return 60;
+        }
+    }
+
     public override void _EnterTree()
     {
         ActiveMobCount++;
@@ -295,15 +308,11 @@ private float _stepTargetY = 0f;
 
     private float GetMobPhysicsInterval()
     {
-        if (IsMounted || _health <= 0f || !_hasLanded || _knockbackTimer > 0f)
+        if (IsMounted || _health <= 0f || !_hasLanded || _knockbackTimer > 0f ||
+            CrowdPhysicsRate >= 60)
             return 0f;
 
-        int count = ActiveMobCount;
-        if (count > 128) return 1f / 15f;
-        if (count > 64) return 1f / 20f;
-        if (count > 24) return 1f / 24f;
-        if (count > 8) return 1f / 30f;
-        return 0f;
+        return 1f / CrowdPhysicsRate;
     }
 
     private static float GetMobAiThinkInterval()
