@@ -2810,7 +2810,7 @@ private void RollAppearance()
                     velocity.X = routeDirection.X * MoveSpeed;
                     velocity.Z = routeDirection.Z * MoveSpeed;
                     FaceDirection(routeDirection, dt);
-                    CheckIfStuck(dt);
+                    CheckIfStuck(dt, ref velocity);
                     return;
                 }
 
@@ -2825,14 +2825,14 @@ private void RollAppearance()
             // wall; CheckIfStuck requests a fresh route or ends wandering.
             velocity.X = Mathf.MoveToward(velocity.X, 0f, MoveSpeed * 8f * dt);
             velocity.Z = Mathf.MoveToward(velocity.Z, 0f, MoveSpeed * 8f * dt);
-            CheckIfStuck(dt);
+            CheckIfStuck(dt, ref velocity);
             return;
         }
 
         velocity.X = direction.X * MoveSpeed;
         velocity.Z = direction.Z * MoveSpeed;
         FaceDirection(direction, dt);
-        CheckIfStuck(dt);
+        CheckIfStuck(dt, ref velocity);
     }
 
     private Vector3 GetNavigationSteeringTarget()
@@ -4757,7 +4757,8 @@ private void RollAppearance()
     // =========================================================
 
     private void CheckIfStuck(
-        float dt)
+        float dt,
+        ref Vector3 velocity)
     {
         _stuckCheckTimer += dt;
         if (_stuckCheckTimer < StuckCheckInterval)
@@ -4777,6 +4778,16 @@ private void RollAppearance()
                 _navigationPathIndex = 0;
                 _navigationRetryTimer = 0f;
 
+                // A stuck collision body embedded in terrain gets a gentle
+                // upward escape impulse. The intentional daylight despawn
+                // sequence is excluded so mobs still sink out of sight.
+                if (!_isDayDespawning && IsCollisionBodyEmbeddedInSolidBlocks())
+                {
+                    GlobalPosition += Vector3.Up * 0.25f;
+                    velocity.Y = Mathf.Max(velocity.Y, 4f);
+                    return;
+                }
+
                 // Chasers retain their target and retry a route. Wanderers and
                 // fleeing mobs only abandon after repeated failed attempts.
                 if (_state == State.Wander || _state == State.Flee)
@@ -4792,6 +4803,62 @@ private void RollAppearance()
         }
     }
 
+
+    private bool IsCollisionBodyEmbeddedInSolidBlocks()
+    {
+        if (_isDayDespawning ||
+            !_collisionBuilt ||
+            _modelCollision == null ||
+            !GodotObject.IsInstanceValid(_modelCollision) ||
+            _modelCollision.Shape is not BoxShape3D box)
+            return false;
+
+        ChunkManager world = ChunkManager.Instance;
+        BlockRegistry registry = BlockRegistry.Instance;
+        if (world == null || registry == null)
+            return false;
+
+        Vector3 half = box.Size * 0.38f;
+        int embeddedSamples = 0;
+
+        // Sample points inside the body, inset from its edges so ordinary
+        // floor contact does not count as being buried in a solid block.
+        for (int yi = -1; yi <= 1; yi++)
+        {
+            for (int xi = -1; xi <= 1; xi++)
+            {
+                for (int zi = -1; zi <= 1; zi++)
+                {
+                    Vector3 localPoint = new(
+                        half.X * xi,
+                        half.Y * yi,
+                        half.Z * zi);
+                    Vector3 sampleWorld = _modelCollision.GlobalTransform * localPoint;
+                    Vector3I cell = new(
+                        Mathf.FloorToInt(sampleWorld.X),
+                        Mathf.FloorToInt(sampleWorld.Y),
+                        Mathf.FloorToInt(sampleWorld.Z));
+
+                    if (!world.IsWorldPositionLoaded(cell))
+                        continue;
+
+                    BlockState block = world.GetBlockAtWorld(cell);
+                    if (block.IsAir())
+                        continue;
+
+                    BlockResource resource = registry.GetBlock(block.BlockId);
+                    if (resource == null || !resource.IsSolid || resource.IsLiquid)
+                        continue;
+
+                    embeddedSamples++;
+                    if (embeddedSamples >= 2)
+                        return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     // =========================================================
     // FACE DIRECTION
