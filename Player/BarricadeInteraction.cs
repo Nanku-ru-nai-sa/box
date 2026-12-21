@@ -15,7 +15,7 @@ public partial class Player : CharacterBody3D
     private const float BarricadeInteractionRange = 3.5f;
     private const float BarricadeRaySampleStep = 0.04f;
     private const float BarricadeRayHitTolerance = 0.08f;
-    private const int BarricadeRepairExperience = 1;
+    private const int BarricadeRepairExperience = 2;
 
     private void BuildBarricadePromptUi()
     {
@@ -32,7 +32,7 @@ public partial class Player : CharacterBody3D
         _barricadePromptLabel = new BitmapFontLabel
         {
             Name = "BarricadePrompt",
-            Text = "Hold E to Rebuild Barricade  (+1 XP / board)",
+            Text = "Hold E to Rebuild Barricade  (+2 XP / plank pair)",
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
