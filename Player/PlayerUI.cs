@@ -162,7 +162,7 @@ public partial class Player : CharacterBody3D
         _xpHudLabel.OffsetBottom = -66f;
         _hotbarLayer.CallDeferred("add_child", _xpHudLabel);
 
-        // Keep the bar synchronized with every progression change, including        // Keep the bar synchronized with every progression change, including
+        // Keep the bar synchronized with every progression change, including
         // XP granted by future rewards and progress resets.
         if (_survivalProgression != null)
             _survivalProgression.ProgressChanged += RefreshExperienceBar;
@@ -199,7 +199,6 @@ public partial class Player : CharacterBody3D
     }
 
     // =========================================================================
-    // INVENTORY SCREEN    // =========================================================================
     // INVENTORY SCREEN
     // =========================================================================
 
