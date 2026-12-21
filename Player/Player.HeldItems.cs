@@ -279,8 +279,8 @@ public partial class Player : CharacterBody3D
                 // Custom block models sit eight pixels farther down the lower
                 // arm so they are gripped at the hand instead of floating near
                 // the elbow. Standard 2px blocks keep their established offset.
-                float customShapeHandLowering = isLadder ? 15f : 8f;
-                float customShapeHandForwardOffset = isLadder ? 2f : 0f;
+                float customShapeHandLowering = isLadder ? 11f : 4f;
+                float customShapeHandForwardOffset = isLadder ? 4f : 2f;
                 _heldItemRoot.Position = new Vector3(
                     useCustomShape ? 0f : _heldItemRoot.Position.X,
                     _heldItemAnchorY - PixelWorldSize *
@@ -295,10 +295,10 @@ public partial class Player : CharacterBody3D
             // farther forward, away from the forearm/body.
             // Shift ordinary held items 1.5 pixels to the player's right.
             // Keep their existing forward depth and vertical placement.
-            float itemVerticalOffset = isTorch ? 5f : 7f;
+            float itemVerticalOffset = isTorch ? 2f : 4f;
             float itemForwardOffset = isTorch
-                ? (isPlantItem ? 3f : -1f)
-                : (isPlantItem ? 5f : 1f);
+                ? (isPlantItem ? 1f : -3f)
+                : (isPlantItem ? 3f : -1f);
             _heldItemRoot.Position = new Vector3(
                 0f,
                 _heldItemAnchorY - PixelWorldSize * itemVerticalOffset,
@@ -352,12 +352,10 @@ public partial class Player : CharacterBody3D
             // Pitch the held object 45 degrees upward/back toward the player.
             // Keep the block's existing held angle. Restore only the ordinary
             // item PNG to its earlier upright, inward-facing orientation.
-            RotationDegrees = isTorch
-                ? new Vector3(90f, 90f, 90f)
+            RotationDegrees = isTorch || isLogBlock
+                ? new Vector3(90f, 90f, 270f)
                 : isKindling
                     ? new Vector3(-90f, 90f, 90f)
-                : isLogBlock
-                    ? new Vector3(45f, 0f, 0f)
                 : isCustomShapeHeld
                     ? new Vector3(-90f, 90f, 45f)
                 : isBlock
