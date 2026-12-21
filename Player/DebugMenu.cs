@@ -331,9 +331,21 @@ public partial class DebugMenu : CanvasLayer
         int mobs = GetTree().GetNodesInGroup("mobs").Count;
         Player player = GetTree().GetFirstNodeInGroup("player") as Player;
 
+        float processMilliseconds =
+            (float)(Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0);
+        float physicsMilliseconds =
+            (float)(Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000.0);
+        int renderObjects =
+            (int)Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame);
+        int drawCalls =
+            (int)Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame);
+
         SetDebugLines(
             "PERFORMANCE",
             $"FPS: {Engine.GetFramesPerSecond()}",
+            $"Process: {processMilliseconds:0.00} ms",
+            $"Physics: {physicsMilliseconds:0.00} ms",
+            $"Render: {renderObjects} objects / {drawCalls} draws",
             $"Chunks: {(chunks != null ? chunks.LoadedChunkCount : 0)}",
             $"Queue: {(chunks != null ? chunks.PendingChunkCount : 0)}",
             $"Mobs: {mobs}",
