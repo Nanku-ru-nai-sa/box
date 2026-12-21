@@ -147,9 +147,6 @@ public partial class EquipmentPanel : Control
     }
 
     private PlayerStats _stats;
-    private BitmapFontLabel _healthLabel;
-    private BitmapFontLabel _staminaLabel;
-    private BitmapFontLabel _manaLabel;
     private BitmapFontLabel _levelLabel;
 
     private CanvasLayer _previewLayer;
