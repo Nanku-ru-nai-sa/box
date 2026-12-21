@@ -1783,7 +1783,21 @@ private void AddCustomModelFaces(
             if (!element.Faces.TryGetValue(sourceFace, out CustomModelFace modelFace))
                 continue;
 
-            FaceDirection face = RotateKindlingFace(sourceFace, quarterTurns);
+            bool isPerkMachine =
+                string.Equals(resource.BlockId, "juggernog", StringComparison.OrdinalIgnoreCase) ||
+                resource.BlockId.EndsWith("_machine", StringComparison.OrdinalIgnoreCase);
+            FaceDirection destinationFace = sourceFace;
+            if (isPerkMachine)
+            {
+                destinationFace = destinationFace switch
+                {
+                    FaceDirection.East => FaceDirection.West,
+                    FaceDirection.West => FaceDirection.East,
+                    _ => destinationFace
+                };
+            }
+
+            FaceDirection face = RotateKindlingFace(destinationFace, quarterTurns);
             Texture2D texture;
             Vector4 faceUv;
             int uvRotation;
