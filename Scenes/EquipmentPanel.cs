@@ -625,7 +625,7 @@ public partial class EquipmentPanel : Control
     private BitmapFontLabel MakeStatLabel()
     {
         var lbl = new BitmapFontLabel();
-        lbl.AddThemeFontSizeOverride("font_size", 8);
+        lbl.AddThemeFontSizeOverride("font_size", 10);
         lbl.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
         lbl.MouseFilter = MouseFilterEnum.Ignore;
         return lbl;
