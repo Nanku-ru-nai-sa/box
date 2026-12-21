@@ -3830,10 +3830,12 @@ private void RollAppearance()
 
         if (_player != null && IsInstanceValid(_player))
         {
-            bool playerIsAlive =
-                _player is not Player cachedPlayer ||
-                cachedPlayer.GetStats() == null ||
-                !cachedPlayer.GetStats().IsDead;
+            bool playerIsAlive = true;
+            if (_player is Player cachedPlayer)
+            {
+                var cachedStats = cachedPlayer.GetStats();
+                playerIsAlive = cachedStats == null || !cachedStats.IsDead;
+            }
 
             if (playerIsAlive)
             {
