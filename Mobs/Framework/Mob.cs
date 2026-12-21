@@ -30,6 +30,19 @@ public enum MobBehaviorType
 
 public partial class Mob : CharacterBody3D
 {
+    // Total mobs currently inside the scene tree. Used to scale simulation
+    // work globally without every mob scanning the "mobs" group each frame.
+    public static int ActiveMobCount { get; private set; }
+
+    public override void _EnterTree()
+    {
+        ActiveMobCount++;
+    }
+
+    public override void _ExitTree()
+    {
+        ActiveMobCount = Mathf.Max(0, ActiveMobCount - 1);
+    }
     // =========================================================
     // MOB DEFINITION
     // =========================================================
@@ -241,6 +254,10 @@ private float _stepTargetY = 0f;
     private bool _fallDamageTracking = false;
     private float _fireDamageTimer = 0f;
     private float _burningTimer = 0f;
+    private float _fireContactCheckTimer = 0f;
+    private bool _cachedFireContact = false;
+    private float _liquidFlowRefreshTimer = 0f;
+    private Vector3 _cachedLiquidFlow = Vector3.Zero;
     private BurningEffect _burningEffect;
     private float _fallStartY = 0f;
     private const float FallSafeDistance = 3f;
@@ -266,14 +283,43 @@ private float _stepTargetY = 0f;
     private uint _chunkPauseOriginalCollisionLayer;
     private uint _chunkPauseOriginalCollisionMask;
 
-    // Keep CharacterBody physics at the normal rate, but stagger expensive
-    // creature decisions and procedural visuals across the crowd.
-    private const float MobAiThinkInterval = 0.22f; // about 4-5 AI decisions/sec
-    private const float MobVisualUpdateInterval = 0.0833f; // about 12 visual updates/sec
+    // Scale mob work as crowds grow. Nearby mobs retain frequent movement,
+    // while larger populations share fewer physics, AI and rig-update steps.
+    private float _physicsLodTimer;
+    private float _physicsAccumulatedDelta;
+    private bool _crowdPhysicsPhaseInitialized;
     private float _aiThinkTimer;
     private float _aiAccumulatedDelta;
     private float _visualUpdateTimer;
     private float _visualAccumulatedDelta;
+
+    private static float GetMobPhysicsInterval()
+    {
+        int count = ActiveMobCount;
+        if (count > 128) return 1f / 15f;
+        if (count > 64) return 1f / 20f;
+        if (count > 24) return 1f / 24f;
+        if (count > 8) return 1f / 30f;
+        return 0f;
+    }
+
+    private static float GetMobAiThinkInterval()
+    {
+        int count = ActiveMobCount;
+        if (count > 128) return 0.45f;
+        if (count > 64) return 0.35f;
+        if (count > 24) return 0.28f;
+        return 0.22f;
+    }
+
+    private static float GetMobVisualUpdateInterval()
+    {
+        int count = ActiveMobCount;
+        if (count > 128) return 0.16f;
+        if (count > 64) return 0.13f;
+        if (count > 24) return 0.10f;
+        return 0.0833f;
+    }
 
     private const float MobSimulationSleepDistanceSquared = 64f * 64f;
     private const float MobSimulationWakeDistanceSquared = 56f * 56f;
@@ -591,9 +637,9 @@ private float _stepTargetY = 0f;
 
         // Desynchronize periodic work so a whole herd does not think,
         // animate, or run distance checks on the same frame.
-        _aiThinkTimer = _rng.RandfRange(0f, MobAiThinkInterval);
+        _aiThinkTimer = _rng.RandfRange(0f, GetMobAiThinkInterval());
         _distanceLodTimer = _rng.RandfRange(0f, 0.5f);
-        _visualUpdateTimer = _rng.RandfRange(0f, MobVisualUpdateInterval);
+        _visualUpdateTimer = _rng.RandfRange(0f, GetMobVisualUpdateInterval());
 
         LoadDefinition();
         RollAppearance();
@@ -2215,17 +2261,47 @@ private void RollAppearance()
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        float physicsInterval = GetMobPhysicsInterval();
 
-        // Physics and MoveAndSlide remain on the fixed physics tick for
-        // stable collisions. The heavier AI and visual work use staggered,
-        // accumulated intervals instead of running 60 times per second.
+        if (physicsInterval > 0f)
+        {
+            _physicsAccumulatedDelta += dt;
+
+            // Give every mob a different phase so a wave of spawned mobs
+            // does not all perform collision work on the same physics frame.
+            if (!_crowdPhysicsPhaseInitialized)
+            {
+                _physicsLodTimer = _rng.RandfRange(0f, physicsInterval);
+                _crowdPhysicsPhaseInitialized = true;
+            }
+            else
+            {
+                _physicsLodTimer -= dt;
+            }
+
+            if (_physicsLodTimer > 0f)
+                return;
+
+            dt = _physicsAccumulatedDelta;
+            _physicsAccumulatedDelta = 0f;
+            _physicsLodTimer = physicsInterval;
+        }
+        else
+        {
+            _physicsAccumulatedDelta = 0f;
+            _physicsLodTimer = 0f;
+            _crowdPhysicsPhaseInitialized = false;
+        }
+
+        // A larger crowd still moves at the correct average speed: the
+        // helper scales velocity for the elapsed interval before sliding.
         _aiThinkTimer -= dt;
         _aiAccumulatedDelta += dt;
         bool runAiThink = _aiThinkTimer <= 0f;
         float aiDt = _aiAccumulatedDelta;
         if (runAiThink)
         {
-            _aiThinkTimer = MobAiThinkInterval;
+            _aiThinkTimer = GetMobAiThinkInterval();
             _aiAccumulatedDelta = 0f;
         }
 
@@ -2235,7 +2311,7 @@ private void RollAppearance()
         float visualDt = _visualAccumulatedDelta;
         if (updateVisuals)
         {
-            _visualUpdateTimer = MobVisualUpdateInterval;
+            _visualUpdateTimer = GetMobVisualUpdateInterval();
             _visualAccumulatedDelta = 0f;
         }
 
@@ -2409,7 +2485,7 @@ private void RollAppearance()
             ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
 
-            MoveAndSlide();
+            MoveAndSlideForElapsedDelta(dt);
 
             return;
         }
@@ -2576,10 +2652,33 @@ private void RollAppearance()
     }
 
 
+    // CharacterBody3D.MoveAndSlide integrates using one engine physics
+    // tick. When a crowd update is intentionally skipped, scale velocity for
+    // the accumulated elapsed time, then restore units-per-second afterwards.
+    private void MoveAndSlideForElapsedDelta(float elapsedDelta)
+    {
+        float physicsDelta = Mathf.Max((float)GetPhysicsProcessDeltaTime(), 0.0001f);
+        float scale = Mathf.Max(1f, elapsedDelta / physicsDelta);
+
+        if (scale > 1.001f)
+            Velocity *= scale;
+
+        MoveAndSlide();
+
+        if (scale > 1.001f)
+            Velocity /= scale;
+    }
+
     private void UpdateFireDamage(float dt)
     {
-        bool inFire = IsMobTouchingFire();
-        if (inFire)
+        _fireContactCheckTimer -= dt;
+        if (_fireContactCheckTimer <= 0f)
+        {
+            _cachedFireContact = IsMobTouchingFire();
+            _fireContactCheckTimer = 0.15f;
+        }
+
+        if (_cachedFireContact)
         {
             _burningTimer = 2f;
             _fireDamageTimer += dt;
@@ -2614,30 +2713,43 @@ private void RollAppearance()
         float halfWidth = _collisionBuilt
             ? Mathf.Clamp(Mathf.Max(_adultCollisionSize.X, _adultCollisionSize.Z) * 0.4f, 0.2f, 0.45f)
             : 0.3f;
-        // Include the feet/ground contact point as well as the body. A mob
-        // standing on top of a lit campfire must still catch fire from it.
-        float[] sampleHeights =
-        {
-            feetOffset - 0.05f,
-            feetOffset + 0.15f,
-            feetOffset + height * 0.5f,
-            Mathf.Max(feetOffset + 0.8f, feetOffset + height - 0.1f)
-        };
-        float[] footprintOffsets = { -halfWidth, 0f, halfWidth };
-        foreach (float sampleHeight in sampleHeights)
-        foreach (float offsetX in footprintOffsets)
-        foreach (float offsetZ in footprintOffsets)
-        {
-            Vector3 sample = GlobalPosition + new Vector3(offsetX, sampleHeight, offsetZ);
-            BlockState block = world.GetBlockAtWorld(new Vector3I(
-                Mathf.FloorToInt(sample.X),
-                Mathf.FloorToInt(sample.Y),
-                Mathf.FloorToInt(sample.Z)));
-            if (block.BlockId == "fire" ||
-                (CampfireUtils.IsKindling(block) && CampfireUtils.IsLit(block)))
-                return true;
-        }
+
+        int centerX = Mathf.FloorToInt(GlobalPosition.X);
+        int centerZ = Mathf.FloorToInt(GlobalPosition.Z);
+        int minX = Mathf.FloorToInt(GlobalPosition.X - halfWidth);
+        int maxX = Mathf.FloorToInt(GlobalPosition.X + halfWidth);
+        int minZ = Mathf.FloorToInt(GlobalPosition.Z - halfWidth);
+        int maxZ = Mathf.FloorToInt(GlobalPosition.Z + halfWidth);
+        int bottomY = Mathf.FloorToInt(GlobalPosition.Y + feetOffset - 0.05f);
+        int middleY = Mathf.FloorToInt(GlobalPosition.Y + feetOffset + Mathf.Min(0.55f, height * 0.45f));
+        int upperY = Mathf.FloorToInt(GlobalPosition.Y + Mathf.Max(
+            feetOffset + 0.8f, feetOffset + height - 0.1f));
+
+        // The center column catches ground contact and body overlap. The
+        // four footprint corners catch a flame at the edge of a wide mob.
+        if (IsFireBlockAt(world, centerX, bottomY, centerZ) ||
+            IsFireBlockAt(world, centerX, middleY, centerZ) ||
+            IsFireBlockAt(world, centerX, upperY, centerZ))
+            return true;
+
+        if (IsFireBlockAt(world, minX, bottomY, minZ) ||
+            IsFireBlockAt(world, minX, bottomY, maxZ) ||
+            IsFireBlockAt(world, maxX, bottomY, minZ) ||
+            IsFireBlockAt(world, maxX, bottomY, maxZ) ||
+            IsFireBlockAt(world, minX, middleY, minZ) ||
+            IsFireBlockAt(world, minX, middleY, maxZ) ||
+            IsFireBlockAt(world, maxX, middleY, minZ) ||
+            IsFireBlockAt(world, maxX, middleY, maxZ))
+            return true;
+
         return false;
+    }
+
+    private static bool IsFireBlockAt(ChunkManager world, int x, int y, int z)
+    {
+        BlockState block = world.GetBlockAtWorld(new Vector3I(x, y, z));
+        return block.BlockId == "fire" ||
+               (CampfireUtils.IsKindling(block) && CampfireUtils.IsLit(block));
     }
 
 
@@ -2681,23 +2793,33 @@ private void RollAppearance()
 
     private void ApplyLiquidFlow(ref Vector3 velocity, float dt)
     {
-        if (_liquidWorld == null)
+        _liquidFlowRefreshTimer -= dt;
+        if (_liquidFlowRefreshTimer <= 0f)
         {
-            _liquidWorld = GetTree().Root.FindChild(
-                "ChunkManager", true, false) as ChunkManager;
+            if (_liquidWorld == null || !GodotObject.IsInstanceValid(_liquidWorld))
+            {
+                _liquidWorld = GetTree().Root.FindChild(
+                    "ChunkManager", true, false) as ChunkManager;
+            }
+
+            if (_liquidWorld == null)
+            {
+                _cachedLiquidFlow = Vector3.Zero;
+                _liquidFlowRefreshTimer = 0.1f;
+                return;
+            }
+
+            Vector3I liquidPos = new Vector3I(
+                Mathf.FloorToInt(GlobalPosition.X),
+                Mathf.FloorToInt(GlobalPosition.Y + 0.5f),
+                Mathf.FloorToInt(GlobalPosition.Z));
+
+            _cachedLiquidFlow = _liquidWorld.GetLiquidFlowVectorAtWorld(liquidPos);
+            _liquidFlowRefreshTimer = 0.1f;
         }
 
-        if (_liquidWorld == null)
-            return;
-
-        Vector3I liquidPos = new Vector3I(
-            Mathf.FloorToInt(GlobalPosition.X),
-            Mathf.FloorToInt(GlobalPosition.Y + 0.5f),
-            Mathf.FloorToInt(GlobalPosition.Z));
-
-        Vector3 flow = _liquidWorld.GetLiquidFlowVectorAtWorld(liquidPos);
-        if (flow.LengthSquared() > 0.001f)
-            velocity += flow * 1.25f;
+        if (_cachedLiquidFlow.LengthSquared() > 0.001f)
+            velocity += _cachedLiquidFlow * (1.25f * Mathf.Max(dt * 60f, 1f));
     }
 
 
