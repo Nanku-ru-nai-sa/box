@@ -202,7 +202,7 @@ public partial class Player : CharacterBody3D
                 objectHeight = 8f * PixelWorldSize;
                 _heldItemRoot.Position = new Vector3(
                     0f,
-                    _heldItemAnchorY - PixelWorldSize * 6f,
+                    _heldItemAnchorY - PixelWorldSize * 2f,
                     _heldItemFrontZ + PixelWorldSize * 2f);
             }
             else if (useCustomShape)
@@ -280,7 +280,7 @@ public partial class Player : CharacterBody3D
                 // arm so they are gripped at the hand instead of floating near
                 // the elbow. Standard 2px blocks keep their established offset.
                 float customShapeHandLowering = isLadder ? 11f : 4f;
-                float customShapeHandForwardOffset = isLadder ? 4f : 2f;
+                float customShapeHandForwardOffset = 2f;
                 _heldItemRoot.Position = new Vector3(
                     useCustomShape ? 0f : _heldItemRoot.Position.X,
                     _heldItemAnchorY - PixelWorldSize *
@@ -297,7 +297,7 @@ public partial class Player : CharacterBody3D
             // Keep their existing forward depth and vertical placement.
             float itemVerticalOffset = isTorch ? 2f : 4f;
             float itemForwardOffset = isTorch
-                ? (isPlantItem ? 1f : -3f)
+                ? (isPlantItem ? 1f : -2f)
                 : (isPlantItem ? 3f : -1f);
             _heldItemRoot.Position = new Vector3(
                 0f,
