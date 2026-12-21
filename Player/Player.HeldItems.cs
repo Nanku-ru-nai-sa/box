@@ -200,8 +200,8 @@ public partial class Player : CharacterBody3D
                 objectHeight = 8f * PixelWorldSize;
                 _heldItemRoot.Position = new Vector3(
                     0f,
-                    _heldItemAnchorY - PixelWorldSize * 8f,
-                    _heldItemFrontZ);
+                    _heldItemAnchorY - PixelWorldSize * 6f,
+                    _heldItemFrontZ + PixelWorldSize * 2f);
             }
             else if (useCustomShape)
             {
@@ -276,7 +276,7 @@ public partial class Player : CharacterBody3D
                 // the elbow. Standard 2px blocks keep their established offset.
                 bool isLadder = string.Equals(
                     block.BlockId, "ladder", StringComparison.OrdinalIgnoreCase);
-                float customShapeHandLowering = isLadder ? 11f : 8f;
+                float customShapeHandLowering = isLadder ? 5f : 8f;
                 _heldItemRoot.Position = new Vector3(
                     useCustomShape ? 0f : _heldItemRoot.Position.X,
                     _heldItemAnchorY - PixelWorldSize *
@@ -291,10 +291,14 @@ public partial class Player : CharacterBody3D
             // farther forward, away from the forearm/body.
             // Shift ordinary held items 1.5 pixels to the player's right.
             // Keep their existing forward depth and vertical placement.
+            float itemVerticalOffset = isTorch ? 5f : 7f;
+            float itemForwardOffset = isTorch
+                ? (isPlantItem ? 3f : -1f)
+                : (isPlantItem ? 5f : 1f);
             _heldItemRoot.Position = new Vector3(
                 0f,
-                _heldItemAnchorY - PixelWorldSize * 7f,
-                _heldItemFrontZ - PixelWorldSize * (isPlantItem ? 5f : 1f)
+                _heldItemAnchorY - PixelWorldSize * itemVerticalOffset,
+                _heldItemFrontZ - PixelWorldSize * itemForwardOffset
             );
 
             texture = isInventorySpriteItem
@@ -345,9 +349,13 @@ public partial class Player : CharacterBody3D
             // Keep the block's existing held angle. Restore only the ordinary
             // item PNG to its earlier upright, inward-facing orientation.
             RotationDegrees = isTorch
-                ? new Vector3(90f, 90f, 45f)
+                ? new Vector3(90f, 90f, 180f)
+                : isKindling
+                    ? new Vector3(-90f, 90f, 180f)
                 : isCustomShapeHeld
                     ? new Vector3(-90f, 90f, 45f)
+                : isLogBlock
+                    ? new Vector3(45f, 0f, 45f)
                 : isBlock
                     ? new Vector3(45f, 0f, 0f)
                     : isPlantItem
