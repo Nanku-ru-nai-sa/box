@@ -293,8 +293,11 @@ private float _stepTargetY = 0f;
     private float _visualUpdateTimer;
     private float _visualAccumulatedDelta;
 
-    private static float GetMobPhysicsInterval()
+    private float GetMobPhysicsInterval()
     {
+        if (IsMounted || _health <= 0f || !_hasLanded || _knockbackTimer > 0f)
+            return 0f;
+
         int count = ActiveMobCount;
         if (count > 128) return 1f / 15f;
         if (count > 64) return 1f / 20f;
@@ -2508,7 +2511,7 @@ private void RollAppearance()
             ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
 
-            MoveAndSlide();
+            MoveAndSlideForElapsedDelta(dt);
 
             return;
         }
@@ -2544,7 +2547,7 @@ private void RollAppearance()
             ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
 
-            MoveAndSlide();
+            MoveAndSlideForElapsedDelta(dt);
 
             return;
         }
@@ -2648,7 +2651,7 @@ private void RollAppearance()
         ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
 
-        MoveAndSlide();
+        MoveAndSlideForElapsedDelta(dt);
     }
 
 
