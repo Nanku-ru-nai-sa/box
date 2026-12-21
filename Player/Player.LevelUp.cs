@@ -10,7 +10,6 @@ public partial class Player : CharacterBody3D
     private BitmapFontLabel _healthChoiceText;
     private BitmapFontLabel _staminaChoiceText;
     private readonly Queue<int> _levelUpChoiceQueue = new();
-    private bool _levelUpChoiceVisible;
     private string _lastDeathPipPenalty = "No extra stat pips to lose.";
 
     private void BuildLevelUpChoiceUi()
@@ -162,7 +161,6 @@ public partial class Player : CharacterBody3D
     private void OnProgressionAllocationsReset()
     {
         _levelUpChoiceQueue.Clear();
-        _levelUpChoiceVisible = false;
         if (_levelUpChoicePanel != null)
             _levelUpChoicePanel.Visible = false;
 
@@ -197,7 +195,6 @@ public partial class Player : CharacterBody3D
         bool show = _inventoryOpen && !_skillTreeMode &&
                     _levelUpChoiceQueue.Count > 0;
         _levelUpChoicePanel.Visible = show;
-        _levelUpChoiceVisible = show;
         if (show)
             UpdateLevelChoiceLabels();
     }
