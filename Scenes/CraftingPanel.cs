@@ -286,12 +286,12 @@ public partial class CraftingPanel : Control
         _outputSlot.MouseExited += () => _itemTooltip?.HideTooltip();
         _gridView.AddChild(_outputSlot);
 
-        // Clear button — bottom-left corner of the panel, for now.
+        // Clear button — bottom-right corner of the panel.
         float clearW = 70f, clearH = 22f;
         float panelBottomLocal = 339f - 14f; // panel height minus _gridView's own top offset
         var clearBtn = new BitmapFontButton();
         clearBtn.Text              = "Clear";
-        clearBtn.Position          = new Vector2(4f, panelBottomLocal - clearH - 4f);
+        clearBtn.Position          = new Vector2(271f - clearW - 4f, panelBottomLocal - clearH - 4f);
         clearBtn.CustomMinimumSize = new Vector2(clearW, clearH);
         clearBtn.PixelScale = 2;
         clearBtn.AddThemeFontSizeOverride("font_size", 10);
