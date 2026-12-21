@@ -4090,7 +4090,7 @@ public override void _UnhandledInput(InputEvent @event)
 
                 // The builder's wand uses the block under the crosshair as
                 // its template and must take priority over normal interactions.
-                if (_selectedBlockId == "wand")
+                if (IsBuilderWandSelected())
                 {
                     _isPlacing = false;
                     TryPlaceBlock();
