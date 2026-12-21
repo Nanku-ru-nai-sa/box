@@ -4740,7 +4740,10 @@ private void RollAppearance()
         {
             _navigationPath = null;
             _navigationPathIndex = 0;
-            _navigationRetryTimer = 0f;
+
+            // Keep the existing retry timer. A moving player can change the
+            // chase destination every AI tick; clearing this timer here would
+            // let every chasing mob launch A* again on every destination update.
         }
     }
 
