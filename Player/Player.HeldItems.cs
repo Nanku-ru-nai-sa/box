@@ -171,6 +171,10 @@ public partial class Player : CharacterBody3D
         bool isInventorySpriteItem = itemId == "oak_door";
         bool isKindling = CampfireUtils.IsKindlingBlockId(
             !string.IsNullOrEmpty(item.PlacesBlockId) ? item.PlacesBlockId : itemId);
+        bool isTorch = string.Equals(itemId, "torch", StringComparison.OrdinalIgnoreCase) ||
+                       string.Equals(item.PlacesBlockId, "torch", StringComparison.OrdinalIgnoreCase);
+        bool isLogBlock = heldBlock?.IsAxisOrientedLog == true;
+        bool shrinkHeldQuarter = isKindling || isLogBlock;
         bool isBlock = heldBlock != null && !isPlantItem && !isInventorySpriteItem;
 
         Texture2D texture = null;
@@ -270,9 +274,13 @@ public partial class Player : CharacterBody3D
                 // Custom block models sit eight pixels farther down the lower
                 // arm so they are gripped at the hand instead of floating near
                 // the elbow. Standard 2px blocks keep their established offset.
+                bool isLadder = string.Equals(
+                    block.BlockId, "ladder", StringComparison.OrdinalIgnoreCase);
+                float customShapeHandLowering = isLadder ? 11f : 8f;
                 _heldItemRoot.Position = new Vector3(
                     useCustomShape ? 0f : _heldItemRoot.Position.X,
-                    _heldItemAnchorY - PixelWorldSize * (useCustomShape ? 8f : 0.5f),
+                    _heldItemAnchorY - PixelWorldSize *
+                        (useCustomShape ? customShapeHandLowering : 0.5f),
                     _heldItemFrontZ);
             }
         }
@@ -327,7 +335,7 @@ public partial class Player : CharacterBody3D
             Mesh = mesh,
             MaterialOverride = material,
             Position = new Vector3(0f, objectHeight * 0.5f, 0f),
-            Scale = Vector3.One * HeldItemScale * (usesAuthoredModel ? 0.25f : 1f),
+            Scale = Vector3.One * HeldItemScale * (shrinkHeldQuarter ? 0.25f : 1f),
             // Turn the extruded pixel-art item inward by 90 degrees so its
             // narrow side faces the camera, like a held Minecraft tool,
             // rather than presenting the broad face like food.
@@ -336,8 +344,10 @@ public partial class Player : CharacterBody3D
             // Pitch the held object 45 degrees upward/back toward the player.
             // Keep the block's existing held angle. Restore only the ordinary
             // item PNG to its earlier upright, inward-facing orientation.
-            RotationDegrees = isCustomShapeHeld
-                ? new Vector3(-90f, 90f, 45f)
+            RotationDegrees = isTorch
+                ? new Vector3(90f, 90f, 45f)
+                : isCustomShapeHeld
+                    ? new Vector3(-90f, 90f, 45f)
                 : isBlock
                     ? new Vector3(45f, 0f, 0f)
                     : isPlantItem
