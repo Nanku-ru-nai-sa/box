@@ -348,7 +348,7 @@ public partial class DebugMenu : CanvasLayer
             $"Render: {renderObjects} objects / {drawCalls} draws",
             $"Chunks: {(chunks != null ? chunks.LoadedChunkCount : 0)}",
             $"Queue: {(chunks != null ? chunks.PendingChunkCount : 0)}",
-            $"Mobs: {mobs}",
+            $"Mobs: {mobs} (simulating: {Mob.ActiveMobCount})",
             " ",
             "PLAYER",
             player != null
