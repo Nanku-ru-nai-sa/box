@@ -2005,6 +2005,7 @@ private Control GetSlotControl(int slotIndex)
                 ToggleInventory();
 
             _creativeMenuOpen = true;
+            RefreshLevelUpChoiceVisibility();
             _creativeMenu.Visible = true;
 
             _hotbarLayer.Visible = false;
@@ -2017,6 +2018,7 @@ private Control GetSlotControl(int slotIndex)
         }
 
         _creativeMenuOpen = false;
+        RefreshLevelUpChoiceVisibility();
         _creativeMenu.Visible = false;
 
         // Only close the inventory if the catalog was the thing that opened it.
