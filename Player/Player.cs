@@ -4476,6 +4476,13 @@ if (key.Keycode == Key.Escape)
         _inventoryOpen =
             !_inventoryOpen;
 
+        // Hide hover-only XP counts as their owning HUD/inventory layer
+        // changes visibility so the numbers never remain stuck on screen.
+        if (_xpHudLabel != null)
+            _xpHudLabel.Visible = false;
+        if (_inventoryXpLabel != null)
+            _inventoryXpLabel.Visible = false;
+
         if (!_inventoryOpen)
         {
             if (_skillTreeTransitionTween != null && _skillTreeTransitionTween.IsRunning())
