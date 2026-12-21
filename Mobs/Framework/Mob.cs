@@ -268,8 +268,8 @@ private float _stepTargetY = 0f;
 
     // Keep CharacterBody physics at the normal rate, but stagger expensive
     // creature decisions and procedural visuals across the crowd.
-    private const float MobAiThinkInterval = 0.15f; // about 6-7 AI decisions/sec
-    private const float MobVisualUpdateInterval = 0.05f; // 20 visual updates/sec
+    private const float MobAiThinkInterval = 0.22f; // about 4-5 AI decisions/sec
+    private const float MobVisualUpdateInterval = 0.0833f; // about 12 visual updates/sec
     private float _aiThinkTimer;
     private float _aiAccumulatedDelta;
     private float _visualUpdateTimer;
