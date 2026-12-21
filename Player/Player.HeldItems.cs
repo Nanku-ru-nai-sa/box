@@ -200,10 +200,12 @@ public partial class Player : CharacterBody3D
                 texture = BuildHeldKindlingTexture(block);
                 mesh = BuildHeldKindlingMesh();
                 objectHeight = 8f * PixelWorldSize;
+                // Match main's held kindling grip: anchor it eight pixels
+                // below the hand reference without adding forward drift.
                 _heldItemRoot.Position = new Vector3(
                     0f,
-                    _heldItemAnchorY - PixelWorldSize * 2f,
-                    _heldItemFrontZ + PixelWorldSize * 2f);
+                    _heldItemAnchorY - PixelWorldSize * 8f,
+                    _heldItemFrontZ);
             }
             else if (useCustomShape)
             {
@@ -279,8 +281,12 @@ public partial class Player : CharacterBody3D
                 // Custom block models sit eight pixels farther down the lower
                 // arm so they are gripped at the hand instead of floating near
                 // the elbow. Standard 2px blocks keep their established offset.
-                float customShapeHandLowering = isLadder ? 11f : 4f;
-                float customShapeHandForwardOffset = 2f;
+                // Legacy custom shapes keep main's eight-pixel grip offset.
+                // Newly authored models retain their specific grip correction.
+                float customShapeHandLowering = usesAuthoredModel
+                    ? (isLadder ? 11f : 4f)
+                    : 8f;
+                float customShapeHandForwardOffset = usesAuthoredModel ? 2f : 0f;
                 _heldItemRoot.Position = new Vector3(
                     useCustomShape ? 0f : _heldItemRoot.Position.X,
                     _heldItemAnchorY - PixelWorldSize *
@@ -295,10 +301,12 @@ public partial class Player : CharacterBody3D
             // farther forward, away from the forearm/body.
             // Shift ordinary held items 1.5 pixels to the player's right.
             // Keep their existing forward depth and vertical placement.
-            float itemVerticalOffset = isTorch ? 2f : 4f;
+            // Restore main's held-tool/item position. Torch keeps its
+            // dedicated correction so its newer upright hand model is preserved.
+            float itemVerticalOffset = isTorch ? 2f : 7f;
             float itemForwardOffset = isTorch
                 ? (isPlantItem ? 1f : -2f)
-                : (isPlantItem ? 3f : -1f);
+                : (isPlantItem ? 5f : 1f);
             _heldItemRoot.Position = new Vector3(
                 0f,
                 _heldItemAnchorY - PixelWorldSize * itemVerticalOffset,
