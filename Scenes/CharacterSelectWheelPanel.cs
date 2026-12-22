@@ -309,6 +309,202 @@ public partial class CharacterSelectWheelPanel : Control
         buttonRow.AddChild(_deleteButton);
     }
 
+    private void RebuildWheel()
+    {
+        foreach (Node child in _wheelRoot.GetChildren())
+        {
+            _wheelRoot.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        _wheelEntries.Clear();
+        _wheelOrbs.Clear();
+
+        int count = _characters.Count + 1; // Last position is the create-new slot.
+        const float radius = 2.85f;
+
+        for (int i = 0; i < count; i++)
+        {
+            bool isCreateSlot = i == _characters.Count;
+            float angle = Mathf.Tau * i / count;
+
+            var entry = new Node3D
+            {
+                Name = isCreateSlot ? "CreateCharacterSlot" : $"CharacterSlot{i}",
+                // Arrange the slots in a front-facing circle, like a classic
+                // platformer character select instead of a side-on carousel.
+                Position = new Vector3(Mathf.Sin(angle) * radius, Mathf.Cos(angle) * radius, 0f)
+            };
+            _wheelRoot.AddChild(entry);
+
+            var orb = new MeshInstance3D
+            {
+                Name = "CharacterSelectOrb",
+                Mesh = new SphereMesh
+                {
+                    Radius = 0.24f,
+                    Height = 0.48f,
+                    RadialSegments = 20,
+                    Rings = 12
+                },
+                MaterialOverride = MakeOrbMaterial(isCreateSlot
+                    ? new Color(0.94f, 0.33f, 0.18f)
+                    : new Color(0.045f, 0.28f, 0.92f))
+            };
+            entry.AddChild(orb);
+            _wheelOrbs.Add(orb);
+
+            var orbHighlight = new MeshInstance3D
+            {
+                Name = "OrbHighlight",
+                Position = new Vector3(-0.075f, 0.085f, 0.19f),
+                Scale = new Vector3(0.48f, 0.22f, 0.12f),
+                Mesh = new SphereMesh
+                {
+                    Radius = 0.12f,
+                    Height = 0.24f,
+                    RadialSegments = 12,
+                    Rings = 8
+                },
+                MaterialOverride = new StandardMaterial3D
+                {
+                    AlbedoColor = new Color(1f, 1f, 1f, 0.68f),
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    CullMode = BaseMaterial3D.CullModeEnum.Disabled
+                }
+            };
+            entry.AddChild(orbHighlight);
+
+            var nameTag = new Label3D
+            {
+                Text = isCreateSlot ? "NEW" : _characters[i].DisplayName.ToUpperInvariant(),
+                Position = new Vector3(0f, -0.42f, 0.08f),
+                FontSize = 20,
+                PixelSize = 0.006f,
+                OutlineSize = 5,
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                Modulate = Colors.White
+            };
+            entry.AddChild(nameTag);
+            _wheelEntries.Add(entry);
+        }
+
+        UpdateWheelOrbColors();
+        UpdateWheelTarget();
+    }
+
+    private static StandardMaterial3D MakeOrbMaterial(Color color)
+    {
+        return new StandardMaterial3D
+        {
+            AlbedoColor = color,
+            Metallic = 0.05f,
+            Roughness = 0.28f,
+            SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled
+        };
+    }
+
+    private void UpdateWheelOrbColors()
+    {
+        for (int i = 0; i < _wheelOrbs.Count; i++)
+        {
+            MeshInstance3D orb = _wheelOrbs[i];
+            if (orb == null || !GodotObject.IsInstanceValid(orb))
+                continue;
+
+            bool selected = i == _selectedIndex;
+            bool createSlot = i >= _characters.Count;
+            Color color = selected
+                ? new Color(0.96f, 0.18f, 0.12f)
+                : createSlot
+                    ? new Color(0.96f, 0.54f, 0.11f)
+                    : new Color(0.035f, 0.27f, 0.92f);
+
+            orb.MaterialOverride = MakeOrbMaterial(color);
+            orb.Scale = selected
+                ? new Vector3(1.28f, 1.28f, 1.28f)
+                : Vector3.One;
+        }
+    }
+
+    private void RebuildSelectedPreview()
+    {
+        if (_selectedPreviewRoot == null ||
+            !GodotObject.IsInstanceValid(_selectedPreviewRoot))
+            return;
+
+        foreach (Node child in _selectedPreviewRoot.GetChildren())
+        {
+            _selectedPreviewRoot.RemoveChild(child);
+            child.QueueFree();
+        }
+        _selectedPreviewModel = null;
+
+        bool createSlot = _selectedIndex >= _characters.Count;
+        string race = createSlot
+            ? "Human"
+            : (string.IsNullOrWhiteSpace(_characters[_selectedIndex].Race)
+                ? "Human"
+                : _characters[_selectedIndex].Race);
+        int skin = createSlot ? 0 : _characters[_selectedIndex].Skin;
+
+        PackedScene previewScene = PlayerModelAppearance.LoadModelForRace(race);
+        if (previewScene == null)
+            return;
+
+        Node3D model = previewScene.Instantiate<Node3D>();
+        PlayerModelAppearance.ApplySkin(model, race, skin);
+        PlayerModelAppearance.ApplyMatte(model);
+
+        Node3D bones = model.FindChild("bones", true, false) as Node3D;
+        if (bones != null)
+            bones.Visible = false;
+
+        model.Position = new Vector3(0f, -0.92f, 0.28f);
+        model.Rotation = new Vector3(0f, Mathf.Pi, 0f);
+        model.Scale = new Vector3(1.22f, 1.22f, 1.22f);
+        _selectedPreviewRoot.AddChild(model);
+        _selectedPreviewModel = model;
+
+        Node3D playerParts = model.FindChild("player", true, false) as Node3D;
+        Node3D headNode = playerParts?.FindChild("head", true, false) as Node3D;
+        if (playerParts != null && headNode != null)
+        {
+            Vector3 headCenter = headNode is MeshInstance3D headMesh && headMesh.Mesh != null
+                ? headMesh.GetAabb().GetCenter()
+                : Vector3.Zero;
+            float neckY = headNode is MeshInstance3D headMeshForPivot && headMeshForPivot.Mesh != null
+                ? headMeshForPivot.GetAabb().Position.Y
+                : headCenter.Y;
+            Vector3 pivotInModel = model.ToLocal(headNode.ToGlobal(
+                new Vector3(headCenter.X, neckY, headCenter.Z)));
+
+            Node3D headPivot = new Node3D { Name = "WheelPreviewHeadPivot" };
+            model.AddChild(headPivot);
+            headPivot.Position = pivotInModel;
+
+            PlayerModelAppearance.AttachRaceEarsToHeadPivot(
+                playerParts, headNode, headPivot);
+
+            foreach (string partName in new[]
+            {
+                "head", "left eye", "left pupil", "right eye", "right pupil"
+            })
+            {
+                Node3D facePart = playerParts.FindChild(partName, true, false) as Node3D;
+                if (facePart != null && GodotObject.IsInstanceValid(facePart))
+                {
+                    facePart.Owner = null;
+                    facePart.Reparent(headPivot, true);
+                }
+            }
+        }
+
+        if (createSlot)
+            ApplySilhouette(model);
+    }
+
     private void AddSkyCloud(Vector2 position, Vector2 size)
     {
         var cloud = new Control
