@@ -4914,7 +4914,7 @@ if (key.Keycode == Key.Escape)
             new LineEdit();
 
         _chatInput.PlaceholderText =
-            "Type a command... (e.g. /gamemode creative)";
+            "Type a command... (e.g. /skin 1)";
 
         _chatInput.AnchorLeft = 0f;
         _chatInput.AnchorRight = 0.6f;
