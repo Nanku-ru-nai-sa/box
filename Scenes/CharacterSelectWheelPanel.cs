@@ -32,12 +32,12 @@ public partial class CharacterSelectWheelPanel : Control
     // The label locations follow the six blue orbs in the original selector.
     private static readonly Vector2[] OrbitLabelAnchors =
     {
-        new Vector2(0.495f, 0.285f),
-        new Vector2(0.665f, 0.165f),
-        new Vector2(0.835f, 0.285f),
-        new Vector2(0.835f, 0.590f),
-        new Vector2(0.665f, 0.690f),
-        new Vector2(0.495f, 0.590f)
+        new Vector2(0.475f, 0.285f),
+        new Vector2(0.645f, 0.145f),
+        new Vector2(0.815f, 0.285f),
+        new Vector2(0.815f, 0.605f),
+        new Vector2(0.645f, 0.755f),
+        new Vector2(0.475f, 0.605f)
     };
 
     // Circular order around the mini CMY/RGB name-color wheel.
@@ -923,8 +923,8 @@ public partial class CharacterSelectWheelPanel : Control
         if (createSlot)
         {
             _selectedName.Text = "NEW CHARACTER";
-            _selectedName.FontColor = Colors.White;
-            _selectedDetails.Text = "CREATE A NEW ADVENTURER";
+            _selectedName.FontColor = CharacterNamePalette.GetColor("Blue");
+            _selectedDetails.Text = "";
             _selectButton.Text = "CREATE / SELECT";
             _deleteButton.Disabled = true;
             SetColorWheelDisabled(true);
@@ -941,7 +941,7 @@ public partial class CharacterSelectWheelPanel : Control
             _selectedName.Text = character.DisplayName.ToUpperInvariant();
             _selectedName.FontColor = nameColor;
             string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
-            _selectedDetails.Text = $"{raceDisplay.ToUpper()}    /    {characterClass.ToUpper()}";
+            _selectedDetails.Text = "";
             _selectButton.Text = "PLAY / SELECT";
             _deleteButton.Disabled = false;
             SetColorWheelDisabled(false);
