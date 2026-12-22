@@ -831,6 +831,7 @@ public partial class MainMenu : Control
                 SaveManager.Instance.ActiveCharacterId))
         {
             _activeCharacterName.Text = "No Character";
+            _activeCharacterName.FontColor = Colors.White;
             if (_activeCharacterDetails != null)
                 _activeCharacterDetails.Text = "";
 
@@ -845,6 +846,7 @@ public partial class MainMenu : Control
         if (meta == null)
         {
             _activeCharacterName.Text = "No Character";
+            _activeCharacterName.FontColor = Colors.White;
             if (_activeCharacterDetails != null)
                 _activeCharacterDetails.Text = "";
             RebuildActiveCharacterPreviewModel();
@@ -852,6 +854,7 @@ public partial class MainMenu : Control
         }
 
         _activeCharacterName.Text = meta.DisplayName;
+        _activeCharacterName.FontColor = CharacterNamePalette.GetColor(meta.NameColor);
         if (_activeCharacterDetails != null)
         {
             string race = string.IsNullOrWhiteSpace(meta.Race) ? "Human" : meta.Race;
@@ -859,9 +862,8 @@ public partial class MainMenu : Control
             if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
                 characterClass = "Ranger";
             string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
-            int selectedSkin = PlayerModelAppearance.GetAvailableSkinOrDefault(race, meta.Skin);
             _activeCharacterDetails.Text =
-                $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}  /  SKIN {selectedSkin}";
+                $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}";
         }
 
         RebuildActiveCharacterPreviewModel();
