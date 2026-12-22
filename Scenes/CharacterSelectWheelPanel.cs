@@ -998,7 +998,7 @@ public partial class CharacterSelectWheelPanel : Control
         _dragMotionStrength = 0f;
         _dragMotionTimer = 0f;
 
-        bool createSlot = _selectedIndex >= _characters.Count;
+        bool createSlot = _characters.Count == 0;
         string race = createSlot
             ? "Human"
             : (string.IsNullOrWhiteSpace(_characters[_selectedIndex].Race)
@@ -1425,8 +1425,12 @@ public partial class CharacterSelectWheelPanel : Control
 
     private void UpdateSelection(bool refreshOrbitLabels = true)
     {
-        _selectedIndex = Mathf.Clamp(_selectedIndex, 0, _characters.Count);
-        bool createSlot = _selectedIndex >= _characters.Count;
+        _selectedIndex = _characters.Count == 0
+            ? 0
+            : Mathf.Clamp(_selectedIndex, 0, _characters.Count - 1);
+        bool createSlot = _characters.Count == 0;
+        if (_newCharacterButton != null)
+            _newCharacterButton.Visible = _characters.Count > 0;
         RebuildSelectedPreview();
         if (refreshOrbitLabels)
             UpdateOrbitLabels();
@@ -1553,9 +1557,9 @@ public partial class CharacterSelectWheelPanel : Control
 
     private void ConfirmSelection()
     {
-        if (_selectedIndex >= _characters.Count)
+        if (_characters.Count == 0)
             NewCharacterRequested?.Invoke();
-        else
+        else if (_selectedIndex >= 0 && _selectedIndex < _characters.Count)
             CharacterPicked?.Invoke(_characters[_selectedIndex]);
     }
 
