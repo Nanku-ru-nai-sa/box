@@ -81,6 +81,10 @@ public partial class MainMenu : Control
     private CycleSelector _raceSelector = new CycleSelector();
     private CycleSelector _classSelector = new CycleSelector();
     private CycleSelector _skinSelector = new CycleSelector();
+    private static readonly int[] NameColorWheelOrder = { 3, 2, 4, 0, 5, 1 };
+    private readonly List<Button> _newCharacterNameColorSwatches = new();
+    private BitmapFontLabel _newCharacterNameColorLabel;
+    private string _newCharacterNameColor = "Blue";
 
     public override void _Ready()
     {
@@ -1415,6 +1419,7 @@ public partial class MainMenu : Control
         );
 
         vbox.AddChild(grid);
+        vbox.AddChild(BuildNewCharacterNameColorPicker());
 
         var identityNote = new BitmapFontLabel
         {
@@ -1461,6 +1466,142 @@ public partial class MainMenu : Control
         return vbox;
     }
 
+    private Control BuildNewCharacterNameColorPicker()
+    {
+        var picker = new Control
+        {
+            CustomMinimumSize = new Vector2(220f, 142f),
+            SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+
+        var title = new BitmapFontLabel
+        {
+            Text = "NAME COLOR",
+            AnchorLeft = 0f,
+            AnchorRight = 1f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetTop = 0f,
+            OffsetBottom = 18f,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        title.AddThemeFontSizeOverride("font_size", 11);
+        title.AddThemeColorOverride("font_color", new Color(0.88f, 0.92f, 0.98f));
+        picker.AddChild(title);
+
+        var wheel = new Control
+        {
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = -64f,
+            OffsetRight = 64f,
+            OffsetTop = 14f,
+            OffsetBottom = 118f,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        picker.AddChild(wheel);
+
+        const float center = 52f;
+        const float radius = 39f;
+        for (int wheelPosition = 0; wheelPosition < NameColorWheelOrder.Length; wheelPosition++)
+        {
+            int colorIndex = NameColorWheelOrder[wheelPosition];
+            float angle = -Mathf.Pi * 0.5f + Mathf.Tau * wheelPosition / NameColorWheelOrder.Length;
+            Vector2 offset = new Vector2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
+
+            var swatch = new Button
+            {
+                Position = new Vector2(center + offset.X - 12f, center + offset.Y - 12f),
+                Size = new Vector2(24f, 24f),
+                CustomMinimumSize = new Vector2(24f, 24f),
+                TooltipText = CharacterNamePalette.GetName(colorIndex),
+                FocusMode = Control.FocusModeEnum.None
+            };
+            bool selected = CharacterNamePalette.GetName(colorIndex) == _newCharacterNameColor;
+            swatch.AddThemeStyleboxOverride("normal", MakeNameColorSwatchStyle(
+                CharacterNamePalette.GetColor(colorIndex),
+                selected ? Colors.White : new Color(0.02f, 0.04f, 0.08f),
+                selected ? 4 : 2));
+            swatch.AddThemeStyleboxOverride("hover", MakeNameColorSwatchStyle(
+                CharacterNamePalette.GetColor(colorIndex).Lightened(0.16f), Colors.White, 3));
+            swatch.AddThemeStyleboxOverride("pressed", MakeNameColorSwatchStyle(
+                CharacterNamePalette.GetColor(colorIndex).Darkened(0.12f), Colors.White, 3));
+            swatch.Pressed += () => SetNewCharacterNameColor(CharacterNamePalette.GetName(colorIndex));
+            wheel.AddChild(swatch);
+            _newCharacterNameColorSwatches.Add(swatch);
+        }
+
+        _newCharacterNameColorLabel = new BitmapFontLabel
+        {
+            AnchorLeft = 0f,
+            AnchorRight = 1f,
+            AnchorTop = 1f,
+            AnchorBottom = 1f,
+            OffsetTop = -22f,
+            OffsetBottom = -2f,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _newCharacterNameColorLabel.AddThemeFontSizeOverride("font_size", 10);
+        picker.AddChild(_newCharacterNameColorLabel);
+        SetNewCharacterNameColor(_newCharacterNameColor);
+
+        return picker;
+    }
+
+    private void SetNewCharacterNameColor(string colorName)
+    {
+        if (!CharacterNamePalette.TryGetName(colorName, out string normalizedColor))
+            normalizedColor = "Blue";
+
+        _newCharacterNameColor = normalizedColor;
+        Color selectedColor = CharacterNamePalette.GetColor(normalizedColor);
+
+        if (_newCharacterNameColorLabel != null)
+        {
+            _newCharacterNameColorLabel.Text = normalizedColor.ToUpperInvariant();
+            _newCharacterNameColorLabel.FontColor = selectedColor;
+        }
+
+        for (int i = 0; i < _newCharacterNameColorSwatches.Count; i++)
+        {
+            int colorIndex = NameColorWheelOrder[i];
+            bool selected = CharacterNamePalette.GetName(colorIndex) == normalizedColor;
+            _newCharacterNameColorSwatches[i].AddThemeStyleboxOverride("normal",
+                MakeNameColorSwatchStyle(
+                    CharacterNamePalette.GetColor(colorIndex),
+                    selected ? Colors.White : new Color(0.02f, 0.04f, 0.08f),
+                    selected ? 4 : 2));
+        }
+    }
+
+    private static StyleBoxFlat MakeNameColorSwatchStyle(Color fill, Color border, int borderWidth)
+    {
+        return new StyleBoxFlat
+        {
+            BgColor = fill,
+            BorderColor = border,
+            BorderWidthTop = borderWidth,
+            BorderWidthBottom = borderWidth,
+            BorderWidthLeft = borderWidth,
+            BorderWidthRight = borderWidth,
+            CornerRadiusTopLeft = 16,
+            CornerRadiusTopRight = 16,
+            CornerRadiusBottomLeft = 16,
+            CornerRadiusBottomRight = 16,
+            ContentMarginLeft = 0f,
+            ContentMarginRight = 0f,
+            ContentMarginTop = 0f,
+            ContentMarginBottom = 0f
+        };
+    }
+
     private void OnNewCharacterPressed()
     {
         SetBitmapFontInputText(_characterNameEdit, "");
@@ -1469,6 +1610,7 @@ public partial class MainMenu : Control
         _raceSelector.Reset();
         _classSelector.Reset();
         RefreshSkinOptionsForSelectedRace();
+        SetNewCharacterNameColor("Blue");
 
         _characterSelectPanel.Visible = false;
         _newCharacterOptionsPanel.Visible = true;
@@ -1524,7 +1666,8 @@ public partial class MainMenu : Control
                 _charDifficultySelector.CurrentValue,
                 selectedRace,
                 _classSelector.CurrentValue,
-                selectedSkin
+                selectedSkin,
+                _newCharacterNameColor
             );
 
         SaveManager.Instance.SetActiveCharacter(
