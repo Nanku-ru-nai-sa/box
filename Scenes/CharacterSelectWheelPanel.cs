@@ -669,7 +669,7 @@ public partial class CharacterSelectWheelPanel : Control
             bool createOrb = i == characterCount;
             Vector3 position = GetOrbitPosition(i, orbitCount);
             var orb = CreateOrb(createOrb ? "NewCharacterOrb" : $"CharacterOrb{i}",
-                new Color(0.015f, 0.17f, 0.95f), 0.47f);
+                new Color(0.015f, 0.17f, 0.95f), 0.36f);
             orb.Position = position;
             _orbitOrbRoot.AddChild(orb);
             _orbitOrbs.Add(orb);
@@ -787,15 +787,15 @@ public partial class CharacterSelectWheelPanel : Control
         {
             AnchorLeft = 0f,
             AnchorRight = 1f,
-            AnchorTop = 0f,
-            AnchorBottom = 0.34f,
-            OffsetLeft = 8f,
-            OffsetRight = -8f,
+            AnchorTop = 0.04f,
+            AnchorBottom = 0.40f,
+            OffsetLeft = 18f,
+            OffsetRight = -18f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _selectedName.AddThemeFontSizeOverride("font_size", 28);
+        _selectedName.AddThemeFontSizeOverride("font_size", 24);
         _selectedName.FontColor = Colors.Black;
         _namePlate.AddChild(_selectedName);
 
@@ -803,15 +803,16 @@ public partial class CharacterSelectWheelPanel : Control
         {
             AnchorLeft = 0f,
             AnchorRight = 1f,
-            AnchorTop = 0.30f,
-            AnchorBottom = 0.42f,
-            OffsetLeft = 8f,
-            OffsetRight = -8f,
+            AnchorTop = 0.04f,
+            AnchorBottom = 0.40f,
+            OffsetLeft = 18f,
+            OffsetRight = -18f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore
+            MouseFilter = MouseFilterEnum.Ignore,
+            Visible = false
         };
-        _selectedDetails.AddThemeFontSizeOverride("font_size", 16);
+        _selectedDetails.AddThemeFontSizeOverride("font_size", 24);
         _selectedDetails.FontColor = Colors.Black;
         _namePlate.AddChild(_selectedDetails);
 
@@ -1497,11 +1498,13 @@ public partial class CharacterSelectWheelPanel : Control
             if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
                 characterClass = "Ranger";
 
-            _selectedName.Text = character.DisplayName ?? "CHARACTER";
+            string displayName = string.IsNullOrWhiteSpace(character.DisplayName)
+                ? "CHARACTER"
+                : character.DisplayName.Trim();
+            _selectedName.Text = $"{displayName} THE {characterClass.ToUpperInvariant()}";
             _selectedName.FontColor = Colors.Black;
-            _selectedDetails.Text = $"CLASS: {characterClass.ToUpperInvariant()}";
-            _selectedDetails.FontColor = Colors.Black;
-            _selectedDetails.Visible = true;
+            _selectedDetails.Text = "";
+            _selectedDetails.Visible = false;
             RefreshCompletionDisplay(character.ProgressionPercent);
             _selectButton.Text = "PLAY / SELECT";
             _selectButton.CustomMinimumSize = new Vector2(210f, 30f);
