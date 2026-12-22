@@ -127,6 +127,19 @@ public partial class Player : CharacterBody3D
                 else if (facing == "east") { x = 0f; z = 0f; }
                 else { x = 1f - thickness; z = 0f; }
             }
+            else if (block.BlockId == "ladder")
+            {
+                // Match the actual one-pixel panel position after the same
+                // quarter-turn used by the custom-model renderer.
+                const float thickness = 1f / 16f;
+                switch (block.Rotation % 4)
+                {
+                    case 0: width = 1f; depth = thickness; x = 0f; z = 1f - thickness; break;
+                    case 1: width = thickness; depth = 1f; x = 0f; z = 0f; break;
+                    case 2: width = 1f; depth = thickness; x = 0f; z = 0f; break;
+                    default: width = thickness; depth = 1f; x = 1f - thickness; z = 0f; break;
+                }
+            }
 
             min = new Vector3(x, y, z);
             max = min + new Vector3(width, height, depth);
@@ -1375,14 +1388,25 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         Vector3 local = hit - chunk.GlobalPosition;
         Vector3I cell = new(Mathf.FloorToInt(local.X), Mathf.FloorToInt(local.Y), Mathf.FloorToInt(local.Z));
         BlockState target = chunk.GetBlock(cell.X, cell.Y, cell.Z);
-        if (target.BlockId != "grass_block" && target.BlockId != "dirt") return false;
-
-        ChunkManager manager = ChunkManager.Instance;
-        if (manager == null) return false;
         Vector3I world = new(
             chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
             chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
             chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+        ChunkManager manager = ChunkManager.Instance;
+        if (manager == null) return false;
+
+        // A shovel right-click on a burning wood pile puts the flames out.
+        if (CampfireUtils.IsKindling(target) && CampfireUtils.IsLit(target))
+        {
+            CampfireUtils.SetLit(ref target, false);
+            manager.SetBlockAtWorld(world, target);
+            manager.SaveCampfireBlockState(world);
+            DamageHeldToolDurability(1);
+            ShowFeedback("Campfire extinguished");
+            return true;
+        }
+
+        if (target.BlockId != "grass_block" && target.BlockId != "dirt") return false;
         manager.SetBlockAtWorld(world, new BlockState("path"));
         DamageHeldToolDurability();
         return true;
@@ -1524,9 +1548,10 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
             CampfireUtils.SetLit(ref target, true);
             manager.SetBlockAtWorld(world, target);
+            bool respawnSaved = manager.SaveCampfireRespawn(world);
             if (GameModeManager.Instance?.IsCreate != true)
                 DamageHeldToolDurability(1);
-            ShowFeedback("Campfire lit!");
+            ShowFeedback(respawnSaved ? "Campfire lit! Respawn set" : "Campfire lit!");
             return true;
         }
 
@@ -1664,6 +1689,37 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
     // =========================================================================
     // BUILDER'S WAND
     // =========================================================================
+
+    private void DamageEarthStaffDurability()
+    {
+        if (_inventory?.Slots == null)
+            return;
+
+        int slotIndex = MainInvSize + _selectedSlot;
+        if (slotIndex < 0 || slotIndex >= _inventory.Slots.Length)
+            return;
+
+        InventorySlot slot = _inventory.Slots[slotIndex];
+        if (slot == null || slot.IsEmpty || slot.ItemId != "earth_staff")
+            return;
+
+        // Older saves may already contain an Earth Staff from before it
+        // gained durability. Treat that legacy zero as a fresh full staff.
+        if (slot.CurrentDurability <= 0)
+            slot.CurrentDurability =
+                ItemRegistry.Instance?.GetItem("earth_staff")?.MaxDurability ?? 200;
+
+        DamageHeldToolDurability(1);
+    }
+
+    private bool IsBuilderWandSelected()
+    {
+        if (_selectedBlockId == "wand" || _selectedBlockId == "earth_staff")
+            return true;
+
+        string toolType = ItemRegistry.Instance?.GetItem(_selectedBlockId)?.ToolType ?? "";
+        return string.Equals(toolType, "Wand", StringComparison.OrdinalIgnoreCase);
+    }
 
     // Extends the clicked block's connected face by one layer. The source
     // blocks are sampled in the plane of the clicked face, and each matching
@@ -1831,11 +1887,16 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
             chunkManager.SetBlockAtWorld(placement.Position, placement.State);
             _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
             placedCount++;
         }
 
         if (consumeBlocks && placedCount > 0)
+        {
             _inventory.RemoveItem(clickedState.BlockId, placedCount);
+            if (_selectedBlockId == "earth_staff")
+                DamageEarthStaffDurability();
+        }
 
         if (placedCount > 0)
         {
@@ -1868,7 +1929,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
     private void TryPlaceBlock()
     {
-        if (_selectedBlockId == "wand")
+        if (IsBuilderWandSelected())
         {
             UseBuildersWand();
             return;
@@ -1957,6 +2018,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 CropManager.Instance.TryPlant(_selectedBlockId, hitBlockPosition))
             {
                 _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
                 if (consume)
                     _inventory.RemoveItem(_selectedBlockId, 1);
             }
@@ -1987,6 +2049,63 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
         if (center.DistanceTo(GlobalPosition) < 0.9f)
             return;
+
+        // Ladders attach to the side of a supporting block. Rotation stores
+        // the outward direction from the support toward the ladder/player:
+        // 0 = north (-Z), 1 = east (+X), 2 = south (+Z), 3 = west (-X).
+        if (placementBlockId == "ladder")
+        {
+            Vector3I faceNormal = GetWandFaceNormal(_rayCast.GetCollisionNormal());
+            if (faceNormal.Y != 0 || faceNormal == Vector3I.Zero)
+            {
+                ShowFeedback("Ladders must be placed on a wall");
+                return;
+            }
+
+            BlockState supportState = cm.GetBlockAtWorld(hitBlockPosition);
+            BlockResource supportResource = BlockRegistry.Instance?.GetBlock(supportState.BlockId);
+            if (supportState.IsAir() || supportResource == null ||
+                !supportResource.IsSolid || supportResource.IsLiquid)
+            {
+                ShowFeedback("Ladders need a solid supporting block");
+                return;
+            }
+
+            Vector3I ladderPosition = hitBlockPosition + faceNormal;
+            if (!cm.GetBlockAtWorld(ladderPosition).IsAir())
+            {
+                ShowFeedback("That space is occupied");
+                return;
+            }
+
+            Vector3 ladderCenter = new(
+                ladderPosition.X + 0.5f,
+                ladderPosition.Y + 0.5f,
+                ladderPosition.Z + 0.5f);
+            if (ladderCenter.DistanceTo(GlobalPosition) < 0.9f)
+                return;
+
+            // The model's thin panel occupies the face toward its support.
+            // This rotation leaves its broad climbing surface facing the player.
+            byte ladderRotation =
+                faceNormal.Z < 0 ? (byte)0 :
+                faceNormal.X > 0 ? (byte)1 :
+                faceNormal.Z > 0 ? (byte)2 : (byte)3;
+
+            cm.SetBlockAtWorld(ladderPosition, new BlockState
+            {
+                BlockId = "ladder",
+                BitMask = 0xFF,
+                Rotation = ladderRotation,
+                Features = Array.Empty<string>()
+            });
+
+            _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
+            if (consume)
+                _inventory.RemoveItem(_selectedBlockId, 1);
+            return;
+        }
 
         // A barricade uses the same two-cell, thin-panel placement as a door.
         // Its plank count is saved on both halves so damage persists.
@@ -2042,6 +2161,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                     barricadeRotation, facing, BarricadeUtils.MaxPlanks, true));
 
             _worldStats?.RecordBlockPlaced();
+            _worldStats?.RecordBlockPlaced();
+            GrantExperience(2);
             if (consume)
                 _inventory.RemoveItem(_selectedBlockId, 1);
             return;
@@ -2149,6 +2270,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             cm.SetBlockAtWorld(doorBottom, lowerDoor);
             cm.SetBlockAtWorld(doorTop, upperDoor);
             _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
             if (consume)
                 _inventory.RemoveItem(_selectedBlockId, 1);
             return;
@@ -2215,7 +2337,10 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 placementRotation = 2; // Z axis
         }
         else if (CampfireUtils.IsKindlingBlockId(placementBlockId) ||
-                 (placedResource != null && placedResource.TextureFront != null))
+                 (placedResource != null &&
+                  (placedResource.TextureFront != null ||
+                   (placedResource.CanRotate &&
+                    !string.IsNullOrWhiteSpace(placedResource.CustomModelPath)))))
         {
             Vector3 towardPlayer = GlobalTransform.Basis.Z;
             if (Mathf.Abs(towardPlayer.X) > Mathf.Abs(towardPlayer.Z))
@@ -2297,6 +2422,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         }
 
         _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
 
         if (consume)
             _inventory.RemoveItem(_selectedBlockId, 1);

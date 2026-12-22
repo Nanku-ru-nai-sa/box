@@ -40,14 +40,14 @@ public partial class BAPointsPanel : Panel
 
         DisplayOption = new CheckBox
         {
-            Position = new Vector2(230f, 18f),
-            CustomMinimumSize = new Vector2(15f, 15f),
-            Size = new Vector2(15f, 15f),
+            Position = new Vector2(226f, 11f),
+            CustomMinimumSize = new Vector2(23f, 23f),
+            Size = new Vector2(23f, 23f),
             TooltipText = "BA Points display option (function coming later)",
             MouseFilter = Control.MouseFilterEnum.Stop
         };
-        UiAtlasTextures.ApplyCheckBox(DisplayOption, 3);
-        DisplayOption.AddThemeConstantOverride("icon_max_width", 15);
+        UiAtlasTextures.ApplyCheckBox(DisplayOption, 4);
+        DisplayOption.AddThemeConstantOverride("icon_max_width", 20);
         AddChild(DisplayOption);
     }
 

@@ -15,6 +15,7 @@ private bool _deathHandled = false;
 private bool _deathScreenOpen = false;
 private BitmapFontLabel _deathCauseLabel;
 private BitmapFontLabel _deathLocationLabel;
+private BitmapFontLabel _deathPenaltyLabel;
 
 // -------------------------------------------------------------------------
 // INITIALIZE
@@ -48,6 +49,7 @@ if (_campfirePromptLabel != null)
     _campfirePromptLabel.Visible = false;
 
 _deathHandled = true;
+ApplyDeathPipPenalty();
 
 // Remember exactly where the player died.
 _deathPosition = GlobalPosition;
@@ -213,6 +215,14 @@ _deathCauseLabel.HorizontalAlignment = HorizontalAlignment.Center;
 _deathCauseLabel.AddThemeFontSizeOverride("font_size", 17);
 center.AddChild(_deathCauseLabel);
 
+_deathPenaltyLabel = new BitmapFontLabel();
+_deathPenaltyLabel.Name = "DeathPenalty";
+_deathPenaltyLabel.Text = "No extra stat pips to lose.";
+_deathPenaltyLabel.HorizontalAlignment = HorizontalAlignment.Center;
+_deathPenaltyLabel.AddThemeFontSizeOverride("font_size", 12);
+_deathPenaltyLabel.AddThemeColorOverride("font_color", new Color(0.82f, 0.86f, 0.72f));
+center.AddChild(_deathPenaltyLabel);
+
 // Death location.
 _deathLocationLabel = new BitmapFontLabel();
 
@@ -273,6 +283,9 @@ if (_deathCauseLabel != null)
         ? _lastDamageCause
         : $"Cause of Death: {_lastDamageCause}";
 }
+
+if (_deathPenaltyLabel != null)
+    _deathPenaltyLabel.Text = _lastDeathPipPenalty;
 
 if (_deathLocationLabel != null)
 {

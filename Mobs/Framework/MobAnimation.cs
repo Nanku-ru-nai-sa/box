@@ -915,32 +915,32 @@ public class MobAnimation
         Node3D skull = FindBonePart("skull");
         Node3D ribs = FindBonePart("ribs");
 
-        // Each arm, hand, leg and foot has its own independent 20% removal roll.
-        // Losing an upper limb also removes the smaller part attached below it.
-        bool loseLeftArm = rng.Randf() < 0.20f;
-        bool loseRightArm = rng.Randf() < 0.20f;
-        bool loseLeftHand = !loseLeftArm && rng.Randf() < 0.20f;
-        bool loseRightHand = !loseRightArm && rng.Randf() < 0.20f;
-        bool loseLeftLeg = rng.Randf() < 0.20f;
-        bool loseRightLeg = rng.Randf() < 0.20f;
+        // Roll each flesh section independently. The hand/foot flesh can
+        // remain attached even when the larger arm/leg section is missing.
+        bool loseLeftHand = rng.Randf() < 0.20f;
+        bool loseRightHand = rng.Randf() < 0.20f;
         bool loseLeftFoot = rng.Randf() < 0.20f;
         bool loseRightFoot = rng.Randf() < 0.20f;
 
-        // The terminal foot bones are eligible only when their matching foot
-        // flesh is missing. Each has the agreed 12% removal roll.
-        bool leftFootBoneMissing = loseLeftFoot && rng.Randf() < 0.12f;
-        bool rightFootBoneMissing = loseRightFoot && rng.Randf() < 0.12f;
+        // Terminal hand/foot bones are separate rolls from the flesh. Their
+        // absence is the required gate for removing the parent arm/leg flesh;
+        // the hand/foot flesh itself does NOT have to be missing first.
+        bool leftHandBoneMissing = rng.Randf() < 0.10f;
+        bool rightHandBoneMissing = rng.Randf() < 0.10f;
+        bool leftFootBoneMissing = rng.Randf() < 0.12f;
+        bool rightFootBoneMissing = rng.Randf() < 0.12f;
 
-        // Bone loss follows the chain outward from the torso. Terminal hand
-        // and foot bones can be lost when their matching flesh is gone; the
-        // arm and leg bones can only roll after the corresponding terminal
-        // bone is already missing.
-        bool leftHandBoneMissing = (loseLeftArm || loseLeftHand) && rng.Randf() < 0.10f;
-        bool rightHandBoneMissing = (loseRightArm || loseRightHand) && rng.Randf() < 0.10f;
-        bool leftArmBoneMissing = loseLeftArm && leftHandBoneMissing && rng.Randf() < 0.10f;
-        bool rightArmBoneMissing = loseRightArm && rightHandBoneMissing && rng.Randf() < 0.10f;
-        bool leftLegBoneMissing = loseLeftLeg && leftFootBoneMissing && rng.Randf() < 0.10f;
-        bool rightLegBoneMissing = loseRightLeg && rightFootBoneMissing && rng.Randf() < 0.10f;
+        // Upper arms and legs may only vanish after their own terminal bone
+        // has vanished. Child flesh rolls remain independent, so a hand or
+        // lower leg can still be present at the end of a missing upper section.
+        bool loseLeftArm = leftHandBoneMissing && rng.Randf() < 0.20f;
+        bool loseRightArm = rightHandBoneMissing && rng.Randf() < 0.20f;
+        bool loseLeftLeg = leftFootBoneMissing && rng.Randf() < 0.20f;
+        bool loseRightLeg = rightFootBoneMissing && rng.Randf() < 0.20f;
+        bool leftArmBoneMissing = loseLeftArm && rng.Randf() < 0.10f;
+        bool rightArmBoneMissing = loseRightArm && rng.Randf() < 0.10f;
+        bool leftLegBoneMissing = loseLeftLeg && rng.Randf() < 0.10f;
+        bool rightLegBoneMissing = loseRightLeg && rng.Randf() < 0.10f;
 
         IsRunner = leftArmBoneMissing && rightArmBoneMissing;
         IsDwarf = leftFootBoneMissing && rightFootBoneMissing &&
@@ -956,28 +956,28 @@ public class MobAnimation
 
         SetVisible(leftUpper, !loseLeftArm);
         SetVisible(rightUpper, !loseRightArm);
-        SetVisible(leftHand, !loseLeftArm && !loseLeftHand);
-        SetVisible(rightHand, !loseRightArm && !loseRightHand);
+        SetVisible(leftHand, !loseLeftHand);
+        SetVisible(rightHand, !loseRightHand);
         foreach (Node3D thigh in leftThighMeshes)
             SetVisible(thigh, !loseLeftLeg);
         foreach (Node3D thigh in rightThighMeshes)
             SetVisible(thigh, !loseRightLeg);
-        SetVisible(leftLowerLeg, !loseLeftLeg && !loseLeftFoot);
-        SetVisible(rightLowerLeg, !loseRightLeg && !loseRightFoot);
+        SetVisible(leftLowerLeg, !loseLeftFoot);
+        SetVisible(rightLowerLeg, !loseRightFoot);
 
         // Bones are exposed only where matching flesh is absent. The terminal
         // foot-bone rolls were made above at 12%, so crawler detection and the
         // visible skeleton use the exact same result.
-        bool leftHandBoneVisible = (loseLeftArm || loseLeftHand) && !leftHandBoneMissing;
-        bool rightHandBoneVisible = (loseRightArm || loseRightHand) && !rightHandBoneMissing;
-        bool leftLowerLegBoneVisible = loseLeftFoot && !leftFootBoneMissing;
-        bool rightLowerLegBoneVisible = loseRightFoot && !rightFootBoneMissing;
-        SetVisible(leftArmBone, loseLeftArm && leftHandBoneMissing && !leftArmBoneMissing);
-        SetVisible(rightArmBone, loseRightArm && rightHandBoneMissing && !rightArmBoneMissing);
+        bool leftHandBoneVisible = !loseLeftArm && loseLeftHand && !leftHandBoneMissing;
+        bool rightHandBoneVisible = !loseRightArm && loseRightHand && !rightHandBoneMissing;
+        bool leftLowerLegBoneVisible = !loseLeftLeg && loseLeftFoot && !leftFootBoneMissing;
+        bool rightLowerLegBoneVisible = !loseRightLeg && loseRightFoot && !rightFootBoneMissing;
+        SetVisible(leftArmBone, loseLeftArm && !leftArmBoneMissing);
+        SetVisible(rightArmBone, loseRightArm && !rightArmBoneMissing);
         SetVisible(leftHandBone, leftHandBoneVisible);
         SetVisible(rightHandBone, rightHandBoneVisible);
-        SetVisible(leftLegBone, loseLeftLeg && leftFootBoneMissing && !leftLegBoneMissing);
-        SetVisible(rightLegBone, loseRightLeg && rightFootBoneMissing && !rightLegBoneMissing);
+        SetVisible(leftLegBone, loseLeftLeg && !leftLegBoneMissing);
+        SetVisible(rightLegBone, loseRightLeg && !rightLegBoneMissing);
         SetVisible(leftLowerLegBone, leftLowerLegBoneVisible);
         SetVisible(rightLowerLegBone, rightLowerLegBoneVisible);
 

@@ -187,9 +187,12 @@ public partial class DebugMenu : CanvasLayer
         _pauseTimeButton = CreateTestButton("Pause Time", OnPauseTimePressed);
         CreateTestButton("Advance One Day  [F7]", AdvanceDay);
         CreateTestButton("Advance One Hour  [F10]", AdvanceHour);
+        CreateTestButton("High Sun (Midday)", JumpToHighSun);
+        CreateTestButton("High Moon (Midnight)", JumpToHighMoon);
         _seasonLockButton = CreateTestButton("Toggle Season Lock  [F9]", ToggleSeasonLock);
         _chunkBordersButton = CreateTestButton("Chunk Borders: OFF", ToggleChunkBorders);
         CreateTestButton("Clear Weather", OnClearWeatherPressed);
+        CreateTestButton("KILL ALL MOBS", KillAllMobs);
         CreateTestButton("Close Debug Menu  [F6]", () => SetMenuVisible(false));
     }
 
@@ -271,6 +274,23 @@ public partial class DebugMenu : CanvasLayer
         UpdateDisplay();
     }
 
+    private void KillAllMobs()
+    {
+        var mobs = GetTree().GetNodesInGroup("mobs");
+        int killed = 0;
+        foreach (Node node in mobs)
+        {
+            if (node is Mob mob && GodotObject.IsInstanceValid(mob))
+            {
+                mob.QueueFree();
+                killed++;
+            }
+        }
+
+        UpdateDisplay();
+        SetDebugLines($"KILLED {killed} MOBS");
+    }
+
     private void OnClearWeatherPressed()
     {
         WeatherManager weather = WeatherManager.Instance;
@@ -311,12 +331,24 @@ public partial class DebugMenu : CanvasLayer
         int mobs = GetTree().GetNodesInGroup("mobs").Count;
         Player player = GetTree().GetFirstNodeInGroup("player") as Player;
 
+        float processMilliseconds =
+            (float)(Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0);
+        float physicsMilliseconds =
+            (float)(Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000.0);
+        int renderObjects =
+            (int)Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame);
+        int drawCalls =
+            (int)Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame);
+
         SetDebugLines(
             "PERFORMANCE",
             $"FPS: {Engine.GetFramesPerSecond()}",
+            $"Process: {processMilliseconds:0.00} ms",
+            $"Physics: {physicsMilliseconds:0.00} ms",
+            $"Render: {renderObjects} objects / {drawCalls} draws",
             $"Chunks: {(chunks != null ? chunks.LoadedChunkCount : 0)}",
             $"Queue: {(chunks != null ? chunks.PendingChunkCount : 0)}",
-            $"Mobs: {mobs}",
+            $"Mobs: {mobs} | physics LOD: {Mob.CrowdPhysicsRate} Hz",
             " ",
             "PLAYER",
             player != null
@@ -375,6 +407,22 @@ public partial class DebugMenu : CanvasLayer
         DayNightCycle dayNight = GetDayNightCycle();
         if (dayNight == null) return;
         dayNight.AdvanceDebugHour();
+        UpdateDisplay();
+    }
+
+    private void JumpToHighSun()
+    {
+        DayNightCycle dayNight = GetDayNightCycle();
+        if (dayNight == null) return;
+        dayNight.SetDebugTime(12f);
+        UpdateDisplay();
+    }
+
+    private void JumpToHighMoon()
+    {
+        DayNightCycle dayNight = GetDayNightCycle();
+        if (dayNight == null) return;
+        dayNight.SetDebugTime(24f);
         UpdateDisplay();
     }
 

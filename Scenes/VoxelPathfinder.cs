@@ -27,6 +27,20 @@ public static class VoxelPathfinder
 
     private const float Clearance = 0.04f;
 
+    // Shared 8-way movement directions. Do not allocate this array for every
+    // expanded A* node.
+    private static readonly Vector3I[] NeighborDirections =
+    {
+        new Vector3I(1, 0, 0),
+        new Vector3I(-1, 0, 0),
+        new Vector3I(0, 0, 1),
+        new Vector3I(0, 0, -1),
+        new Vector3I(1, 0, 1),
+        new Vector3I(1, 0, -1),
+        new Vector3I(-1, 0, 1),
+        new Vector3I(-1, 0, -1)
+    };
+
     private class PathNode
     {
         public Vector3I Position;
@@ -89,8 +103,10 @@ public static class VoxelPathfinder
             return null;
         }
 
-        var open =
-            new List<PathNode>();
+        // A binary min-heap keeps the cheapest node at the front. The old
+        // implementation sorted the entire open list on every expansion,
+        // making larger searches approach quadratic sorting work.
+        var open = new PriorityQueue<PathNode, float>();
 
         var closed =
             new HashSet<Vector3I>();
@@ -106,31 +122,26 @@ public static class VoxelPathfinder
                 HCost = Heuristic(start, end)
             };
 
-        open.Add(startNode);
+        open.Enqueue(startNode, startNode.FCost);
         nodeLookup[start] = startNode;
 
         int searched = 0;
 
-        while (
-            open.Count > 0 &&
-            searched < MaxNodesToSearch)
+        while (open.Count > 0 && searched < MaxNodesToSearch)
         {
+            if (!open.TryDequeue(out PathNode current, out float queuedFCost))
+                break;
+
+            // A node can be queued again when a shorter route is found.
+            // Ignore stale queue entries and expand only its best known cost.
+            if (closed.Contains(current.Position) ||
+                queuedFCost > current.FCost + 0.0001f)
+                continue;
+
             searched++;
 
-            open.Sort(
-                (a, b) =>
-                    a.FCost.CompareTo(b.FCost)
-            );
-
-            PathNode current =
-                open[0];
-
-            open.RemoveAt(0);
-
             if (current.Position == end)
-            {
                 return BuildPath(current);
-            }
 
             closed.Add(current.Position);
 
@@ -147,44 +158,22 @@ public static class VoxelPathfinder
 
                 float tentativeG =
                     current.GCost +
-                    current.Position.DistanceTo(
-                        neighbor
-                    );
+                    current.Position.DistanceTo(neighbor);
 
-                if (
-                    !nodeLookup.TryGetValue(
-                        neighbor,
-                        out PathNode neighborNode))
+                if (!nodeLookup.TryGetValue(neighbor, out PathNode neighborNode))
                 {
-                    neighborNode =
-                        new PathNode
-                        {
-                            Position = neighbor
-                        };
-
-                    nodeLookup[neighbor] =
-                        neighborNode;
-
-                    open.Add(neighborNode);
+                    neighborNode = new PathNode { Position = neighbor };
+                    nodeLookup[neighbor] = neighborNode;
                 }
-                else if (
-                    tentativeG >=
-                    neighborNode.GCost)
+                else if (tentativeG >= neighborNode.GCost)
                 {
                     continue;
                 }
 
-                neighborNode.Parent =
-                    current;
-
-                neighborNode.GCost =
-                    tentativeG;
-
-                neighborNode.HCost =
-                    Heuristic(
-                        neighbor,
-                        end
-                    );
+                neighborNode.Parent = current;
+                neighborNode.GCost = tentativeG;
+                neighborNode.HCost = Heuristic(neighbor, end);
+                open.Enqueue(neighborNode, neighborNode.FCost);
             }
         }
 
@@ -202,22 +191,7 @@ public static class VoxelPathfinder
             float mobDepth,
             float mobHeight)
     {
-        Vector3I[] dirs =
-        {
-            new Vector3I(1, 0, 0),
-            new Vector3I(-1, 0, 0),
-
-            new Vector3I(0, 0, 1),
-            new Vector3I(0, 0, -1),
-
-            new Vector3I(1, 0, 1),
-            new Vector3I(1, 0, -1),
-
-            new Vector3I(-1, 0, 1),
-            new Vector3I(-1, 0, -1)
-        };
-
-        foreach (Vector3I dir in dirs)
+        foreach (Vector3I dir in NeighborDirections)
         {
             Vector3I flat =
                 pos + dir;
@@ -627,8 +601,7 @@ public static class VoxelPathfinder
 
         while (node != null)
         {
-            result.Insert(
-                0,
+            result.Add(
                 new Vector3(
                     node.Position.X + 0.5f,
                     node.Position.Y,
@@ -636,10 +609,10 @@ public static class VoxelPathfinder
                 )
             );
 
-            node =
-                node.Parent;
+            node = node.Parent;
         }
 
+        result.Reverse();
         return result;
     }
 }

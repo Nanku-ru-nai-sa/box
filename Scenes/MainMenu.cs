@@ -487,15 +487,27 @@ public partial class MainMenu : Control
         _activeCharacterDetails.AddThemeColorOverride("font_color", new Color(0.68f, 0.76f, 0.86f));
         vbox.AddChild(_activeCharacterDetails);
 
+        // Leave a small pixel-art spacer between the character details and
+        // the Switch button so the control does not crowd the name.
+        vbox.AddChild(new Control
+        {
+            CustomMinimumSize = new Vector2(0f, 6f),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        });
+
         var switchBtn = MakeButton("Switch");
 
         switchBtn.Pressed += () =>
         {
             RefreshCharacterList();
 
+            // Character wheel is exclusive: close Worlds before displaying it.
+            _worldSelectPanel.Visible = false;
+            _newWorldOptionsPanel.Visible = false;
+            _adventuresPanel.Visible = false;
             _characterSelectPanel.Visible = true;
-
             SetMainScreenVisible(false);
+            _characterSelectPanel.MoveToFront();
         };
 
         vbox.AddChild(switchBtn);
@@ -537,7 +549,7 @@ public partial class MainMenu : Control
         _activeCharacterPreviewCamera = camera;
         // Keep the character at its normal preview scale; UI layering must
         // handle overlap rather than zooming the model out to fit.
-        camera.Fov = 31f;
+        camera.Fov = 34f;
         camera.Position = new Vector3(0f, 0.12f, -4.75f);
         viewport.AddChild(camera);
         camera.LookAt(Vector3.Zero, Vector3.Up);
@@ -1010,13 +1022,9 @@ public partial class MainMenu : Control
         };
         content.AddChild(status);
 
-        var progress = new ProgressBar();
-        progress.MinValue = 0;
-        progress.MaxValue = 100;
-        progress.Value = 100;
-        progress.Indeterminate = true;
-        progress.CustomMinimumSize = new Vector2(0f, 18f);
-        content.AddChild(progress);
+        // The actual chunk-loading scene owns the single progress bar.
+        // This overlay only covers the threaded scene load.
+
     }
 
     // Keeps the real LineEdit for keyboard input, but draws its visible

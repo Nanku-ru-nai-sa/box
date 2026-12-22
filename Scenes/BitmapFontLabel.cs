@@ -9,9 +9,10 @@ public partial class BitmapFontLabel : Control
 {
     private const string AtlasPath = "res://Assets/Textures/UI/abc.png";
     private const int AtlasColumns = 16;
-    private const int CellSize = 6;
     private const int GlyphSize = 5;
-    private const int AtlasMargin = 1;
+    private const int GlyphSpacing = 1;
+    private const int CellSize = GlyphSize + GlyphSpacing;
+    private const int AtlasMargin = GlyphSpacing;
 
     private Texture2D _atlas;
     private string _text = "";
@@ -38,7 +39,8 @@ public partial class BitmapFontLabel : Control
             return _pixelScale;
 
         // Shrink text to fit its actual control bounds without stretching pixels.
-        float widthPerScale = (displayText.Length * CellSize) - 1f;
+        float widthPerScale = displayText.Length * GlyphSize +
+                              Mathf.Max(0, displayText.Length - 1) * GlyphSpacing;
         int widthScale = Mathf.FloorToInt(Size.X / widthPerScale);
         int heightScale = Mathf.FloorToInt(Size.Y / GlyphSize);
         return Mathf.Max(1, Mathf.Min(_pixelScale, Mathf.Min(widthScale, heightScale)));

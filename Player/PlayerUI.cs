@@ -11,7 +11,15 @@ public partial class Player : CharacterBody3D
     private bool _skillTreeTransitioning = false;
     private Tween _skillTreeTransitionTween;
     private const float SkillTreeSlideDuration = 0.80f;
-    private ProgressBar _xpProgressBar;
+    private ColorRect _xpProgressBar;
+    private ColorRect _xpHudFill;
+    private Control _xpHudHoverArea;
+    private BitmapFontLabel _xpHudLabel;
+    private ColorRect _inventoryXpFill;
+    private Control _inventoryXpHoverArea;
+    private BitmapFontLabel _inventoryXpLabel;
+    private float _xpHudBarWidth;
+    private float _inventoryXpBarWidth;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -77,18 +85,14 @@ public partial class Player : CharacterBody3D
 
         _hotbarLayer.CallDeferred("add_child", container);
 
-        // A thin progress strip exactly as wide as the hotbar. Its 5px height
-        // fits between the stats pips and the top edge of the slot row.
-        _xpProgressBar = new ProgressBar
+        // The closed-inventory bar mirrors the inventory separator exactly:
+        // a 2px gray track with a 2px green fill.
+        _xpHudBarWidth = totalWidth;
+        _xpProgressBar = new ColorRect
         {
-            Name = "ExperienceProgress",
-            MinValue = 0,
-            MaxValue = SurvivalProgression.ExperiencePerBar,
-            Value = _survivalProgression?.ExperienceProgress ?? 0,
-            ShowPercentage = false,
+            Name = "ExperienceProgressTrack",
+            Color = new Color(0.35f, 0.35f, 0.35f, 1f),
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            TooltipText = "Experience",
-            CustomMinimumSize = new Vector2(totalWidth, 7),
             ZIndex = 10
         };
         _xpProgressBar.AnchorLeft = 0.5f;
@@ -97,25 +101,66 @@ public partial class Player : CharacterBody3D
         _xpProgressBar.AnchorBottom = 1f;
         _xpProgressBar.OffsetLeft = -totalWidth / 2f;
         _xpProgressBar.OffsetRight = totalWidth / 2f;
-        _xpProgressBar.OffsetTop = -74f;
-        _xpProgressBar.OffsetBottom = -67f;
-
-        var xpBackground = new StyleBoxFlat
-        {
-            BgColor = new Color(0.035f, 0.045f, 0.035f, 1f),
-            BorderColor = new Color(0.68f, 0.73f, 0.62f, 1f),
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1
-        };
-        var xpFill = new StyleBoxFlat
-        {
-            BgColor = new Color(0.48f, 0.88f, 0.25f, 1f)
-        };
-        _xpProgressBar.AddThemeStyleboxOverride("background", xpBackground);
-        _xpProgressBar.AddThemeStyleboxOverride("fill", xpFill);
+        _xpProgressBar.OffsetTop = -72f;
+        _xpProgressBar.OffsetBottom = -70f;
         _hotbarLayer.CallDeferred("add_child", _xpProgressBar);
+
+        _xpHudFill = new ColorRect
+        {
+            Name = "ExperienceProgressFill",
+            Color = new Color(0.48f, 0.88f, 0.25f, 1f),
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            ZIndex = 11
+        };
+        _xpHudFill.AnchorLeft = 0.5f;
+        _xpHudFill.AnchorRight = 0.5f;
+        _xpHudFill.AnchorTop = 1f;
+        _xpHudFill.AnchorBottom = 1f;
+        _xpHudFill.OffsetLeft = -totalWidth / 2f;
+        _xpHudFill.OffsetRight = -totalWidth / 2f;
+        _xpHudFill.OffsetTop = -72f;
+        _xpHudFill.OffsetBottom = -70f;
+        _hotbarLayer.CallDeferred("add_child", _xpHudFill);
+
+        _xpHudHoverArea = new Control
+        {
+            Name = "ExperienceHoverArea",
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            ZIndex = 12
+        };
+        _xpHudHoverArea.AnchorLeft = 0.5f;
+        _xpHudHoverArea.AnchorRight = 0.5f;
+        _xpHudHoverArea.AnchorTop = 1f;
+        _xpHudHoverArea.AnchorBottom = 1f;
+        _xpHudHoverArea.OffsetLeft = -totalWidth / 2f;
+        _xpHudHoverArea.OffsetRight = totalWidth / 2f;
+        _xpHudHoverArea.OffsetTop = -77f;
+        _xpHudHoverArea.OffsetBottom = -66f;
+        _xpHudHoverArea.MouseEntered += () => _xpHudLabel.Visible = true;
+        _xpHudHoverArea.MouseExited += () => _xpHudLabel.Visible = false;
+        _hotbarLayer.CallDeferred("add_child", _xpHudHoverArea);
+
+        _xpHudLabel = new BitmapFontLabel
+        {
+            Name = "ExperienceCount",
+            Text = $"{_survivalProgression?.ExperienceProgress ?? 0}/{_survivalProgression?.ExperienceToNextLevel ?? SurvivalProgression.ExperiencePerBar}",
+            PixelScale = 1,
+            FontColor = new Color(0.92f, 0.98f, 0.86f),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false,
+            ZIndex = 13
+        };
+        _xpHudLabel.AnchorLeft = 0.5f;
+        _xpHudLabel.AnchorRight = 0.5f;
+        _xpHudLabel.AnchorTop = 1f;
+        _xpHudLabel.AnchorBottom = 1f;
+        _xpHudLabel.OffsetLeft = totalWidth / 2f - 64f;
+        _xpHudLabel.OffsetRight = totalWidth / 2f;
+        _xpHudLabel.OffsetTop = -76f;
+        _xpHudLabel.OffsetBottom = -66f;
+        _hotbarLayer.CallDeferred("add_child", _xpHudLabel);
 
         // Keep the bar synchronized with every progression change, including
         // XP granted by future rewards and progress resets.
@@ -132,11 +177,25 @@ public partial class Player : CharacterBody3D
 
     private void RefreshExperienceBar()
     {
-        if (_xpProgressBar == null || !GodotObject.IsInstanceValid(_xpProgressBar))
-            return;
+        int progress = _survivalProgression?.ExperienceProgress ?? 0;
+        int required = _survivalProgression?.ExperienceToNextLevel ??
+                       SurvivalProgression.ExperiencePerBar;
+        float ratio = required <= 0
+            ? 0f
+            : Mathf.Clamp((float)progress / required, 0f, 1f);
 
-        _xpProgressBar.MaxValue = SurvivalProgression.ExperiencePerBar;
-        _xpProgressBar.Value = _survivalProgression?.ExperienceProgress ?? 0;
+        if (_xpHudFill != null)
+            _xpHudFill.OffsetRight = -_xpHudBarWidth / 2f +
+                                     _xpHudBarWidth * ratio;
+
+        if (_xpHudLabel != null)
+            _xpHudLabel.Text = $"{progress}/{required}";
+
+        if (_inventoryXpFill != null)
+            _inventoryXpFill.Size = new Vector2(_inventoryXpBarWidth * ratio, 2f);
+
+        if (_inventoryXpLabel != null)
+            _inventoryXpLabel.Text = $"{progress}/{required}";
     }
 
     // =========================================================================
@@ -302,6 +361,48 @@ public partial class Player : CharacterBody3D
             );
 
         _inventoryScreen.AddChild(divider);
+        _inventoryXpBarWidth = gridW;
+
+        _inventoryXpFill = new ColorRect
+        {
+            Name = "InventoryExperienceFill",
+            Color = new Color(0.48f, 0.88f, 0.25f, 1f),
+            Position = divider.Position,
+            Size = Vector2.Zero,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _inventoryScreen.AddChild(_inventoryXpFill);
+
+        _inventoryXpHoverArea = new Control
+        {
+            Name = "InventoryExperienceHoverArea",
+            Position = new Vector2(pad, divider.Position.Y - 4f),
+            Size = new Vector2(gridW, 10f),
+            MouseFilter = Control.MouseFilterEnum.Stop,
+            ZIndex = 10
+        };
+        _inventoryXpHoverArea.MouseEntered += () =>
+            _inventoryXpLabel.Visible = true;
+        _inventoryXpHoverArea.MouseExited += () =>
+            _inventoryXpLabel.Visible = false;
+        _inventoryScreen.AddChild(_inventoryXpHoverArea);
+
+        _inventoryXpLabel = new BitmapFontLabel
+        {
+            Name = "InventoryExperienceCount",
+            PixelScale = 1,
+            FontColor = new Color(0.92f, 0.98f, 0.86f),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false,
+            ZIndex = 11
+        };
+        _inventoryXpLabel.Position = new Vector2(
+            pad + gridW - 58f, divider.Position.Y - 4f);
+        _inventoryXpLabel.Size = new Vector2(58f, 10f);
+        _inventoryScreen.AddChild(_inventoryXpLabel);
+        RefreshExperienceBar();
 
         // ---------------------------------------------------------------------
         // Inventory hotbar row
@@ -1430,6 +1531,7 @@ private void OnSlotMouseEntered(int slotIndex)
         bool enteringSkillTrees = !_skillTreeMode;
         _skillTreeMode = enteringSkillTrees;
         _skillTreeTransitioning = true;
+        RefreshLevelUpChoiceVisibility();
 
         // Hide every non-equipment panel before the equipment panel starts crossing
         // the screen. The destination view is restored only after the slide finishes.
@@ -1902,6 +2004,7 @@ private Control GetSlotControl(int slotIndex)
                 ToggleInventory();
 
             _creativeMenuOpen = true;
+            RefreshLevelUpChoiceVisibility();
             _creativeMenu.Visible = true;
 
             _hotbarLayer.Visible = false;
@@ -1914,6 +2017,7 @@ private Control GetSlotControl(int slotIndex)
         }
 
         _creativeMenuOpen = false;
+        RefreshLevelUpChoiceVisibility();
         _creativeMenu.Visible = false;
 
         // Only close the inventory if the catalog was the thing that opened it.

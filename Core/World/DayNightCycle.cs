@@ -2230,6 +2230,21 @@ _moonCube.Visible =
     );
 }
 
+    // Set a precise game-clock hour for debug controls. The clock's
+    // convention is 06:00 sunrise through 30:00 (next sunrise), so noon
+    // is 12 and the high-moon midnight position is 24.
+    public void SetDebugTime(float gameHour)
+    {
+        float targetHour = Mathf.Clamp(gameHour, 6f, 30f);
+        _timeOfDay = GameHourToNormalizedTime(targetHour);
+        UpdateCelestialBodies();
+        UpdateLightColor();
+        UpdateMoonPhysicsPosition();
+        SaveCurrentWorldState();
+
+        GD.Print($"[DayNightCycle] Debug time set to {targetHour:0.00} ({GetTimeString()}).");
+    }
+
     // ============================================================
     // SAVE WORLD STATE
     // ============================================================

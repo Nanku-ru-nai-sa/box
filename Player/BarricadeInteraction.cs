@@ -1,4 +1,5 @@
 using Godot;
+using System.Collections.Generic;
 
 public partial class Player : CharacterBody3D
 {
@@ -15,7 +16,7 @@ public partial class Player : CharacterBody3D
     private const float BarricadeInteractionRange = 3.5f;
     private const float BarricadeRaySampleStep = 0.04f;
     private const float BarricadeRayHitTolerance = 0.08f;
-    private const int BarricadeRepairExperience = 10;
+    private const int BarricadeRepairExperience = 1;
 
     private void BuildBarricadePromptUi()
     {
@@ -32,7 +33,7 @@ public partial class Player : CharacterBody3D
         _barricadePromptLabel = new BitmapFontLabel
         {
             Name = "BarricadePrompt",
-            Text = "Hold E to Rebuild Barricade  (+10 XP / board)",
+            Text = "Hold E to Rebuild Barricade  (+1 XP / barricade)",
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
@@ -148,6 +149,84 @@ public partial class Player : CharacterBody3D
         return false;
     }
 
+    private bool HasValidBarricadePair(ChunkManager cm, Vector3I bottomPosition)
+    {
+        if (cm == null)
+            return false;
+
+        BlockState lower = cm.GetBlockAtWorld(bottomPosition);
+        BlockState upper = cm.GetBlockAtWorld(bottomPosition + Vector3I.Up);
+        return BarricadeUtils.IsBarricade(lower) &&
+               BarricadeUtils.IsBarricade(upper);
+    }
+
+    private List<Vector3I> GetConnectedBarricades(
+        ChunkManager cm,
+        Vector3I startPosition)
+    {
+        var connected = new List<Vector3I>();
+        if (!HasValidBarricadePair(cm, startPosition))
+            return connected;
+
+        var pending = new Queue<Vector3I>();
+        var visited = new HashSet<Vector3I>();
+        Vector3I[] horizontalDirections =
+        {
+            new Vector3I(1, 0, 0),
+            new Vector3I(-1, 0, 0),
+            new Vector3I(0, 0, 1),
+            new Vector3I(0, 0, -1)
+        };
+
+        visited.Add(startPosition);
+        pending.Enqueue(startPosition);
+
+        while (pending.Count > 0)
+        {
+            Vector3I current = pending.Dequeue();
+            connected.Add(current);
+
+            // Check both vertical halves and one-block height offsets so
+            // touching barricade segments join the same repair group.
+            foreach (Vector3I direction in horizontalDirections)
+            {
+                for (int yOffset = -1; yOffset <= 1; yOffset++)
+                {
+                    Vector3I sampleCell = current + direction +
+                        new Vector3I(0, yOffset, 0);
+                    BlockState sample = cm.GetBlockAtWorld(sampleCell);
+                    if (!BarricadeUtils.IsBarricade(sample))
+                        continue;
+
+                    Vector3I candidateBottom =
+                        BarricadeUtils.GetBottomPosition(sampleCell, sample);
+                    if (visited.Contains(candidateBottom) ||
+                        !HasValidBarricadePair(cm, candidateBottom))
+                        continue;
+
+                    visited.Add(candidateBottom);
+                    pending.Enqueue(candidateBottom);
+                }
+            }
+        }
+
+        return connected;
+    }
+
+    private bool HasRepairableConnectedBarricade(
+        ChunkManager cm,
+        Vector3I startPosition)
+    {
+        foreach (Vector3I position in GetConnectedBarricades(cm, startPosition))
+        {
+            BlockState lower = cm.GetBlockAtWorld(position);
+            if (BarricadeUtils.GetPlankCount(lower) < BarricadeUtils.MaxPlanks)
+                return true;
+        }
+
+        return false;
+    }
+
     private bool TryBeginBarricadeRepairHold()
     {
         if (_barricadeHoldPending ||
@@ -162,11 +241,11 @@ public partial class Player : CharacterBody3D
 
         if (!TryGetAimedBarricade(
                 out Vector3I position,
-                out BlockState lower,
+                out _,
                 out _))
             return false;
 
-        if (BarricadeUtils.GetPlankCount(lower) >= BarricadeUtils.MaxPlanks)
+        if (!HasRepairableConnectedBarricade(ChunkManager.Instance, position))
             return false;
 
         _barricadeHoldPending = true;
@@ -186,11 +265,11 @@ public partial class Player : CharacterBody3D
     {
         bool hasBarricade = TryGetAimedBarricade(
             out Vector3I aimedPosition,
-            out BlockState lower,
+            out _,
             out _);
 
         bool canRepair = hasBarricade &&
-            BarricadeUtils.GetPlankCount(lower) < BarricadeUtils.MaxPlanks &&
+            HasRepairableConnectedBarricade(ChunkManager.Instance, aimedPosition) &&
             !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             _stats?.IsDead != true;
@@ -257,26 +336,40 @@ public partial class Player : CharacterBody3D
         if (cm == null)
             return false;
 
-        BlockState lower = cm.GetBlockAtWorld(_barricadeHoldPosition);
-        BlockState upper = cm.GetBlockAtWorld(_barricadeHoldPosition + Vector3I.Up);
-        int currentPlanks = BarricadeUtils.GetPlankCount(lower);
+        List<Vector3I> connected = GetConnectedBarricades(
+            cm, _barricadeHoldPosition);
+        int repairedSegments = 0;
 
-        if (!BarricadeUtils.IsBarricade(lower) ||
-            !BarricadeUtils.IsBarricade(upper) ||
-            currentPlanks >= BarricadeUtils.MaxPlanks)
+        foreach (Vector3I position in connected)
+        {
+            BlockState lower = cm.GetBlockAtWorld(position);
+            BlockState upper = cm.GetBlockAtWorld(position + Vector3I.Up);
+            if (!BarricadeUtils.IsBarricade(lower) ||
+                !BarricadeUtils.IsBarricade(upper))
+                continue;
+
+            int currentPlanks = BarricadeUtils.GetPlankCount(lower);
+            if (currentPlanks >= BarricadeUtils.MaxPlanks)
+                continue;
+
+            int nextPlanks = currentPlanks + 1;
+            lower = BarricadeUtils.SetPlankCount(lower, nextPlanks);
+            upper = BarricadeUtils.SetPlankCount(upper, nextPlanks);
+            cm.SetBlockAtWorld(position, lower);
+            cm.SetBlockAtWorld(position + Vector3I.Up, upper);
+
+            repairedSegments++;
+        }
+
+        if (repairedSegments == 0)
             return false;
 
-        int repairedPlanks = currentPlanks + 1;
-        lower = BarricadeUtils.SetPlankCount(lower, repairedPlanks);
-        upper = BarricadeUtils.SetPlankCount(upper, repairedPlanks);
-        cm.SetBlockAtWorld(_barricadeHoldPosition, lower);
-        cm.SetBlockAtWorld(_barricadeHoldPosition + Vector3I.Up, upper);
-
-        // Award XP for every board rebuilt, including while testing in Create
-        // mode. The reward is tied to the repair action rather than a mode gate.
-        _survivalProgression?.AddExperience(BarricadeRepairExperience);
+        // Each repaired segment receives one plank pair and its normal XP.
+        int awardedExperience = repairedSegments * BarricadeRepairExperience;
+        _survivalProgression?.AddExperience(awardedExperience);
         RefreshExperienceBar();
-        ShowFeedback($"+{BarricadeRepairExperience} XP  Barricade {repairedPlanks}/{BarricadeUtils.MaxPlanks}");
+        ShowFeedback(
+            $"+{awardedExperience} XP  Repaired {repairedSegments} connected barricade(s)");
 
         return true;
     }

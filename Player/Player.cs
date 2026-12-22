@@ -294,6 +294,14 @@ public bool IsMounted =>
         _survivalProgression.Name = "SurvivalProgression";
         AddChild(_survivalProgression);
         _survivalProgression.Init(_inventory);
+        _survivalProgression.LevelReached += OnProgressionLevelReached;
+        _survivalProgression.AllocationsReset += OnProgressionAllocationsReset;
+        _stats.RestoreProgression(
+            _survivalProgression.Level,
+            _survivalProgression.HealthPips,
+            _survivalProgression.ManaPips,
+            _survivalProgression.StaminaPips,
+            _survivalProgression.PendingStatChoices);
 
         _worldStats = new PlayerWorldStats();
         _worldStats.Name = "PlayerWorldStats";
@@ -320,6 +328,9 @@ public bool IsMounted =>
         _crosshairLayer.CallDeferred("add_child", crosshair);
 
         _blockOutline = new MeshInstance3D();
+        // The selection wireframe is a screen-space aid, never a world
+        // shadow caster. Prevent its cube silhouette from appearing in shadows.
+        _blockOutline.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Lines);
 
@@ -392,6 +403,8 @@ public bool IsMounted =>
         AddChild(_pauseMenu);
 
         BuildChatBar();
+        BuildLevelUpChoiceUi();
+        RestorePendingLevelChoices();
 
         // Load after the inventory UI panels have entered the tree and built
         // their slot controls, so saved crafting/equipment contents render too.
@@ -891,10 +904,74 @@ public bool IsMounted =>
 
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
     {
-        // Keep a stable camera position inside the player's supported
-        // footprint instead of ray-pushing it based on the animated head.
-        if (_playerCamera != null && IsInstanceValid(_playerCamera))
-            _playerCamera.Position = ToLocal(desiredWorldPosition);
+        if (_playerCamera == null || !IsInstanceValid(_playerCamera))
+            return;
+
+        // Start from the physical body centre and stop the camera before a
+        // wall. A point ray alone can leave the camera's near plane clipping
+        // into a block, so a small sphere also checks the final camera volume.
+        Vector3 anchorWorld = _playerCollision != null && IsInstanceValid(_playerCollision)
+            ? _playerCollision.GlobalPosition
+            : GlobalPosition + Vector3.Up * (_isCrawling ? 0.55f : (_isCrouching ? 1.1f : 1.72f));
+
+        Vector3 segment = desiredWorldPosition - anchorWorld;
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+        if (segment.LengthSquared() > 0.0004f && space != null)
+        {
+            var rayQuery = PhysicsRayQueryParameters3D.Create(
+                anchorWorld,
+                desiredWorldPosition,
+                CollisionMask);
+            rayQuery.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+
+            var hit = space.IntersectRay(rayQuery);
+            if (hit.Count > 0)
+            {
+                Vector3 hitPosition = hit["position"].AsVector3();
+                Vector3 hitNormal = hit["normal"].AsVector3();
+                Camera3D camera = _playerCamera.GetCamera();
+                float nearPlaneClearance = camera != null
+                    ? camera.Near + 0.08f
+                    : 0.13f;
+                desiredWorldPosition = hitPosition +
+                    hitNormal * Mathf.Max(0.13f, nearPlaneClearance);
+            }
+
+            Camera3D activeCamera = _playerCamera.GetCamera();
+            float probeRadius = activeCamera != null
+                ? Mathf.Max(0.16f, activeCamera.Near + 0.12f)
+                : 0.17f;
+            var cameraProbe = new SphereShape3D { Radius = probeRadius };
+            Vector3 cameraPathDirection = segment.Normalized();
+            var probeQuery = new PhysicsShapeQueryParameters3D
+            {
+                Shape = cameraProbe,
+                Transform = new Transform3D(Basis.Identity, desiredWorldPosition),
+                CollisionMask = CollisionMask,
+                Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+                CollideWithAreas = false,
+                CollideWithBodies = true,
+                Margin = 0f
+            };
+
+            // Move the camera back along its body-to-face path until its
+            // near-plane volume is clear of the solid world geometry.
+            for (int attempt = 0; attempt < 16; attempt++)
+            {
+                if (space.IntersectShape(probeQuery, 4).Count == 0)
+                    break;
+
+                desiredWorldPosition -= cameraPathDirection * 0.025f;
+                if (desiredWorldPosition.DistanceTo(anchorWorld) <= 0.05f)
+                    break;
+
+                probeQuery.Transform = new Transform3D(
+                    Basis.Identity, desiredWorldPosition);
+            }
+        }
+
+        // The camera remains parented to PlayerCamera exactly as before.
+        _playerCamera.Position = ToLocal(desiredWorldPosition);
     }
 
     private void UpdateFirstPersonArms(float delta)
@@ -2666,6 +2743,7 @@ public bool IsMounted =>
 
     UpdateCampfireInteraction(dt);
     UpdateBarricadeInteraction(dt);
+    UpdateClimbPrompt();
     UpdateBlockOutline();
 
     if (_isBreaking)
@@ -2829,23 +2907,38 @@ if (_isBreaking)
     // =========================================================
 
     CheckWaterStatus();
-    _stats?.SetStaminaActivity(_isClimbing);
+    _stats?.SetStaminaActivity(_isClimbing && !_isOnLadder);
 
-    // Climbing is a standard player ability and is not tied to Pilot gear.
-    // Press jump while facing a solid wall to grab it.
-    if (_isClimbing)
+    // Minecraft-style ladder climbing only begins at the actual wall-mounted
+    // face, not anywhere inside the ladder's voxel. Mouse-look stays free.
+    if (!_isClimbing && !_isCrawling && !_isFlying && !IsMounted && !_isInWater &&
+        TryGetLadderContact(out Vector3 ladderNormal))
     {
-        HandleClimbing(dt);
-        return;
+        Vector2 ladderInput = Input.GetVector(
+            "move_left", "move_right", "move_forward", "move_back");
+        // Ladder controls are input-based, not compass-side based:
+        // W/forward or Space mounts and starts climbing from either side.
+        if (ladderInput.Y < -0.05f || Input.IsActionPressed("jump"))
+        {
+            StartLadderClimbing(ladderNormal);
+        }
+        else if (Velocity.Y < -3f)
+        {
+            // Even without active input, contact with a ladder cushions descent
+            // to Minecraft's normal ladder fall speed.
+            Velocity = new Vector3(Velocity.X, -3f, Velocity.Z);
+        }
     }
 
-    if (!_isCrawling && Input.IsActionJustPressed("jump") && TryStartClimbing())
+    if (_isClimbing)
     {
-        // Do not process the same jump press as a wall-jump release on the
-        // frame the player first grabs the wall.
-        Velocity = Vector3.Zero;
-        MoveAndSlide();
-        return;
+        bool wasLadderClimbing = _isOnLadder;
+        HandleClimbing(dt);
+
+        // Free climbing keeps its existing dedicated movement path. A ladder
+        // detach falls through into normal movement immediately this frame.
+        if (!wasLadderClimbing || _isClimbing)
+            return;
     }
 
     Vector3 velocity = Velocity;
@@ -3989,7 +4082,7 @@ public override void _UnhandledInput(InputEvent @event)
 
                 // The builder's wand uses the block under the crosshair as
                 // its template and must take priority over normal interactions.
-                if (_selectedBlockId == "wand")
+                if (IsBuilderWandSelected())
                 {
                     _isPlacing = false;
                     TryPlaceBlock();
@@ -4191,6 +4284,12 @@ if (key.Keycode == Key.Escape)
 
         if (key.Keycode == Key.E && !_creativeMenuOpen)
         {
+            if (TryStartClimbing())
+            {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (TryBeginBarricadeRepairHold())
             {
                 _barricadeEHandled = true;
@@ -4402,6 +4501,13 @@ if (key.Keycode == Key.Escape)
         _inventoryOpen =
             !_inventoryOpen;
 
+        // Hide hover-only XP counts as their owning HUD/inventory layer
+        // changes visibility so the numbers never remain stuck on screen.
+        if (_xpHudLabel != null)
+            _xpHudLabel.Visible = false;
+        if (_inventoryXpLabel != null)
+            _inventoryXpLabel.Visible = false;
+
         if (!_inventoryOpen)
         {
             if (_skillTreeTransitionTween != null && _skillTreeTransitionTween.IsRunning())
@@ -4410,6 +4516,8 @@ if (key.Keycode == Key.Escape)
             _skillTreeMode = false;
             ApplySkillTreeModeLayout();
         }
+
+        RefreshLevelUpChoiceVisibility();
 
         // Apply visibility after deferred panel parenting / proximity updates.
         CallDeferred(nameof(RefreshInventorySidePanelVisibility));
@@ -4979,6 +5087,11 @@ if (key.Keycode == Key.Escape)
             FeedbackDuration;
     }
 
+    public void GrantExperience(int amount)
+    {
+        _survivalProgression?.AddExperience(amount);
+    }
+
     private void ParseCommand(string input)
     {
         if (!input.StartsWith("/"))
@@ -5008,6 +5121,35 @@ if (key.Keycode == Key.Escape)
 
                 _survivalProgression.ResetProgress();
                 ShowFeedback("Survival progress reset.");
+                break;
+            }
+
+            case "level":
+            {
+                if (_survivalProgression == null)
+                {
+                    ShowFeedback("Progression is not available.");
+                    return;
+                }
+
+                if (parts.Length >= 2 &&
+                    parts[1].Equals("clear", StringComparison.OrdinalIgnoreCase))
+                {
+                    _survivalProgression.ClearLevel();
+                    ShowFeedback("Level and XP cleared. Level 1.");
+                    break;
+                }
+
+                if (parts.Length >= 3 &&
+                    parts[1].Equals("set", StringComparison.OrdinalIgnoreCase) &&
+                    int.TryParse(parts[2], out int requestedLevel))
+                {
+                    _survivalProgression.SetLevel(requestedLevel);
+                    ShowFeedback($"Level set to {_survivalProgression.Level}.");
+                    break;
+                }
+
+                ShowFeedback("Usage: /level set <number>  or  /level clear");
                 break;
             }
 

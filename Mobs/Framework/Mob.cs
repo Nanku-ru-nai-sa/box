@@ -10,16 +10,14 @@ using System.Collections.Generic;
 //
 // MOVEMENT MODEL
 // -------------------------------------------------------------
-// Mobs use simple X/Z steering rather than vertical voxel A*.
+// Mobs use X/Z destinations, collision-aware step-up, and voxel A* routing.
 //
 // - AI chooses an X/Z destination.
-// - Mob walks toward that destination.
-// - A one-block obstacle can be automatically stepped over.
-// - Two-block+ obstacles are treated as walls.
-// - Drop-offs are allowed.
-// - Gravity handles falling naturally.
-// - The automatically generated collision box is used as the
-//   physical size of the mob.
+// - Mob follows the next waypoint on its active path.
+// - A one-block obstacle can still be stepped over directly.
+// - Tall walls and narrow obstacles trigger a bounded A* route search.
+// - Stuck checks discard stale paths and retry without wall-pushing.
+// - Drop-offs are allowed and gravity handles falling naturally.
 //
 // =============================================================
 
@@ -32,6 +30,32 @@ public enum MobBehaviorType
 
 public partial class Mob : CharacterBody3D
 {
+    // Total mobs currently inside the scene tree. Used to scale simulation
+    // work globally without every mob scanning the "mobs" group each frame.
+    public static int ActiveMobCount { get; private set; }
+
+    public static int CrowdPhysicsRate
+    {
+        get
+        {
+            int count = ActiveMobCount;
+            if (count > 128) return 15;
+            if (count > 64) return 20;
+            if (count > 24) return 24;
+            if (count > 8) return 30;
+            return 60;
+        }
+    }
+
+    public override void _EnterTree()
+    {
+        ActiveMobCount++;
+    }
+
+    public override void _ExitTree()
+    {
+        ActiveMobCount = Mathf.Max(0, ActiveMobCount - 1);
+    }
     // =========================================================
     // MOB DEFINITION
     // =========================================================
@@ -243,6 +267,10 @@ private float _stepTargetY = 0f;
     private bool _fallDamageTracking = false;
     private float _fireDamageTimer = 0f;
     private float _burningTimer = 0f;
+    private float _fireContactCheckTimer = 0f;
+    private bool _cachedFireContact = false;
+    private float _liquidFlowRefreshTimer = 0f;
+    private Vector3 _cachedLiquidFlow = Vector3.Zero;
     private BurningEffect _burningEffect;
     private float _fallStartY = 0f;
     private const float FallSafeDistance = 3f;
@@ -268,14 +296,43 @@ private float _stepTargetY = 0f;
     private uint _chunkPauseOriginalCollisionLayer;
     private uint _chunkPauseOriginalCollisionMask;
 
-    // Keep CharacterBody physics at the normal rate, but stagger expensive
-    // creature decisions and procedural visuals across the crowd.
-    private const float MobAiThinkInterval = 0.15f; // about 6-7 AI decisions/sec
-    private const float MobVisualUpdateInterval = 0.05f; // 20 visual updates/sec
+    // Scale mob work as crowds grow. Nearby mobs retain frequent movement,
+    // while larger populations share fewer physics, AI and rig-update steps.
+    private float _physicsLodTimer;
+    private float _physicsAccumulatedDelta;
+    private bool _crowdPhysicsPhaseInitialized;
     private float _aiThinkTimer;
     private float _aiAccumulatedDelta;
     private float _visualUpdateTimer;
     private float _visualAccumulatedDelta;
+
+    private float GetMobPhysicsInterval()
+    {
+        if (IsMounted || _health <= 0f || !_hasLanded || _knockbackTimer > 0f ||
+            CrowdPhysicsRate >= 60)
+            return 0f;
+
+        return 1f / CrowdPhysicsRate;
+    }
+
+    private static float GetMobAiThinkInterval()
+    {
+        int count = ActiveMobCount;
+        if (count > 128) return 0.85f;
+        if (count > 64) return 0.65f;
+        if (count > 24) return 0.50f;
+        if (count > 8) return 0.35f;
+        return 0.22f;
+    }
+
+    private static float GetMobVisualUpdateInterval()
+    {
+        int count = ActiveMobCount;
+        if (count > 128) return 0.16f;
+        if (count > 64) return 0.13f;
+        if (count > 24) return 0.10f;
+        return 0.0833f;
+    }
 
     private const float MobSimulationSleepDistanceSquared = 64f * 64f;
     private const float MobSimulationWakeDistanceSquared = 56f * 56f;
@@ -346,6 +403,9 @@ private float _stepTargetY = 0f;
     private Vector3 _movementTarget;
 
     private bool _hasMovementTarget = false;
+    private List<Vector3> _navigationPath;
+    private int _navigationPathIndex;
+    private float _navigationRetryTimer;
 
 
     // =========================================================
@@ -590,9 +650,9 @@ private float _stepTargetY = 0f;
 
         // Desynchronize periodic work so a whole herd does not think,
         // animate, or run distance checks on the same frame.
-        _aiThinkTimer = _rng.RandfRange(0f, MobAiThinkInterval);
+        _aiThinkTimer = _rng.RandfRange(0f, GetMobAiThinkInterval());
         _distanceLodTimer = _rng.RandfRange(0f, 0.5f);
-        _visualUpdateTimer = _rng.RandfRange(0f, MobVisualUpdateInterval);
+        _visualUpdateTimer = _rng.RandfRange(0f, GetMobVisualUpdateInterval());
 
         LoadDefinition();
         RollAppearance();
@@ -1679,6 +1739,12 @@ private void RollAppearance()
         _mobModel =
             scene.Instantiate<Node3D>();
 
+        // Bulba's source model faces the opposite local forward axis.
+        // Correct the model root once so both its walk and turn poses face
+        // the direction selected by the shared mob navigation.
+        if (string.Equals(_definition?.id, "bulba", StringComparison.OrdinalIgnoreCase))
+            _mobModel.RotateY(Mathf.Pi);
+
         AddChild(
             _mobModel
         );
@@ -2208,17 +2274,47 @@ private void RollAppearance()
     public override void _PhysicsProcess(double delta)
     {
         float dt = (float)delta;
+        float physicsInterval = GetMobPhysicsInterval();
 
-        // Physics and MoveAndSlide remain on the fixed physics tick for
-        // stable collisions. The heavier AI and visual work use staggered,
-        // accumulated intervals instead of running 60 times per second.
+        if (physicsInterval > 0f)
+        {
+            _physicsAccumulatedDelta += dt;
+
+            // Give every mob a different phase so a wave of spawned mobs
+            // does not all perform collision work on the same physics frame.
+            if (!_crowdPhysicsPhaseInitialized)
+            {
+                _physicsLodTimer = _rng.RandfRange(0f, physicsInterval);
+                _crowdPhysicsPhaseInitialized = true;
+            }
+            else
+            {
+                _physicsLodTimer -= dt;
+            }
+
+            if (_physicsLodTimer > 0f)
+                return;
+
+            dt = _physicsAccumulatedDelta;
+            _physicsAccumulatedDelta = 0f;
+            _physicsLodTimer = physicsInterval;
+        }
+        else
+        {
+            _physicsAccumulatedDelta = 0f;
+            _physicsLodTimer = 0f;
+            _crowdPhysicsPhaseInitialized = false;
+        }
+
+        // A larger crowd still moves at the correct average speed: the
+        // helper scales velocity for the elapsed interval before sliding.
         _aiThinkTimer -= dt;
         _aiAccumulatedDelta += dt;
         bool runAiThink = _aiThinkTimer <= 0f;
         float aiDt = _aiAccumulatedDelta;
         if (runAiThink)
         {
-            _aiThinkTimer = MobAiThinkInterval;
+            _aiThinkTimer = GetMobAiThinkInterval();
             _aiAccumulatedDelta = 0f;
         }
 
@@ -2228,7 +2324,7 @@ private void RollAppearance()
         float visualDt = _visualAccumulatedDelta;
         if (updateVisuals)
         {
-            _visualUpdateTimer = MobVisualUpdateInterval;
+            _visualUpdateTimer = GetMobVisualUpdateInterval();
             _visualAccumulatedDelta = 0f;
         }
 
@@ -2402,7 +2498,7 @@ private void RollAppearance()
             ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
 
-            MoveAndSlide();
+            MoveAndSlideForElapsedDelta(dt);
 
             return;
         }
@@ -2425,7 +2521,7 @@ private void RollAppearance()
             ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
 
-            MoveAndSlide();
+            MoveAndSlideForElapsedDelta(dt);
 
             return;
         }
@@ -2461,7 +2557,7 @@ private void RollAppearance()
             ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
 
-            MoveAndSlide();
+            MoveAndSlideForElapsedDelta(dt);
 
             return;
         }
@@ -2565,14 +2661,37 @@ private void RollAppearance()
         ApplyLiquidFlow(ref velocity, dt);
             Velocity = velocity;
 
-        MoveAndSlide();
+        MoveAndSlideForElapsedDelta(dt);
     }
 
 
+    // CharacterBody3D.MoveAndSlide integrates using one engine physics
+    // tick. When a crowd update is intentionally skipped, scale velocity for
+    // the accumulated elapsed time, then restore units-per-second afterwards.
+    private void MoveAndSlideForElapsedDelta(float elapsedDelta)
+    {
+        float physicsDelta = Mathf.Max((float)GetPhysicsProcessDeltaTime(), 0.0001f);
+        float scale = Mathf.Max(1f, elapsedDelta / physicsDelta);
+
+        if (scale > 1.001f)
+            Velocity *= scale;
+
+        MoveAndSlide();
+
+        if (scale > 1.001f)
+            Velocity /= scale;
+    }
+
     private void UpdateFireDamage(float dt)
     {
-        bool inFire = IsMobTouchingFire();
-        if (inFire)
+        _fireContactCheckTimer -= dt;
+        if (_fireContactCheckTimer <= 0f)
+        {
+            _cachedFireContact = IsMobTouchingFire();
+            _fireContactCheckTimer = 0.15f;
+        }
+
+        if (_cachedFireContact)
         {
             _burningTimer = 2f;
             _fireDamageTimer += dt;
@@ -2601,24 +2720,49 @@ private void RollAppearance()
             return false;
 
         float height = _collisionBuilt ? Mathf.Max(1f, _adultCollisionSize.Y) : 1.8f;
+        float feetOffset = _collisionBuilt
+            ? _adultCollisionPosition.Y - _adultCollisionSize.Y * 0.5f
+            : 0f;
         float halfWidth = _collisionBuilt
             ? Mathf.Clamp(Mathf.Max(_adultCollisionSize.X, _adultCollisionSize.Z) * 0.4f, 0.2f, 0.45f)
             : 0.3f;
-        float[] sampleHeights = { 0.15f, height * 0.5f, Mathf.Max(0.8f, height - 0.1f) };
-        float[] footprintOffsets = { -halfWidth, 0f, halfWidth };
-        foreach (float sampleHeight in sampleHeights)
-        foreach (float offsetX in footprintOffsets)
-        foreach (float offsetZ in footprintOffsets)
-        {
-            Vector3 sample = GlobalPosition + new Vector3(offsetX, sampleHeight, offsetZ);
-            BlockState block = world.GetBlockAtWorld(new Vector3I(
-                Mathf.FloorToInt(sample.X),
-                Mathf.FloorToInt(sample.Y),
-                Mathf.FloorToInt(sample.Z)));
-            if (block.BlockId == "fire")
-                return true;
-        }
+
+        int centerX = Mathf.FloorToInt(GlobalPosition.X);
+        int centerZ = Mathf.FloorToInt(GlobalPosition.Z);
+        int minX = Mathf.FloorToInt(GlobalPosition.X - halfWidth);
+        int maxX = Mathf.FloorToInt(GlobalPosition.X + halfWidth);
+        int minZ = Mathf.FloorToInt(GlobalPosition.Z - halfWidth);
+        int maxZ = Mathf.FloorToInt(GlobalPosition.Z + halfWidth);
+        int bottomY = Mathf.FloorToInt(GlobalPosition.Y + feetOffset - 0.05f);
+        int middleY = Mathf.FloorToInt(GlobalPosition.Y + feetOffset + Mathf.Min(0.55f, height * 0.45f));
+        int upperY = Mathf.FloorToInt(GlobalPosition.Y + Mathf.Max(
+            feetOffset + 0.8f, feetOffset + height - 0.1f));
+
+        // The center column catches ground contact and body overlap. The
+        // four footprint corners catch a flame at the edge of a wide mob.
+        if (IsFireBlockAt(world, centerX, bottomY, centerZ) ||
+            IsFireBlockAt(world, centerX, middleY, centerZ) ||
+            IsFireBlockAt(world, centerX, upperY, centerZ))
+            return true;
+
+        if (IsFireBlockAt(world, minX, bottomY, minZ) ||
+            IsFireBlockAt(world, minX, bottomY, maxZ) ||
+            IsFireBlockAt(world, maxX, bottomY, minZ) ||
+            IsFireBlockAt(world, maxX, bottomY, maxZ) ||
+            IsFireBlockAt(world, minX, middleY, minZ) ||
+            IsFireBlockAt(world, minX, middleY, maxZ) ||
+            IsFireBlockAt(world, maxX, middleY, minZ) ||
+            IsFireBlockAt(world, maxX, middleY, maxZ))
+            return true;
+
         return false;
+    }
+
+    private static bool IsFireBlockAt(ChunkManager world, int x, int y, int z)
+    {
+        BlockState block = world.GetBlockAtWorld(new Vector3I(x, y, z));
+        return block.BlockId == "fire" ||
+               (CampfireUtils.IsKindling(block) && CampfireUtils.IsLit(block));
     }
 
 
@@ -2662,23 +2806,33 @@ private void RollAppearance()
 
     private void ApplyLiquidFlow(ref Vector3 velocity, float dt)
     {
-        if (_liquidWorld == null)
+        _liquidFlowRefreshTimer -= dt;
+        if (_liquidFlowRefreshTimer <= 0f)
         {
-            _liquidWorld = GetTree().Root.FindChild(
-                "ChunkManager", true, false) as ChunkManager;
+            if (_liquidWorld == null || !GodotObject.IsInstanceValid(_liquidWorld))
+            {
+                _liquidWorld = GetTree().Root.FindChild(
+                    "ChunkManager", true, false) as ChunkManager;
+            }
+
+            if (_liquidWorld == null)
+            {
+                _cachedLiquidFlow = Vector3.Zero;
+                _liquidFlowRefreshTimer = 0.1f;
+                return;
+            }
+
+            Vector3I liquidPos = new Vector3I(
+                Mathf.FloorToInt(GlobalPosition.X),
+                Mathf.FloorToInt(GlobalPosition.Y + 0.5f),
+                Mathf.FloorToInt(GlobalPosition.Z));
+
+            _cachedLiquidFlow = _liquidWorld.GetLiquidFlowVectorAtWorld(liquidPos);
+            _liquidFlowRefreshTimer = 0.1f;
         }
 
-        if (_liquidWorld == null)
-            return;
-
-        Vector3I liquidPos = new Vector3I(
-            Mathf.FloorToInt(GlobalPosition.X),
-            Mathf.FloorToInt(GlobalPosition.Y + 0.5f),
-            Mathf.FloorToInt(GlobalPosition.Z));
-
-        Vector3 flow = _liquidWorld.GetLiquidFlowVectorAtWorld(liquidPos);
-        if (flow.LengthSquared() > 0.001f)
-            velocity += flow * 1.25f;
+        if (_cachedLiquidFlow.LengthSquared() > 0.001f)
+            velocity += _cachedLiquidFlow * (1.25f * Mathf.Max(dt * 60f, 1f));
     }
 
 
@@ -2707,6 +2861,8 @@ private void RollAppearance()
         float dt,
         ref Vector3 velocity)
     {
+        _navigationRetryTimer = Mathf.Max(0f, _navigationRetryTimer - dt);
+
         if (_isSleeping)
         {
             velocity.X = 0f;
@@ -2716,72 +2872,50 @@ private void RollAppearance()
 
         if (!_hasMovementTarget)
         {
-            velocity.X =
-                Mathf.MoveToward(
-                    velocity.X,
-                    0f,
-                    MoveSpeed * 6f * dt
-                );
-
-            velocity.Z =
-                Mathf.MoveToward(
-                    velocity.Z,
-                    0f,
-                    MoveSpeed * 6f * dt
-                );
-
+            _navigationPath = null;
+            _navigationPathIndex = 0;
+            velocity.X = Mathf.MoveToward(velocity.X, 0f, MoveSpeed * 6f * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, MoveSpeed * 6f * dt);
             return;
         }
 
-        Vector3 toTarget =
-            _movementTarget -
-            GlobalPosition;
-
+        Vector3 steeringTarget = GetNavigationSteeringTarget();
+        Vector3 toTarget = steeringTarget - GlobalPosition;
         toTarget.Y = 0f;
+        float distance = toTarget.Length();
 
-        float distance =
-            toTarget.Length();
-
-        // Target reached.
+        // The active navigation target has been reached.
         if (distance < 0.35f)
         {
             _hasMovementTarget = false;
-
+            _navigationPath = null;
+            _navigationPathIndex = 0;
             velocity.X = 0f;
             velocity.Z = 0f;
 
-            if (_state == State.Wander ||
-                _state == State.Flee)
-            {
+            if (_state == State.Wander || _state == State.Flee)
                 EnterIdle();
-            }
-
             return;
         }
 
-        Vector3 direction =
-            toTarget.Normalized();
-
-        // -----------------------------------------------------
-        // CHECK WHETHER WE ARE ABOUT TO HIT A WALL
-        // -----------------------------------------------------
-
-        // Read barricade plank state before physical collision so undead
-        // still attack when their movement probe happens to hit a visible gap.
-        if (TryAttackBarricadeAhead(direction, dt, ref velocity))
-            return;
+        Vector3 direction = toTarget.Normalized();
 
         if (IsMovementBlocked(direction, out bool bambooAhead))
         {
-            // A player is a physical body. When the undead reaches
-            // contact distance, stop pushing sideways around them and
-            // hold position facing them so the attack state can connect.
+            // Barricades have physical collision. Only scan voxel cells for a
+            // barricade after the physics probe confirms an actual obstacle;
+            // open-ground chasers should not pay for a full barricade scan.
+            if (!bambooAhead &&
+                TryAttackBarricadeAhead(direction, dt, ref velocity))
+                return;
+
+            // A physical player target should be held at attack reach, not
+            // treated as a wall that the mob tries to circle around.
             if (!bambooAhead &&
                 _state == State.Chase &&
                 _hostileTarget != null &&
                 IsInstanceValid(_hostileTarget) &&
-                GetFlatDistance(GlobalPosition, _hostileTarget.GlobalPosition)
-                    <= AttackRange + 0.35f)
+                GetFlatDistance(GlobalPosition, _hostileTarget.GlobalPosition) <= AttackRange + 0.35f)
             {
                 velocity.X = 0f;
                 velocity.Z = 0f;
@@ -2789,96 +2923,118 @@ private void RollAppearance()
                 return;
             }
 
-            // Bamboo is visually narrow, but mobs should route around its
-            // entire occupied voxel instead of trying to squeeze through it.
-            // Do not step over it using the physical thin-shape collision.
+            // Preserve the established one-block step-up behavior.
             if (!bambooAhead && TryStepUp(direction))
             {
-                // We stepped successfully.
-                velocity.X =
-                    direction.X * MoveSpeed;
-
-                velocity.Z =
-                    direction.Z * MoveSpeed;
-
-                FaceDirection(
-                    direction,
-                    dt
-                );
-
+                velocity.X = direction.X * MoveSpeed;
+                velocity.Z = direction.Z * MoveSpeed;
+                FaceDirection(direction, dt);
                 return;
             }
 
-            // -------------------------------------------------
-            // REAL WALL
-            // -------------------------------------------------
-            //
-            // Don't push directly into it.
-            //
-            // Instead choose a sideways direction.
-            //
+            // Tall walls and bamboo use voxel A* and stable waypoint steering.
+            if (_navigationPath == null && _navigationRetryTimer <= 0f)
+                TryBuildNavigationPath();
 
-            Vector3 alternate =
-                FindAlternateDirection(
-                    direction
-                );
+            steeringTarget = GetNavigationSteeringTarget();
+            Vector3 toWaypoint = steeringTarget - GlobalPosition;
+            toWaypoint.Y = 0f;
 
-            if (alternate != Vector3.Zero)
+            if (_navigationPath != null && toWaypoint.LengthSquared() > 0.0001f)
             {
-                velocity.X =
-                    alternate.X *
-                    MoveSpeed *
-                    0.8f;
+                Vector3 routeDirection = toWaypoint.Normalized();
+                if (!IsMovementBlocked(routeDirection))
+                {
+                    velocity.X = routeDirection.X * MoveSpeed;
+                    velocity.Z = routeDirection.Z * MoveSpeed;
+                    FaceDirection(routeDirection, dt);
+                    CheckIfStuck(dt, ref velocity);
+                    return;
+                }
 
-                velocity.Z =
-                    alternate.Z *
-                    MoveSpeed *
-                    0.8f;
-
-                FaceDirection(
-                    alternate,
-                    dt
-                );
-
-                return;
+                // The cached route became obstructed (e.g. a block was placed).
+                // Drop it and wait for the bounded retry timer.
+                _navigationPath = null;
+                _navigationPathIndex = 0;
+                _navigationRetryTimer = 0.9f;
             }
 
-            // No valid direction.
-            velocity.X =
-                Mathf.MoveToward(
-                    velocity.X,
-                    0f,
-                    MoveSpeed * 8f * dt
-                );
-
-            velocity.Z =
-                Mathf.MoveToward(
-                    velocity.Z,
-                    0f,
-                    MoveSpeed * 8f * dt
-                );
-
+            // No route currently exists. Stop instead of oscillating into the
+            // wall; CheckIfStuck requests a fresh route or ends wandering.
+            velocity.X = Mathf.MoveToward(velocity.X, 0f, MoveSpeed * 8f * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, MoveSpeed * 8f * dt);
+            CheckIfStuck(dt, ref velocity);
             return;
         }
 
-        // -----------------------------------------------------
-        // NORMAL MOVEMENT
-        // -----------------------------------------------------
+        velocity.X = direction.X * MoveSpeed;
+        velocity.Z = direction.Z * MoveSpeed;
+        FaceDirection(direction, dt);
+        CheckIfStuck(dt, ref velocity);
+    }
 
-        velocity.X =
-            direction.X *
-            MoveSpeed;
+    private Vector3 GetNavigationSteeringTarget()
+    {
+        if (_navigationPath != null)
+        {
+            while (_navigationPathIndex < _navigationPath.Count)
+            {
+                Vector3 waypoint = _navigationPath[_navigationPathIndex];
+                Vector3 offset = waypoint - GlobalPosition;
+                offset.Y = 0f;
 
-        velocity.Z =
-            direction.Z *
-            MoveSpeed;
+                if (offset.Length() < 0.42f &&
+                    Mathf.Abs(waypoint.Y - GlobalPosition.Y) < 0.85f)
+                {
+                    _navigationPathIndex++;
+                    continue;
+                }
 
-        FaceDirection(
-            direction,
-            dt
-        );
+                return waypoint;
+            }
 
-        CheckIfStuck(dt);
+            _navigationPath = null;
+            _navigationPathIndex = 0;
+        }
+
+        return _movementTarget;
+    }
+
+    private bool TryBuildNavigationPath()
+    {
+        if (!_hasMovementTarget || _navigationRetryTimer > 0f)
+            return false;
+
+        // A* runs only after an obstruction and is rate-limited, not once per
+        // physics frame. Actual collision dimensions are used for clearance.
+        _navigationRetryTimer = 0.9f;
+
+        float width = _collisionBuilt
+            ? Mathf.Max(0.25f, _adultCollisionSize.X)
+            : 0.7f;
+        float depth = _collisionBuilt
+            ? Mathf.Max(0.25f, _adultCollisionSize.Z)
+            : 0.7f;
+        float height = _collisionBuilt
+            ? Mathf.Max(0.5f, _adultCollisionSize.Y)
+            : 1.8f;
+
+        List<Vector3> route = VoxelPathfinder.FindPath(
+            GlobalPosition,
+            _movementTarget,
+            24,
+            width,
+            depth,
+            height);
+
+        if (route == null || route.Count < 2)
+            return false;
+
+        _navigationPath = route;
+        _navigationPathIndex = 1; // Index 0 is the pathfinder's start position.
+        // FindPath can adjust an invalid goal to the nearest standable voxel.
+        _movementTarget = route[route.Count - 1];
+        return true;
     }
 
 
@@ -2962,15 +3118,15 @@ private void RollAppearance()
                 ? collisionPosition.Y - collisionSize.Y * 0.5f
                 : 0.05f);
         int baseY = Mathf.FloorToInt(feetY + 0.05f);
-        var checkedCells = new System.Collections.Generic.HashSet<Vector3I>();
-
         // Probe the mob's forward footprint and both cells of the tall panel.
-        // A small lateral spread helps corner approaches without making an
-        // undead attack a barricade that is merely beside its route.
-        for (float forward = 0.30f; forward <= 1.25f; forward += 0.20f)
+        // This method only runs after a physical movement obstruction is found,
+        // so a small fixed sample grid is enough and avoids per-check collections.
+        for (int forwardIndex = 0; forwardIndex <= 5; forwardIndex++)
         {
-            foreach (float side in new[] { -0.22f, 0f, 0.22f })
+            float forward = 0.30f + forwardIndex * 0.19f;
+            for (int sideIndex = -1; sideIndex <= 1; sideIndex++)
             {
+                float side = sideIndex * 0.22f;
                 Vector3 sample = GlobalPosition +
                     direction * forward +
                     lateral * side;
@@ -2981,8 +3137,6 @@ private void RollAppearance()
                 for (int yOffset = 0; yOffset <= 1; yOffset++)
                 {
                     Vector3I cell = new(x, baseY + yOffset, z);
-                    if (!checkedCells.Add(cell))
-                        continue;
 
                     BlockState block = world.GetBlockAtWorld(cell);
                     if (!BarricadeUtils.IsBarricade(block))
@@ -3674,36 +3828,48 @@ private void RollAppearance()
         float closestDistanceSquared =
             float.MaxValue;
 
-        foreach (Node node in
-                 GetTree().GetNodesInGroup("player"))
+        if (_player != null && IsInstanceValid(_player))
         {
-            if (node is not Node3D candidate)
-                continue;
-
-            if (!IsInstanceValid(candidate))
-                continue;
-
-            // Dead players are not valid hostile targets until they respawn.
-            if (candidate is Player player &&
-                player.GetStats() != null &&
-                player.GetStats().IsDead)
+            bool playerIsAlive = true;
+            if (_player is Player cachedPlayer)
             {
-                continue;
+                var cachedStats = cachedPlayer.GetStats();
+                playerIsAlive = cachedStats == null || !cachedStats.IsDead;
             }
 
-            Vector3 playerOffset =
-                candidate.GlobalPosition - GlobalPosition;
-            playerOffset.Y = 0f;
-
-            float distanceSquared =
-                playerOffset.LengthSquared();
-
-            if (distanceSquared <
-                closestDistanceSquared)
+            if (playerIsAlive)
             {
-                closest = candidate;
-                closestDistanceSquared =
-                    distanceSquared;
+                Vector3 playerOffset = _player.GlobalPosition - GlobalPosition;
+                playerOffset.Y = 0f;
+                closestDistanceSquared = playerOffset.LengthSquared();
+                closest = _player;
+            }
+        }
+
+        // Recovery path for unusual scenes where the cached player reference
+        // has not been assigned yet.
+        if (closest == null)
+        {
+            foreach (Node node in GetTree().GetNodesInGroup("player"))
+            {
+                if (node is not Node3D candidate ||
+                    !IsInstanceValid(candidate))
+                    continue;
+
+                if (candidate is Player player &&
+                    player.GetStats() != null &&
+                    player.GetStats().IsDead)
+                    continue;
+
+                Vector3 playerOffset = candidate.GlobalPosition - GlobalPosition;
+                playerOffset.Y = 0f;
+                float distanceSquared = playerOffset.LengthSquared();
+
+                if (distanceSquared < closestDistanceSquared)
+                {
+                    closest = candidate;
+                    closestDistanceSquared = distanceSquared;
+                }
             }
         }
 
@@ -4565,15 +4731,22 @@ private void RollAppearance()
     private void SetMovementTarget(
         Vector3 target)
     {
-        _movementTarget =
-            new Vector3(
-                target.X,
-                GlobalPosition.Y,
-                target.Z
-            );
+        Vector3 newTarget = new(target.X, GlobalPosition.Y, target.Z);
+        bool targetChanged = !_hasMovementTarget ||
+            GetFlatDistance(_movementTarget, newTarget) > 0.9f;
 
-        _hasMovementTarget =
-            true;
+        _movementTarget = newTarget;
+        _hasMovementTarget = true;
+
+        if (targetChanged)
+        {
+            _navigationPath = null;
+            _navigationPathIndex = 0;
+
+            // Keep the existing retry timer. A moving player can change the
+            // chase destination every AI tick; clearing this timer here would
+            // let every chasing mob launch A* again on every destination update.
+        }
     }
 
 
@@ -4735,54 +4908,108 @@ private void RollAppearance()
     // =========================================================
 
     private void CheckIfStuck(
-        float dt)
+        float dt,
+        ref Vector3 velocity)
     {
         _stuckCheckTimer += dt;
-
-        if (_stuckCheckTimer <
-            StuckCheckInterval)
-        {
+        if (_stuckCheckTimer < StuckCheckInterval)
             return;
-        }
 
-        _stuckCheckTimer =
-            0f;
+        _stuckCheckTimer = 0f;
+        float moved = GlobalPosition.DistanceTo(_stuckCheckLastPosition);
+        _stuckCheckLastPosition = GlobalPosition;
 
-        float moved =
-            GlobalPosition.DistanceTo(
-                _stuckCheckLastPosition
-            );
-
-        _stuckCheckLastPosition =
-            GlobalPosition;
-
-        if (moved <
-            StuckDistanceThreshold)
+        if (moved < StuckDistanceThreshold)
         {
             _stuckCheckFailCount++;
-
-            if (_stuckCheckFailCount >=
-                StuckChecksBeforeGivingUp)
+            if (_stuckCheckFailCount >= StuckChecksBeforeGivingUp)
             {
-                _hasMovementTarget =
-                    false;
-
                 _stuckCheckFailCount = 0;
+                _navigationPath = null;
+                _navigationPathIndex = 0;
+                _navigationRetryTimer = 0f;
 
-                _idleTimer =
-                    _rng.RandfRange(
-                        MinIdleTime,
-                        MaxIdleTime
-                    );
+                // A stuck collision body embedded in terrain gets a gentle
+                // upward escape impulse. The intentional daylight despawn
+                // sequence is excluded so mobs still sink out of sight.
+                if (!_isDayDespawning && IsCollisionBodyEmbeddedInSolidBlocks())
+                {
+                    GlobalPosition += Vector3.Up * 0.25f;
+                    velocity.Y = Mathf.Max(velocity.Y, 4f);
+                    return;
+                }
+
+                // Chasers retain their target and retry a route. Wanderers and
+                // fleeing mobs only abandon after repeated failed attempts.
+                if (_state == State.Wander || _state == State.Flee)
+                {
+                    _hasMovementTarget = false;
+                    EnterIdle();
+                }
             }
         }
         else
         {
-            _stuckCheckFailCount =
-                0;
+            _stuckCheckFailCount = 0;
         }
     }
 
+
+    private bool IsCollisionBodyEmbeddedInSolidBlocks()
+    {
+        if (_isDayDespawning ||
+            !_collisionBuilt ||
+            _modelCollision == null ||
+            !GodotObject.IsInstanceValid(_modelCollision) ||
+            _modelCollision.Shape is not BoxShape3D box)
+            return false;
+
+        ChunkManager world = ChunkManager.Instance;
+        BlockRegistry registry = BlockRegistry.Instance;
+        if (world == null || registry == null)
+            return false;
+
+        Vector3 half = box.Size * 0.38f;
+        int embeddedSamples = 0;
+
+        // Sample points inside the body, inset from its edges so ordinary
+        // floor contact does not count as being buried in a solid block.
+        for (int yi = -1; yi <= 1; yi++)
+        {
+            for (int xi = -1; xi <= 1; xi++)
+            {
+                for (int zi = -1; zi <= 1; zi++)
+                {
+                    Vector3 localPoint = new(
+                        half.X * xi,
+                        half.Y * yi,
+                        half.Z * zi);
+                    Vector3 sampleWorld = _modelCollision.GlobalTransform * localPoint;
+                    Vector3I cell = new(
+                        Mathf.FloorToInt(sampleWorld.X),
+                        Mathf.FloorToInt(sampleWorld.Y),
+                        Mathf.FloorToInt(sampleWorld.Z));
+
+                    if (!world.IsWorldPositionLoaded(cell))
+                        continue;
+
+                    BlockState block = world.GetBlockAtWorld(cell);
+                    if (block.IsAir())
+                        continue;
+
+                    BlockResource resource = registry.GetBlock(block.BlockId);
+                    if (resource == null || !resource.IsSolid || resource.IsLiquid)
+                        continue;
+
+                    embeddedSamples++;
+                    if (embeddedSamples >= 2)
+                        return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     // =========================================================
     // FACE DIRECTION
@@ -5285,6 +5512,10 @@ private void RollAppearance()
 
         if (_health <= 0f)
         {
+            // Only a direct player finishing blow earns the kill XP reward.
+            if (sourceEntity is Player killer && IsInstanceValid(killer))
+                killer.GrantExperience((int)_rng.RandiRange(1, 10));
+
             Die();
         }
     }

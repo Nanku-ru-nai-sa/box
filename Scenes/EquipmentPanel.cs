@@ -1,10 +1,8 @@
 using Godot;
 using System;
 
-// EquipmentPanel — gear/appearance slot layout, plus a simple text readout of
-// the player's core stats (Health / Stamina / Mana) in the panel's reserved
-// bottom space. Slots are still placeholder-only (no equip logic yet); the
-// stats readout is live and updates whenever PlayerStats changes.
+// EquipmentPanel — gear/appearance slot layout with the character level
+// displayed at the bottom. Slots are still placeholder-only (no equip logic yet).
 
 public partial class EquipmentPanel : Control
 {
@@ -147,9 +145,7 @@ public partial class EquipmentPanel : Control
     }
 
     private PlayerStats _stats;
-    private BitmapFontLabel _healthLabel;
-    private BitmapFontLabel _staminaLabel;
-    private BitmapFontLabel _manaLabel;
+    private BitmapFontLabel _levelLabel;
 
     private CanvasLayer _previewLayer;
     private SubViewportContainer _previewContainer;
@@ -175,18 +171,15 @@ public partial class EquipmentPanel : Control
         _stats = stats;
         if (_stats == null) return;
 
-        _stats.HealthChanged  += OnHealthChanged;
-        _stats.StaminaChanged += OnStaminaChanged;
-        _stats.ManaChanged    += OnManaChanged;
+        _stats.LevelChanged += OnLevelChanged;
+        UpdateLevelLabel(_stats.Level);
     }
 
     public override void _ExitTree()
     {
         if (_stats != null)
         {
-            _stats.HealthChanged  -= OnHealthChanged;
-            _stats.StaminaChanged -= OnStaminaChanged;
-            _stats.ManaChanged    -= OnManaChanged;
+            _stats.LevelChanged -= OnLevelChanged;
         }
 
         // The preview uses a separate root CanvasLayer, so explicitly clean
@@ -195,9 +188,13 @@ public partial class EquipmentPanel : Control
             _previewLayer.QueueFree();
     }
 
-    private void OnHealthChanged(float current, float max) => UpdateStatLabel(_healthLabel, "Health Points", current, max);
-    private void OnStaminaChanged(float current, float max) => UpdateStatLabel(_staminaLabel, "Stamina Points", current, max);
-    private void OnManaChanged(float current, float max) => UpdateStatLabel(_manaLabel, "Mana Points", current, max);
+    private void OnLevelChanged(int level) => UpdateLevelLabel(level);
+
+    private void UpdateLevelLabel(int level)
+    {
+        if (_levelLabel != null)
+            _levelLabel.Text = $"Level: {level}";
+    }
 
     public override void _Ready()
     {
@@ -208,6 +205,7 @@ public partial class EquipmentPanel : Control
         BuildExternalTitle();
         BuildColumn(GearLabels,    0, GearSlots);
         BuildColumn(ApparelLabels, 1, ApparelSlots);
+        BuildStatsSection();
         _itemTooltip = new ItemTooltip();
         AddChild(_itemTooltip);
         BuildPlayerPreview();
@@ -230,7 +228,7 @@ public partial class EquipmentPanel : Control
         // clipped the waving arm as soon as it swung across a slot; changing
         // CanvasLayer order cannot show pixels clipped by the SubViewport.
         _previewContainer.Position = new Vector2(0f, 28f);
-        _previewContainer.Size = new Vector2(PanelW, 239f);
+        _previewContainer.Size = new Vector2(PanelW, 247f);
         _previewContainer.Stretch = true;
         _previewContainer.MouseFilter = MouseFilterEnum.Ignore;
         // Draw the player preview at the front of the equipment UI.
@@ -252,7 +250,7 @@ public partial class EquipmentPanel : Control
 
         var viewport = new SubViewport();
         _previewViewport = viewport;
-        viewport.Size = new Vector2I(542, 478);
+        viewport.Size = new Vector2I(542, 494);
         viewport.World3D = new World3D();
         viewport.TransparentBg = true;
         viewport.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
@@ -313,7 +311,7 @@ public partial class EquipmentPanel : Control
         _previewCamera = camera;
         // Keep the character at its normal preview scale. The preview's
         // CanvasLayer, not camera zoom, controls which UI draws in front.
-        camera.Fov = 31f;
+        camera.Fov = 34f;
         camera.Position = new Vector3(0f, 0.12f, -5.25f);
         viewport.AddChild(camera);
         camera.LookAt(Vector3.Zero, Vector3.Up);
@@ -611,48 +609,26 @@ public partial class EquipmentPanel : Control
         AddChild(title);
     }
 
-    // Reserved bottom strip, below the 4-slot columns (columns end at
-    // 14 + 4*56 + 3*5 = 253px).
+    // The level is the only progression value repeated on this panel.
+    // Keep it in the reserved bottom strip, below the four equipment slots.
     private void BuildStatsSection()
     {
-        float y = 262f;
-
-        var vb = new VBoxContainer();
-        vb.Position          = new Vector2(8f, y);
-        vb.CustomMinimumSize = new Vector2(PanelW - 16f, PanelH - y - 8f);
-        vb.AddThemeConstantOverride("separation", 6);
-        AddChild(vb);
-
-        _healthLabel  = MakeStatLabel();
-        _staminaLabel = MakeStatLabel();
-        _manaLabel    = MakeStatLabel();
-        vb.AddChild(_healthLabel);
-        vb.AddChild(_staminaLabel);
-        vb.AddChild(_manaLabel);
-
-        // Initial text — if Init() already ran (it does, before _Ready, per
-        // Player's build order), _stats is already set here.
-        if (_stats != null)
-        {
-            UpdateStatLabel(_healthLabel,  "Health Points",  _stats.Health,  _stats.MaxHealth);
-            UpdateStatLabel(_staminaLabel, "Stamina Points", _stats.Stamina, _stats.MaxStamina);
-            UpdateStatLabel(_manaLabel,    "Mana Points",    _stats.Mana,    _stats.MaxMana);
-        }
+        _levelLabel = MakeStatLabel();
+        _levelLabel.Text = $"Level: {_stats?.Level ?? 1}";
+        _levelLabel.Position = new Vector2(8f, PanelH - 27f);
+        _levelLabel.Size = new Vector2(PanelW - 16f, 19f);
+        _levelLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _levelLabel.VerticalAlignment = VerticalAlignment.Center;
+        AddChild(_levelLabel);
     }
 
     private BitmapFontLabel MakeStatLabel()
     {
         var lbl = new BitmapFontLabel();
-        lbl.AddThemeFontSizeOverride("font_size", 12);
+        lbl.AddThemeFontSizeOverride("font_size", 10);
         lbl.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
         lbl.MouseFilter = MouseFilterEnum.Ignore;
         return lbl;
-    }
-
-    private void UpdateStatLabel(BitmapFontLabel lbl, string prefix, float cur, float max)
-    {
-        if (lbl == null) return;
-        lbl.Text = $"{prefix}: {Mathf.RoundToInt(cur)}/{Mathf.RoundToInt(max)}";
     }
 
     private TextureRect MakeTexRect()
