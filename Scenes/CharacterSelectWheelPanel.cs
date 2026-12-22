@@ -205,11 +205,17 @@ public partial class CharacterSelectWheelPanel : Control
         if (clickedOrb < 0)
             return false;
 
-        int clickedSlot = clickedOrb;
-        if (clickedSlot < 0 || clickedSlot >= _characters.Count)
+        int clickedSlot = _orbSlotIndices[clickedOrb];
+        if (clickedSlot < 0)
+        {
+            NewCharacterRequested?.Invoke();
+            return true;
+        }
+        if (clickedSlot >= _characters.Count)
             return false;
 
-        float orbBaseAngle = Mathf.Pi * 0.5f + Mathf.Tau * clickedSlot / Mathf.Max(1, _characters.Count);
+        float orbitCount = Mathf.Max(1, _orbitOrbs.Count);
+        float orbBaseAngle = Mathf.Pi * 0.5f + Mathf.Tau * clickedOrb / orbitCount;
         float rotationToBottom = WrapAngle(-Mathf.Pi * 0.5f - (orbBaseAngle + _currentOrbRotation));
 
         _selectedIndex = clickedSlot;
@@ -640,24 +646,27 @@ public partial class CharacterSelectWheelPanel : Control
         _orbitOrbMaterials.Clear();
         _orbSlotIndices.Clear();
 
-        int count = _characters.Count;
+        int characterCount = _characters.Count;
+        int orbitCount = characterCount + 1; // The final orb is the create-character slot.
         _orbSpinPending = false;
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < orbitCount; i++)
         {
-            Vector3 position = GetOrbitPosition(i, count);
-            var orb = CreateOrb($"CharacterOrb{i}", new Color(0.015f, 0.17f, 0.95f), 0.235f);
+            bool createOrb = i == characterCount;
+            Vector3 position = GetOrbitPosition(i, orbitCount);
+            var orb = CreateOrb(createOrb ? "NewCharacterOrb" : $"CharacterOrb{i}",
+                new Color(0.015f, 0.17f, 0.95f), 0.235f);
             orb.Position = position;
             _orbitOrbRoot.AddChild(orb);
             _orbitOrbs.Add(orb);
             _orbitOrbBasePositions.Add(position);
             _orbitOrbMaterials.Add(orb.MaterialOverride as StandardMaterial3D);
-            _orbSlotIndices.Add(i);
+            _orbSlotIndices.Add(createOrb ? -1 : i);
 
             var label = new BitmapFontLabel
             {
                 Text = "",
                 Position = Vector2.Zero,
-                Size = new Vector2(count >= 7 ? 190f : count >= 5 ? 240f : 320f, 42f),
+                Size = new Vector2(orbitCount >= 8 ? 170f : orbitCount >= 6 ? 210f : 270f, 42f),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 MouseFilter = MouseFilterEnum.Ignore,
@@ -679,9 +688,9 @@ public partial class CharacterSelectWheelPanel : Control
             _selectedFrontLabel.Visible = false;
         }
 
-        if (count > 0)
+        if (characterCount > 0)
         {
-            float angle = Mathf.Pi * 0.5f + Mathf.Tau * _selectedIndex / count;
+            float angle = Mathf.Pi * 0.5f + Mathf.Tau * _selectedIndex / orbitCount;
             _currentOrbRotation = WrapAngle(-Mathf.Pi * 0.5f - angle);
             _targetOrbRotation = _currentOrbRotation;
             _orbitOrbRoot.Rotation = new Vector3(0f, 0f, _currentOrbRotation);
@@ -937,8 +946,8 @@ public partial class CharacterSelectWheelPanel : Control
         _previousButton = MakeButton("<", 48f);
         _previousButton.AnchorLeft = 0.29f;
         _previousButton.AnchorRight = 0.29f;
-        _previousButton.AnchorTop = 0.44f;
-        _previousButton.AnchorBottom = 0.44f;
+        _previousButton.AnchorTop = 0.755f;
+        _previousButton.AnchorBottom = 0.755f;
         _previousButton.OffsetRight = 48f;
         _previousButton.OffsetBottom = 44f;
         _previousButton.Pressed += Previous;
@@ -947,46 +956,36 @@ public partial class CharacterSelectWheelPanel : Control
         _nextButton = MakeButton(">", 48f);
         _nextButton.AnchorLeft = 0.945f;
         _nextButton.AnchorRight = 0.945f;
-        _nextButton.AnchorTop = 0.44f;
-        _nextButton.AnchorBottom = 0.44f;
+        _nextButton.AnchorTop = 0.755f;
+        _nextButton.AnchorBottom = 0.755f;
         _nextButton.OffsetRight = 48f;
         _nextButton.OffsetBottom = 44f;
         _nextButton.Pressed += Next;
         AddChild(_nextButton);
 
         _selectButton = MakeButton("PLAY / SELECT", 210f);
-        _selectButton.AnchorLeft = 0.5f;
-        _selectButton.AnchorRight = 0.5f;
+        _selectButton.AnchorLeft = 0.39f;
+        _selectButton.AnchorRight = 0.39f;
         _selectButton.AnchorTop = 0.64f;
         _selectButton.AnchorBottom = 1f;
-        _selectButton.OffsetLeft = -105f;
-        _selectButton.OffsetRight = 105f;
+        _selectButton.OffsetLeft = -100f;
+        _selectButton.OffsetRight = 100f;
         _selectButton.OffsetBottom = -2f;
         _selectButton.CaptionColor = new Color(1f, 0.89f, 0.10f);
         _selectButton.Pressed += ConfirmSelection;
         _namePlate.AddChild(_selectButton);
 
-        _newCharacterButton = MakeButton("NEW CHARACTER", 156f);
-        _newCharacterButton.AnchorLeft = 0.685f;
-        _newCharacterButton.AnchorRight = 0.685f;
-        _newCharacterButton.AnchorTop = 0.755f;
-        _newCharacterButton.AnchorBottom = 0.755f;
-        _newCharacterButton.OffsetRight = 156f;
-        _newCharacterButton.OffsetBottom = 40f;
-        _newCharacterButton.CaptionColor = new Color(0.55f, 0.92f, 0.65f);
-        _newCharacterButton.Pressed += () => NewCharacterRequested?.Invoke();
-        AddChild(_newCharacterButton);
-
         _deleteButton = MakeButton("DELETE", 100f);
-        _deleteButton.AnchorLeft = 0.865f;
-        _deleteButton.AnchorRight = 0.865f;
-        _deleteButton.AnchorTop = 0.755f;
-        _deleteButton.AnchorBottom = 0.755f;
-        _deleteButton.OffsetRight = 100f;
-        _deleteButton.OffsetBottom = 40f;
+        _deleteButton.AnchorLeft = 0.79f;
+        _deleteButton.AnchorRight = 0.79f;
+        _deleteButton.AnchorTop = 0.64f;
+        _deleteButton.AnchorBottom = 1f;
+        _deleteButton.OffsetLeft = -50f;
+        _deleteButton.OffsetRight = 50f;
+        _deleteButton.OffsetBottom = -2f;
         _deleteButton.CaptionColor = new Color(1f, 0.36f, 0.32f);
         _deleteButton.Pressed += DeleteSelected;
-        AddChild(_deleteButton);
+        _namePlate.AddChild(_deleteButton);
     }
 
     private void RebuildSelectedPreview()
@@ -1342,6 +1341,16 @@ public partial class CharacterSelectWheelPanel : Control
                 continue;
 
             Vector3 baseGlobalPosition = _orbitOrbRoot.ToGlobal(_orbitOrbBasePositions[i]);
+            if (i < _orbSlotIndices.Count && _orbSlotIndices[i] < 0)
+            {
+                orb.GlobalPosition = baseGlobalPosition;
+                if (i < _orbitOrbMaterials.Count && _orbitOrbMaterials[i] != null)
+                {
+                    _orbitOrbMaterials[i].AlbedoColor = blue;
+                    _orbitOrbMaterials[i].EmissionEnabled = false;
+                }
+                continue;
+            }
             float glow = Mathf.Clamp(
                 (bottomStartY - baseGlobalPosition.Y) / (bottomStartY - bottomFullY),
                 0f,
@@ -1390,7 +1399,9 @@ public partial class CharacterSelectWheelPanel : Control
             label.Position = new Vector2(
                 panelPoint.X - label.Size.X * 0.5f,
                 panelPoint.Y - label.Size.Y - 3f);
-            if (i == _selectedIndex && _selectedFrontLabel != null)
+            if (i < _orbSlotIndices.Count &&
+                _orbSlotIndices[i] == _selectedIndex &&
+                _selectedFrontLabel != null)
                 _selectedFrontLabel.Position = label.Position;
         }
     }
@@ -1440,8 +1451,6 @@ public partial class CharacterSelectWheelPanel : Control
             ? 0
             : Mathf.Clamp(_selectedIndex, 0, _characters.Count - 1);
         bool createSlot = _characters.Count == 0;
-        if (_newCharacterButton != null)
-            _newCharacterButton.Visible = _characters.Count > 0;
         RebuildSelectedPreview();
         if (refreshOrbitLabels)
             UpdateOrbitLabels();
@@ -1499,6 +1508,15 @@ public partial class CharacterSelectWheelPanel : Control
             }
 
             CharacterMeta character = _characters[i];
+            if (i >= _orbSlotIndices.Count || _orbSlotIndices[i] < 0)
+            {
+                label.Text = "NEW CHARACTER";
+                label.FontColor = new Color(0.55f, 0.92f, 0.65f);
+                label.Visible = true;
+                continue;
+            }
+
+            CharacterMeta character = _characters[_orbSlotIndices[i]];
             label.Text = (character.DisplayName ?? "CHARACTER").ToUpperInvariant();
             Color nameColor = CharacterNamePalette.GetColor(character.NameColor);
             label.FontColor = i == _selectedIndex
@@ -1526,7 +1544,7 @@ public partial class CharacterSelectWheelPanel : Control
         percent = Mathf.Clamp(percent, 0, 100);
         if (_completionBar != null) _completionBar.Value = percent;
         if (_completionPercent != null) _completionPercent.Text = $"{percent}%";
-        if (_clearLabel != null) _clearLabel.Visible = percent >= 100;
+        if (_clearLabel != null) _clearLabel.Visible = true;
     }
 
     private void UpdateBottomFileBar()
@@ -1545,7 +1563,7 @@ public partial class CharacterSelectWheelPanel : Control
         int count = _characters.Count;
         if (count <= 1) return;
         _selectedIndex = (_selectedIndex - 1 + count) % count;
-        float angle = Mathf.Pi * 0.5f + Mathf.Tau * _selectedIndex / count;
+        float angle = Mathf.Pi * 0.5f + Mathf.Tau * _selectedIndex / Mathf.Max(1, _orbitOrbs.Count);
         _targetOrbRotation = _currentOrbRotation + WrapAngle(-Mathf.Pi * 0.5f - (angle + _currentOrbRotation));
         _orbSpinPending = true;
         UpdateSelection(false);
