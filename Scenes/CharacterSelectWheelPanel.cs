@@ -59,6 +59,11 @@ public partial class CharacterSelectWheelPanel : Control
     private BitmapFontLabel _selectedName;
     private BitmapFontLabel _selectedDetails;
     private BitmapFontLabel _fileNumber;
+    private ProgressBar _completionBar;
+    private BitmapFontLabel _completionPercent;
+    private BitmapFontLabel _clearLabel;
+    private SubViewportContainer _previewViewportContainer;
+    private SubViewport _previewViewport;
     private BitmapFontButton _previousButton;
     private BitmapFontButton _nextButton;
     private BitmapFontButton _selectButton;
@@ -374,6 +379,7 @@ public partial class CharacterSelectWheelPanel : Control
         // Draw orbit labels over the ring/balls while keeping their projected
         // positions tied to each orb. The central model remains the focal point.
         BuildOrbitNameLabels();
+        BuildPreviewOverlay();
         BuildActionControls();
     }
 
@@ -417,8 +423,8 @@ public partial class CharacterSelectWheelPanel : Control
     {
         _viewportContainer = new SubViewportContainer
         {
-            AnchorLeft = 0.30f,
-            AnchorRight = 0.99f,
+            AnchorLeft = 0.155f,
+            AnchorRight = 0.845f,
             AnchorTop = 0.085f,
             AnchorBottom = 0.81f,
             Stretch = true,
@@ -518,8 +524,59 @@ public partial class CharacterSelectWheelPanel : Control
             _orbitOrbMaterials.Add(orb.MaterialOverride as StandardMaterial3D);
         }
 
+    }
+
+    private void BuildPreviewOverlay()
+    {
+        _previewViewportContainer = new SubViewportContainer
+        {
+            AnchorLeft = 0.155f,
+            AnchorRight = 0.845f,
+            AnchorTop = 0.085f,
+            AnchorBottom = 0.81f,
+            Stretch = true,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        AddChild(_previewViewportContainer);
+
+        _previewViewport = new SubViewport
+        {
+            Size = new Vector2I(1000, 700),
+            TransparentBg = true,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            World3D = new World3D()
+        };
+        _previewViewportContainer.AddChild(_previewViewport);
+        var environment = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundColor = new Color(0f, 0f, 0f, 0f),
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(0.90f, 0.95f, 1f),
+            AmbientLightEnergy = 0.95f
+        };
+        _previewViewport.AddChild(new WorldEnvironment { Environment = environment });
+        _previewViewport.AddChild(new DirectionalLight3D
+        {
+            RotationDegrees = new Vector3(-30f, -24f, 0f),
+            LightEnergy = 1.22f,
+            ShadowEnabled = false
+        });
+        _previewViewport.AddChild(new OmniLight3D
+        {
+            Position = new Vector3(-2.8f, 2.4f, 4f),
+            LightEnergy = 0.42f,
+            OmniRange = 9f
+        });
+        var previewCamera = new Camera3D
+        {
+            Position = new Vector3(0f, 0f, 9.35f),
+            Current = true,
+            Fov = 48f
+        };
+        _previewViewport.AddChild(previewCamera);
         _selectedPreviewRoot = new Node3D { Name = "SelectedCharacterPreview" };
-        _viewport.AddChild(_selectedPreviewRoot);
+        _previewViewport.AddChild(_selectedPreviewRoot);
     }
 
     private static MeshInstance3D CreateOrb(string name, Color color, float radius)
@@ -677,7 +734,7 @@ public partial class CharacterSelectWheelPanel : Control
             AnchorLeft = 0f,
             AnchorRight = 1f,
             AnchorTop = 0f,
-            AnchorBottom = 0.70f,
+            AnchorBottom = 0.43f,
             OffsetLeft = 10f,
             OffsetRight = -10f,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -692,8 +749,8 @@ public partial class CharacterSelectWheelPanel : Control
         {
             AnchorLeft = 0f,
             AnchorRight = 1f,
-            AnchorTop = 0.67f,
-            AnchorBottom = 1f,
+            AnchorTop = 0.43f,
+            AnchorBottom = 0.67f,
             OffsetLeft = 10f,
             OffsetRight = -10f,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -703,6 +760,65 @@ public partial class CharacterSelectWheelPanel : Control
         _selectedDetails.AddThemeFontSizeOverride("font_size", 11);
         _selectedDetails.AddThemeColorOverride("font_color", new Color(0.10f, 0.14f, 0.20f));
         namePlate.AddChild(_selectedDetails);
+
+        _completionBar = new ProgressBar
+        {
+            AnchorLeft = 0.055f,
+            AnchorRight = 0.79f,
+            AnchorTop = 0.73f,
+            AnchorBottom = 0.94f,
+            MinValue = 0,
+            MaxValue = 100,
+            ShowPercentage = false,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _completionBar.AddThemeStyleboxOverride("background", MakeStyle(
+            new Color(0.16f, 0.17f, 0.18f), new Color(0.02f, 0.03f, 0.04f), 1));
+        _completionBar.AddThemeStyleboxOverride("fill", MakeStyle(
+            new Color(0.96f, 0.58f, 0.06f), new Color(0.52f, 0.24f, 0.015f), 1));
+        namePlate.AddChild(_completionBar);
+
+        var percentOrb = new Panel
+        {
+            AnchorLeft = 0.82f,
+            AnchorRight = 0.82f,
+            AnchorTop = 0.5f,
+            AnchorBottom = 0.5f,
+            OffsetLeft = -25f,
+            OffsetRight = 25f,
+            OffsetTop = -25f,
+            OffsetBottom = 25f,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        percentOrb.AddThemeStyleboxOverride("panel", MakeRoundSwatchStyle(
+            new Color(0.96f, 0.58f, 0.06f), new Color(0.06f, 0.07f, 0.08f), 2));
+        namePlate.AddChild(percentOrb);
+        _completionPercent = new BitmapFontLabel
+        {
+            AnchorRight = 1f,
+            AnchorBottom = 1f,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _completionPercent.PixelScale = 2;
+        _completionPercent.FontColor = Colors.White;
+        percentOrb.AddChild(_completionPercent);
+
+        _clearLabel = new BitmapFontLabel
+        {
+            Text = "CLEAR",
+            AnchorLeft = 0.86f,
+            AnchorRight = 1f,
+            AnchorTop = 0f,
+            AnchorBottom = 1f,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        _clearLabel.PixelScale = 2;
+        _clearLabel.FontColor = new Color(0.92f, 0.20f, 0.08f);
+        namePlate.AddChild(_clearLabel);
     }
 
     private void BuildActionControls()
@@ -1229,6 +1345,7 @@ public partial class CharacterSelectWheelPanel : Control
             _selectedName.Text = "CREATE NEW CHARACTER";
             _selectedName.FontColor = CharacterNamePalette.GetColor("Blue");
             _selectedDetails.Text = "CLASS: CHOOSE AFTER CREATING";
+            RefreshCompletionDisplay(0);
             _selectButton.Text = "CREATE NEW CHARACTER";
             _deleteButton.Disabled = true;
         }
@@ -1248,6 +1365,7 @@ public partial class CharacterSelectWheelPanel : Control
             _selectedName.Text = $"{character.DisplayName} the {characterClass}";
             _selectedName.FontColor = nameColor;
             _selectedDetails.Text = "";
+            RefreshCompletionDisplay(character.ProgressionPercent);
             _selectButton.Text = "PLAY / SELECT";
             _deleteButton.Disabled = false;
         }
@@ -1314,6 +1432,14 @@ public partial class CharacterSelectWheelPanel : Control
     }
 
 
+
+    private void RefreshCompletionDisplay(int percent)
+    {
+        percent = Mathf.Clamp(percent, 0, 100);
+        if (_completionBar != null) _completionBar.Value = percent;
+        if (_completionPercent != null) _completionPercent.Text = $"{percent}%";
+        if (_clearLabel != null) _clearLabel.Visible = percent >= 100;
+    }
 
     private void UpdateBottomFileBar()
     {
