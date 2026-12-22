@@ -370,8 +370,10 @@ public partial class CharacterSelectWheelPanel : Control
 
         BuildTitleBar();
         BuildBottomFileBar();
-        BuildOrbitNameLabels();
         BuildViewport();
+        // Draw orbit labels over the ring/balls while keeping their projected
+        // positions tied to each orb. The central model remains the focal point.
+        BuildOrbitNameLabels();
         BuildActionControls();
     }
 
