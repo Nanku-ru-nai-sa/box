@@ -17,6 +17,7 @@ public partial class CharacterSelectWheelPanel : Control
     private readonly List<CharacterMeta> _characters = new();
     private readonly List<MeshInstance3D> _orbitOrbs = new();
     private readonly List<BitmapFontLabel> _orbitLabels = new();
+    private BitmapFontLabel _selectedFrontLabel;
     private readonly List<Vector3> _orbitOrbBasePositions = new();
     private readonly List<StandardMaterial3D> _orbitOrbMaterials = new();
     private readonly int[] _orbSlotIndices = new int[6];
@@ -538,6 +539,21 @@ public partial class CharacterSelectWheelPanel : Control
             MouseFilter = MouseFilterEnum.Ignore
         };
         AddChild(_previewViewportContainer);
+
+        // The selected name is the only orbit label drawn above the character.
+        _selectedFrontLabel = new BitmapFontLabel
+        {
+            Text = "",
+            Size = new Vector2(380f, 42f),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+            Visible = false,
+            PixelScale = 3,
+            OutlineColor = Colors.Black,
+            OutlineSize = 1
+        };
+        AddChild(_selectedFrontLabel);
 
         _previewViewport = new SubViewport
         {
@@ -1279,6 +1295,8 @@ public partial class CharacterSelectWheelPanel : Control
             label.Position = new Vector2(
                 panelPoint.X - label.Size.X * 0.5f,
                 panelPoint.Y - label.Size.Y - 3f);
+            if (_orbSlotIndices[i] == _selectedIndex && _selectedFrontLabel != null)
+                _selectedFrontLabel.Position = label.Position;
         }
     }
 
@@ -1423,11 +1441,22 @@ public partial class CharacterSelectWheelPanel : Control
                     : nameColor.Lerp(new Color(0.58f, 0.60f, 0.64f), 0.58f);
             }
 
-            // Only ring names use the black pixel outline.
+            // Non-selected names sit between the ring and the character model.
+            // The selected name is duplicated above the model, matching the red orb.
             label.OutlineColor = Colors.Black;
             label.OutlineSize = 1;
             label.PixelScale = 3;
-            label.Visible = true;
+            bool isSelected = slotIndex == _selectedIndex;
+            label.Visible = !isSelected;
+            if (isSelected && _selectedFrontLabel != null)
+            {
+                _selectedFrontLabel.Text = label.Text;
+                _selectedFrontLabel.FontColor = label.FontColor;
+                _selectedFrontLabel.OutlineColor = Colors.Black;
+                _selectedFrontLabel.OutlineSize = 1;
+                _selectedFrontLabel.PixelScale = 3;
+                _selectedFrontLabel.Visible = true;
+            }
         }
     }
 
