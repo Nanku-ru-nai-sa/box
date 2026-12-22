@@ -41,6 +41,7 @@ public partial class CharacterSelectWheelPanel : Control
     private Node3D _selectedPreviewRoot;
     private Node3D _selectedPreviewModel;
     private float _targetOrbRotation;
+    private float _currentOrbRotation;
     private bool _orbSpinPending;
 
     private BitmapFontLabel _selectedName;
@@ -812,13 +813,16 @@ public partial class CharacterSelectWheelPanel : Control
 
         if (_orbSpinPending)
         {
-            float currentAngle = _orbitOrbRoot.Rotation.Z;
-            float nextAngle = Mathf.MoveToward(currentAngle, _targetOrbRotation, delta * 5.4f);
-            _orbitOrbRoot.Rotation = new Vector3(0f, 0f, nextAngle);
+            _currentOrbRotation = Mathf.MoveToward(
+                _currentOrbRotation,
+                _targetOrbRotation,
+                delta * 5.4f);
+            _orbitOrbRoot.Rotation = new Vector3(0f, 0f, _currentOrbRotation);
 
-            if (Mathf.Abs(_targetOrbRotation - nextAngle) <= 0.001f)
+            if (Mathf.Abs(_targetOrbRotation - _currentOrbRotation) <= 0.001f)
             {
-                _orbitOrbRoot.Rotation = new Vector3(0f, 0f, _targetOrbRotation);
+                _currentOrbRotation = _targetOrbRotation;
+                _orbitOrbRoot.Rotation = new Vector3(0f, 0f, _currentOrbRotation);
                 _orbSpinPending = false;
                 UpdateOrbitLabels();
             }
@@ -906,7 +910,7 @@ public partial class CharacterSelectWheelPanel : Control
         float baseAngle = Mathf.Atan2(
             _orbitOrbBasePositions[orbIndex].Y,
             _orbitOrbBasePositions[orbIndex].X);
-        float currentAngle = baseAngle + _orbitOrbRoot.Rotation.Z;
+        float currentAngle = baseAngle + _currentOrbRotation;
         int sector = Mathf.RoundToInt((Mathf.Pi * 5f / 6f - currentAngle) / (Mathf.Pi / 3f));
         return Mathf.PosMod(sector, OrbitOrbPositions.Length);
     }
