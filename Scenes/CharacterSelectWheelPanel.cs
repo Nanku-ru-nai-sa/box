@@ -53,6 +53,7 @@ public partial class CharacterSelectWheelPanel : Control
     private BitmapFontLabel _clearLabel;
     private SubViewportContainer _previewViewportContainer;
     private SubViewport _previewViewport;
+    private Camera3D _previewCamera;
     private BitmapFontButton _previousButton;
     private BitmapFontButton _nextButton;
     private BitmapFontButton _selectButton;
@@ -267,6 +268,18 @@ public partial class CharacterSelectWheelPanel : Control
         return true;
     }
 
+    private void ResetPreviewLookToMouse()
+    {
+        if (_selectedPreviewModel == null ||
+            !GodotObject.IsInstanceValid(_selectedPreviewModel))
+            return;
+
+        _suppressMouseLookUntilPointerLeaves = false;
+        UpdatePointerLook(1f);
+        _mouseLookYaw = _targetMouseLookYaw;
+        _mouseLookPitch = _targetMouseLookPitch;
+    }
+
     private void UpdatePointerLook(float delta)
     {
         _targetMouseLookYaw = 0f;
@@ -279,44 +292,50 @@ public partial class CharacterSelectWheelPanel : Control
             return;
         }
 
-        Vector2 mousePosition = GetLocalMousePosition();
-        Rect2 viewportRect = new Rect2(
-            _viewportContainer?.Position ?? Vector2.Zero,
-            _viewportContainer?.Size ?? Vector2.Zero);
+        if (_previewViewportContainer == null || _previewCamera == null ||
+            _selectedPreviewModel == null ||
+            !GodotObject.IsInstanceValid(_selectedPreviewModel))
+            return;
 
-        if (_suppressMouseLookUntilPointerLeaves)
-        {
-            if (!viewportRect.HasPoint(mousePosition))
-                _suppressMouseLookUntilPointerLeaves = false;
-            else
-            {
-                _mouseLookYaw = Mathf.Lerp(_mouseLookYaw, 0f, Mathf.Clamp(delta * 6f, 0f, 1f));
-                _mouseLookPitch = Mathf.Lerp(_mouseLookPitch, 0f, Mathf.Clamp(delta * 6f, 0f, 1f));
-                return;
-            }
-        }
+        // Match the equipment preview: map the real mouse position into this
+        // SubViewport, then cast a camera ray through it toward the head.
+        Rect2 previewRect = _previewViewportContainer.GetGlobalRect();
+        if (previewRect.Size.X <= 0f || previewRect.Size.Y <= 0f ||
+            _previewViewport == null || _previewViewport.Size.X <= 0 ||
+            _previewViewport.Size.Y <= 0)
+            return;
 
-        if (_selectedPreviewModel != null &&
-            GodotObject.IsInstanceValid(_selectedPreviewModel) &&
-            viewportRect.HasPoint(mousePosition) &&
-            TryProjectWorldToPanel(
-                _selectedPreviewModel.ToGlobal(new Vector3(0f, 1.15f, 0f)),
-                out Vector2 previewCenter))
-        {
-            float horizontal = (mousePosition.X - previewCenter.X) /
-                               Mathf.Max(1f, viewportRect.Size.X * 0.5f);
-            // Normalize against the full viewport bounds rather than a
-            // head-centered ellipse; this keeps vertical tracking predictable.
-            float vertical = (viewportRect.GetCenter().Y - mousePosition.Y) /
-                             Mathf.Max(1f, viewportRect.Size.Y * 0.5f);
-            _targetMouseLookYaw = Mathf.Clamp(horizontal * 0.42f, -0.42f, 0.42f);
-            _targetMouseLookPitch = Mathf.Clamp(vertical * 0.30f, -0.30f, 0.30f);
-        }
+        Vector2 mouse = GetViewport().GetMousePosition();
+        Vector2 previewMouse = new Vector2(
+            (mouse.X - previewRect.Position.X) / previewRect.Size.X * _previewViewport.Size.X,
+            (mouse.Y - previewRect.Position.Y) / previewRect.Size.Y * _previewViewport.Size.Y);
 
-        _mouseLookYaw = Mathf.Lerp(_mouseLookYaw, _targetMouseLookYaw,
-            Mathf.Clamp(delta * 5.5f, 0f, 1f));
-        _mouseLookPitch = Mathf.Lerp(_mouseLookPitch, _targetMouseLookPitch,
-            Mathf.Clamp(delta * 5.5f, 0f, 1f));
+        Vector3 headWorld = _headPivot != null && GodotObject.IsInstanceValid(_headPivot)
+            ? _headPivot.GlobalPosition
+            : _selectedPreviewModel.GlobalPosition + new Vector3(0f, 1.35f, 0f);
+        Vector3 cameraBack = _previewCamera.GlobalBasis.Z.Normalized();
+        Vector3 lookPlanePoint = headWorld + cameraBack * 2f;
+        Vector3 rayOrigin = _previewCamera.ProjectRayOrigin(previewMouse);
+        Vector3 rayDirection = _previewCamera.ProjectRayNormal(previewMouse);
+        float denominator = rayDirection.Dot(cameraBack);
+        if (Mathf.Abs(denominator) < 0.0001f)
+            return;
+
+        float rayDistance = (lookPlanePoint - rayOrigin).Dot(cameraBack) / denominator;
+        Vector3 mouseTarget = rayOrigin + rayDirection * rayDistance;
+        Vector3 lookDirection = mouseTarget - headWorld;
+        float horizontalDistance = new Vector2(lookDirection.X, lookDirection.Z).Length();
+
+        // Same head-target ray math used by the equipment preview, with a
+        // smaller range so the selector keeps its forward-facing presentation.
+        _targetMouseLookYaw = Mathf.Clamp(
+            -Mathf.Atan2(lookDirection.X, -lookDirection.Z), -0.72f, 0.72f);
+        _targetMouseLookPitch = Mathf.Clamp(
+            Mathf.Atan2(lookDirection.Y, horizontalDistance), -0.48f, 0.48f);
+
+        float weight = 1f - Mathf.Exp(-Mathf.Max(0f, delta) * 5.5f);
+        _mouseLookYaw = Mathf.LerpAngle(_mouseLookYaw, _targetMouseLookYaw, weight);
+        _mouseLookPitch = Mathf.LerpAngle(_mouseLookPitch, _targetMouseLookPitch, weight);
     }
 
     private static float WrapAngle(float angle)
@@ -556,13 +575,13 @@ public partial class CharacterSelectWheelPanel : Control
             LightEnergy = 0.42f,
             OmniRange = 9f
         });
-        var previewCamera = new Camera3D
+        _previewCamera = new Camera3D
         {
             Position = new Vector3(0f, 0f, 9.35f),
             Current = true,
             Fov = 48f
         };
-        _previewViewport.AddChild(previewCamera);
+        _previewViewport.AddChild(_previewCamera);
         _selectedPreviewRoot = new Node3D { Name = "SelectedCharacterPreview" };
         _previewViewport.AddChild(_selectedPreviewRoot);
     }
@@ -648,7 +667,7 @@ public partial class CharacterSelectWheelPanel : Control
             bool createOrb = i == characterCount;
             Vector3 position = GetOrbitPosition(i, orbitCount);
             var orb = CreateOrb(createOrb ? "NewCharacterOrb" : $"CharacterOrb{i}",
-                new Color(0.015f, 0.17f, 0.95f), 0.235f);
+                new Color(0.015f, 0.17f, 0.95f), 0.47f);
             orb.Position = position;
             _orbitOrbRoot.AddChild(orb);
             _orbitOrbs.Add(orb);
@@ -774,8 +793,8 @@ public partial class CharacterSelectWheelPanel : Control
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _selectedName.AddThemeFontSizeOverride("font_size", 24);
-        _selectedName.AddThemeColorOverride("font_color", new Color(0.10f, 0.38f, 1f));
+        _selectedName.AddThemeFontSizeOverride("font_size", 28);
+        _selectedName.FontColor = Colors.Black;
         _namePlate.AddChild(_selectedName);
 
         _selectedDetails = new BitmapFontLabel
@@ -790,8 +809,8 @@ public partial class CharacterSelectWheelPanel : Control
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _selectedDetails.AddThemeFontSizeOverride("font_size", 10);
-        _selectedDetails.AddThemeColorOverride("font_color", new Color(0.10f, 0.14f, 0.20f));
+        _selectedDetails.AddThemeFontSizeOverride("font_size", 16);
+        _selectedDetails.FontColor = Colors.Black;
         _namePlate.AddChild(_selectedDetails);
 
         _completionBar = new ProgressBar
@@ -972,6 +991,7 @@ public partial class CharacterSelectWheelPanel : Control
         _selectButton.OffsetTop = 0f;
         _selectButton.OffsetBottom = 30f;
         _selectButton.CustomMinimumSize = new Vector2(210f, 30f);
+        _selectButton.PixelScale = 2;
         _selectButton.CaptionColor = new Color(1f, 0.89f, 0.10f);
         _selectButton.Pressed += ConfirmSelection;
         _namePlate.AddChild(_selectButton);
@@ -986,6 +1006,7 @@ public partial class CharacterSelectWheelPanel : Control
         _deleteButton.OffsetTop = 0f;
         _deleteButton.OffsetBottom = 30f;
         _deleteButton.CustomMinimumSize = new Vector2(100f, 30f);
+        _deleteButton.PixelScale = 2;
         _deleteButton.CaptionColor = new Color(1f, 0.36f, 0.32f);
         _deleteButton.Pressed += DeleteSelected;
         _namePlate.AddChild(_deleteButton);
@@ -1045,6 +1066,8 @@ public partial class CharacterSelectWheelPanel : Control
 
         BuildPreviewRig(model);
         _previewRunTime = 0f;
+        _suppressMouseLookUntilPointerLeaves = false;
+        CallDeferred(nameof(ResetPreviewLookToMouse));
     }
 
     private static void FitPreviewModelToViewport(Node3D model, float targetHeight)
@@ -1242,53 +1265,59 @@ public partial class CharacterSelectWheelPanel : Control
         return pivot;
     }
 
-    private void UpdateRunningPreview(float delta)
+        private void UpdateRunningPreview(float delta)
     {
         if (_selectedPreviewModel == null ||
             !GodotObject.IsInstanceValid(_selectedPreviewModel))
             return;
 
-        _previewRunTime += delta;
+        // Each selected character runs for one minute, then settles into a
+        // neutral standing pose. Rebuilding the preview resets this timer.
+        const float runPreviewDuration = 60f;
+        bool running = _previewRunTime < runPreviewDuration;
+        if (running)
+            _previewRunTime = Mathf.Min(runPreviewDuration, _previewRunTime + delta);
+
         float phase = _previewRunTime * 7.4f;
-        float leftSwing = Mathf.Sin(phase);
-        float rightSwing = Mathf.Sin(phase + Mathf.Pi);
-        float leftLift = Mathf.Max(0f, Mathf.Cos(phase));
-        float rightLift = Mathf.Max(0f, Mathf.Cos(phase + Mathf.Pi));
+        float leftSwing = running ? Mathf.Sin(phase) : 0f;
+        float rightSwing = running ? Mathf.Sin(phase + Mathf.Pi) : 0f;
+        float leftLift = running ? Mathf.Max(0f, Mathf.Cos(phase)) : 0f;
+        float rightLift = running ? Mathf.Max(0f, Mathf.Cos(phase + Mathf.Pi)) : 0f;
 
         const float stride = 0.48f;
-        float legSpread = _dragMotionStrength * 0.11f;
-        ApplyPreviewLimbRotation(_leftLegParts, leftSwing * stride, 0f, -0.035f - legSpread);
-        ApplyPreviewLimbRotation(_rightLegParts, rightSwing * stride, 0f, 0.035f + legSpread);
+        float legSpread = running ? _dragMotionStrength * 0.11f : 0f;
+        ApplyPreviewLimbRotation(_leftLegParts, leftSwing * stride, 0f, running ? -0.035f - legSpread : 0f);
+        ApplyPreviewLimbRotation(_rightLegParts, rightSwing * stride, 0f, running ? 0.035f + legSpread : 0f);
 
         float leftKnee = 0.58f * leftLift + Mathf.Max(0f, -leftSwing) * 0.12f;
         float rightKnee = 0.58f * rightLift + Mathf.Max(0f, -rightSwing) * 0.12f;
-        ApplyPreviewLimbRotation(_leftLowerLegParts, -leftKnee, 0f, -0.02f);
-        ApplyPreviewLimbRotation(_rightLowerLegParts, -rightKnee, 0f, 0.02f);
+        ApplyPreviewLimbRotation(_leftLowerLegParts, -leftKnee, 0f, running ? -0.02f : 0f);
+        ApplyPreviewLimbRotation(_rightLowerLegParts, -rightKnee, 0f, running ? 0.02f : 0f);
 
-        float armSpread = _dragMotionStrength * 0.30f;
-        ApplyPreviewLimbRotation(_leftArmParts, -rightSwing * 0.70f, 0f, -0.03f - armSpread);
-        ApplyPreviewLimbRotation(_rightArmParts, -leftSwing * 0.70f, 0f, 0.03f + armSpread);
+        float armSpread = running ? _dragMotionStrength * 0.30f : 0f;
+        ApplyPreviewLimbRotation(_leftArmParts, -rightSwing * 0.70f, 0f, running ? -0.03f - armSpread : 0f);
+        ApplyPreviewLimbRotation(_rightArmParts, -leftSwing * 0.70f, 0f, running ? 0.03f + armSpread : 0f);
 
-        float leftElbow = 0.18f + Mathf.Max(0f, -rightSwing) * 0.28f;
-        float rightElbow = 0.18f + Mathf.Max(0f, -leftSwing) * 0.28f;
+        float leftElbow = running ? 0.18f + Mathf.Max(0f, -rightSwing) * 0.28f : 0f;
+        float rightElbow = running ? 0.18f + Mathf.Max(0f, -leftSwing) * 0.28f : 0f;
         ApplyPreviewLimbRotation(_leftForearmParts, leftElbow, 0f, 0f);
         ApplyPreviewLimbRotation(_rightForearmParts, rightElbow, 0f, 0f);
 
-        float bounce = 0.024f * (0.5f + 0.5f * Mathf.Cos(phase * 2f));
+        float bounce = running ? 0.024f * (0.5f + 0.5f * Mathf.Cos(phase * 2f)) : 0f;
         _selectedPreviewModel.Position = _previewBasePosition + new Vector3(0f, bounce, 0f);
 
         Vector3 modelRotation = _selectedPreviewModel.Rotation;
-        modelRotation.X = -0.035f + 0.025f * Mathf.Sin(phase);
-        float idleYaw = 0.025f * Mathf.Sin(_previewRunTime * 0.8f);
-        modelRotation.Y = Mathf.Pi + _dragYawOffset + _mouseLookYaw + idleYaw;
+        modelRotation.X = running ? -0.035f + 0.025f * Mathf.Sin(phase) : -0.035f;
+        float idleYaw = running ? 0.025f * Mathf.Sin(_previewRunTime * 0.8f) : 0f;
+        modelRotation.Y = Mathf.Pi + _dragYawOffset + (_mouseLookYaw * 0.30f) + idleYaw;
         _selectedPreviewModel.Rotation = modelRotation;
 
         if (_headPivot != null && GodotObject.IsInstanceValid(_headPivot))
         {
             Vector3 headRotation = _headPivot.Rotation;
-            headRotation.X = -0.025f + 0.025f * Mathf.Sin(phase * 2f) - _mouseLookPitch;
-            headRotation.Y = _mouseLookYaw * 0.55f;
-            headRotation.Z = 0.018f * Mathf.Sin(phase);
+            headRotation.X = (running ? -0.025f + 0.025f * Mathf.Sin(phase * 2f) : 0f) - _mouseLookPitch;
+            headRotation.Y = _mouseLookYaw * 0.70f;
+            headRotation.Z = running ? 0.018f * Mathf.Sin(phase) : 0f;
             _headPivot.Rotation = headRotation;
         }
 
@@ -1356,9 +1385,8 @@ public partial class CharacterSelectWheelPanel : Control
             if (glow > 0.97f)
                 baseGlobalPosition.Y += 0.035f * Mathf.Sin(_previewRunTime * 3.2f);
 
-            // Bring the selected bottom orb toward the camera, matching the
-            // old red marker's depth without creating a seventh sphere.
-            baseGlobalPosition.Z += 0.62f * glow;
+            // Keep every orb on the same depth plane so perspective does not
+            // make the selected orb appear larger than the others.
             orb.GlobalPosition = baseGlobalPosition;
 
             if (i < _orbitOrbMaterials.Count && _orbitOrbMaterials[i] != null)
@@ -1448,11 +1476,15 @@ public partial class CharacterSelectWheelPanel : Control
         if (createSlot)
         {
             _selectedName.Text = "CREATE NEW CHARACTER";
-            _selectedName.FontColor = CharacterNamePalette.GetColor("Blue");
-            _selectedDetails.Text = "CLASS: CHOOSE AFTER CREATING";
+            _selectedName.FontColor = Colors.Black;
+            _selectedDetails.Text = "";
+            _selectedDetails.Visible = false;
             RefreshCompletionDisplay(0);
-            _selectButton.Text = "CREATE NEW CHARACTER";
-            _deleteButton.Disabled = true;
+            _selectButton.Text = "CREATE";
+            _selectButton.CustomMinimumSize = new Vector2(210f, 30f);
+            _selectButton.Size = new Vector2(210f, 30f);
+            _selectButton.PixelScale = 2;
+            _deleteButton.Visible = false;
         }
         else
         {
@@ -1467,11 +1499,17 @@ public partial class CharacterSelectWheelPanel : Control
             if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
                 characterClass = "Ranger";
 
-            _selectedName.Text = $"{character.DisplayName} the {characterClass}";
-            _selectedName.FontColor = nameColor;
-            _selectedDetails.Text = "";
+            _selectedName.Text = character.DisplayName ?? "CHARACTER";
+            _selectedName.FontColor = Colors.Black;
+            _selectedDetails.Text = $"CLASS: {characterClass.ToUpperInvariant()}";
+            _selectedDetails.FontColor = Colors.Black;
+            _selectedDetails.Visible = true;
             RefreshCompletionDisplay(character.ProgressionPercent);
             _selectButton.Text = "PLAY / SELECT";
+            _selectButton.CustomMinimumSize = new Vector2(210f, 30f);
+            _selectButton.Size = new Vector2(210f, 30f);
+            _selectButton.PixelScale = 2;
+            _deleteButton.Visible = true;
             _deleteButton.Disabled = false;
         }
     }
