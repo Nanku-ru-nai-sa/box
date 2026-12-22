@@ -313,10 +313,12 @@ public partial class CharacterSelectWheelPanel : Control
         {
             float horizontal = (mousePosition.X - previewCenter.X) /
                                Mathf.Max(1f, viewportRect.Size.X * 0.5f);
-            float vertical = (previewCenter.Y - mousePosition.Y) /
-                             Mathf.Max(1f, viewportRect.Size.Y * 0.45f);
+            // Normalize against the full viewport bounds rather than a
+            // head-centered ellipse; this keeps vertical tracking predictable.
+            float vertical = (viewportRect.GetCenter().Y - mousePosition.Y) /
+                             Mathf.Max(1f, viewportRect.Size.Y * 0.5f);
             _targetMouseLookYaw = Mathf.Clamp(horizontal * 0.42f, -0.42f, 0.42f);
-            _targetMouseLookPitch = Mathf.Clamp(vertical * 0.22f, -0.22f, 0.22f);
+            _targetMouseLookPitch = Mathf.Clamp(vertical * 0.30f, -0.30f, 0.30f);
         }
 
         _mouseLookYaw = Mathf.Lerp(_mouseLookYaw, _targetMouseLookYaw,
@@ -443,14 +445,14 @@ public partial class CharacterSelectWheelPanel : Control
 
         _wheelCamera = new Camera3D
         {
-            Position = new Vector3(0f, 0.72f, 8.45f),
+            // Keep the orbit's optical center aligned with the viewport center.
+            // The wider field of view also leaves headroom for taller race models.
+            Position = new Vector3(0f, 0f, 9.35f),
             Current = true,
-            Fov = 42f
+            Fov = 48f
         };
         _viewport.AddChild(_wheelCamera);
-        // The camera is not inside the SubViewport tree yet, so set its
-        // downward pitch directly instead of calling Node3D.LookAt().
-        _wheelCamera.Rotation = new Vector3(-Mathf.Atan2(0.72f, 8.45f), 0f, 0f);
+        _wheelCamera.Rotation = Vector3.Zero;
 
         var keyLight = new DirectionalLight3D
         {
@@ -800,18 +802,55 @@ public partial class CharacterSelectWheelPanel : Control
         if (bones != null)
             bones.Visible = false;
 
-        // Scale the complete model to dominate the character ring, then lower
-        // the feet into the lower half of the circle like the original selector.
-        model.Position = new Vector3(0f, -2.3f, 0.24f);
+        // Put the model in front of the ring and fit its actual mesh bounds
+        // to a consistent vertical envelope so taller races are never clipped.
+        model.Position = new Vector3(0f, -0.05f, 1.05f);
         model.Rotation = new Vector3(-0.035f, Mathf.Pi, 0f);
-        model.Scale = new Vector3(2.4f, 2.4f, 2.4f);
-        _previewBasePosition = model.Position;
-
+        model.Scale = Vector3.One;
         _selectedPreviewRoot.AddChild(model);
+        FitPreviewModelToViewport(model, 5.55f);
+        _previewBasePosition = model.Position;
         _selectedPreviewModel = model;
 
         BuildPreviewRig(model);
         _previewRunTime = 0f;
+    }
+
+    private static void FitPreviewModelToViewport(Node3D model, float targetHeight)
+    {
+        float minY = float.PositiveInfinity;
+        float maxY = float.NegativeInfinity;
+        foreach (Node node in model.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (node is not MeshInstance3D mesh || mesh.Mesh == null)
+                continue;
+
+            Aabb bounds = mesh.GetAabb();
+            Transform3D toModel = model.GlobalTransform.AffineInverse() * mesh.GlobalTransform;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 localCorner = bounds.Position + new Vector3(
+                    (corner & 1) == 0 ? 0f : bounds.Size.X,
+                    (corner & 2) == 0 ? 0f : bounds.Size.Y,
+                    (corner & 4) == 0 ? 0f : bounds.Size.Z);
+                float y = (toModel * localCorner).Y;
+                minY = Mathf.Min(minY, y);
+                maxY = Mathf.Max(maxY, y);
+            }
+        }
+
+        float height = maxY - minY;
+        if (height > 0.01f)
+        {
+            float scale = targetHeight / height;
+            model.Scale = Vector3.One * scale;
+            model.Position = new Vector3(0f, -(minY + maxY) * 0.5f * scale, 1.05f);
+        }
+        else
+        {
+            model.Scale = Vector3.One * 2.4f;
+            model.Position = new Vector3(0f, -0.05f, 1.05f);
+        }
     }
 
     private static void ApplyBlackSilhouette(Node3D model)
@@ -1204,9 +1243,9 @@ public partial class CharacterSelectWheelPanel : Control
             if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
                 characterClass = "Ranger";
 
-            _selectedName.Text = $"NAME: {character.DisplayName}";
+            _selectedName.Text = $"{character.DisplayName} the {characterClass}";
             _selectedName.FontColor = nameColor;
-            _selectedDetails.Text = $"CLASS: {characterClass}";
+            _selectedDetails.Text = "";
             _selectButton.Text = "PLAY / SELECT";
             _deleteButton.Disabled = false;
         }
