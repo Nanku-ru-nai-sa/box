@@ -937,7 +937,10 @@ public partial class CharacterSelectWheelPanel : Control
             if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
                 characterClass = "Ranger";
 
-            Color nameColor = CharacterNamePalette.GetColor(character.NameColor);
+            string nameColorName = string.IsNullOrWhiteSpace(character.NameColor)
+                ? "Blue"
+                : character.NameColor;
+            Color nameColor = CharacterNamePalette.GetColor(nameColorName);
             _selectedName.Text = character.DisplayName.ToUpperInvariant();
             _selectedName.FontColor = nameColor;
             string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
@@ -947,12 +950,11 @@ public partial class CharacterSelectWheelPanel : Control
             SetColorWheelDisabled(false);
         }
 
-        _activeColorLabel.Text = createSlot
-            ? "BLUE"
-            : _characters[_selectedIndex].NameColor.ToUpperInvariant();
-        _activeColorLabel.FontColor = createSlot
-            ? CharacterNamePalette.GetColor("Blue")
-            : CharacterNamePalette.GetColor(_characters[_selectedIndex].NameColor);
+        string activeColorName = createSlot || string.IsNullOrWhiteSpace(_characters[_selectedIndex].NameColor)
+            ? "Blue"
+            : _characters[_selectedIndex].NameColor;
+        _activeColorLabel.Text = activeColorName.ToUpperInvariant();
+        _activeColorLabel.FontColor = CharacterNamePalette.GetColor(activeColorName);
     }
 
     private void UpdateOrbitLabels()
