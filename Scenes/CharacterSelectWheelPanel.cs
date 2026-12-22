@@ -20,20 +20,9 @@ public partial class CharacterSelectWheelPanel : Control
     private BitmapFontLabel _selectedFrontLabel;
     private readonly List<Vector3> _orbitOrbBasePositions = new();
     private readonly List<StandardMaterial3D> _orbitOrbMaterials = new();
-    private readonly int[] _orbSlotIndices = new int[6];
-
-    private static readonly int[] OrbitSlotOffsets = { -2, -3, 2, 1, 0, -1 };
-    private static readonly int[] OrbitSectorPriority = { 4, 3, 5, 2, 0, 1 };
-
-    private static readonly Vector3[] OrbitOrbPositions =
-    {
-        new Vector3(-2.42f,  1.40f, 0.10f),
-        new Vector3( 0.00f,  2.78f, 0.10f),
-        new Vector3( 2.42f,  1.40f, 0.10f),
-        new Vector3( 2.42f, -1.40f, 0.10f),
-        new Vector3( 0.00f, -2.45f, 0.10f),
-        new Vector3(-2.42f, -1.40f, 0.10f)
-    };
+    private readonly List<int> _orbSlotIndices = new();
+    private Panel _namePlate;
+    private BitmapFontButton _newCharacterButton;
 
     private SubViewport _viewport;
     private SubViewportContainer _viewportContainer;
@@ -199,7 +188,7 @@ public partial class CharacterSelectWheelPanel : Control
 
         for (int i = 0; i < _orbitOrbs.Count; i++)
         {
-            if (i >= _orbSlotIndices.Length || _orbSlotIndices[i] < 0)
+            if (i >= _orbSlotIndices.Count || _orbSlotIndices[i] < 0)
                 continue;
 
             if (!TryProjectWorldToPanel(_orbitOrbs[i].GlobalPosition, out Vector2 orbPoint))
@@ -216,15 +205,12 @@ public partial class CharacterSelectWheelPanel : Control
         if (clickedOrb < 0)
             return false;
 
-        int clickedSlot = _orbSlotIndices[clickedOrb];
+        int clickedSlot = clickedOrb;
         if (clickedSlot < 0 || clickedSlot > _characters.Count)
             return false;
 
-        float orbBaseAngle = Mathf.Atan2(
-            _orbitOrbBasePositions[clickedOrb].Y,
-            _orbitOrbBasePositions[clickedOrb].X);
-        float currentOrbAngle = orbBaseAngle + _currentOrbRotation;
-        float rotationToBottom = WrapAngle(-Mathf.Pi * 0.5f - currentOrbAngle);
+        float orbBaseAngle = Mathf.Pi * 0.5f + Mathf.Tau * clickedSlot / Mathf.Max(1, _characters.Count);
+        float rotationToBottom = WrapAngle(-Mathf.Pi * 0.5f - (orbBaseAngle + _currentOrbRotation));
 
         _selectedIndex = clickedSlot;
         _targetOrbRotation = _currentOrbRotation + rotationToBottom;
@@ -352,6 +338,7 @@ public partial class CharacterSelectWheelPanel : Control
         if (_selectedIndex < 0)
             _selectedIndex = 0;
 
+        RebuildOrbitVisuals();
         UpdateSelection();
     }
 
@@ -507,24 +494,9 @@ public partial class CharacterSelectWheelPanel : Control
         };
         _wheelRoot.AddChild(ring);
 
-        // The six character balls rotate as one orbit. The ball which reaches
-        // the bottom becomes the selected red/glowing ball; no extra marker orb.
+        // Orbs are built from the actual saved character list in SetCharacters.
         _orbitOrbRoot = new Node3D { Name = "CharacterOrbOrbit" };
         _wheelRoot.AddChild(_orbitOrbRoot);
-
-        for (int i = 0; i < OrbitOrbPositions.Length; i++)
-        {
-            var orb = CreateOrb(
-                $"CharacterOrb{i}",
-                new Color(0.015f, 0.17f, 0.95f),
-                0.235f);
-            orb.Position = OrbitOrbPositions[i];
-            _orbitOrbRoot.AddChild(orb);
-            _orbitOrbs.Add(orb);
-            _orbitOrbBasePositions.Add(OrbitOrbPositions[i]);
-            _orbitOrbMaterials.Add(orb.MaterialOverride as StandardMaterial3D);
-        }
-
     }
 
     private void BuildPreviewOverlay()
@@ -645,8 +617,41 @@ public partial class CharacterSelectWheelPanel : Control
 
     private void BuildOrbitNameLabels()
     {
-        for (int i = 0; i < OrbitOrbPositions.Length; i++)
+        // Name labels are created alongside their matching character orbs.
+    }
+
+    private static Vector3 GetOrbitPosition(int index, int count)
+    {
+        const float radius = 2.75f;
+        float angle = Mathf.Pi * 0.5f + Mathf.Tau * index / Mathf.Max(1, count);
+        return new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius, 0.10f);
+    }
+
+    private void RebuildOrbitVisuals()
+    {
+        foreach (MeshInstance3D orb in _orbitOrbs)
+            if (GodotObject.IsInstanceValid(orb)) orb.QueueFree();
+        foreach (BitmapFontLabel label in _orbitLabels)
+            if (GodotObject.IsInstanceValid(label)) label.QueueFree();
+
+        _orbitOrbs.Clear();
+        _orbitLabels.Clear();
+        _orbitOrbBasePositions.Clear();
+        _orbitOrbMaterials.Clear();
+        _orbSlotIndices.Clear();
+
+        int count = _characters.Count;
+        for (int i = 0; i < count; i++)
         {
+            Vector3 position = GetOrbitPosition(i, count);
+            var orb = CreateOrb($"CharacterOrb{i}", new Color(0.015f, 0.17f, 0.95f), 0.235f);
+            orb.Position = position;
+            _orbitOrbRoot.AddChild(orb);
+            _orbitOrbs.Add(orb);
+            _orbitOrbBasePositions.Add(position);
+            _orbitOrbMaterials.Add(orb.MaterialOverride as StandardMaterial3D);
+            _orbSlotIndices.Add(i);
+
             var label = new BitmapFontLabel
             {
                 Text = "",
@@ -655,15 +660,34 @@ public partial class CharacterSelectWheelPanel : Control
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 MouseFilter = MouseFilterEnum.Ignore,
-                Visible = false
+                Visible = false,
+                PixelScale = 3,
+                OutlineColor = Colors.Black,
+                OutlineSize = 1,
+                FontColor = Colors.White
             };
-            // Keep the original selector name size.
-            label.PixelScale = 3;
-            label.OutlineColor = Colors.Black;
-            label.OutlineSize = 1;
-            label.FontColor = Colors.White;
             AddChild(label);
             _orbitLabels.Add(label);
+        }
+
+        if (_selectedFrontLabel != null)
+        {
+            _selectedFrontLabel.Text = "";
+            _selectedFrontLabel.Visible = false;
+        }
+
+        if (count > 0)
+        {
+            float angle = Mathf.Pi * 0.5f + Mathf.Tau * _selectedIndex / count;
+            _currentOrbRotation = WrapAngle(-Mathf.Pi * 0.5f - angle);
+            _targetOrbRotation = _currentOrbRotation;
+            _orbitOrbRoot.Rotation = new Vector3(0f, 0f, _currentOrbRotation);
+        }
+        else
+        {
+            _currentOrbRotation = 0f;
+            _targetOrbRotation = 0f;
+            _orbitOrbRoot.Rotation = Vector3.Zero;
         }
     }
 
@@ -1295,22 +1319,12 @@ public partial class CharacterSelectWheelPanel : Control
             label.Position = new Vector2(
                 panelPoint.X - label.Size.X * 0.5f,
                 panelPoint.Y - label.Size.Y - 3f);
-            if (_orbSlotIndices[i] == _selectedIndex && _selectedFrontLabel != null)
+            if (i == _selectedIndex && _selectedFrontLabel != null)
                 _selectedFrontLabel.Position = label.Position;
         }
     }
 
 
-
-    private int GetOrbSector(int orbIndex)
-    {
-        float baseAngle = Mathf.Atan2(
-            _orbitOrbBasePositions[orbIndex].Y,
-            _orbitOrbBasePositions[orbIndex].X);
-        float currentAngle = baseAngle + _currentOrbRotation;
-        int sector = Mathf.RoundToInt((Mathf.Pi * 5f / 6f - currentAngle) / (Mathf.Pi / 3f));
-        return Mathf.PosMod(sector, OrbitOrbPositions.Length);
-    }
 
     private static void ApplyPreviewLimbRotation(
         List<(Node3D Node, Vector3 RestRotation)> parts,
@@ -1393,68 +1407,34 @@ public partial class CharacterSelectWheelPanel : Control
 
     private void UpdateOrbitLabels()
     {
-        if (_orbitOrbs.Count != OrbitOrbPositions.Length ||
-            _orbitLabels.Count != OrbitOrbPositions.Length)
-            return;
-
         if (_selectedFrontLabel != null)
         {
             _selectedFrontLabel.Text = "";
             _selectedFrontLabel.Visible = false;
         }
 
-        int totalSlots = _characters.Count + 1;
-        var usedSlots = new HashSet<int>();
-        var orbForSector = new int[OrbitOrbPositions.Length];
-        for (int i = 0; i < orbForSector.Length; i++)
-            orbForSector[i] = -1;
-        for (int i = 0; i < _orbSlotIndices.Length; i++)
-            _orbSlotIndices[i] = -1;
-
-        for (int i = 0; i < _orbitOrbs.Count; i++)
-            orbForSector[GetOrbSector(i)] = i;
-
-        foreach (int sector in OrbitSectorPriority)
+        for (int i = 0; i < _orbitLabels.Count; i++)
         {
-            int orbIndex = orbForSector[sector];
-            if (orbIndex < 0)
-                continue;
-
-            BitmapFontLabel label = _orbitLabels[orbIndex];
-            int slotIndex = Mathf.PosMod(_selectedIndex + OrbitSlotOffsets[sector], totalSlots);
-            _orbSlotIndices[orbIndex] = slotIndex;
-            if (!usedSlots.Add(slotIndex))
+            BitmapFontLabel label = _orbitLabels[i];
+            if (i >= _characters.Count)
             {
                 label.Text = "";
                 label.Visible = false;
                 continue;
             }
 
-            if (slotIndex == _characters.Count)
-            {
-                label.Text = "NEW CHARACTER";
-                label.FontColor = slotIndex == _selectedIndex
-                    ? Colors.White
-                    : Colors.White.Lerp(new Color(0.58f, 0.60f, 0.64f), 0.58f);
-            }
-            else
-            {
-                CharacterMeta character = _characters[slotIndex];
-                label.Text = (character.DisplayName ?? "CHARACTER").ToUpperInvariant();
-                Color nameColor = CharacterNamePalette.GetColor(character.NameColor);
-                label.FontColor = slotIndex == _selectedIndex
-                    ? nameColor
-                    : nameColor.Lerp(new Color(0.58f, 0.60f, 0.64f), 0.58f);
-            }
-
-            // Non-selected names sit between the ring and the character model.
-            // The selected name is duplicated above the model, matching the red orb.
+            CharacterMeta character = _characters[i];
+            label.Text = (character.DisplayName ?? "CHARACTER").ToUpperInvariant();
+            Color nameColor = CharacterNamePalette.GetColor(character.NameColor);
+            label.FontColor = i == _selectedIndex
+                ? nameColor
+                : nameColor.Lerp(new Color(0.58f, 0.60f, 0.64f), 0.58f);
             label.OutlineColor = Colors.Black;
             label.OutlineSize = 1;
             label.PixelScale = 3;
-            bool isSelected = slotIndex == _selectedIndex;
-            label.Visible = !isSelected;
-            if (isSelected && _selectedFrontLabel != null)
+            label.Visible = i != _selectedIndex;
+
+            if (i == _selectedIndex && _selectedFrontLabel != null)
             {
                 _selectedFrontLabel.Text = label.Text;
                 _selectedFrontLabel.FontColor = label.FontColor;
@@ -1465,8 +1445,6 @@ public partial class CharacterSelectWheelPanel : Control
             }
         }
     }
-
-
 
     private void RefreshCompletionDisplay(int percent)
     {
@@ -1489,9 +1467,11 @@ public partial class CharacterSelectWheelPanel : Control
 
     private void Previous()
     {
-        int count = _characters.Count + 1;
+        int count = _characters.Count;
+        if (count <= 1) return;
         _selectedIndex = (_selectedIndex - 1 + count) % count;
-        _targetOrbRotation += Mathf.Pi / 3f;
+        float angle = Mathf.Pi * 0.5f + Mathf.Tau * _selectedIndex / count;
+        _targetOrbRotation = _currentOrbRotation + WrapAngle(-Mathf.Pi * 0.5f - (angle + _currentOrbRotation));
         _orbSpinPending = true;
         UpdateSelection(false);
     }
@@ -1500,9 +1480,11 @@ public partial class CharacterSelectWheelPanel : Control
 
     private void Next()
     {
-        int count = _characters.Count + 1;
+        int count = _characters.Count;
+        if (count <= 1) return;
         _selectedIndex = (_selectedIndex + 1) % count;
-        _targetOrbRotation -= Mathf.Pi / 3f;
+        float angle = Mathf.Pi * 0.5f + Mathf.Tau * _selectedIndex / count;
+        _targetOrbRotation = _currentOrbRotation + WrapAngle(-Mathf.Pi * 0.5f - (angle + _currentOrbRotation));
         _orbSpinPending = true;
         UpdateSelection(false);
     }
