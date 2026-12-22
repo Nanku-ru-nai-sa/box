@@ -9,6 +9,8 @@ public class CharacterMeta
     // Character identity chosen at creation. Older saves safely default to Human/Saber.
     public string Race { get; set; } = "Human";
     public string Class { get; set; } = "Saber";
+    // Texture variant index: maps to race-specific files such as human_0.png.
+    public int Skin { get; set; } = 0;
 
     public DateTime CreatedAt { get; set; }
     public DateTime LastPlayed { get; set; }
