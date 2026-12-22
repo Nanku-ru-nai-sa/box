@@ -328,8 +328,10 @@ public partial class CharacterSelectWheelPanel : Control
 
         // Same head-target ray math used by the equipment preview, with a
         // smaller range so the selector keeps its forward-facing presentation.
+        // This preview model is rotated 180 degrees to face the camera, so
+        // its forward direction is +Z (unlike the inventory preview's -Z).
         _targetMouseLookYaw = Mathf.Clamp(
-            -Mathf.Atan2(lookDirection.X, -lookDirection.Z), -0.72f, 0.72f);
+            Mathf.Atan2(lookDirection.X, lookDirection.Z), -0.72f, 0.72f);
         _targetMouseLookPitch = Mathf.Clamp(
             Mathf.Atan2(lookDirection.Y, horizontalDistance), -0.48f, 0.48f);
 
@@ -1489,10 +1491,6 @@ public partial class CharacterSelectWheelPanel : Control
         else
         {
             CharacterMeta character = _characters[_selectedIndex];
-            string nameColorName = string.IsNullOrWhiteSpace(character.NameColor)
-                ? "Blue"
-                : character.NameColor;
-            Color nameColor = CharacterNamePalette.GetColor(nameColorName);
             string characterClass = string.IsNullOrWhiteSpace(character.Class)
                 ? "Saber"
                 : character.Class;
