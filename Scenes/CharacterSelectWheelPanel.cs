@@ -290,7 +290,7 @@ public partial class CharacterSelectWheelPanel : Control
             "SelectedCharacterOrb",
             new Color(0.98f, 0.045f, 0.035f),
             0.255f);
-        _selectedOrb.Position = new Vector3(0f, -3.28f, 0.24f);
+        _selectedOrb.Position = new Vector3(0f, -3.0f, 0.24f);
         _wheelRoot.AddChild(_selectedOrb);
 
         _selectedPreviewRoot = new Node3D { Name = "SelectedCharacterPreview" };
@@ -851,7 +851,7 @@ public partial class CharacterSelectWheelPanel : Control
         if (_selectedOrb != null && GodotObject.IsInstanceValid(_selectedOrb))
         {
             Vector3 orbPosition = _selectedOrb.Position;
-            orbPosition.Y = -3.28f + 0.035f * Mathf.Sin(_previewRunTime * 3.2f);
+            orbPosition.Y = -3.0f + 0.035f * Mathf.Sin(_previewRunTime * 3.2f);
             _selectedOrb.Position = orbPosition;
         }
 
