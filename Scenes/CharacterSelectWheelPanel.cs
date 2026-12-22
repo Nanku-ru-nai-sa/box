@@ -15,24 +15,21 @@ public partial class CharacterSelectWheelPanel : Control
 
     private readonly List<CharacterMeta> _characters = new();
     private readonly List<Node3D> _wheelEntries = new();
-    private readonly List<Node3D> _wheelModels = new();
+    private readonly List<MeshInstance3D> _wheelOrbs = new();
 
     private SubViewport _viewport;
     private Node3D _wheelRoot;
-    private Node3D _blueCube;
-    private Node3D _redCube;
+    private Node3D _selectedPreviewRoot;
+    private Node3D _selectedPreviewModel;
+    private MeshInstance3D _selectionRing;
     private BitmapFontLabel _selectedName;
     private BitmapFontLabel _selectedDetails;
     private BitmapFontButton _selectButton;
     private BitmapFontButton _deleteButton;
 
-    private PackedScene _playerScene;
     private int _selectedIndex;
     private float _targetWheelRotation;
-    private float _cubeSpin;
-    private readonly Quaternion _cubeTipOrientation = new Quaternion(
-        new Vector3(-1f, 0f, 1f).Normalized(),
-        Mathf.Acos(1f / Mathf.Sqrt(3f)));
+    private float _previewIdleTime;
     private bool _built;
 
     public CharacterSelectWheelPanel()
@@ -46,31 +43,18 @@ public partial class CharacterSelectWheelPanel : Control
         {
             float blend = 1f - Mathf.Exp(-(float)delta * 5f);
             Vector3 rotation = _wheelRoot.Rotation;
-            rotation.Y = Mathf.LerpAngle(rotation.Y, _targetWheelRotation, blend);
+            rotation.Z = Mathf.LerpAngle(rotation.Z, _targetWheelRotation, blend);
             _wheelRoot.Rotation = rotation;
-
-            // The carousel root rotates to bring each slot to the front.
-            // Counter-rotate every preview so its face remains aimed at the
-            // camera instead of turning sideways/backwards with the wheel.
-            float previewYaw = Mathf.Pi - _wheelRoot.Rotation.Y;
-            foreach (Node3D previewModel in _wheelModels)
-            {
-                if (GodotObject.IsInstanceValid(previewModel))
-                {
-                    Vector3 modelRotation = previewModel.Rotation;
-                    modelRotation.Y = previewYaw;
-                    previewModel.Rotation = modelRotation;
-                }
-            }
         }
 
-        _cubeSpin += (float)delta * 1.55f;
-        // Pre-multiply by world-up rotation so the cube spins around the
-        // vertical axis through its lower vertex, like a die balanced on a tip.
-        if (_blueCube != null)
-            _blueCube.Quaternion = new Quaternion(Vector3.Up, _cubeSpin) * _cubeTipOrientation;
-        if (_redCube != null)
-            _redCube.Quaternion = new Quaternion(Vector3.Up, -_cubeSpin * 1.12f) * _cubeTipOrientation;
+        _previewIdleTime += (float)delta;
+        if (_selectedPreviewModel != null &&
+            GodotObject.IsInstanceValid(_selectedPreviewModel))
+        {
+            Vector3 rotation = _selectedPreviewModel.Rotation;
+            rotation.Y = Mathf.Pi + Mathf.Sin(_previewIdleTime * 0.8f) * 0.035f;
+            _selectedPreviewModel.Rotation = rotation;
+        }
     }
 
     public void SetCharacters(List<CharacterMeta> characters, string activeCharacterId)
@@ -98,11 +82,18 @@ public partial class CharacterSelectWheelPanel : Control
 
         var background = new ColorRect
         {
-            Color = new Color(0.018f, 0.025f, 0.045f, 0.97f),
+            Color = new Color(0.26f, 0.66f, 0.88f, 1f),
             MouseFilter = MouseFilterEnum.Ignore
         };
         background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(background);
+
+        // Soft cloud bands give the selector the bright, open sky feeling of
+        // classic 3D platformer character menus without relying on extra assets.
+        AddSkyCloud(new Vector2(95f, 120f), new Vector2(420f, 84f));
+        AddSkyCloud(new Vector2(1040f, 85f), new Vector2(500f, 96f));
+        AddSkyCloud(new Vector2(80f, 690f), new Vector2(520f, 86f));
+        AddSkyCloud(new Vector2(990f, 680f), new Vector2(430f, 76f));
 
         var frame = new Panel
         {
@@ -117,24 +108,37 @@ public partial class CharacterSelectWheelPanel : Control
             MouseFilter = MouseFilterEnum.Ignore
         };
         frame.AddThemeStyleboxOverride("panel", MakeStyle(
-            new Color(0.045f, 0.06f, 0.09f, 0.96f),
-            new Color(0.22f, 0.48f, 0.78f), 3));
+            new Color(0.66f, 0.86f, 0.94f, 0.88f),
+            new Color(0.96f, 0.55f, 0.12f), 4));
         AddChild(frame);
+
+        var titleBar = new Panel
+        {
+            AnchorLeft = 0f,
+            AnchorRight = 1f,
+            OffsetTop = 0f,
+            OffsetBottom = 54f,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        titleBar.AddThemeStyleboxOverride("panel", MakeStyle(
+            new Color(0.035f, 0.36f, 0.13f),
+            new Color(0.012f, 0.19f, 0.07f), 2));
+        frame.AddChild(titleBar);
 
         var title = new BitmapFontLabel
         {
-            Text = "CHOOSE YOUR CHARACTER",
+            Text = "SELECT A CHARACTER",
             AnchorLeft = 0f,
             AnchorRight = 1f,
-            OffsetTop = 18f,
-            OffsetBottom = 54f,
+            OffsetTop = 8f,
+            OffsetBottom = 48f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
         title.AddThemeFontSizeOverride("font_size", 24);
-        title.AddThemeColorOverride("font_color", new Color(0.75f, 0.88f, 1f));
-        frame.AddChild(title);
+        title.AddThemeColorOverride("font_color", Colors.White);
+        titleBar.AddChild(title);
 
         var viewportContainer = new SubViewportContainer
         {
@@ -144,8 +148,8 @@ public partial class CharacterSelectWheelPanel : Control
             AnchorBottom = 0.5f,
             OffsetLeft = -475f,
             OffsetRight = 475f,
-            OffsetTop = -250f,
-            OffsetBottom = 180f,
+            OffsetTop = -260f,
+            OffsetBottom = 170f,
             Stretch = true,
             MouseFilter = MouseFilterEnum.Ignore
         };
@@ -154,7 +158,7 @@ public partial class CharacterSelectWheelPanel : Control
         _viewport = new SubViewport
         {
             Size = new Vector2I(950, 430),
-            TransparentBg = false,
+            TransparentBg = true,
             RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
             World3D = new World3D()
         };
@@ -163,81 +167,109 @@ public partial class CharacterSelectWheelPanel : Control
         var environment = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = new Color(0.025f, 0.04f, 0.07f),
+            BackgroundColor = new Color(0f, 0f, 0f, 0f),
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = new Color(0.72f, 0.82f, 1f),
-            AmbientLightEnergy = 0.9f
+            AmbientLightColor = Colors.White,
+            AmbientLightEnergy = 1.0f
         };
         var worldEnvironment = new WorldEnvironment { Environment = environment };
         _viewport.AddChild(worldEnvironment);
 
         var camera = new Camera3D
         {
-            Position = new Vector3(0f, 1.15f, 8.5f),
+            Position = new Vector3(0f, 0.8f, 7.4f),
             Current = true,
-            Fov = 42f
+            Fov = 38f
         };
-        camera.RotationDegrees = new Vector3(-7f, 0f, 0f);
         _viewport.AddChild(camera);
 
         var keyLight = new DirectionalLight3D
         {
-            RotationDegrees = new Vector3(-32f, -28f, 0f),
-            LightEnergy = 1.25f,
+            RotationDegrees = new Vector3(-28f, -25f, 0f),
+            LightEnergy = 1.35f,
             ShadowEnabled = false
         };
         _viewport.AddChild(keyLight);
 
+        // Thick orange ring behind the character orbs and centre preview.
+        _selectionRing = new MeshInstance3D
+        {
+            Name = "OrangeCharacterRing",
+            Mesh = new TorusMesh
+            {
+                InnerRadius = 0.075f,
+                OuterRadius = 2.85f,
+                Rings = 96,
+                RingSegments = 12
+            },
+            Rotation = new Vector3(Mathf.Pi * 0.5f, 0f, 0f),
+            Position = new Vector3(0f, 0f, -0.65f),
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(1f, 0.56f, 0.08f),
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                EmissionEnabled = true,
+                Emission = new Color(0.95f, 0.34f, 0.015f),
+                Roughness = 1f,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            }
+        };
+        _viewport.AddChild(_selectionRing);
+
         _wheelRoot = new Node3D { Name = "CharacterWheelRoot" };
         _viewport.AddChild(_wheelRoot);
 
-        _blueCube = CreateSpinningCube(
-            new Vector3(-3.25f, -0.55f, 0.15f),
-            new Color(0.12f, 0.43f, 0.95f));
-        _viewport.AddChild(_blueCube);
+        _selectedPreviewRoot = new Node3D { Name = "SelectedCharacterPreview" };
+        _viewport.AddChild(_selectedPreviewRoot);
 
-        _redCube = CreateSpinningCube(
-            new Vector3(3.25f, -0.55f, 0.15f),
-            new Color(0.92f, 0.19f, 0.16f));
-        _viewport.AddChild(_redCube);
-
-        _playerScene = GD.Load<PackedScene>("res://Assets/Models/Player/human.gltf");
+        var namePlate = new Panel
+        {
+            AnchorLeft = 0f,
+            AnchorRight = 1f,
+            AnchorTop = 1f,
+            AnchorBottom = 1f,
+            OffsetLeft = 120f,
+            OffsetRight = -120f,
+            OffsetTop = -150f,
+            OffsetBottom = -76f,
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        namePlate.AddThemeStyleboxOverride("panel", MakeStyle(
+            new Color(0.98f, 0.98f, 0.92f),
+            new Color(0.035f, 0.045f, 0.055f), 4));
+        frame.AddChild(namePlate);
 
         _selectedName = new BitmapFontLabel
         {
             AnchorLeft = 0f,
             AnchorRight = 1f,
-            AnchorTop = 1f,
-            AnchorBottom = 1f,
-            OffsetLeft = 20f,
-            OffsetRight = -20f,
-            OffsetTop = -142f,
-            OffsetBottom = -108f,
+            OffsetLeft = 10f,
+            OffsetRight = -10f,
+            OffsetTop = 7f,
+            OffsetBottom = 40f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
         _selectedName.AddThemeFontSizeOverride("font_size", 22);
-        _selectedName.AddThemeColorOverride("font_color", Colors.White);
-        frame.AddChild(_selectedName);
+        _selectedName.AddThemeColorOverride("font_color", new Color(0.035f, 0.045f, 0.055f));
+        namePlate.AddChild(_selectedName);
 
         _selectedDetails = new BitmapFontLabel
         {
             AnchorLeft = 0f,
             AnchorRight = 1f,
-            AnchorTop = 1f,
-            AnchorBottom = 1f,
-            OffsetLeft = 20f,
-            OffsetRight = -20f,
-            OffsetTop = -108f,
-            OffsetBottom = -78f,
+            OffsetLeft = 10f,
+            OffsetRight = -10f,
+            OffsetTop = 40f,
+            OffsetBottom = 68f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
         _selectedDetails.AddThemeFontSizeOverride("font_size", 11);
-        _selectedDetails.AddThemeColorOverride("font_color", new Color(0.63f, 0.73f, 0.85f));
-        frame.AddChild(_selectedDetails);
+        _selectedDetails.AddThemeColorOverride("font_color", new Color(0.08f, 0.23f, 0.36f));
+        namePlate.AddChild(_selectedDetails);
 
         var buttonRow = new HBoxContainer
         {
@@ -276,136 +308,45 @@ public partial class CharacterSelectWheelPanel : Control
         buttonRow.AddChild(_deleteButton);
     }
 
-    private Node3D CreateSpinningCube(Vector3 position, Color color)
+    private void AddSkyCloud(Vector2 position, Vector2 size)
     {
-        var material = new StandardMaterial3D
+        var cloud = new Control
         {
-            AlbedoColor = color,
-            Metallic = 0.12f,
-            Roughness = 0.42f
+            Position = position,
+            Size = size,
+            MouseFilter = MouseFilterEnum.Ignore
         };
-        var cube = new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = new Vector3(0.72f, 0.72f, 0.72f) },
-            MaterialOverride = material
-        };
-        var pivot = new Node3D { Position = position };
-        pivot.Quaternion = _cubeTipOrientation;
-        pivot.Scale = new Vector3(0.9f, 0.9f, 0.9f);
+        cloud.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
+        AddChild(cloud);
 
-        // Offset the mesh so one of its vertices sits exactly at the pivot.
-        cube.Position = new Vector3(0.36f, 0.36f, 0.36f);
-        pivot.AddChild(cube);
-        return pivot;
+        var back = new Panel
+        {
+            Position = new Vector2(size.X * 0.1f, size.Y * 0.28f),
+            Size = new Vector2(size.X * 0.78f, size.Y * 0.52f),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        back.AddThemeStyleboxOverride("panel", MakeStyle(
+            new Color(0.95f, 0.99f, 1f, 0.78f),
+            new Color(0.95f, 0.99f, 1f, 0f), 0));
+        cloud.AddChild(back);
+
+        AddCloudPuff(cloud, new Vector2(size.X * 0.23f, size.Y * 0.24f), size.Y * 0.56f);
+        AddCloudPuff(cloud, new Vector2(size.X * 0.42f, size.Y * 0.08f), size.Y * 0.78f);
+        AddCloudPuff(cloud, new Vector2(size.X * 0.64f, size.Y * 0.22f), size.Y * 0.60f);
     }
 
-    private void RebuildWheel()
+    private static void AddCloudPuff(Control parent, Vector2 center, float diameter)
     {
-        foreach (Node child in _wheelRoot.GetChildren())
+        var puff = new Panel
         {
-            _wheelRoot.RemoveChild(child);
-            child.QueueFree();
-        }
-        _wheelEntries.Clear();
-        _wheelModels.Clear();
-
-        int count = _characters.Count + 1; // Last position is the create-new silhouette.
-        float radius = count <= 2 ? 2.35f : 2.8f;
-
-        for (int i = 0; i < count; i++)
-        {
-            bool isCreateSlot = i == _characters.Count;
-            float angle = Mathf.Tau * i / count;
-
-            var entry = new Node3D
-            {
-                Name = isCreateSlot ? "CreateCharacterSlot" : $"CharacterSlot{i}",
-                Position = new Vector3(Mathf.Sin(angle) * radius, 0f, Mathf.Cos(angle) * radius)
-            };
-            // Add the slot to the live viewport before calculating any global
-            // transforms for its imported model parts.
-            _wheelRoot.AddChild(entry);
-
-            string previewRace = isCreateSlot ? "Human" : _characters[i].Race;
-            PackedScene previewScene =
-                PlayerModelAppearance.LoadModelForRace(previewRace) ?? _playerScene;
-
-            if (previewScene != null)
-            {
-                Node3D model = previewScene.Instantiate<Node3D>();
-                PlayerModelAppearance.ApplyMatte(model);
-                model.Position = new Vector3(0f, -0.95f, 0f);
-                // The player model's authored front faces -Z; turn it toward
-                // the wheel camera, which views the carousel from +Z.
-                model.Rotation = new Vector3(0f, Mathf.Pi, 0f);
-                float scale = isCreateSlot ? 0.88f : 0.82f;
-                model.Scale = new Vector3(scale, scale, scale);
-                entry.AddChild(model);
-                _wheelModels.Add(model);
-
-                Node3D playerParts = model.FindChild("player", true, false) as Node3D;
-                Node3D headNode = playerParts?.FindChild("head", true, false) as Node3D;
-                if (playerParts != null && headNode != null)
-                {
-                    Vector3 headCenter = headNode is MeshInstance3D headMesh && headMesh.Mesh != null
-                        ? headMesh.GetAabb().GetCenter() : Vector3.Zero;
-                    float neckY = headNode is MeshInstance3D headMeshForPivot && headMeshForPivot.Mesh != null
-                        ? headMeshForPivot.GetAabb().Position.Y : headCenter.Y;
-                    Vector3 pivotInModel = model.ToLocal(headNode.ToGlobal(
-                        new Vector3(headCenter.X, neckY, headCenter.Z)));
-                    Node3D headPivot = new Node3D { Name = "WheelPreviewHeadPivot" };
-                    model.AddChild(headPivot);
-                    headPivot.Position = pivotInModel;
-                    PlayerModelAppearance.AttachRaceEarsToHeadPivot(
-                        playerParts, headNode, headPivot);
-                    foreach (string partName in new[] { "head", "left eye", "left pupil", "right eye", "right pupil" })
-                    {
-                        Node3D facePart = playerParts.FindChild(partName, true, false) as Node3D;
-                        if (facePart != null && GodotObject.IsInstanceValid(facePart))
-                        {
-                            facePart.Owner = null;
-                            facePart.Reparent(headPivot, true);
-                        }
-                    }
-                }
-
-                if (isCreateSlot)
-                    ApplySilhouette(model);
-
-            }
-
-            var nameTag = new Label3D
-            {
-                Text = isCreateSlot ? "NEW CHARACTER" : _characters[i].DisplayName,
-                Position = new Vector3(0f, 1.25f, 0f),
-                FontSize = 24,
-                PixelSize = 0.006f,
-                OutlineSize = 5,
-                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-                Modulate = isCreateSlot
-                    ? new Color(0.78f, 0.78f, 0.82f)
-                    : new Color(0.82f, 0.9f, 1f)
-            };
-            entry.AddChild(nameTag);
-
-            var pedestal = new MeshInstance3D
-            {
-                Position = new Vector3(0f, -1.05f, 0f),
-                Mesh = new BoxMesh { Size = new Vector3(1.1f, 0.12f, 0.8f) },
-                MaterialOverride = new StandardMaterial3D
-                {
-                    AlbedoColor = isCreateSlot
-                        ? new Color(0.12f, 0.12f, 0.15f)
-                        : new Color(0.12f, 0.22f, 0.34f),
-                    Metallic = 0.18f,
-                    Roughness = 0.55f
-                }
-            };
-            entry.AddChild(pedestal);
-            _wheelEntries.Add(entry);
-        }
-
-        UpdateWheelTarget();
+            Position = center - new Vector2(diameter * 0.5f, diameter * 0.5f),
+            Size = new Vector2(diameter, diameter),
+            MouseFilter = MouseFilterEnum.Ignore
+        };
+        puff.AddThemeStyleboxOverride("panel", MakeStyle(
+            new Color(0.98f, 1f, 1f, 0.82f),
+            new Color(0.98f, 1f, 1f, 0f), 0));
+        parent.AddChild(puff);
     }
 
     private static void ApplySilhouette(Node node)
@@ -443,6 +384,8 @@ public partial class CharacterSelectWheelPanel : Control
     {
         bool createSlot = _selectedIndex >= _characters.Count;
         UpdateWheelTarget();
+        UpdateWheelOrbColors();
+        RebuildSelectedPreview();
 
         if (createSlot)
         {
@@ -458,9 +401,11 @@ public partial class CharacterSelectWheelPanel : Control
             string characterClass = string.IsNullOrWhiteSpace(character.Class) ? "Saber" : character.Class;
             if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
                 characterClass = "Ranger";
-            _selectedName.Text = character.DisplayName;
+            _selectedName.Text = character.DisplayName.ToUpperInvariant();
             string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
-            _selectedDetails.Text = $"RACE: {raceDisplay.ToUpper()}    CLASS: {characterClass.ToUpper()}";
+            int skin = PlayerModelAppearance.GetAvailableSkinOrDefault(race, character.Skin);
+            _selectedDetails.Text =
+                $"RACE: {raceDisplay.ToUpper()}    CLASS: {characterClass.ToUpper()}    SKIN: {skin}";
             _selectButton.Text = "PLAY CHARACTER";
             _deleteButton.Disabled = false;
         }
@@ -471,7 +416,9 @@ public partial class CharacterSelectWheelPanel : Control
         int count = _characters.Count + 1;
         if (count <= 0)
             return;
-        _targetWheelRotation = -Mathf.Tau * _selectedIndex / count;
+
+        // Bring the selected marker to the bottom-center red selection position.
+        _targetWheelRotation = Mathf.Pi - Mathf.Tau * _selectedIndex / count;
     }
 
     private void ConfirmSelection()
