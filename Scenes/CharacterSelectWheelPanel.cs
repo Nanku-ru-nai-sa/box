@@ -99,14 +99,13 @@ public partial class CharacterSelectWheelPanel : Control
 
         UpdatePointerLook(frameDelta);
 
+        if (_dragMotionTimer > 0f)
+            _dragMotionTimer = Mathf.Max(0f, _dragMotionTimer - frameDelta);
+        else
+            _dragMotionStrength = Mathf.MoveToward(_dragMotionStrength, 0f, frameDelta * 3.5f);
+
         if (!_isDraggingPreview)
-        {
             _dragYawOffset = Mathf.MoveToward(_dragYawOffset, 0f, frameDelta * 1.9f);
-            if (_dragMotionTimer > 0f)
-                _dragMotionTimer = Mathf.Max(0f, _dragMotionTimer - frameDelta);
-            else
-                _dragMotionStrength = Mathf.MoveToward(_dragMotionStrength, 0f, frameDelta * 3.5f);
-        }
 
         if (_selectedPreviewModel != null &&
             GodotObject.IsInstanceValid(_selectedPreviewModel))
@@ -116,6 +115,21 @@ public partial class CharacterSelectWheelPanel : Control
     }
 
 
+
+    public override void _Input(InputEvent @event)
+    {
+        if (_isDraggingPreview &&
+            @event is InputEventMouseButton mouseButton &&
+            mouseButton.ButtonIndex == MouseButton.Left &&
+            !mouseButton.Pressed)
+        {
+            _isDraggingPreview = false;
+            _suppressMouseLookUntilPointerLeaves = true;
+            _targetMouseLookYaw = 0f;
+            _targetMouseLookPitch = 0f;
+            GetViewport().SetInputAsHandled();
+        }
+    }
 
     public override void _GuiInput(InputEvent @event)
     {
@@ -209,7 +223,6 @@ public partial class CharacterSelectWheelPanel : Control
         _selectedIndex = clickedSlot;
         _targetOrbRotation = _currentOrbRotation + rotationToBottom;
         _orbSpinPending = Mathf.Abs(rotationToBottom) > 0.001f;
-        _suppressMouseLookUntilPointerLeaves = true;
         UpdateSelection(false);
 
         if (!_orbSpinPending)
@@ -268,7 +281,11 @@ public partial class CharacterSelectWheelPanel : Control
         _targetMouseLookPitch = 0f;
 
         if (_isDraggingPreview)
+        {
+            _mouseLookYaw = Mathf.Lerp(_mouseLookYaw, 0f, Mathf.Clamp(delta * 6f, 0f, 1f));
+            _mouseLookPitch = Mathf.Lerp(_mouseLookPitch, 0f, Mathf.Clamp(delta * 6f, 0f, 1f));
             return;
+        }
 
         Vector2 mousePosition = GetLocalMousePosition();
         Rect2 viewportRect = new Rect2(
@@ -557,7 +574,7 @@ public partial class CharacterSelectWheelPanel : Control
             {
                 Text = "",
                 Position = Vector2.Zero,
-                Size = new Vector2(300f, 24f),
+                Size = new Vector2(380f, 42f),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 MouseFilter = MouseFilterEnum.Ignore,
@@ -1222,6 +1239,7 @@ public partial class CharacterSelectWheelPanel : Control
 
             BitmapFontLabel label = _orbitLabels[orbIndex];
             int slotIndex = Mathf.PosMod(_selectedIndex + OrbitSlotOffsets[sector], totalSlots);
+            _orbSlotIndices[orbIndex] = slotIndex;
             if (!usedSlots.Add(slotIndex))
             {
                 label.Text = "";
@@ -1229,7 +1247,6 @@ public partial class CharacterSelectWheelPanel : Control
                 continue;
             }
 
-            _orbSlotIndices[orbIndex] = slotIndex;
             if (slotIndex == _characters.Count)
             {
                 label.Text = "NEW CHARACTER";
