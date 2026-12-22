@@ -1500,15 +1500,14 @@ public partial class CharacterSelectWheelPanel : Control
         for (int i = 0; i < _orbitLabels.Count; i++)
         {
             BitmapFontLabel label = _orbitLabels[i];
-            if (i >= _characters.Count)
+            if (i >= _orbSlotIndices.Count)
             {
                 label.Text = "";
                 label.Visible = false;
                 continue;
             }
 
-            CharacterMeta character = _characters[i];
-            if (i >= _orbSlotIndices.Count || _orbSlotIndices[i] < 0)
+            if (_orbSlotIndices[i] < 0)
             {
                 label.Text = "NEW CHARACTER";
                 label.FontColor = new Color(0.55f, 0.92f, 0.65f);
