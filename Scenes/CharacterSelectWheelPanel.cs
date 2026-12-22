@@ -661,9 +661,11 @@ public partial class CharacterSelectWheelPanel : Control
         if (bones != null)
             bones.Visible = false;
 
-        model.Position = new Vector3(0f, -0.96f, 0.24f);
+        // Scale the complete model to dominate the character ring, then lower
+        // the feet into the lower half of the circle like the original selector.
+        model.Position = new Vector3(0f, -2.0f, 0.24f);
         model.Rotation = new Vector3(-0.035f, Mathf.Pi, 0f);
-        model.Scale = new Vector3(1.28f, 1.28f, 1.28f);
+        model.Scale = new Vector3(2.0f, 2.0f, 2.0f);
         _previewBasePosition = model.Position;
 
         _selectedPreviewRoot.AddChild(model);
