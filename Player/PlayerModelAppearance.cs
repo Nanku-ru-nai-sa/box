@@ -243,6 +243,70 @@ public static class PlayerModelAppearance
         return changed;
     }
 
+    /// <summary>
+    /// Normalizes a race model's visual height to the Bunny model. This keeps
+    /// Human, Cat, Bear, and Bunny characters the same world-space size without
+    /// changing their mesh proportions or animation hierarchy.
+    /// </summary>
+    public static void MatchBunnySize(Node3D model)
+    {
+        if (model == null || !GodotObject.IsInstanceValid(model))
+            return;
+
+        PackedScene bunnyScene = GD.Load<PackedScene>(GetModelPathForRace("Bunny"));
+        if (bunnyScene == null)
+            return;
+
+        Node3D bunnyModel = bunnyScene.Instantiate<Node3D>();
+        if (bunnyModel == null)
+            return;
+
+        float bunnyHeight = GetVisualHeight(bunnyModel);
+        float modelHeight = GetVisualHeight(model);
+        bunnyModel.Free();
+
+        if (bunnyHeight <= 0.001f || modelHeight <= 0.001f)
+            return;
+
+        float uniformScale = bunnyHeight / modelHeight;
+        model.Scale *= uniformScale;
+    }
+
+    private static float GetVisualHeight(Node3D model)
+    {
+        float minY = float.PositiveInfinity;
+        float maxY = float.NegativeInfinity;
+
+        foreach (Node node in model.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (node is not MeshInstance3D mesh || mesh.Mesh == null)
+                continue;
+
+            Transform3D meshToModel = Transform3D.Identity;
+            Node current = mesh;
+            while (current != null && current != model)
+            {
+                if (current is Node3D node3D)
+                    meshToModel = node3D.Transform * meshToModel;
+                current = current.GetParent();
+            }
+
+            Aabb bounds = mesh.GetAabb();
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 localCorner = bounds.Position + new Vector3(
+                    (corner & 1) == 0 ? 0f : bounds.Size.X,
+                    (corner & 2) == 0 ? 0f : bounds.Size.Y,
+                    (corner & 4) == 0 ? 0f : bounds.Size.Z);
+                float y = (meshToModel * localCorner).Y;
+                minY = Mathf.Min(minY, y);
+                maxY = Mathf.Max(maxY, y);
+            }
+        }
+
+        return maxY - minY;
+    }
+
     public static void ApplyMatte(Node root)
     {
         if (root == null)
