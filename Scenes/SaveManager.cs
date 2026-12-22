@@ -183,7 +183,8 @@ public partial class SaveManager : Node
         string gameMode,
         string difficulty,
         string race = "Human",
-        string characterClass = "Saber")
+        string characterClass = "Saber",
+        int skin = 0)
     {
         string id =
             SanitizeId(displayName) +
@@ -197,6 +198,7 @@ public partial class SaveManager : Node
                 DisplayName = displayName,
                 Race = string.IsNullOrWhiteSpace(race) ? "Human" : race,
                 Class = string.IsNullOrWhiteSpace(characterClass) ? "Saber" : characterClass,
+                Skin = Mathf.Clamp(skin, 0, 2),
                 CreatedAt = DateTime.UtcNow,
                 LastPlayed = DateTime.UtcNow,
                 LockedCheatCodes = cheatCodes,
