@@ -177,9 +177,9 @@ public partial class CharacterSelectWheelPanel : Control
 
         var camera = new Camera3D
         {
-            Position = new Vector3(0f, 0.8f, 7.4f),
+            Position = new Vector3(0f, 0.9f, 8.5f),
             Current = true,
-            Fov = 38f
+            Fov = 42f
         };
         _viewport.AddChild(camera);
         camera.LookAt(Vector3.Zero, Vector3.Up);
