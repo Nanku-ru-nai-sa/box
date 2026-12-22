@@ -1397,6 +1397,12 @@ public partial class CharacterSelectWheelPanel : Control
             _orbitLabels.Count != OrbitOrbPositions.Length)
             return;
 
+        if (_selectedFrontLabel != null)
+        {
+            _selectedFrontLabel.Text = "";
+            _selectedFrontLabel.Visible = false;
+        }
+
         int totalSlots = _characters.Count + 1;
         var usedSlots = new HashSet<int>();
         var orbForSector = new int[OrbitOrbPositions.Length];
