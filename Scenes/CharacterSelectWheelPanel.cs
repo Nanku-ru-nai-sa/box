@@ -17,7 +17,6 @@ public partial class CharacterSelectWheelPanel : Control
     private readonly List<CharacterMeta> _characters = new();
     private readonly List<MeshInstance3D> _orbitOrbs = new();
     private readonly List<BitmapFontLabel> _orbitLabels = new();
-    private readonly List<Button> _colorSwatches = new();
 
     private static readonly Vector3[] OrbitOrbPositions =
     {
@@ -40,9 +39,6 @@ public partial class CharacterSelectWheelPanel : Control
         new Vector2(0.475f, 0.605f)
     };
 
-    // Circular order around the mini CMY/RGB name-color wheel.
-    private static readonly int[] ColorWheelOrder = { 3, 2, 4, 0, 5, 1 };
-
     private SubViewport _viewport;
     private Node3D _wheelRoot;
     private Node3D _selectedPreviewRoot;
@@ -52,7 +48,6 @@ public partial class CharacterSelectWheelPanel : Control
     private BitmapFontLabel _selectedName;
     private BitmapFontLabel _selectedDetails;
     private BitmapFontLabel _fileNumber;
-    private BitmapFontLabel _activeColorLabel;
     private BitmapFontButton _previousButton;
     private BitmapFontButton _nextButton;
     private BitmapFontButton _selectButton;
@@ -129,7 +124,6 @@ public partial class CharacterSelectWheelPanel : Control
         AddChild(background);
 
         BuildTitleBar();
-        BuildColorWheel();
         BuildBottomFileBar();
         BuildViewport();
         BuildOrbitNameLabels();
@@ -228,7 +222,9 @@ public partial class CharacterSelectWheelPanel : Control
             Fov = 42f
         };
         _viewport.AddChild(camera);
-        camera.LookAt(Vector3.Zero, Vector3.Up);
+        // The camera is not inside the SubViewport tree yet, so set its
+        // downward pitch directly instead of calling Node3D.LookAt().
+        camera.Rotation = new Vector3(-Mathf.Atan2(0.72f, 8.45f), 0f, 0f);
 
         var keyLight = new DirectionalLight3D
         {
@@ -366,98 +362,6 @@ public partial class CharacterSelectWheelPanel : Control
             AddChild(label);
             _orbitLabels.Add(label);
         }
-    }
-
-    private void BuildColorWheel()
-    {
-        var colorPanel = new Control
-        {
-            AnchorLeft = 0.045f,
-            AnchorRight = 0.245f,
-            AnchorTop = 0.49f,
-            AnchorBottom = 0.80f,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        AddChild(colorPanel);
-
-        var title = new BitmapFontLabel
-        {
-            Text = "NAME COLOR",
-            AnchorLeft = 0f,
-            AnchorRight = 1f,
-            AnchorTop = 0f,
-            AnchorBottom = 0f,
-            OffsetTop = 0f,
-            OffsetBottom = 22f,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        title.AddThemeFontSizeOverride("font_size", 12);
-        title.AddThemeColorOverride("font_color", new Color(0.88f, 0.92f, 0.98f));
-        colorPanel.AddChild(title);
-
-        var wheel = new Control
-        {
-            AnchorLeft = 0.5f,
-            AnchorRight = 0.5f,
-            AnchorTop = 0f,
-            AnchorBottom = 0f,
-            OffsetLeft = -70f,
-            OffsetRight = 70f,
-            OffsetTop = 22f,
-            OffsetBottom = 162f,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        colorPanel.AddChild(wheel);
-
-        const float center = 70f;
-        const float radius = 48f;
-        for (int wheelPosition = 0; wheelPosition < ColorWheelOrder.Length; wheelPosition++)
-        {
-            int colorIndex = ColorWheelOrder[wheelPosition];
-            float angle = -Mathf.Pi * 0.5f + Mathf.Tau * wheelPosition / ColorWheelOrder.Length;
-            Vector2 offset = new Vector2(
-                Mathf.Cos(angle) * radius,
-                Mathf.Sin(angle) * radius);
-
-            var swatch = new Button
-            {
-                Position = new Vector2(center + offset.X - 15f, center + offset.Y - 15f),
-                Size = new Vector2(30f, 30f),
-                CustomMinimumSize = new Vector2(30f, 30f),
-                TooltipText = CharacterNamePalette.GetName(colorIndex),
-                FocusMode = Control.FocusModeEnum.None
-            };
-            swatch.AddThemeStyleboxOverride("normal", MakeRoundSwatchStyle(
-                CharacterNamePalette.GetColor(colorIndex),
-                new Color(0.02f, 0.04f, 0.08f), 2));
-            swatch.AddThemeStyleboxOverride("hover", MakeRoundSwatchStyle(
-                CharacterNamePalette.GetColor(colorIndex).Lightened(0.16f),
-                Colors.White, 3));
-            swatch.AddThemeStyleboxOverride("pressed", MakeRoundSwatchStyle(
-                CharacterNamePalette.GetColor(colorIndex).Darkened(0.12f),
-                Colors.White, 3));
-            swatch.Pressed += () => SetSelectedNameColor(colorIndex);
-            wheel.AddChild(swatch);
-            _colorSwatches.Add(swatch);
-        }
-
-        _activeColorLabel = new BitmapFontLabel
-        {
-            AnchorLeft = 0f,
-            AnchorRight = 1f,
-            AnchorTop = 1f,
-            AnchorBottom = 1f,
-            OffsetTop = -27f,
-            OffsetBottom = -4f,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        _activeColorLabel.AddThemeFontSizeOverride("font_size", 11);
-        _activeColorLabel.AddThemeColorOverride("font_color", Colors.White);
-        colorPanel.AddChild(_activeColorLabel);
     }
 
     private void BuildBottomFileBar()
@@ -923,7 +827,6 @@ public partial class CharacterSelectWheelPanel : Control
         bool createSlot = _selectedIndex >= _characters.Count;
         RebuildSelectedPreview();
         UpdateOrbitLabels();
-        UpdateColorWheel();
         UpdateBottomFileBar();
 
         if (createSlot)
@@ -933,7 +836,6 @@ public partial class CharacterSelectWheelPanel : Control
             _selectedDetails.Text = "";
             _selectButton.Text = "CREATE / SELECT";
             _deleteButton.Disabled = true;
-            SetColorWheelDisabled(true);
         }
         else
         {
@@ -947,14 +849,7 @@ public partial class CharacterSelectWheelPanel : Control
             _selectedDetails.Text = "";
             _selectButton.Text = "PLAY / SELECT";
             _deleteButton.Disabled = false;
-            SetColorWheelDisabled(false);
         }
-
-        string activeColorName = createSlot || string.IsNullOrWhiteSpace(_characters[_selectedIndex].NameColor)
-            ? "Blue"
-            : _characters[_selectedIndex].NameColor;
-        _activeColorLabel.Text = activeColorName.ToUpperInvariant();
-        _activeColorLabel.FontColor = CharacterNamePalette.GetColor(activeColorName);
     }
 
     private void UpdateOrbitLabels()
@@ -999,47 +894,6 @@ public partial class CharacterSelectWheelPanel : Control
         _fileNumber.Text = createSlot
             ? "+"
             : (_selectedIndex + 1).ToString();
-    }
-
-    private void UpdateColorWheel()
-    {
-        bool createSlot = _selectedIndex >= _characters.Count;
-        int selectedColor = createSlot
-            ? CharacterNamePalette.GetIndex("Blue")
-            : CharacterNamePalette.GetIndex(_characters[_selectedIndex].NameColor);
-
-        for (int i = 0; i < _colorSwatches.Count; i++)
-        {
-            int colorIndex = ColorWheelOrder[i];
-            bool selected = colorIndex == selectedColor;
-            Color baseColor = CharacterNamePalette.GetColor(colorIndex);
-            _colorSwatches[i].AddThemeStyleboxOverride("normal", MakeRoundSwatchStyle(
-                baseColor,
-                selected ? Colors.White : new Color(0.02f, 0.04f, 0.08f),
-                selected ? 4 : 2));
-        }
-    }
-
-    private void SetColorWheelDisabled(bool disabled)
-    {
-        foreach (Button swatch in _colorSwatches)
-            swatch.Disabled = disabled;
-    }
-
-    private void SetSelectedNameColor(int colorIndex)
-    {
-        if (_selectedIndex < 0 || _selectedIndex >= _characters.Count)
-            return;
-
-        CharacterMeta character = _characters[_selectedIndex];
-        character.NameColor = CharacterNamePalette.GetName(colorIndex);
-        SaveManager.Instance?.SaveCharacterMeta(character);
-
-        _selectedName.FontColor = CharacterNamePalette.GetColor(character.NameColor);
-        _activeColorLabel.Text = character.NameColor.ToUpperInvariant();
-        _activeColorLabel.FontColor = CharacterNamePalette.GetColor(character.NameColor);
-        UpdateColorWheel();
-        UpdateOrbitLabels();
     }
 
     private void Previous()
