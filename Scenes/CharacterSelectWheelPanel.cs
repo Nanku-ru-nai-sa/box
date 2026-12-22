@@ -3,8 +3,8 @@ using System;
 using System.Collections.Generic;
 
 /// <summary>
-/// A 3D carousel-style character selector. Existing characters orbit the
-/// selection point; the final slot is a dark silhouette for creating a new one.
+/// A bright, ring-based 3D character selector inspired by classic platformer
+/// character screens. The selected race and skin are previewed in the centre.
 /// </summary>
 public partial class CharacterSelectWheelPanel : Control
 {
