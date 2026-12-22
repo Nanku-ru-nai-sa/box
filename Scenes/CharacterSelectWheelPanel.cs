@@ -970,8 +970,8 @@ public partial class CharacterSelectWheelPanel : Control
         _selectButton.OffsetLeft = -105f;
         _selectButton.OffsetRight = 105f;
         _selectButton.OffsetTop = 0f;
-        _selectButton.OffsetBottom = 34f;
-        _selectButton.CustomMinimumSize = new Vector2(210f, 34f);
+        _selectButton.OffsetBottom = 30f;
+        _selectButton.CustomMinimumSize = new Vector2(210f, 30f);
         _selectButton.CaptionColor = new Color(1f, 0.89f, 0.10f);
         _selectButton.Pressed += ConfirmSelection;
         _namePlate.AddChild(_selectButton);
@@ -984,8 +984,8 @@ public partial class CharacterSelectWheelPanel : Control
         _deleteButton.OffsetLeft = -50f;
         _deleteButton.OffsetRight = 50f;
         _deleteButton.OffsetTop = 0f;
-        _deleteButton.OffsetBottom = 34f;
-        _deleteButton.CustomMinimumSize = new Vector2(100f, 34f);
+        _deleteButton.OffsetBottom = 30f;
+        _deleteButton.CustomMinimumSize = new Vector2(100f, 30f);
         _deleteButton.CaptionColor = new Color(1f, 0.36f, 0.32f);
         _deleteButton.Pressed += DeleteSelected;
         _namePlate.AddChild(_deleteButton);
