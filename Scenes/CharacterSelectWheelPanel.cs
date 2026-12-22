@@ -206,7 +206,7 @@ public partial class CharacterSelectWheelPanel : Control
             return false;
 
         int clickedSlot = clickedOrb;
-        if (clickedSlot < 0 || clickedSlot > _characters.Count)
+        if (clickedSlot < 0 || clickedSlot >= _characters.Count)
             return false;
 
         float orbBaseAngle = Mathf.Pi * 0.5f + Mathf.Tau * clickedSlot / Mathf.Max(1, _characters.Count);
@@ -641,6 +641,7 @@ public partial class CharacterSelectWheelPanel : Control
         _orbSlotIndices.Clear();
 
         int count = _characters.Count;
+        _orbSpinPending = false;
         for (int i = 0; i < count; i++)
         {
             Vector3 position = GetOrbitPosition(i, count);
@@ -656,7 +657,7 @@ public partial class CharacterSelectWheelPanel : Control
             {
                 Text = "",
                 Position = Vector2.Zero,
-                Size = new Vector2(380f, 42f),
+                Size = new Vector2(count >= 7 ? 190f : count >= 5 ? 240f : 320f, 42f),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 MouseFilter = MouseFilterEnum.Ignore,
@@ -667,6 +668,8 @@ public partial class CharacterSelectWheelPanel : Control
                 FontColor = Colors.White
             };
             AddChild(label);
+            if (_previewViewportContainer != null)
+                MoveChild(label, _previewViewportContainer.GetIndex());
             _orbitLabels.Add(label);
         }
 
@@ -723,20 +726,24 @@ public partial class CharacterSelectWheelPanel : Control
         fileLabel.AddThemeColorOverride("font_color", Colors.White);
         fileBar.AddChild(fileLabel);
 
-        Control fileOrb = CreateUiBall(fileBar, new Color(0.98f, 0.045f, 0.035f), 0.115f);
+        CreateUiBall(fileBar, new Color(0.98f, 0.045f, 0.035f), 0.115f);
         _fileNumber = new BitmapFontLabel
         {
-            AnchorLeft = 0f,
-            AnchorRight = 1f,
-            AnchorTop = 0f,
-            AnchorBottom = 1f,
+            AnchorLeft = 0.115f,
+            AnchorRight = 0.115f,
+            AnchorTop = 0.5f,
+            AnchorBottom = 0.5f,
+            OffsetLeft = -30f,
+            OffsetRight = 30f,
+            OffsetTop = -30f,
+            OffsetBottom = 30f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
         _fileNumber.AddThemeFontSizeOverride("font_size", 20);
         _fileNumber.AddThemeColorOverride("font_color", Colors.White);
-        fileOrb.AddChild(_fileNumber);
+        fileBar.AddChild(_fileNumber);
 
         // The name/progress panel is centered between the two outer balls.
         _namePlate = new Panel
@@ -801,20 +808,24 @@ public partial class CharacterSelectWheelPanel : Control
             new Color(0.12f, 0.78f, 0.20f), new Color(0.035f, 0.34f, 0.075f), 1));
         _namePlate.AddChild(_completionBar);
 
-        Control percentOrb = CreateUiBall(fileBar, new Color(0.12f, 0.78f, 0.20f), 0.875f);
+        CreateUiBall(fileBar, new Color(0.12f, 0.78f, 0.20f), 0.875f);
         _completionPercent = new BitmapFontLabel
         {
-            AnchorLeft = 0f,
-            AnchorRight = 1f,
-            AnchorTop = 0f,
-            AnchorBottom = 1f,
+            AnchorLeft = 0.875f,
+            AnchorRight = 0.875f,
+            AnchorTop = 0.5f,
+            AnchorBottom = 0.5f,
+            OffsetLeft = -30f,
+            OffsetRight = 30f,
+            OffsetTop = -30f,
+            OffsetBottom = 30f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore,
             PixelScale = 2,
             FontColor = Colors.White
         };
-        percentOrb.AddChild(_completionPercent);
+        fileBar.AddChild(_completionPercent);
 
         _clearLabel = new BitmapFontLabel
         {
