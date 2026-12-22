@@ -261,8 +261,8 @@ public static class PlayerModelAppearance
         if (bunnyModel == null)
             return;
 
-        float bunnyHeight = GetVisualHeight(bunnyModel);
-        float modelHeight = GetVisualHeight(model);
+        float bunnyHeight = GetVisualHeight(bunnyModel) * Mathf.Abs(bunnyModel.Scale.Y);
+        float modelHeight = GetVisualHeight(model) * Mathf.Abs(model.Scale.Y);
         bunnyModel.Free();
 
         if (bunnyHeight <= 0.001f || modelHeight <= 0.001f)
