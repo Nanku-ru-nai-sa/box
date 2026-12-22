@@ -5250,6 +5250,49 @@ if (key.Keycode == Key.Escape)
             }
 
             // =================================================================
+            // /name color <cyan|magenta|yellow|red|green|blue>
+            // Changes the active character's saved display-name color.
+            // =================================================================
+
+            case "name":
+            {
+                if (parts.Length < 3 ||
+                    !parts[1].Equals("color", StringComparison.OrdinalIgnoreCase))
+                {
+                    ShowFeedback("Usage: /name color <cyan|magenta|yellow|red|green|blue>");
+                    return;
+                }
+
+                if (!CharacterNamePalette.TryGetName(parts[2], out string requestedNameColor))
+                {
+                    ShowFeedback("Color must be cyan, magenta, yellow, red, green, or blue.");
+                    return;
+                }
+
+                if (SaveManager.Instance == null ||
+                    string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+                {
+                    ShowFeedback("No active character is selected.");
+                    return;
+                }
+
+                CharacterMeta activeCharacter =
+                    SaveManager.Instance.LoadCharacterMeta(
+                        SaveManager.Instance.ActiveCharacterId);
+
+                if (activeCharacter == null)
+                {
+                    ShowFeedback("Active character data could not be loaded.");
+                    return;
+                }
+
+                activeCharacter.NameColor = requestedNameColor;
+                SaveManager.Instance.SaveCharacterMeta(activeCharacter);
+                ShowFeedback($"Name color set to {requestedNameColor}.");
+                break;
+            }
+
+            // =================================================================
             // /gamemode
             // =================================================================
 
