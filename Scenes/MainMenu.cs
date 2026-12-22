@@ -859,7 +859,9 @@ public partial class MainMenu : Control
             if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
                 characterClass = "Ranger";
             string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
-            _activeCharacterDetails.Text = $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}";
+            int selectedSkin = PlayerModelAppearance.GetAvailableSkinOrDefault(race, meta.Skin);
+            _activeCharacterDetails.Text =
+                $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}  /  SKIN {selectedSkin}";
         }
 
         RebuildActiveCharacterPreviewModel();
