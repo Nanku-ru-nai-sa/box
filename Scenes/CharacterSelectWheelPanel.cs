@@ -858,6 +858,9 @@ public partial class CharacterSelectWheelPanel : Control
             if (glow > 0.97f)
                 baseGlobalPosition.Y += 0.035f * Mathf.Sin(_previewRunTime * 3.2f);
 
+            // Bring the selected bottom orb toward the camera, matching the
+            // old red marker's depth without creating a seventh sphere.
+            baseGlobalPosition.Z += 0.62f * glow;
             orb.GlobalPosition = baseGlobalPosition;
 
             if (i < _orbitOrbMaterials.Count && _orbitOrbMaterials[i] != null)
