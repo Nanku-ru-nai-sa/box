@@ -663,9 +663,9 @@ public partial class CharacterSelectWheelPanel : Control
 
         // Scale the complete model to dominate the character ring, then lower
         // the feet into the lower half of the circle like the original selector.
-        model.Position = new Vector3(0f, -2.0f, 0.24f);
+        model.Position = new Vector3(0f, -2.3f, 0.24f);
         model.Rotation = new Vector3(-0.035f, Mathf.Pi, 0f);
-        model.Scale = new Vector3(2.0f, 2.0f, 2.0f);
+        model.Scale = new Vector3(2.4f, 2.4f, 2.4f);
         _previewBasePosition = model.Position;
 
         _selectedPreviewRoot.AddChild(model);
