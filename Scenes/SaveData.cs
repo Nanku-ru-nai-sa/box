@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public class CharacterMeta
@@ -16,7 +17,7 @@ public class CharacterMeta
     public string NameColor { get; set; } = "Blue";
     // Character-specific completion milestones used by the character selector.
     public List<string> CompletedProgressionMilestones { get; set; } = new();
-    public int ProgressionPercent => Mathf.RoundToInt(Mathf.Clamp(CompletedProgressionMilestones?.Distinct(StringComparer.OrdinalIgnoreCase).Count(id => id == "Got Wood" || id == "Craftie") ?? 0, 0, 2) * 50f);
+    public int ProgressionPercent => Mathf.Clamp(CompletedProgressionMilestones?.Distinct(StringComparer.OrdinalIgnoreCase).Count(id => string.Equals(id, "Got Wood", StringComparison.OrdinalIgnoreCase) || string.Equals(id, "Craftie", StringComparison.OrdinalIgnoreCase)) ?? 0, 0, 2) * 50;
 
     public DateTime CreatedAt { get; set; }
     public DateTime LastPlayed { get; set; }
