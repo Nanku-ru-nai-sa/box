@@ -443,6 +443,7 @@ public bool IsMounted =>
         }
 
         string selectedRace = activeCharacter?.Race ?? "Human";
+        int selectedSkin = activeCharacter?.Skin ?? 0;
         if (PlayerModelAppearance.GetModelPathForRace(selectedRace) !=
             PlayerModelAppearance.HumanModelPath)
         {
@@ -460,6 +461,7 @@ public bool IsMounted =>
             }
         }
 
+        PlayerModelAppearance.ApplySkin(_playerModelRoot, selectedRace, selectedSkin);
         PlayerModelAppearance.ApplyMatte(_playerModelRoot);
 
         _playerModelParts =
@@ -5191,6 +5193,61 @@ if (key.Keycode == Key.Escape)
                 }
 
                 break;
+
+            // =================================================================
+            // /skin <0|1|2>
+            // Applies only a texture that belongs to the active character's race.
+            // =================================================================
+
+            case "skin":
+            {
+                if (parts.Length < 2 ||
+                    !int.TryParse(parts[1], out int requestedSkin) ||
+                    requestedSkin < 0 ||
+                    requestedSkin > 2)
+                {
+                    ShowFeedback("Usage: /skin <0|1|2>");
+                    return;
+                }
+
+                if (SaveManager.Instance == null ||
+                    string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+                {
+                    ShowFeedback("No active character is selected.");
+                    return;
+                }
+
+                CharacterMeta activeCharacter =
+                    SaveManager.Instance.LoadCharacterMeta(
+                        SaveManager.Instance.ActiveCharacterId);
+
+                if (activeCharacter == null)
+                {
+                    ShowFeedback("Active character data could not be loaded.");
+                    return;
+                }
+
+                string race = string.IsNullOrWhiteSpace(activeCharacter.Race)
+                    ? "Human"
+                    : activeCharacter.Race;
+
+                if (!PlayerModelAppearance.IsSkinAvailableForRace(race, requestedSkin))
+                {
+                    int[] availableSkins = PlayerModelAppearance.GetAvailableSkinsForRace(race);
+                    ShowFeedback(
+                        $"Skin {requestedSkin} is not available for {race}. Available: {string.Join(", ", availableSkins)}");
+                    return;
+                }
+
+                activeCharacter.Skin = requestedSkin;
+                SaveManager.Instance.SaveCharacterMeta(activeCharacter);
+
+                if (_playerModelRoot != null && IsInstanceValid(_playerModelRoot))
+                    PlayerModelAppearance.ApplySkin(_playerModelRoot, race, requestedSkin);
+
+                ShowFeedback($"{race} skin set to {requestedSkin}.");
+                break;
+            }
 
             // =================================================================
             // /gamemode
