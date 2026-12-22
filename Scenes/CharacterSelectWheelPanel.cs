@@ -25,7 +25,7 @@ public partial class CharacterSelectWheelPanel : Control
         new Vector3( 0.00f,  2.78f, 0.10f),
         new Vector3( 2.42f,  1.40f, 0.10f),
         new Vector3( 2.42f, -1.40f, 0.10f),
-        new Vector3( 0.00f, -2.78f, 0.10f),
+        new Vector3( 0.00f, -2.45f, 0.10f),
         new Vector3(-2.42f, -1.40f, 0.10f)
     };
 
@@ -36,7 +36,7 @@ public partial class CharacterSelectWheelPanel : Control
         new Vector2(0.645f, 0.145f),
         new Vector2(0.815f, 0.285f),
         new Vector2(0.815f, 0.605f),
-        new Vector2(0.645f, 0.755f),
+        new Vector2(0.645f, 0.725f),
         new Vector2(0.475f, 0.605f)
     };
 
@@ -290,7 +290,7 @@ public partial class CharacterSelectWheelPanel : Control
             "SelectedCharacterOrb",
             new Color(0.98f, 0.045f, 0.035f),
             0.255f);
-        _selectedOrb.Position = new Vector3(0f, -3.0f, 0.24f);
+        _selectedOrb.Position = new Vector3(0f, -3.0f, 0.72f);
         _wheelRoot.AddChild(_selectedOrb);
 
         _selectedPreviewRoot = new Node3D { Name = "SelectedCharacterPreview" };
