@@ -132,4 +132,14 @@ public static class CharacterNamePalette
 
         return index >= 0 ? index : 5;
     }
+
+    public static bool TryGetName(string name, out string normalizedName)
+    {
+        int index = Array.FindIndex(
+            Names,
+            candidate => candidate.Equals(name ?? "", StringComparison.OrdinalIgnoreCase));
+
+        normalizedName = index >= 0 ? Names[index] : "";
+        return index >= 0;
+    }
 }
