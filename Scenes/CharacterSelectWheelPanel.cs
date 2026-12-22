@@ -182,6 +182,7 @@ public partial class CharacterSelectWheelPanel : Control
             Fov = 38f
         };
         _viewport.AddChild(camera);
+        camera.LookAt(Vector3.Zero, Vector3.Up);
 
         var keyLight = new DirectionalLight3D
         {
@@ -316,7 +317,6 @@ public partial class CharacterSelectWheelPanel : Control
             Size = size,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        cloud.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopLeft);
         AddChild(cloud);
 
         var back = new Panel
