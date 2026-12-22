@@ -101,12 +101,18 @@ public static class CharacterNamePalette
 
     public static string GetName(int index)
     {
-        return Names[Mathf.PosMod(index, Names.Length)];
+        int safeIndex = index % Names.Length;
+        if (safeIndex < 0)
+            safeIndex += Names.Length;
+        return Names[safeIndex];
     }
 
     public static Color GetColor(int index)
     {
-        return Values[Mathf.PosMod(index, Values.Length)];
+        int safeIndex = index % Values.Length;
+        if (safeIndex < 0)
+            safeIndex += Values.Length;
+        return Values[safeIndex];
     }
 
     public static Color GetColor(string name)
