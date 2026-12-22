@@ -462,7 +462,6 @@ public bool IsMounted =>
         }
 
         PlayerModelAppearance.ApplySkin(_playerModelRoot, selectedRace, selectedSkin);
-        PlayerModelAppearance.MatchBunnySize(_playerModelRoot);
         PlayerModelAppearance.ApplyMatte(_playerModelRoot);
 
         _playerModelParts =
