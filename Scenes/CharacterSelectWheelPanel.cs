@@ -17,6 +17,11 @@ public partial class CharacterSelectWheelPanel : Control
     private readonly List<CharacterMeta> _characters = new();
     private readonly List<MeshInstance3D> _orbitOrbs = new();
     private readonly List<BitmapFontLabel> _orbitLabels = new();
+    private readonly List<Vector3> _orbitOrbBasePositions = new();
+    private readonly List<StandardMaterial3D> _orbitOrbMaterials = new();
+
+    private static readonly int[] OrbitSlotOffsets = { -2, -3, 2, 1, 0, -1 };
+    private static readonly int[] OrbitSectorPriority = { 4, 3, 5, 2, 0, 1 };
 
     private static readonly Vector3[] OrbitOrbPositions =
     {
@@ -28,22 +33,15 @@ public partial class CharacterSelectWheelPanel : Control
         new Vector3(-2.42f, -1.40f, 0.10f)
     };
 
-    // The label locations follow the six blue orbs in the original selector.
-    private static readonly Vector2[] OrbitLabelAnchors =
-    {
-        new Vector2(0.475f, 0.285f),
-        new Vector2(0.645f, 0.145f),
-        new Vector2(0.815f, 0.285f),
-        new Vector2(0.815f, 0.605f),
-        new Vector2(0.645f, 0.725f),
-        new Vector2(0.475f, 0.605f)
-    };
-
     private SubViewport _viewport;
+    private SubViewportContainer _viewportContainer;
+    private Camera3D _wheelCamera;
     private Node3D _wheelRoot;
+    private Node3D _orbitOrbRoot;
     private Node3D _selectedPreviewRoot;
     private Node3D _selectedPreviewModel;
-    private MeshInstance3D _selectedOrb;
+    private float _targetOrbRotation;
+    private bool _orbSpinPending;
 
     private BitmapFontLabel _selectedName;
     private BitmapFontLabel _selectedDetails;
@@ -84,12 +82,16 @@ public partial class CharacterSelectWheelPanel : Control
 
     public override void _Process(double delta)
     {
-        if (_selectedPreviewModel == null ||
-            !GodotObject.IsInstanceValid(_selectedPreviewModel))
-            return;
+        float frameDelta = (float)delta;
 
-        UpdateRunningPreview((float)delta);
+        if (_selectedPreviewModel != null &&
+            GodotObject.IsInstanceValid(_selectedPreviewModel))
+            UpdateRunningPreview(frameDelta);
+
+        UpdateOrbitSystem(frameDelta);
     }
+
+
 
     public void SetCharacters(List<CharacterMeta> characters, string activeCharacterId)
     {
@@ -125,8 +127,8 @@ public partial class CharacterSelectWheelPanel : Control
 
         BuildTitleBar();
         BuildBottomFileBar();
-        BuildViewport();
         BuildOrbitNameLabels();
+        BuildViewport();
         BuildActionControls();
     }
 
@@ -185,7 +187,7 @@ public partial class CharacterSelectWheelPanel : Control
         playSelect.AddThemeColorOverride("font_color", new Color(1f, 0.89f, 0.10f));
         AddChild(playSelect);
 
-        var viewportContainer = new SubViewportContainer
+        _viewportContainer = new SubViewportContainer
         {
             AnchorLeft = 0.30f,
             AnchorRight = 0.99f,
@@ -194,7 +196,7 @@ public partial class CharacterSelectWheelPanel : Control
             Stretch = true,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        AddChild(viewportContainer);
+        AddChild(_viewportContainer);
 
         _viewport = new SubViewport
         {
@@ -215,16 +217,16 @@ public partial class CharacterSelectWheelPanel : Control
         };
         _viewport.AddChild(new WorldEnvironment { Environment = environment });
 
-        var camera = new Camera3D
+        _wheelCamera = new Camera3D
         {
             Position = new Vector3(0f, 0.72f, 8.45f),
             Current = true,
             Fov = 42f
         };
-        _viewport.AddChild(camera);
+        _viewport.AddChild(_wheelCamera);
         // The camera is not inside the SubViewport tree yet, so set its
         // downward pitch directly instead of calling Node3D.LookAt().
-        camera.Rotation = new Vector3(-Mathf.Atan2(0.72f, 8.45f), 0f, 0f);
+        _wheelCamera.Rotation = new Vector3(-Mathf.Atan2(0.72f, 8.45f), 0f, 0f);
 
         var keyLight = new DirectionalLight3D
         {
@@ -270,6 +272,11 @@ public partial class CharacterSelectWheelPanel : Control
         };
         _wheelRoot.AddChild(ring);
 
+        // The six character balls rotate as one orbit. The ball which reaches
+        // the bottom becomes the selected red/glowing ball; no extra marker orb.
+        _orbitOrbRoot = new Node3D { Name = "CharacterOrbOrbit" };
+        _wheelRoot.AddChild(_orbitOrbRoot);
+
         for (int i = 0; i < OrbitOrbPositions.Length; i++)
         {
             var orb = CreateOrb(
@@ -277,17 +284,11 @@ public partial class CharacterSelectWheelPanel : Control
                 new Color(0.015f, 0.17f, 0.95f),
                 0.235f);
             orb.Position = OrbitOrbPositions[i];
-            _wheelRoot.AddChild(orb);
+            _orbitOrbRoot.AddChild(orb);
             _orbitOrbs.Add(orb);
+            _orbitOrbBasePositions.Add(OrbitOrbPositions[i]);
+            _orbitOrbMaterials.Add(orb.MaterialOverride as StandardMaterial3D);
         }
-
-        // The active selection is the red orb at the foot of the circle.
-        _selectedOrb = CreateOrb(
-            "SelectedCharacterOrb",
-            new Color(0.98f, 0.045f, 0.035f),
-            0.255f);
-        _selectedOrb.Position = new Vector3(0f, -3.0f, 0.72f);
-        _wheelRoot.AddChild(_selectedOrb);
 
         _selectedPreviewRoot = new Node3D { Name = "SelectedCharacterPreview" };
         _viewport.AddChild(_selectedPreviewRoot);
@@ -310,6 +311,9 @@ public partial class CharacterSelectWheelPanel : Control
                 AlbedoColor = color,
                 Metallic = 0.10f,
                 Roughness = 0.22f,
+                EmissionEnabled = true,
+                Emission = new Color(0f, 0f, 0f),
+                EmissionEnergyMultiplier = 1.25f,
                 SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled
             }
         };
@@ -340,29 +344,29 @@ public partial class CharacterSelectWheelPanel : Control
 
     private void BuildOrbitNameLabels()
     {
-        foreach (Vector2 anchor in OrbitLabelAnchors)
+        for (int i = 0; i < OrbitOrbPositions.Length; i++)
         {
             var label = new BitmapFontLabel
             {
                 Text = "",
-                AnchorLeft = anchor.X,
-                AnchorRight = anchor.X,
-                AnchorTop = anchor.Y,
-                AnchorBottom = anchor.Y,
-                OffsetLeft = -82f,
-                OffsetRight = 82f,
-                OffsetTop = -13f,
-                OffsetBottom = 13f,
+                Position = Vector2.Zero,
+                Size = new Vector2(380f, 42f),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                MouseFilter = MouseFilterEnum.Ignore
+                MouseFilter = MouseFilterEnum.Ignore,
+                Visible = false
             };
-            label.AddThemeFontSizeOverride("font_size", 12);
-            label.AddThemeColorOverride("font_color", Colors.White);
+            // 6 is twice the previous bitmap font's pixel scale of 3.
+            label.PixelScale = 6;
+            label.OutlineColor = Colors.Black;
+            label.OutlineSize = 1;
+            label.FontColor = Colors.White;
             AddChild(label);
             _orbitLabels.Add(label);
         }
     }
+
+
 
     private void BuildBottomFileBar()
     {
@@ -454,6 +458,8 @@ public partial class CharacterSelectWheelPanel : Control
         };
         _selectedName.AddThemeFontSizeOverride("font_size", 26);
         _selectedName.AddThemeColorOverride("font_color", new Color(0.10f, 0.38f, 1f));
+        _selectedName.OutlineColor = Colors.Black;
+        _selectedName.OutlineSize = 1;
         namePlate.AddChild(_selectedName);
 
         _selectedDetails = new BitmapFontLabel
@@ -470,6 +476,8 @@ public partial class CharacterSelectWheelPanel : Control
         };
         _selectedDetails.AddThemeFontSizeOverride("font_size", 11);
         _selectedDetails.AddThemeColorOverride("font_color", new Color(0.10f, 0.14f, 0.20f));
+        _selectedDetails.OutlineColor = Colors.Black;
+        _selectedDetails.OutlineSize = 1;
         namePlate.AddChild(_selectedDetails);
     }
 
@@ -507,9 +515,9 @@ public partial class CharacterSelectWheelPanel : Control
         _nextButton.Pressed += Next;
         AddChild(_nextButton);
 
-        _selectButton = MakeButton("PLAY / SELECT", 176f);
-        _selectButton.AnchorLeft = 0.555f;
-        _selectButton.AnchorRight = 0.555f;
+        _selectButton = MakeButton("PLAY / SELECT", 260f);
+        _selectButton.AnchorLeft = 0.515f;
+        _selectButton.AnchorRight = 0.515f;
         _selectButton.AnchorTop = 0.755f;
         _selectButton.AnchorBottom = 0.755f;
         _selectButton.OffsetRight = 176f;
@@ -560,6 +568,8 @@ public partial class CharacterSelectWheelPanel : Control
         Node3D model = previewScene.Instantiate<Node3D>();
         PlayerModelAppearance.ApplySkin(model, race, skin);
         PlayerModelAppearance.ApplyMatte(model);
+        if (createSlot)
+            ApplyBlackSilhouette(model);
 
         Node3D bones = model.FindChild("bones", true, false) as Node3D;
         if (bones != null)
@@ -577,6 +587,24 @@ public partial class CharacterSelectWheelPanel : Control
 
         BuildPreviewRig(model);
         _previewRunTime = 0f;
+    }
+
+    private static void ApplyBlackSilhouette(Node3D model)
+    {
+        var silhouetteMaterial = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.004f, 0.005f, 0.008f, 1f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Roughness = 1f,
+            Metallic = 0f,
+            SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled
+        };
+
+        foreach (Node node in model.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (node is MeshInstance3D mesh)
+                mesh.MaterialOverride = silhouetteMaterial;
+        }
     }
 
     private void BuildPreviewRig(Node3D model)
@@ -752,13 +780,6 @@ public partial class CharacterSelectWheelPanel : Control
         float bounce = 0.024f * (0.5f + 0.5f * Mathf.Cos(phase * 2f));
         _selectedPreviewModel.Position = _previewBasePosition + new Vector3(0f, bounce, 0f);
 
-        if (_selectedOrb != null && GodotObject.IsInstanceValid(_selectedOrb))
-        {
-            Vector3 orbPosition = _selectedOrb.Position;
-            orbPosition.Y = -3.0f + 0.035f * Mathf.Sin(_previewRunTime * 3.2f);
-            _selectedOrb.Position = orbPosition;
-        }
-
         Vector3 modelRotation = _selectedPreviewModel.Rotation;
         modelRotation.X = -0.035f + 0.025f * Mathf.Sin(phase);
         modelRotation.Y = Mathf.Pi + 0.025f * Mathf.Sin(_previewRunTime * 0.8f);
@@ -782,6 +803,112 @@ public partial class CharacterSelectWheelPanel : Control
                 orb.Rotation = rotation;
             }
         }
+    }
+
+    private void UpdateOrbitSystem(float delta)
+    {
+        if (_orbitOrbRoot == null || !GodotObject.IsInstanceValid(_orbitOrbRoot))
+            return;
+
+        if (_orbSpinPending)
+        {
+            float currentAngle = _orbitOrbRoot.Rotation.Z;
+            float nextAngle = Mathf.MoveToward(currentAngle, _targetOrbRotation, delta * 5.4f);
+            _orbitOrbRoot.Rotation = new Vector3(0f, 0f, nextAngle);
+
+            if (Mathf.Abs(_targetOrbRotation - nextAngle) <= 0.001f)
+            {
+                _orbitOrbRoot.Rotation = new Vector3(0f, 0f, _targetOrbRotation);
+                _orbSpinPending = false;
+                UpdateOrbitLabels();
+            }
+        }
+
+        UpdateOrbLightingAndBounce();
+        UpdateOrbitLabelPositions();
+    }
+
+    private void UpdateOrbLightingAndBounce()
+    {
+        const float bottomStartY = -1.55f;
+        const float bottomFullY = -2.42f;
+        Color blue = new Color(0.015f, 0.17f, 0.95f);
+        Color red = new Color(0.98f, 0.045f, 0.035f);
+
+        for (int i = 0; i < _orbitOrbs.Count; i++)
+        {
+            MeshInstance3D orb = _orbitOrbs[i];
+            if (orb == null || !GodotObject.IsInstanceValid(orb))
+                continue;
+
+            Vector3 baseGlobalPosition = _orbitOrbRoot.ToGlobal(_orbitOrbBasePositions[i]);
+            float glow = Mathf.Clamp(
+                (bottomStartY - baseGlobalPosition.Y) / (bottomStartY - bottomFullY),
+                0f,
+                1f);
+            glow = glow * glow * (3f - 2f * glow);
+
+            // The orb at the foot of the circle bobs just like the former red
+            // marker, but remains the same character orb and stays attached
+            // to its name label.
+            if (glow > 0.97f)
+                baseGlobalPosition.Y += 0.035f * Mathf.Sin(_previewRunTime * 3.2f);
+
+            orb.GlobalPosition = baseGlobalPosition;
+
+            if (i < _orbitOrbMaterials.Count && _orbitOrbMaterials[i] != null)
+            {
+                StandardMaterial3D material = _orbitOrbMaterials[i];
+                material.AlbedoColor = blue.Lerp(red, glow);
+                material.Emission = red * glow;
+                material.EmissionEnabled = glow > 0.01f;
+            }
+        }
+    }
+
+    private void UpdateOrbitLabelPositions()
+    {
+        if (_wheelCamera == null ||
+            _viewportContainer == null ||
+            _viewport == null ||
+            !_wheelCamera.IsInsideTree() ||
+            !_viewportContainer.IsInsideTree())
+            return;
+
+        Vector2 containerSize = _viewportContainer.Size;
+        if (containerSize.X <= 0f || containerSize.Y <= 0f)
+            return;
+
+        Vector2 viewportScale = new Vector2(
+            containerSize.X / _viewport.Size.X,
+            containerSize.Y / _viewport.Size.Y);
+
+        for (int i = 0; i < _orbitOrbs.Count && i < _orbitLabels.Count; i++)
+        {
+            MeshInstance3D orb = _orbitOrbs[i];
+            BitmapFontLabel label = _orbitLabels[i];
+            if (orb == null || label == null ||
+                !GodotObject.IsInstanceValid(orb) ||
+                !GodotObject.IsInstanceValid(label) ||
+                string.IsNullOrEmpty(label.Text))
+                continue;
+
+            Vector2 viewportPoint = _wheelCamera.UnprojectPosition(orb.GlobalPosition);
+            Vector2 panelPoint = _viewportContainer.Position + viewportPoint * viewportScale;
+            label.Position = new Vector2(
+                panelPoint.X - label.Size.X * 0.5f,
+                panelPoint.Y - label.Size.Y - 9f);
+        }
+    }
+
+    private int GetOrbSector(int orbIndex)
+    {
+        float baseAngle = Mathf.Atan2(
+            _orbitOrbBasePositions[orbIndex].Y,
+            _orbitOrbBasePositions[orbIndex].X);
+        float currentAngle = baseAngle + _orbitOrbRoot.Rotation.Z;
+        int sector = Mathf.RoundToInt((Mathf.Pi * 5f / 6f - currentAngle) / (Mathf.Pi / 3f));
+        return Mathf.PosMod(sector, OrbitOrbPositions.Length);
     }
 
     private static void ApplyPreviewLimbRotation(
@@ -821,20 +948,21 @@ public partial class CharacterSelectWheelPanel : Control
         _rightLowerLegParts.Clear();
     }
 
-    private void UpdateSelection()
+    private void UpdateSelection(bool refreshOrbitLabels = true)
     {
         _selectedIndex = Mathf.Clamp(_selectedIndex, 0, _characters.Count);
         bool createSlot = _selectedIndex >= _characters.Count;
         RebuildSelectedPreview();
-        UpdateOrbitLabels();
+        if (refreshOrbitLabels)
+            UpdateOrbitLabels();
         UpdateBottomFileBar();
 
         if (createSlot)
         {
-            _selectedName.Text = "NEW CHARACTER";
+            _selectedName.Text = "CREATE NEW CHARACTER";
             _selectedName.FontColor = CharacterNamePalette.GetColor("Blue");
-            _selectedDetails.Text = "";
-            _selectButton.Text = "CREATE / SELECT";
+            _selectedDetails.Text = "CLASS: CHOOSE AFTER CREATING";
+            _selectButton.Text = "CREATE NEW CHARACTER";
             _deleteButton.Disabled = true;
         }
         else
@@ -844,46 +972,72 @@ public partial class CharacterSelectWheelPanel : Control
                 ? "Blue"
                 : character.NameColor;
             Color nameColor = CharacterNamePalette.GetColor(nameColorName);
-            _selectedName.Text = character.DisplayName.ToUpperInvariant();
+            string characterClass = string.IsNullOrWhiteSpace(character.Class)
+                ? "Saber"
+                : character.Class;
+            if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
+                characterClass = "Ranger";
+
+            _selectedName.Text = $"NAME: {character.DisplayName}";
             _selectedName.FontColor = nameColor;
-            _selectedDetails.Text = "";
+            _selectedDetails.Text = $"CLASS: {characterClass}";
             _selectButton.Text = "PLAY / SELECT";
             _deleteButton.Disabled = false;
         }
     }
 
+
+
     private void UpdateOrbitLabels()
     {
-        int totalSlots = _characters.Count + 1;
-        int[] offsets = { -3, -2, -1, 1, 2, 3 };
-        var used = new HashSet<int>();
+        if (_orbitOrbs.Count != OrbitOrbPositions.Length ||
+            _orbitLabels.Count != OrbitOrbPositions.Length)
+            return;
 
-        for (int i = 0; i < _orbitLabels.Count; i++)
+        int totalSlots = _characters.Count + 1;
+        var usedSlots = new HashSet<int>();
+        var orbForSector = new int[OrbitOrbPositions.Length];
+        for (int i = 0; i < orbForSector.Length; i++)
+            orbForSector[i] = -1;
+
+        for (int i = 0; i < _orbitOrbs.Count; i++)
+            orbForSector[GetOrbSector(i)] = i;
+
+        foreach (int sector in OrbitSectorPriority)
         {
-            BitmapFontLabel label = _orbitLabels[i];
-            if (label == null || !GodotObject.IsInstanceValid(label))
+            int orbIndex = orbForSector[sector];
+            if (orbIndex < 0)
                 continue;
 
-            int slotIndex = Mathf.PosMod(_selectedIndex + offsets[i], totalSlots);
-            if (!used.Add(slotIndex) || slotIndex == _selectedIndex)
+            BitmapFontLabel label = _orbitLabels[orbIndex];
+            int slotIndex = Mathf.PosMod(_selectedIndex + OrbitSlotOffsets[sector], totalSlots);
+            if (!usedSlots.Add(slotIndex))
             {
                 label.Text = "";
+                label.Visible = false;
                 continue;
             }
 
             if (slotIndex == _characters.Count)
             {
-                label.Text = "NEW";
+                label.Text = "NEW CHARACTER";
                 label.FontColor = Colors.White;
             }
             else
             {
-                CharacterMeta neighbour = _characters[slotIndex];
-                label.Text = neighbour.DisplayName.ToUpperInvariant();
-                label.FontColor = CharacterNamePalette.GetColor(neighbour.NameColor);
+                CharacterMeta character = _characters[slotIndex];
+                label.Text = (character.DisplayName ?? "CHARACTER").ToUpperInvariant();
+                label.FontColor = CharacterNamePalette.GetColor(character.NameColor);
             }
+
+            label.OutlineColor = Colors.Black;
+            label.OutlineSize = 1;
+            label.PixelScale = 6;
+            label.Visible = true;
         }
     }
+
+
 
     private void UpdateBottomFileBar()
     {
@@ -900,15 +1054,23 @@ public partial class CharacterSelectWheelPanel : Control
     {
         int count = _characters.Count + 1;
         _selectedIndex = (_selectedIndex - 1 + count) % count;
-        UpdateSelection();
+        _targetOrbRotation += Mathf.Pi / 3f;
+        _orbSpinPending = true;
+        UpdateSelection(false);
     }
+
+
 
     private void Next()
     {
         int count = _characters.Count + 1;
         _selectedIndex = (_selectedIndex + 1) % count;
-        UpdateSelection();
+        _targetOrbRotation -= Mathf.Pi / 3f;
+        _orbSpinPending = true;
+        UpdateSelection(false);
     }
+
+
 
     private void ConfirmSelection()
     {
