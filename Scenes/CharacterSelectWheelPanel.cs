@@ -22,7 +22,6 @@ public partial class CharacterSelectWheelPanel : Control
     private readonly List<StandardMaterial3D> _orbitOrbMaterials = new();
     private readonly List<int> _orbSlotIndices = new();
     private Panel _namePlate;
-    private BitmapFontButton _newCharacterButton;
 
     private SubViewport _viewport;
     private SubViewportContainer _viewportContainer;
@@ -1511,6 +1510,9 @@ public partial class CharacterSelectWheelPanel : Control
             {
                 label.Text = "NEW CHARACTER";
                 label.FontColor = new Color(0.55f, 0.92f, 0.65f);
+                label.OutlineColor = Colors.Black;
+                label.OutlineSize = 1;
+                label.PixelScale = 3;
                 label.Visible = true;
                 continue;
             }
