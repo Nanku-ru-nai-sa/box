@@ -35,9 +35,6 @@ public partial class MainMenu : Control
     private static readonly string[] SeasonOptions     = { "Spring", "Summer", "Autumn", "Winter" };
 
     // Character creation options
-    private static readonly string[] CheatOptions      = { "Off", "On" };
-    private static readonly string[] KeepInvOptions    = { "Off", "On" };
-    private static readonly string[] GamemodeOptions   = { "Survival", "Create", "Story" };
     private static readonly string[] DifficultyOptions = { "Peaceful", "Easy", "Normal", "Hard" };
     private static readonly string[] RaceOptions = { "???", "Cat", "Bunny", "Bear" };
     private static readonly string[] ClassOptions = { "Saber", "Ranger", "Weaver" };
@@ -80,12 +77,10 @@ public partial class MainMenu : Control
     private CycleSelector _seasonSelector     = new CycleSelector();
 
     private LineEdit _characterNameEdit;
-    private CycleSelector _cheatSelector          = new CycleSelector();
-    private CycleSelector _keepInvSelector        = new CycleSelector();
-    private CycleSelector _charGamemodeSelector   = new CycleSelector();
     private CycleSelector _charDifficultySelector = new CycleSelector();
     private CycleSelector _raceSelector = new CycleSelector();
     private CycleSelector _classSelector = new CycleSelector();
+    private CycleSelector _skinSelector = new CycleSelector();
 
     public override void _Ready()
     {
@@ -596,6 +591,8 @@ public partial class MainMenu : Control
         }
 
         Node3D model = playerScene.Instantiate<Node3D>();
+        PlayerModelAppearance.ApplySkin(
+            model, activeCharacter?.Race ?? "Human", activeCharacter?.Skin ?? 0);
         PlayerModelAppearance.ApplyMatte(model);
         model.Position = new Vector3(0f, -0.9f, 0f);
         _activeCharacterPreviewPivot.AddChild(model);
@@ -1385,37 +1382,17 @@ public partial class MainMenu : Control
         );
 
         grid.AddChild(
-            _cheatSelector.Build(
-                "Cheats",
-                CheatOptions
-            )
-        );
-
-        grid.AddChild(
-            _keepInvSelector.Build(
-                "Keep Inventory",
-                KeepInvOptions
-            )
-        );
-
-        grid.AddChild(
-            _charGamemodeSelector.Build(
-                "Gamemode",
-                GamemodeOptions
-            )
-        );
-
-        grid.AddChild(
-            _charDifficultySelector.Build(
-                "Difficulty",
-                DifficultyOptions
-            )
-        );
-
-        grid.AddChild(
             _raceSelector.Build(
                 "Race",
                 RaceOptions
+            )
+        );
+        _raceSelector.ValueChanged += _ => RefreshSkinOptionsForSelectedRace();
+
+        grid.AddChild(
+            _skinSelector.Build(
+                "Skin",
+                GetSkinOptionsForRace("Human")
             )
         );
 
@@ -1423,6 +1400,13 @@ public partial class MainMenu : Control
             _classSelector.Build(
                 "Class",
                 ClassOptions
+            )
+        );
+
+        grid.AddChild(
+            _charDifficultySelector.Build(
+                "Difficulty",
+                DifficultyOptions
             )
         );
 
@@ -1477,15 +1461,38 @@ public partial class MainMenu : Control
     {
         SetBitmapFontInputText(_characterNameEdit, "");
 
-        _cheatSelector.Reset();
-        _keepInvSelector.Reset();
-        _charGamemodeSelector.Reset();
         _charDifficultySelector.Reset();
         _raceSelector.Reset();
         _classSelector.Reset();
+        RefreshSkinOptionsForSelectedRace();
 
         _characterSelectPanel.Visible = false;
         _newCharacterOptionsPanel.Visible = true;
+    }
+
+    private string[] GetSkinOptionsForRace(string race)
+    {
+        int[] skins = PlayerModelAppearance.GetAvailableSkinsForRace(race);
+        if (skins == null || skins.Length == 0)
+            return new[] { "0" };
+
+        var options = new string[skins.Length];
+        for (int i = 0; i < skins.Length; i++)
+            options[i] = skins[i].ToString();
+
+        return options;
+    }
+
+    private void RefreshSkinOptionsForSelectedRace()
+    {
+        if (_skinSelector == null)
+            return;
+
+        string race = _raceSelector.CurrentValue == "???"
+            ? "Human"
+            : _raceSelector.CurrentValue;
+
+        _skinSelector.SetOptions(GetSkinOptionsForRace(race), "0");
     }
 
     private void OnCreateCharacterConfirmed()
@@ -1497,15 +1504,23 @@ public partial class MainMenu : Control
                 ? "New Character"
                 : _characterNameEdit.Text;
 
+        string selectedRace = _raceSelector.CurrentValue == "???"
+            ? "Human"
+            : _raceSelector.CurrentValue;
+        int.TryParse(_skinSelector.CurrentValue, out int selectedSkin);
+
+        // These legacy character-level toggles are no longer creator options.
+        // Their saved fields remain for compatibility with existing characters.
         var character =
             SaveManager.Instance.CreateCharacter(
                 charName,
-                _cheatSelector.CurrentValue,
-                _keepInvSelector.CurrentValue,
-                _charGamemodeSelector.CurrentValue,
+                "Off",
+                "Off",
+                "Survival",
                 _charDifficultySelector.CurrentValue,
-                _raceSelector.CurrentValue == "???" ? "Human" : _raceSelector.CurrentValue,
-                _classSelector.CurrentValue
+                selectedRace,
+                _classSelector.CurrentValue,
+                selectedSkin
             );
 
         SaveManager.Instance.SetActiveCharacter(
@@ -1529,9 +1544,26 @@ public partial class MainMenu : Control
         private Button _lockBtn;
 
         public string CurrentValue =>
-            _options[_index];
+            _options != null && _options.Length > 0
+                ? _options[Mathf.Clamp(_index, 0, _options.Length - 1)]
+                : "0";
 
         public bool IsLocked { get; private set; } = false;
+        public event Action<string> ValueChanged;
+
+        public void SetOptions(string[] options, string preferredValue = null)
+        {
+            _options = options != null && options.Length > 0
+                ? options
+                : new[] { "0" };
+
+            _index = Array.IndexOf(_options, preferredValue ?? "");
+            if (_index < 0)
+                _index = 0;
+
+            if (_valueLabel != null)
+                _valueLabel.Text = CurrentValue;
+        }
 
         public void Reset()
         {
@@ -1598,6 +1630,7 @@ public partial class MainMenu : Control
 
                 _valueLabel.Text =
                     CurrentValue;
+                ValueChanged?.Invoke(CurrentValue);
             };
 
             _valueLabel = new BitmapFontLabel();
@@ -1625,6 +1658,7 @@ public partial class MainMenu : Control
 
                 _valueLabel.Text =
                     CurrentValue;
+                ValueChanged?.Invoke(CurrentValue);
             };
 
             row.AddChild(leftBtn);
