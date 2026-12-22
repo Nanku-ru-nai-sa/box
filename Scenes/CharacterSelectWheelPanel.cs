@@ -53,7 +53,6 @@ public partial class CharacterSelectWheelPanel : Control
     private BitmapFontLabel _selectedDetails;
     private BitmapFontLabel _fileNumber;
     private BitmapFontLabel _activeColorLabel;
-    private BitmapFontButton _backButton;
     private BitmapFontButton _previousButton;
     private BitmapFontButton _nextButton;
     private BitmapFontButton _selectButton;
@@ -572,17 +571,17 @@ public partial class CharacterSelectWheelPanel : Control
 
     private void BuildActionControls()
     {
-        _backButton = MakeButton("BACK", 94f);
-        _backButton.AnchorLeft = 0.045f;
-        _backButton.AnchorRight = 0.045f;
-        _backButton.AnchorTop = 0.105f;
-        _backButton.AnchorBottom = 0.105f;
-        _backButton.OffsetLeft = 0f;
-        _backButton.OffsetRight = 94f;
-        _backButton.OffsetTop = 0f;
-        _backButton.OffsetBottom = 38f;
-        _backButton.Pressed += () => BackRequested?.Invoke();
-        AddChild(_backButton);
+        var backButton = MakeButton("BACK", 94f);
+        backButton.AnchorLeft = 0.045f;
+        backButton.AnchorRight = 0.045f;
+        backButton.AnchorTop = 0.105f;
+        backButton.AnchorBottom = 0.105f;
+        backButton.OffsetLeft = 0f;
+        backButton.OffsetRight = 94f;
+        backButton.OffsetTop = 0f;
+        backButton.OffsetBottom = 38f;
+        backButton.Pressed += () => BackRequested?.Invoke();
+        AddChild(backButton);
 
         _previousButton = MakeButton("<", 48f);
         _previousButton.AnchorLeft = 0.29f;
@@ -847,6 +846,13 @@ public partial class CharacterSelectWheelPanel : Control
         float bounce = 0.024f * (0.5f + 0.5f * Mathf.Cos(phase * 2f));
         _selectedPreviewModel.Position = _previewBasePosition + new Vector3(0f, bounce, 0f);
 
+        if (_selectedOrb != null && GodotObject.IsInstanceValid(_selectedOrb))
+        {
+            Vector3 orbPosition = _selectedOrb.Position;
+            orbPosition.Y = -3.28f + 0.035f * Mathf.Sin(_previewRunTime * 3.2f);
+            _selectedOrb.Position = orbPosition;
+        }
+
         Vector3 modelRotation = _selectedPreviewModel.Rotation;
         modelRotation.X = -0.035f + 0.025f * Mathf.Sin(phase);
         modelRotation.Y = Mathf.Pi + 0.025f * Mathf.Sin(_previewRunTime * 0.8f);
@@ -911,9 +917,7 @@ public partial class CharacterSelectWheelPanel : Control
 
     private void UpdateSelection()
     {
-        if (_characters.Count >= 0)
-            _selectedIndex = Mathf.Clamp(_selectedIndex, 0, _characters.Count);
-
+        _selectedIndex = Mathf.Clamp(_selectedIndex, 0, _characters.Count);
         bool createSlot = _selectedIndex >= _characters.Count;
         RebuildSelectedPreview();
         UpdateOrbitLabels();
@@ -932,18 +936,12 @@ public partial class CharacterSelectWheelPanel : Control
         else
         {
             CharacterMeta character = _characters[_selectedIndex];
-            string race = string.IsNullOrWhiteSpace(character.Race) ? "Human" : character.Race;
-            string characterClass = string.IsNullOrWhiteSpace(character.Class) ? "Saber" : character.Class;
-            if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
-                characterClass = "Ranger";
-
             string nameColorName = string.IsNullOrWhiteSpace(character.NameColor)
                 ? "Blue"
                 : character.NameColor;
             Color nameColor = CharacterNamePalette.GetColor(nameColorName);
             _selectedName.Text = character.DisplayName.ToUpperInvariant();
             _selectedName.FontColor = nameColor;
-            string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
             _selectedDetails.Text = "";
             _selectButton.Text = "PLAY / SELECT";
             _deleteButton.Disabled = false;
