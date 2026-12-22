@@ -188,7 +188,7 @@ public partial class CharacterSelectWheelPanel : Control
 
         for (int i = 0; i < _orbitOrbs.Count; i++)
         {
-            if (i >= _orbSlotIndices.Count || _orbSlotIndices[i] < 0)
+            if (i >= _orbSlotIndices.Count)
                 continue;
 
             if (!TryProjectWorldToPanel(_orbitOrbs[i].GlobalPosition, out Vector2 orbPoint))
@@ -1575,7 +1575,7 @@ public partial class CharacterSelectWheelPanel : Control
         int count = _characters.Count;
         if (count <= 1) return;
         _selectedIndex = (_selectedIndex + 1) % count;
-        float angle = Mathf.Pi * 0.5f + Mathf.Tau * _selectedIndex / count;
+        float angle = Mathf.Pi * 0.5f + Mathf.Tau * _selectedIndex / Mathf.Max(1, _orbitOrbs.Count);
         _targetOrbRotation = _currentOrbRotation + WrapAngle(-Mathf.Pi * 0.5f - (angle + _currentOrbRotation));
         _orbSpinPending = true;
         UpdateSelection(false);
