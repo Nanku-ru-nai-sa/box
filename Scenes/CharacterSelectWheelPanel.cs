@@ -205,7 +205,7 @@ public partial class CharacterSelectWheelPanel : Control
             RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
             World3D = new World3D()
         };
-        viewportContainer.AddChild(_viewport);
+        _viewportContainer.AddChild(_viewport);
 
         var environment = new Godot.Environment
         {
@@ -520,7 +520,7 @@ public partial class CharacterSelectWheelPanel : Control
         _selectButton.AnchorRight = 0.515f;
         _selectButton.AnchorTop = 0.755f;
         _selectButton.AnchorBottom = 0.755f;
-        _selectButton.OffsetRight = 176f;
+        _selectButton.OffsetRight = 260f;
         _selectButton.OffsetBottom = 40f;
         _selectButton.CaptionColor = new Color(1f, 0.89f, 0.10f);
         _selectButton.Pressed += ConfirmSelection;
