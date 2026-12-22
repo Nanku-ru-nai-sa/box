@@ -712,10 +712,9 @@ public partial class CharacterSelectWheelPanel : Control
         {
             Text = "FILE",
             AnchorLeft = 0f,
-            AnchorRight = 0.15f,
+            AnchorRight = 0.075f,
             AnchorTop = 0f,
             AnchorBottom = 1f,
-            OffsetLeft = 12f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
@@ -724,22 +723,7 @@ public partial class CharacterSelectWheelPanel : Control
         fileLabel.AddThemeColorOverride("font_color", Colors.White);
         fileBar.AddChild(fileLabel);
 
-        var fileOrb = new Panel
-        {
-            AnchorLeft = 0.14f,
-            AnchorRight = 0.14f,
-            AnchorTop = 0.5f,
-            AnchorBottom = 0.5f,
-            OffsetLeft = -26f,
-            OffsetRight = 26f,
-            OffsetTop = -26f,
-            OffsetBottom = 26f,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        fileOrb.AddThemeStyleboxOverride("panel", MakeRoundSwatchStyle(
-            new Color(0.98f, 0.045f, 0.035f), new Color(0.02f, 0.035f, 0.07f), 3));
-        fileBar.AddChild(fileOrb);
-
+        Control fileOrb = CreateUiBall(fileBar, new Color(0.98f, 0.045f, 0.035f), 0.115f);
         _fileNumber = new BitmapFontLabel
         {
             AnchorLeft = 0f,
@@ -754,59 +738,58 @@ public partial class CharacterSelectWheelPanel : Control
         _fileNumber.AddThemeColorOverride("font_color", Colors.White);
         fileOrb.AddChild(_fileNumber);
 
-        var namePlate = new Panel
+        // The name/progress panel is centered between the two outer balls.
+        _namePlate = new Panel
         {
-            AnchorLeft = 0.235f,
-            AnchorRight = 1f,
+            AnchorLeft = 0.205f,
+            AnchorRight = 0.795f,
             AnchorTop = 0.09f,
             AnchorBottom = 0.91f,
-            OffsetLeft = 0f,
-            OffsetRight = -10f,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        namePlate.AddThemeStyleboxOverride("panel", MakeStyle(
+        _namePlate.AddThemeStyleboxOverride("panel", MakeStyle(
             new Color(0.98f, 0.98f, 0.94f),
             new Color(0.015f, 0.025f, 0.04f), 4));
-        fileBar.AddChild(namePlate);
+        fileBar.AddChild(_namePlate);
 
         _selectedName = new BitmapFontLabel
         {
             AnchorLeft = 0f,
             AnchorRight = 1f,
             AnchorTop = 0f,
-            AnchorBottom = 0.43f,
-            OffsetLeft = 10f,
-            OffsetRight = -10f,
+            AnchorBottom = 0.34f,
+            OffsetLeft = 8f,
+            OffsetRight = -8f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _selectedName.AddThemeFontSizeOverride("font_size", 26);
+        _selectedName.AddThemeFontSizeOverride("font_size", 24);
         _selectedName.AddThemeColorOverride("font_color", new Color(0.10f, 0.38f, 1f));
-        namePlate.AddChild(_selectedName);
+        _namePlate.AddChild(_selectedName);
 
         _selectedDetails = new BitmapFontLabel
         {
             AnchorLeft = 0f,
             AnchorRight = 1f,
-            AnchorTop = 0.43f,
-            AnchorBottom = 0.67f,
-            OffsetLeft = 10f,
-            OffsetRight = -10f,
+            AnchorTop = 0.30f,
+            AnchorBottom = 0.42f,
+            OffsetLeft = 8f,
+            OffsetRight = -8f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _selectedDetails.AddThemeFontSizeOverride("font_size", 11);
+        _selectedDetails.AddThemeFontSizeOverride("font_size", 10);
         _selectedDetails.AddThemeColorOverride("font_color", new Color(0.10f, 0.14f, 0.20f));
-        namePlate.AddChild(_selectedDetails);
+        _namePlate.AddChild(_selectedDetails);
 
         _completionBar = new ProgressBar
         {
-            AnchorLeft = 0.055f,
-            AnchorRight = 0.79f,
-            AnchorTop = 0.73f,
-            AnchorBottom = 0.94f,
+            AnchorLeft = 0.08f,
+            AnchorRight = 0.92f,
+            AnchorTop = 0.44f,
+            AnchorBottom = 0.59f,
             MinValue = 0,
             MaxValue = 100,
             ShowPercentage = false,
@@ -815,50 +798,115 @@ public partial class CharacterSelectWheelPanel : Control
         _completionBar.AddThemeStyleboxOverride("background", MakeStyle(
             new Color(0.16f, 0.17f, 0.18f), new Color(0.02f, 0.03f, 0.04f), 1));
         _completionBar.AddThemeStyleboxOverride("fill", MakeStyle(
-            new Color(0.96f, 0.58f, 0.06f), new Color(0.52f, 0.24f, 0.015f), 1));
-        namePlate.AddChild(_completionBar);
+            new Color(0.12f, 0.78f, 0.20f), new Color(0.035f, 0.34f, 0.075f), 1));
+        _namePlate.AddChild(_completionBar);
 
-        var percentOrb = new Panel
-        {
-            AnchorLeft = 0.82f,
-            AnchorRight = 0.82f,
-            AnchorTop = 0.5f,
-            AnchorBottom = 0.5f,
-            OffsetLeft = -25f,
-            OffsetRight = 25f,
-            OffsetTop = -25f,
-            OffsetBottom = 25f,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        percentOrb.AddThemeStyleboxOverride("panel", MakeRoundSwatchStyle(
-            new Color(0.96f, 0.58f, 0.06f), new Color(0.06f, 0.07f, 0.08f), 2));
-        namePlate.AddChild(percentOrb);
+        Control percentOrb = CreateUiBall(fileBar, new Color(0.12f, 0.78f, 0.20f), 0.875f);
         _completionPercent = new BitmapFontLabel
         {
-            AnchorRight = 1f,
-            AnchorBottom = 1f,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = MouseFilterEnum.Ignore
-        };
-        _completionPercent.PixelScale = 2;
-        _completionPercent.FontColor = Colors.White;
-        percentOrb.AddChild(_completionPercent);
-
-        _clearLabel = new BitmapFontLabel
-        {
-            Text = "CLEAR",
-            AnchorLeft = 0.86f,
+            AnchorLeft = 0f,
             AnchorRight = 1f,
             AnchorTop = 0f,
             AnchorBottom = 1f,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+            PixelScale = 2,
+            FontColor = Colors.White
+        };
+        percentOrb.AddChild(_completionPercent);
+
+        _clearLabel = new BitmapFontLabel
+        {
+            Text = "CLEAR",
+            AnchorLeft = 0.925f,
+            AnchorRight = 1f,
+            AnchorTop = 0f,
+            AnchorBottom = 1f,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+            PixelScale = 2,
+            FontColor = Colors.White,
+            Visible = false
+        };
+        fileBar.AddChild(_clearLabel);
+    }
+
+    private static Control CreateUiBall(Control parent, Color color, float centerX)
+    {
+        var container = new SubViewportContainer
+        {
+            AnchorLeft = centerX,
+            AnchorRight = centerX,
+            AnchorTop = 0.5f,
+            AnchorBottom = 0.5f,
+            OffsetLeft = -30f,
+            OffsetRight = 30f,
+            OffsetTop = -30f,
+            OffsetBottom = 30f,
+            Stretch = true,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        _clearLabel.PixelScale = 2;
-        _clearLabel.FontColor = new Color(0.92f, 0.20f, 0.08f);
-        namePlate.AddChild(_clearLabel);
+        parent.AddChild(container);
+
+        var viewport = new SubViewport
+        {
+            Size = new Vector2I(72, 72),
+            TransparentBg = true,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            World3D = new World3D()
+        };
+        container.AddChild(viewport);
+
+        var environment = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundColor = new Color(0f, 0f, 0f, 0f),
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(0.9f, 0.95f, 1f),
+            AmbientLightEnergy = 0.75f
+        };
+        viewport.AddChild(new WorldEnvironment { Environment = environment });
+        viewport.AddChild(new DirectionalLight3D
+        {
+            RotationDegrees = new Vector3(-28f, -35f, 0f),
+            LightEnergy = 1.35f,
+            ShadowEnabled = false
+        });
+        viewport.AddChild(new OmniLight3D
+        {
+            Position = new Vector3(-1.2f, 1.4f, 2.3f),
+            LightEnergy = 0.55f,
+            OmniRange = 5f
+        });
+        viewport.AddChild(new Camera3D
+        {
+            Position = new Vector3(0f, 0f, 3.2f),
+            Current = true,
+            Fov = 43f
+        });
+        viewport.AddChild(new MeshInstance3D
+        {
+            Name = "SelectorUiBall",
+            Mesh = new SphereMesh
+            {
+                Radius = 0.88f,
+                Height = 1.76f,
+                RadialSegments = 32,
+                Rings = 24
+            },
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = color,
+                Metallic = 0.12f,
+                Roughness = 0.20f,
+                EmissionEnabled = true,
+                Emission = color * 0.035f,
+                EmissionEnergyMultiplier = 1.0f
+            }
+        });
+        return container;
     }
 
     private void BuildActionControls()
@@ -895,20 +943,32 @@ public partial class CharacterSelectWheelPanel : Control
         _nextButton.Pressed += Next;
         AddChild(_nextButton);
 
-        _selectButton = MakeButton("PLAY / SELECT", 260f);
-        _selectButton.AnchorLeft = 0.515f;
-        _selectButton.AnchorRight = 0.515f;
-        _selectButton.AnchorTop = 0.755f;
-        _selectButton.AnchorBottom = 0.755f;
-        _selectButton.OffsetRight = 260f;
-        _selectButton.OffsetBottom = 40f;
+        _selectButton = MakeButton("PLAY / SELECT", 210f);
+        _selectButton.AnchorLeft = 0.5f;
+        _selectButton.AnchorRight = 0.5f;
+        _selectButton.AnchorTop = 0.64f;
+        _selectButton.AnchorBottom = 1f;
+        _selectButton.OffsetLeft = -105f;
+        _selectButton.OffsetRight = 105f;
+        _selectButton.OffsetBottom = -2f;
         _selectButton.CaptionColor = new Color(1f, 0.89f, 0.10f);
         _selectButton.Pressed += ConfirmSelection;
-        AddChild(_selectButton);
+        _namePlate.AddChild(_selectButton);
+
+        _newCharacterButton = MakeButton("NEW CHARACTER", 156f);
+        _newCharacterButton.AnchorLeft = 0.685f;
+        _newCharacterButton.AnchorRight = 0.685f;
+        _newCharacterButton.AnchorTop = 0.755f;
+        _newCharacterButton.AnchorBottom = 0.755f;
+        _newCharacterButton.OffsetRight = 156f;
+        _newCharacterButton.OffsetBottom = 40f;
+        _newCharacterButton.CaptionColor = new Color(0.55f, 0.92f, 0.65f);
+        _newCharacterButton.Pressed += () => NewCharacterRequested?.Invoke();
+        AddChild(_newCharacterButton);
 
         _deleteButton = MakeButton("DELETE", 100f);
-        _deleteButton.AnchorLeft = 0.83f;
-        _deleteButton.AnchorRight = 0.83f;
+        _deleteButton.AnchorLeft = 0.865f;
+        _deleteButton.AnchorRight = 0.865f;
         _deleteButton.AnchorTop = 0.755f;
         _deleteButton.AnchorBottom = 0.755f;
         _deleteButton.OffsetRight = 100f;
