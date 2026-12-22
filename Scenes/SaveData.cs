@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Godot;
 
 public class CharacterMeta
 {
@@ -11,6 +12,8 @@ public class CharacterMeta
     public string Class { get; set; } = "Saber";
     // Texture variant index: maps to race-specific files such as human_0.png.
     public int Skin { get; set; } = 0;
+    // Character-name accent, selected from the six CMY/RGB primary/secondary hues.
+    public string NameColor { get; set; } = "Blue";
 
     public DateTime CreatedAt { get; set; }
     public DateTime LastPlayed { get; set; }
@@ -71,4 +74,56 @@ public class WorldMeta
 
     // Keep the pause setting with this world, not with the current game session.
     public bool TimePaused { get; set; } = false;
+}
+
+/// <summary>
+/// The six hues formed by the CMY primaries and their RGB secondaries.
+/// This palette is used for a character's displayed name only.
+/// </summary>
+public static class CharacterNamePalette
+{
+    private static readonly string[] Names =
+    {
+        "Cyan", "Magenta", "Yellow", "Red", "Green", "Blue"
+    };
+
+    private static readonly Color[] Values =
+    {
+        new Color(0.00f, 0.82f, 0.88f),
+        new Color(0.98f, 0.20f, 0.66f),
+        new Color(1.00f, 0.83f, 0.12f),
+        new Color(0.94f, 0.18f, 0.15f),
+        new Color(0.16f, 0.78f, 0.34f),
+        new Color(0.10f, 0.38f, 1.00f)
+    };
+
+    public static int Count => Names.Length;
+
+    public static string GetName(int index)
+    {
+        return Names[Mathf.PosMod(index, Names.Length)];
+    }
+
+    public static Color GetColor(int index)
+    {
+        return Values[Mathf.PosMod(index, Values.Length)];
+    }
+
+    public static Color GetColor(string name)
+    {
+        int index = Array.FindIndex(
+            Names,
+            candidate => candidate.Equals(name ?? "", StringComparison.OrdinalIgnoreCase));
+
+        return index >= 0 ? Values[index] : Values[5];
+    }
+
+    public static int GetIndex(string name)
+    {
+        int index = Array.FindIndex(
+            Names,
+            candidate => candidate.Equals(name ?? "", StringComparison.OrdinalIgnoreCase));
+
+        return index >= 0 ? index : 5;
+    }
 }
