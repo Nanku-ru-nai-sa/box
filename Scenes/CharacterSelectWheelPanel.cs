@@ -928,8 +928,9 @@ public partial class CharacterSelectWheelPanel : Control
             Name = "SelectorUiBall",
             Mesh = new SphereMesh
             {
-                Radius = 0.88f,
-                Height = 1.76f,
+                // Match the on-screen diameter of the 0.36-radius ring orbs.
+                Radius = 1.75f,
+                Height = 3.50f,
                 RadialSegments = 32,
                 Rings = 24
             },
@@ -1080,6 +1081,12 @@ public partial class CharacterSelectWheelPanel : Control
         foreach (Node node in model.FindChildren("*", "MeshInstance3D", true, false))
         {
             if (node is not MeshInstance3D mesh || mesh.Mesh == null)
+                continue;
+
+            // Match races by their body height, not decorative ears. Bunny's
+            // current 5.55-unit preview body height is the selector standard.
+            string partName = mesh.Name.ToString();
+            if (partName.Contains("ear", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             Aabb bounds = mesh.GetAabb();
@@ -1318,7 +1325,7 @@ public partial class CharacterSelectWheelPanel : Control
         if (_headPivot != null && GodotObject.IsInstanceValid(_headPivot))
         {
             Vector3 headRotation = _headPivot.Rotation;
-            headRotation.X = (running ? -0.025f + 0.025f * Mathf.Sin(phase * 2f) : 0f) - _mouseLookPitch;
+            headRotation.X = (running ? -0.025f + 0.025f * Mathf.Sin(phase * 2f) : 0f) + _mouseLookPitch;
             headRotation.Y = _mouseLookYaw * 0.70f;
             headRotation.Z = running ? 0.018f * Mathf.Sin(phase) : 0f;
             _headPivot.Rotation = headRotation;
