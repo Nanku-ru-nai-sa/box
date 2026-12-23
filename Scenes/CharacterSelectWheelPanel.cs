@@ -919,9 +919,9 @@ public partial class CharacterSelectWheelPanel : Control
         });
         viewport.AddChild(new Camera3D
         {
-            // Use the exact ring-orb mesh radius and frame the complete sphere
-            // inside the 60px UI container, without enlarging or cropping it.
-            Position = new Vector3(0f, 0f, 1.25f),
+            // Match the ring orbs' on-screen diameter in the 60px UI container.
+            // The closer camera compensates for the much smaller UI viewport.
+            Position = new Vector3(0f, 0f, 1.10f),
             Current = true,
             Fov = 43f
         });
@@ -1068,8 +1068,8 @@ public partial class CharacterSelectWheelPanel : Control
         if (bones != null)
             bones.Visible = false;
 
-        // Preserve Bunny's established selector size: its previous preview
-        // body-height target was 5.55 units. Fit every race to that same size.
+        // Keep Bunny's established selector body height. Every race is fitted
+        // using only the actual animated body parts, never ears or decorations.
         model.Position = new Vector3(0f, -0.05f, 1.05f);
         model.Rotation = new Vector3(-0.035f, Mathf.Pi, 0f);
         model.Scale = Vector3.One;
@@ -1086,17 +1086,45 @@ public partial class CharacterSelectWheelPanel : Control
 
     private static void FitPreviewModelToViewport(Node3D model, float targetHeight)
     {
+        Vector2 bodyBounds = GetPreviewBodyBounds(model);
+        float height = bodyBounds.Y - bodyBounds.X;
+        if (height > 0.01f)
+        {
+            float scale = targetHeight / height;
+            model.Scale = Vector3.One * scale;
+            model.Position = new Vector3(
+                0f,
+                -(bodyBounds.X + bodyBounds.Y) * 0.5f * scale,
+                1.05f);
+        }
+        else
+        {
+            model.Scale = Vector3.One * 2.4f;
+            model.Position = new Vector3(0f, -0.05f, 1.05f);
+        }
+    }
+
+    private static Vector2 GetPreviewBodyBounds(Node3D model)
+    {
+        // Use the same named meshes that the selector's preview rig animates.
+        // This deliberately excludes race ears and any decorative/accessory meshes.
+        var bodyPartNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "body",
+            "right leg", "lower right leg",
+            "left leg", "lower left leg",
+            "left arm", "left bicep", "left hand",
+            "right arm", "right bicep", "right hand",
+            "head"
+        };
+
         float minY = float.PositiveInfinity;
         float maxY = float.NegativeInfinity;
         foreach (Node node in model.FindChildren("*", "MeshInstance3D", true, false))
         {
-            if (node is not MeshInstance3D mesh || mesh.Mesh == null)
-                continue;
-
-            // Match the established Bunny preview body envelope; ignore ears
-            // so their extra height never changes the character's body scale.
-            string partName = mesh.Name.ToString();
-            if (partName.Contains("ear", StringComparison.OrdinalIgnoreCase))
+            if (node is not MeshInstance3D mesh ||
+                mesh.Mesh == null ||
+                !bodyPartNames.Contains(mesh.Name.ToString()))
                 continue;
 
             Aabb bounds = mesh.GetAabb();
@@ -1113,18 +1141,7 @@ public partial class CharacterSelectWheelPanel : Control
             }
         }
 
-        float height = maxY - minY;
-        if (height > 0.01f)
-        {
-            float scale = targetHeight / height;
-            model.Scale = Vector3.One * scale;
-            model.Position = new Vector3(0f, -(minY + maxY) * 0.5f * scale, 1.05f);
-        }
-        else
-        {
-            model.Scale = Vector3.One * 2.4f;
-            model.Position = new Vector3(0f, -0.05f, 1.05f);
-        }
+        return new Vector2(minY, maxY);
     }
 
     private static void ApplyBlackSilhouette(Node3D model)
