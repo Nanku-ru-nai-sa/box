@@ -919,9 +919,8 @@ public partial class CharacterSelectWheelPanel : Control
         });
         viewport.AddChild(new Camera3D
         {
-            // Match the ring orbs' on-screen diameter in the 60px UI container.
-            // The closer camera compensates for the much smaller UI viewport.
-            Position = new Vector3(0f, 0f, 1.10f),
+            // Bring the UI spheres closer so they render noticeably larger.
+            Position = new Vector3(0f, 0f, 0.85f),
             Current = true,
             Fov = 43f
         });
@@ -1074,7 +1073,7 @@ public partial class CharacterSelectWheelPanel : Control
         model.Rotation = new Vector3(-0.035f, Mathf.Pi, 0f);
         model.Scale = Vector3.One;
         _selectedPreviewRoot.AddChild(model);
-        FitPreviewModelToViewport(model, 5.55f);
+        FitPreviewModelToViewport(model, 4.60f);
         _previewBasePosition = model.Position;
         _selectedPreviewModel = model;
 
