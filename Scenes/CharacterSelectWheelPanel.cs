@@ -1068,13 +1068,15 @@ public partial class CharacterSelectWheelPanel : Control
         if (bones != null)
             bones.Visible = false;
 
-        // Put the model in front of the ring and fit its actual mesh bounds
-        // to a consistent vertical envelope so taller races are never clipped.
+        // Put the model in front of the ring. Use the unscaled Bunny body as
+        // the selector's live reference so every race is sized to the Bunny,
+        // rather than relying on a guessed constant height.
         model.Position = new Vector3(0f, -0.05f, 1.05f);
         model.Rotation = new Vector3(-0.035f, Mathf.Pi, 0f);
         model.Scale = Vector3.One;
         _selectedPreviewRoot.AddChild(model);
-        FitPreviewModelToViewport(model, 5.55f);
+        float bunnyBodyHeight = GetBunnyPreviewBodyHeight();
+        FitPreviewModelToViewport(model, bunnyBodyHeight);
         _previewBasePosition = model.Position;
         _selectedPreviewModel = model;
 
@@ -1084,19 +1086,58 @@ public partial class CharacterSelectWheelPanel : Control
         CallDeferred(nameof(ResetPreviewLookToMouse));
     }
 
+    private float GetBunnyPreviewBodyHeight()
+    {
+        PackedScene bunnyScene = PlayerModelAppearance.LoadModelForRace("Bunny");
+        if (bunnyScene == null)
+            return 5.55f;
+
+        Node3D bunnyReference = bunnyScene.Instantiate<Node3D>();
+        _selectedPreviewRoot.AddChild(bunnyReference);
+        float height = GetPreviewBodyHeight(bunnyReference);
+        _selectedPreviewRoot.RemoveChild(bunnyReference);
+        bunnyReference.Free();
+
+        return height > 0.01f ? height : 5.55f;
+    }
+
     private static void FitPreviewModelToViewport(Node3D model, float targetHeight)
     {
+        float height = GetPreviewBodyHeight(model);
+        if (height > 0.01f)
+        {
+            float scale = targetHeight / height;
+            model.Scale = Vector3.One * scale;
+            model.Position = new Vector3(0f, -targetHeight * 0.5f, 1.05f);
+        }
+        else
+        {
+            model.Scale = Vector3.One * 2.4f;
+            model.Position = new Vector3(0f, -0.05f, 1.05f);
+        }
+    }
+
+    private static float GetPreviewBodyHeight(Node3D model)
+    {
+        // These are the actual body parts used by the preview rig. Deliberately
+        // measure only them: race ears and other decorative meshes are excluded.
+        var bodyPartNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "body",
+            "right leg", "lower right leg",
+            "left leg", "lower left leg",
+            "left arm", "left bicep", "left hand",
+            "right arm", "right bicep", "right hand",
+            "head"
+        };
+
         float minY = float.PositiveInfinity;
         float maxY = float.NegativeInfinity;
         foreach (Node node in model.FindChildren("*", "MeshInstance3D", true, false))
         {
-            if (node is not MeshInstance3D mesh || mesh.Mesh == null)
-                continue;
-
-            // Match races by their body height, not decorative ears. Bunny's
-            // current 5.55-unit preview body height is the selector standard.
-            string partName = mesh.Name.ToString();
-            if (partName.Contains("ear", StringComparison.OrdinalIgnoreCase))
+            if (node is not MeshInstance3D mesh ||
+                mesh.Mesh == null ||
+                !bodyPartNames.Contains(mesh.Name.ToString()))
                 continue;
 
             Aabb bounds = mesh.GetAabb();
@@ -1113,18 +1154,7 @@ public partial class CharacterSelectWheelPanel : Control
             }
         }
 
-        float height = maxY - minY;
-        if (height > 0.01f)
-        {
-            float scale = targetHeight / height;
-            model.Scale = Vector3.One * scale;
-            model.Position = new Vector3(0f, -(minY + maxY) * 0.5f * scale, 1.05f);
-        }
-        else
-        {
-            model.Scale = Vector3.One * 2.4f;
-            model.Position = new Vector3(0f, -0.05f, 1.05f);
-        }
+        return maxY - minY;
     }
 
     private static void ApplyBlackSilhouette(Node3D model)
