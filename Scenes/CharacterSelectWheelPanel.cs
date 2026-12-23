@@ -767,6 +767,7 @@ public partial class CharacterSelectWheelPanel : Control
         };
         _fileNumber.AddThemeFontSizeOverride("font_size", 20);
         _fileNumber.AddThemeColorOverride("font_color", Colors.White);
+        _fileNumber.ZIndex = 12;
         fileBar.AddChild(_fileNumber);
 
         // The name/progress panel is centered between the two outer balls.
@@ -850,6 +851,7 @@ public partial class CharacterSelectWheelPanel : Control
             PixelScale = 2,
             FontColor = Colors.White
         };
+        _completionPercent.ZIndex = 12;
         fileBar.AddChild(_completionPercent);
 
         _clearLabel = new BitmapFontLabel
@@ -878,18 +880,21 @@ public partial class CharacterSelectWheelPanel : Control
             AnchorRight = centerX,
             AnchorTop = 0.5f,
             AnchorBottom = 0.5f,
-            OffsetLeft = -30f,
-            OffsetRight = 30f,
-            OffsetTop = -30f,
-            OffsetBottom = 30f,
+            OffsetLeft = -38f,
+            OffsetRight = 38f,
+            OffsetTop = -38f,
+            OffsetBottom = 38f,
             Stretch = true,
-            MouseFilter = MouseFilterEnum.Ignore
+            MouseFilter = MouseFilterEnum.Ignore,
+            ZIndex = 10
         };
         parent.AddChild(container);
 
         var viewport = new SubViewport
         {
-            Size = new Vector2I(72, 72),
+            // Extra render area keeps the entire sphere visible while allowing
+            // a larger on-screen ball without clipping its silhouette.
+            Size = new Vector2I(96, 96),
             TransparentBg = true,
             RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
             World3D = new World3D()
@@ -919,8 +924,9 @@ public partial class CharacterSelectWheelPanel : Control
         });
         viewport.AddChild(new Camera3D
         {
-            // Bring the UI spheres closer so they render noticeably larger.
-            Position = new Vector3(0f, 0f, 0.85f),
+            // Keep enough camera distance to show the complete round silhouette.
+            // The larger viewport/container still makes the balls more prominent.
+            Position = new Vector3(0f, 0f, 1.35f),
             Current = true,
             Fov = 43f
         });
