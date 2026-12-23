@@ -1103,12 +1103,13 @@ public partial class CharacterSelectWheelPanel : Control
 
     private static void FitPreviewModelToViewport(Node3D model, float targetHeight)
     {
-        float height = GetPreviewBodyHeight(model);
+        Vector2 bodyBounds = GetPreviewBodyBounds(model);
+        float height = bodyBounds.Y - bodyBounds.X;
         if (height > 0.01f)
         {
             float scale = targetHeight / height;
             model.Scale = Vector3.One * scale;
-            model.Position = new Vector3(0f, -targetHeight * 0.5f, 1.05f);
+            model.Position = new Vector3(0f, -(bodyBounds.X + bodyBounds.Y) * 0.5f * scale, 1.05f);
         }
         else
         {
@@ -1118,6 +1119,12 @@ public partial class CharacterSelectWheelPanel : Control
     }
 
     private static float GetPreviewBodyHeight(Node3D model)
+    {
+        Vector2 bounds = GetPreviewBodyBounds(model);
+        return bounds.Y - bounds.X;
+    }
+
+    private static Vector2 GetPreviewBodyBounds(Node3D model)
     {
         // These are the actual body parts used by the preview rig. Deliberately
         // measure only them: race ears and other decorative meshes are excluded.
@@ -1154,7 +1161,7 @@ public partial class CharacterSelectWheelPanel : Control
             }
         }
 
-        return maxY - minY;
+        return new Vector2(minY, maxY);
     }
 
     private static void ApplyBlackSilhouette(Node3D model)
