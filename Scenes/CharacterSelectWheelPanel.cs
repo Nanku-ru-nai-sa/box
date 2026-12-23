@@ -919,9 +919,9 @@ public partial class CharacterSelectWheelPanel : Control
         });
         viewport.AddChild(new Camera3D
         {
-            // Keep the same 0.36-radius sphere used by the character ring;
-            // move the camera closer so the 72px viewport shows it as a full ball.
-            Position = new Vector3(0f, 0f, 1.0f),
+            // Use the exact ring-orb mesh radius and frame the complete sphere
+            // inside the 60px UI container, without enlarging or cropping it.
+            Position = new Vector3(0f, 0f, 1.25f),
             Current = true,
             Fov = 43f
         });
