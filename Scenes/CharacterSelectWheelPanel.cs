@@ -919,7 +919,9 @@ public partial class CharacterSelectWheelPanel : Control
         });
         viewport.AddChild(new Camera3D
         {
-            Position = new Vector3(0f, 0f, 3.2f),
+            // Keep the same 0.36-radius sphere used by the character ring;
+            // move the camera closer so the 72px viewport shows it as a full ball.
+            Position = new Vector3(0f, 0f, 1.0f),
             Current = true,
             Fov = 43f
         });
@@ -928,9 +930,8 @@ public partial class CharacterSelectWheelPanel : Control
             Name = "SelectorUiBall",
             Mesh = new SphereMesh
             {
-                // Match the on-screen diameter of the 0.36-radius ring orbs.
-                Radius = 1.75f,
-                Height = 3.50f,
+                Radius = 0.36f,
+                Height = 0.72f,
                 RadialSegments = 32,
                 Rings = 24
             },
@@ -996,7 +997,16 @@ public partial class CharacterSelectWheelPanel : Control
         _selectButton.OffsetBottom = 30f;
         _selectButton.CustomMinimumSize = new Vector2(210f, 30f);
         _selectButton.PixelScale = 2;
-        _selectButton.CaptionColor = new Color(1f, 0.89f, 0.10f);
+        _selectButton.CaptionColor = Colors.White;
+        _selectButton.AddThemeStyleboxOverride("normal", MakeStyle(
+            new Color(0.035f, 0.48f, 0.16f, 0.98f),
+            new Color(0.015f, 0.22f, 0.075f), 2));
+        _selectButton.AddThemeStyleboxOverride("hover", MakeStyle(
+            new Color(0.07f, 0.66f, 0.23f, 1f),
+            new Color(0.24f, 0.88f, 0.38f), 2));
+        _selectButton.AddThemeStyleboxOverride("pressed", MakeStyle(
+            new Color(0.02f, 0.30f, 0.10f, 1f),
+            new Color(0.015f, 0.22f, 0.075f), 2));
         _selectButton.Pressed += ConfirmSelection;
         _namePlate.AddChild(_selectButton);
 
