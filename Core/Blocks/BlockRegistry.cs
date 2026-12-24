@@ -887,6 +887,8 @@ Register(root);
             fence.IsSolid = true;
             fence.IsTransparent = false;
             fence.CanChisel = false;
+            // Fences are solid for collision but not full cubes for face culling.
+            fence.IsCustomShape = true;
             fence.IsFence = true;
             fence.IsFlammable = true;
             fence.Hardness = 1.0f;
@@ -900,9 +902,6 @@ Register(root);
         RegisterWoodFence("oak_fence", "Oak Fence", oakPlanksTex);
         RegisterWoodFence("birch_fence", "Birch Fence", birchPlanksTex);
         RegisterWoodFence("pine_fence", "Pine Fence", pinePlanksTex);
-
-        // Keep the old ID registered so existing worlds and inventories load.
-        RegisterWoodLadder("ladder", "Ladder", "ladder");
 
         // Cave webs use crossed, cutout planes so the source 16x16 PNG is
         // never stretched across a cube face.
