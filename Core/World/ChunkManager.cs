@@ -2924,6 +2924,19 @@ public Vector3 GetWorldSpawnPosition()
                     if (block.BlockId == "sand" && TouchesWaterAtGen(worldX, worldY, worldZ, waterFloor))
                         block = new BlockState { BlockId = "wet_sand1", BitMask = 0xFF };
 
+                    // Sparse cave webs prefer the underside of solid cave
+                    // ceilings. Their deterministic noise roll keeps the
+                    // result stable across chunk reloads and world wrapping.
+                    if (block.IsAir() &&
+                        WorldType != WorldGenType.Flat &&
+                        WorldType != WorldGenType.OneBlock &&
+                        worldY >= CaveMinY && worldY <= CaveMaxY &&
+                        GetDensity(worldX, worldY + 1, worldZ) > 0f &&
+                        GetWrappedNoise3D(_caveRadiusNoise, worldX * 0.73f, worldY * 0.73f, worldZ * 0.73f) > 0.78f)
+                    {
+                        block = new BlockState { BlockId = "web", BitMask = 0xFF };
+                    }
+
                     chunk.SetBlockInternal(x, y, z, block);
                     yield return true;
                 }
