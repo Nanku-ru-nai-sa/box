@@ -2446,6 +2446,10 @@ private void AddFenceCollisionFaces(
             y + 5f / 16f, y + 7f / 16f, 2f / 16f);
         AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
             y + 10f / 16f, y + 12f / 16f, 2f / 16f);
+        // Invisible upper rail keeps the collision silhouette 1.5 blocks
+        // tall even though the rendered wood stops at one block.
+        AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
+            y + 16f / 16f, y + 18f / 16f, 2f / 16f);
     }
 }
 
