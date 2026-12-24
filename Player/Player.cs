@@ -3102,9 +3102,6 @@ if (_isBreaking)
         : (_isCrouching
             ? CrouchSpeed
             : (_isSprinting ? SprintSpeed : WalkSpeed));
-    if (_touchingWeb)
-        moveSpeed *= 0.5f;
-
     // ---------------------------------------------------------
     // HORIZONTAL MOVEMENT
     // ---------------------------------------------------------
@@ -3326,6 +3323,14 @@ if (_isBreaking)
                 Vector3.Zero,
                 12f * dt
             );
+    }
+
+    // Apply web drag after all movement abilities have contributed velocity,
+    // so walking, sprinting, sliding, and wall-running are consistently slowed.
+    if (_touchingWeb)
+    {
+        velocity.X *= 0.5f;
+        velocity.Z *= 0.5f;
     }
 
     Velocity = velocity;
