@@ -1297,7 +1297,10 @@ else if (b.BlockId is "crate" or "barrel")
 
             if (b.BlockId == "death_cross")
             {
-                string crossName = $"Cross \\"{GetDeathCrossDetail(b, "death:name:", "Unknown")}\\" \\"{GetDeathCrossDetail(b, "death:cause:", "Unknown cause")}\\" \\"{GetDeathCrossDetail(b, "death:coordinates:", "Unknown coordinates")}\\"";
+                string crossName = "Cross \\"" +
+                    GetDeathCrossDetail(b, "death:name:", "Unknown") + "\\" \\"" +
+                    GetDeathCrossDetail(b, "death:cause:", "Unknown cause") + "\\" \\"" +
+                    GetDeathCrossDetail(b, "death:coordinates:", "Unknown coordinates") + "\\"";
                 int remainingCrosses = AddItemToInventory("death_cross", 1, null, crossName);
                 if (remainingCrosses > 0)
                     SpawnItemDrop("death_cross", remainingCrosses, dropWorldPos, customName: crossName);
