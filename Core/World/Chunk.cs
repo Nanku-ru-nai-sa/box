@@ -1225,7 +1225,7 @@ void fragment() {
                             x,
                             y,
                             z,
-                            block.BlockId == "web" ? GetStableWebRotationRadians(x, y, z) : 0f
+                            block.BlockId == "web" ? GetStableWebRotation(x, y, z) : Vector3.Zero
                         );
 
                         // Invisible full-block target.
@@ -2386,17 +2386,21 @@ private void AddFenceFaces(
         float length = Mathf.Sqrt(dx * dx + dz * dz);
         float dirX = dx / length;
         float dirZ = dz / length;
-        float startDistance = 2.5f / 16f;
-        float endDistance = 0.5f * length;
+        // Meet the 2px post edges exactly; the old extra half-pixel
+        // offset left a visible seam between the rails and each post.
+        float startDistance = 2f / 16f;
+        float endDistance = 0.5f * length - 2f / 16f;
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
         float endZ = cz + dirZ * endDistance;
 
+        // Both visible rails sit higher on the post, with the upper rail
+        // finishing just below the one-block visible post top.
         AddFenceOrientedRail(surface, texture, startX, startZ, endX, endZ,
-            y + 5f / 16f, y + 7f / 16f, 2f / 16f);
+            y + 6f / 16f, y + 8f / 16f, 2f / 16f);
         AddFenceOrientedRail(surface, texture, startX, startZ, endX, endZ,
-            y + 10f / 16f, y + 12f / 16f, 2f / 16f);
+            y + 13f / 16f, y + 15f / 16f, 2f / 16f);
     }
 }
 
@@ -2437,21 +2441,22 @@ private void AddFenceCollisionFaces(
         float length = Mathf.Sqrt(dx * dx + dz * dz);
         float dirX = dx / length;
         float dirZ = dz / length;
-        float startDistance = 2.5f / 16f;
-        float endDistance = 0.5f * length;
+        // Meet the 2px post edges exactly; the old extra half-pixel
+        // offset left a visible seam between the rails and each post.
+        float startDistance = 2f / 16f;
+        float endDistance = 0.5f * length - 2f / 16f;
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
         float endZ = cz + dirZ * endDistance;
 
         AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
-            y + 5f / 16f, y + 7f / 16f, 2f / 16f);
+            y + 6f / 16f, y + 8f / 16f, 2f / 16f);
         AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
-            y + 10f / 16f, y + 12f / 16f, 2f / 16f);
-        // Invisible upper rail keeps the collision silhouette 1.5 blocks
-        // tall even though the rendered wood stops at one block.
+            y + 13f / 16f, y + 15f / 16f, 2f / 16f);
+        // Invisible upper rail reaches the 1.5-block collision height.
         AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
-            y + 16f / 16f, y + 18f / 16f, 2f / 16f);
+            y + 24f / 16f, y + 26f / 16f, 2f / 16f);
     }
 }
 
@@ -2476,8 +2481,16 @@ private void AddFenceCuboid(
                 new Vector4(0f, 0f, depth * 16f, height * 16f),
             _ => new Vector4(0f, 0f, width * 16f, height * 16f)
         };
-        AddCustomModelQuad(surface, vertices, uv, 0);
+        AddFenceDoubleSidedQuad(surface, vertices, uv);
     }
+}
+
+private void AddFenceDoubleSidedQuad(SurfaceTool surface, Vector3[] vertices, Vector4 uv)
+{
+    AddCustomModelQuad(surface, vertices, uv, 0);
+    AddCustomModelQuad(surface,
+        new[] { vertices[3], vertices[2], vertices[1], vertices[0] },
+        uv, 0);
 }
 
 private void AddFenceOrientedRail(
@@ -2508,18 +2521,18 @@ private void AddFenceOrientedRail(
     float lengthPixels = length * 16f;
     float widthPixels = width * 16f;
     float heightPixels = (topY - bottomY) * 16f;
-    AddCustomModelQuad(surface, new[] { aTop, bTop, cTop, dTop },
-        new Vector4(0f, 0f, lengthPixels, widthPixels), 0);
-    AddCustomModelQuad(surface, new[] { dBottom, cBottom, bBottom, aBottom },
-        new Vector4(0f, 0f, lengthPixels, widthPixels), 0);
-    AddCustomModelQuad(surface, new[] { aTop, dTop, dBottom, aBottom },
-        new Vector4(0f, 0f, widthPixels, heightPixels), 0);
-    AddCustomModelQuad(surface, new[] { bTop, cTop, cBottom, bBottom },
-        new Vector4(0f, 0f, widthPixels, heightPixels), 0);
-    AddCustomModelQuad(surface, new[] { aTop, bTop, bBottom, aBottom },
-        new Vector4(0f, 0f, lengthPixels, heightPixels), 0);
-    AddCustomModelQuad(surface, new[] { dTop, cTop, cBottom, dBottom },
-        new Vector4(0f, 0f, lengthPixels, heightPixels), 0);
+    AddFenceDoubleSidedQuad(surface, new[] { aTop, bTop, cTop, dTop },
+        new Vector4(0f, 0f, lengthPixels, widthPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { dBottom, cBottom, bBottom, aBottom },
+        new Vector4(0f, 0f, lengthPixels, widthPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { aTop, dTop, dBottom, aBottom },
+        new Vector4(0f, 0f, widthPixels, heightPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { bTop, cTop, cBottom, bBottom },
+        new Vector4(0f, 0f, widthPixels, heightPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { aTop, bTop, bBottom, aBottom },
+        new Vector4(0f, 0f, lengthPixels, heightPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { dTop, cTop, cBottom, dBottom },
+        new Vector4(0f, 0f, lengthPixels, heightPixels));
 }
 
 private void AddCustomShapeFaces(
@@ -2994,16 +3007,16 @@ private void AddQuadCropped(
         int x,
         int y,
         int z,
-        float rotationRadians = 0f)
+        Vector3 rotationEuler = default)
     {
         Texture2D tex = resource.TextureSide ?? resource.TextureTop;
-        AddCrossTextureFaces(surfaces, tex, x, y, z, resource.CrossHeight, rotationRadians);
+        AddCrossTextureFaces(surfaces, tex, x, y, z, resource.CrossHeight, rotationEuler);
     }
 
-    // Webs use a location-seeded angle rather than a random runtime value.
-    // Rebuilding or reloading a chunk therefore keeps every web in the same
-    // orientation without adding per-block save data.
-    private float GetStableWebRotationRadians(int x, int y, int z)
+    // Each web gets a stable 3D orientation from its world position.
+    // The three independent Euler angles let the crossed web planes tilt
+    // forward/back, side-to-side, and turn around the vertical axis.
+    private Vector3 GetStableWebRotation(int x, int y, int z)
     {
         int worldX = ChunkPosition.X * SIZE + x;
         int worldY = ChunkPosition.Y * HEIGHT + y;
@@ -3016,7 +3029,15 @@ private void AddQuadCropped(
             hash = (hash ^ (uint)worldZ) * 16777619u;
             hash = (hash ^ 0x574542u) * 16777619u;
         }
-        return (hash % 36000u) / 36000f * (Mathf.Pi * 2f);
+
+        uint xHash = hash * 2246822519u + 3266489917u;
+        uint yHash = hash * 3266489917u + 668265263u;
+        uint zHash = hash * 668265263u + 2246822519u;
+        const float fullTurn = Mathf.Pi * 2f;
+        return new Vector3(
+            (xHash / (float)uint.MaxValue) * fullTurn,
+            (yHash / (float)uint.MaxValue) * fullTurn,
+            (zHash / (float)uint.MaxValue) * fullTurn);
     }
 
     private void AddCrossTextureFaces(
@@ -3026,7 +3047,7 @@ private void AddQuadCropped(
         int y,
         int z,
         float plantHeight,
-        float rotationRadians = 0f)
+        Vector3 rotationEuler = default)
     {
         if (tex == null)
             return;
@@ -3041,17 +3062,13 @@ private void AddQuadCropped(
         float topY = y + Mathf.Max(1f, plantHeight);
         float centerX = x + 0.5f;
         float centerZ = z + 0.5f;
-        float cosine = Mathf.Cos(rotationRadians);
-        float sine = Mathf.Sin(rotationRadians);
+        Basis rotation = Basis.FromEuler(rotationEuler);
 
         Vector3 RotatePoint(float px, float py, float pz)
         {
-            float dx = px - centerX;
-            float dz = pz - centerZ;
-            return new Vector3(
-                centerX + dx * cosine - dz * sine,
-                py,
-                centerZ + dx * sine + dz * cosine);
+            Vector3 center = new(centerX, y + 0.5f, centerZ);
+            Vector3 point = new(px, py, pz);
+            return center + rotation * (point - center);
         }
 
         void AddDoubleSidedQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
