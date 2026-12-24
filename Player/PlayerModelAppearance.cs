@@ -101,6 +101,154 @@ public static class PlayerModelAppearance
         GD.Print($"[PlayerModelAppearance] Attached {earMeshes.Count} race ear mesh part(s) to head pivot.");
     }
 
+    private const int SupportedSkinCount = 3;
+
+    /// <summary>
+    /// Returns the race-specific numbered texture path. Human textures live
+    /// beside the Player model; other race textures live beside their NPC models.
+    /// </summary>
+    public static string GetSkinTexturePathForRace(string race, int skin)
+    {
+        string normalizedRace = NormalizeRace(race);
+        string fileName = $"{normalizedRace.ToLowerInvariant()}_{skin}.png";
+
+        return normalizedRace.Equals("Human", System.StringComparison.OrdinalIgnoreCase)
+            ? $"res://Assets/Models/Player/{fileName}"
+            : $"res://Assets/Models/Npc/{fileName}";
+    }
+
+    public static int[] GetAvailableSkinsForRace(string race)
+    {
+        var available = new System.Collections.Generic.List<int>();
+        for (int skin = 0; skin < SupportedSkinCount; skin++)
+        {
+            if (ResourceLoader.Exists(GetSkinTexturePathForRace(race, skin)))
+                available.Add(skin);
+        }
+
+        // Keep legacy/model-embedded appearances usable if no numbered PNG has
+        // been supplied yet. The creator will still display the default 0 option.
+        if (available.Count == 0)
+            available.Add(0);
+
+        return available.ToArray();
+    }
+
+    public static bool IsSkinAvailableForRace(string race, int skin)
+    {
+        return skin >= 0 &&
+               skin < SupportedSkinCount &&
+               ResourceLoader.Exists(GetSkinTexturePathForRace(race, skin));
+    }
+
+    public static int GetAvailableSkinOrDefault(string race, int requestedSkin)
+    {
+        if (IsSkinAvailableForRace(race, requestedSkin))
+            return requestedSkin;
+
+        if (IsSkinAvailableForRace(race, 0))
+            return 0;
+
+        int[] available = GetAvailableSkinsForRace(race);
+        return available.Length > 0 ? available[0] : 0;
+    }
+
+    private static string NormalizeRace(string race)
+    {
+        switch ((race ?? "Human").Trim().ToLowerInvariant())
+        {
+            case "cat":
+                return "Cat";
+            case "bunny":
+                return "Bunny";
+            case "bear":
+                return "Bear";
+            default:
+                return "Human";
+        }
+    }
+
+    /// <summary>
+    /// Replaces the imported model's single shared race-atlas texture while
+    /// retaining each mesh's existing UVs, material settings, and pixel filtering.
+    /// </summary>
+    public static bool ApplySkin(Node root, string race, int skin)
+    {
+        if (root == null || !GodotObject.IsInstanceValid(root))
+            return false;
+
+        int safeSkin = GetAvailableSkinOrDefault(race, skin);
+        string texturePath = GetSkinTexturePathForRace(race, safeSkin);
+        Texture2D skinTexture = GD.Load<Texture2D>(texturePath);
+        if (skinTexture == null)
+        {
+            GD.PrintErr($"[PlayerModelAppearance] Could not load skin texture '{texturePath}'.");
+            return false;
+        }
+
+        int updatedMeshes = 0;
+        if (root is MeshInstance3D rootMesh && ApplySkinToMesh(rootMesh, skinTexture))
+            updatedMeshes++;
+
+        foreach (Node node in root.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (node is MeshInstance3D mesh &&
+                ApplySkinToMesh(mesh, skinTexture))
+                updatedMeshes++;
+        }
+
+        if (updatedMeshes == 0)
+        {
+            GD.PrintErr(
+                $"[PlayerModelAppearance] No textured mesh surfaces found for race '{race}'.");
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool ApplySkinToMesh(MeshInstance3D mesh, Texture2D skinTexture)
+    {
+        if (mesh == null || !GodotObject.IsInstanceValid(mesh))
+            return false;
+
+        bool changed = false;
+
+        if (mesh.MaterialOverride is StandardMaterial3D overrideMaterial &&
+            overrideMaterial.AlbedoTexture != null)
+        {
+            var skinnedOverride = (StandardMaterial3D)overrideMaterial.Duplicate();
+            skinnedOverride.AlbedoTexture = skinTexture;
+            skinnedOverride.TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest;
+            mesh.MaterialOverride = skinnedOverride;
+            changed = true;
+        }
+
+        if (mesh.Mesh == null)
+            return changed;
+
+        for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
+        {
+            if (mesh.GetActiveMaterial(surface) is not StandardMaterial3D source ||
+                source.AlbedoTexture == null)
+                continue;
+
+            var skinnedMaterial = (StandardMaterial3D)source.Duplicate();
+            skinnedMaterial.AlbedoTexture = skinTexture;
+            skinnedMaterial.TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest;
+            mesh.SetSurfaceOverrideMaterial(surface, skinnedMaterial);
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Normalizes a race model's visual height to the Bunny model. This keeps
+    /// Human, Cat, Bear, and Bunny characters the same world-space size without
+    /// changing their mesh proportions or animation hierarchy.
+    /// </summary>
+
     public static void ApplyMatte(Node root)
     {
         if (root == null)

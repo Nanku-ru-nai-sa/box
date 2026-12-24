@@ -85,7 +85,7 @@ public partial class SurvivalProgression : Node
 
     public void CheckInventory()
     {
-        if (GotWoodUnlocked || _inventory?.Slots == null)
+        if (_inventory?.Slots == null)
             return;
 
         foreach (InventorySlot slot in _inventory.Slots)
@@ -95,6 +95,7 @@ public partial class SurvivalProgression : Node
 
             if (IsWoodItem(slot.ItemId))
             {
+                RecordCharacterMilestone("Got Wood");
                 UnlockGotWood();
                 return;
             }
@@ -103,7 +104,7 @@ public partial class SurvivalProgression : Node
 
     public void NotifyCrafted(string itemId)
     {
-        if (!GotWoodUnlocked || CraftieUnlocked || string.IsNullOrWhiteSpace(itemId))
+        if (!GotWoodUnlocked || string.IsNullOrWhiteSpace(itemId))
             return;
 
         string id = itemId.Trim().ToLowerInvariant();
@@ -113,10 +114,14 @@ public partial class SurvivalProgression : Node
 
         if (isCrafter)
         {
-            CraftieUnlocked = true;
-            SaveProgress();
-            ProgressChanged?.Invoke();
-            GD.Print("[Progression] Unlocked: Craftie");
+            RecordCharacterMilestone("Craftie");
+            if (!CraftieUnlocked)
+            {
+                CraftieUnlocked = true;
+                SaveProgress();
+                ProgressChanged?.Invoke();
+                GD.Print("[Progression] Unlocked: Craftie");
+            }
         }
     }
 
@@ -312,5 +317,23 @@ public partial class SurvivalProgression : Node
         SaveProgress();
         ProgressChanged?.Invoke();
         GD.Print("[Progression] Unlocked: Got Wood");
+    }
+
+    private void RecordCharacterMilestone(string milestone)
+    {
+        string characterId = SaveManager.Instance?.ActiveCharacterId ?? "";
+        if (string.IsNullOrWhiteSpace(characterId))
+            return;
+
+        CharacterMeta character = SaveManager.Instance.LoadCharacterMeta(characterId);
+        if (character == null)
+            return;
+
+        character.CompletedProgressionMilestones ??= new System.Collections.Generic.List<string>();
+        if (character.CompletedProgressionMilestones.Contains(milestone, StringComparer.OrdinalIgnoreCase))
+            return;
+
+        character.CompletedProgressionMilestones.Add(milestone);
+        SaveManager.Instance.SaveCharacterMeta(character);
     }
 }

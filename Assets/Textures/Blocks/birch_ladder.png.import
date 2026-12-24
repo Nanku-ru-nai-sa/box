@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://glm70cfrbrtr"
-path="res://.godot/imported/ladder.png-cf3d79f9cb082c8bb4420a373e49cfcc.ctex"
+uid="uid://cpy7bpxg5g8y1"
+path="res://.godot/imported/birch_ladder.png-578099a7a7eccb2932c00db309db6194.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Blocks/ladder.png"
-dest_files=["res://.godot/imported/ladder.png-cf3d79f9cb082c8bb4420a373e49cfcc.ctex"]
+source_file="res://Assets/Textures/Blocks/birch_ladder.png"
+dest_files=["res://.godot/imported/birch_ladder.png-578099a7a7eccb2932c00db309db6194.ctex"]
 
 [params]
 

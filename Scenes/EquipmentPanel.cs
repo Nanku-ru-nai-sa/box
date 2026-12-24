@@ -290,6 +290,8 @@ public partial class EquipmentPanel : Control
         }
 
         Node3D model = playerScene.Instantiate<Node3D>();
+        PlayerModelAppearance.ApplySkin(
+            model, activeCharacter?.Race ?? "Human", activeCharacter?.Skin ?? 0);
         PlayerModelAppearance.ApplyMatte(model);
         _previewPivot.AddChild(model);
         model.Position = new Vector3(0f, -0.9f, 0f);

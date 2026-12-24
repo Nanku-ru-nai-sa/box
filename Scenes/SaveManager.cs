@@ -183,8 +183,14 @@ public partial class SaveManager : Node
         string gameMode,
         string difficulty,
         string race = "Human",
-        string characterClass = "Saber")
+        string characterClass = "Saber",
+        int skin = 0,
+        string nameColor = "Blue")
     {
+        string safeNameColor = CharacterNamePalette.TryGetName(nameColor, out string normalizedNameColor)
+            ? normalizedNameColor
+            : "Blue";
+
         string id =
             SanitizeId(displayName) +
             "_" +
@@ -197,6 +203,8 @@ public partial class SaveManager : Node
                 DisplayName = displayName,
                 Race = string.IsNullOrWhiteSpace(race) ? "Human" : race,
                 Class = string.IsNullOrWhiteSpace(characterClass) ? "Saber" : characterClass,
+                Skin = Mathf.Clamp(skin, 0, 2),
+                NameColor = safeNameColor,
                 CreatedAt = DateTime.UtcNow,
                 LastPlayed = DateTime.UtcNow,
                 LockedCheatCodes = cheatCodes,

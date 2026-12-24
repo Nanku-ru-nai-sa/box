@@ -443,6 +443,7 @@ public bool IsMounted =>
         }
 
         string selectedRace = activeCharacter?.Race ?? "Human";
+        int selectedSkin = activeCharacter?.Skin ?? 0;
         if (PlayerModelAppearance.GetModelPathForRace(selectedRace) !=
             PlayerModelAppearance.HumanModelPath)
         {
@@ -460,6 +461,7 @@ public bool IsMounted =>
             }
         }
 
+        PlayerModelAppearance.ApplySkin(_playerModelRoot, selectedRace, selectedSkin);
         PlayerModelAppearance.ApplyMatte(_playerModelRoot);
 
         _playerModelParts =
@@ -4912,7 +4914,7 @@ if (key.Keycode == Key.Escape)
             new LineEdit();
 
         _chatInput.PlaceholderText =
-            "Type a command... (e.g. /gamemode creative)";
+            "Type a command... (e.g. /skin 1)";
 
         _chatInput.AnchorLeft = 0f;
         _chatInput.AnchorRight = 0.6f;
@@ -5191,6 +5193,104 @@ if (key.Keycode == Key.Escape)
                 }
 
                 break;
+
+            // =================================================================
+            // /skin <0|1|2>
+            // Applies only a texture that belongs to the active character's race.
+            // =================================================================
+
+            case "skin":
+            {
+                if (parts.Length < 2 ||
+                    !int.TryParse(parts[1], out int requestedSkin) ||
+                    requestedSkin < 0 ||
+                    requestedSkin > 2)
+                {
+                    ShowFeedback("Usage: /skin <0|1|2>");
+                    return;
+                }
+
+                if (SaveManager.Instance == null ||
+                    string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+                {
+                    ShowFeedback("No active character is selected.");
+                    return;
+                }
+
+                CharacterMeta activeCharacter =
+                    SaveManager.Instance.LoadCharacterMeta(
+                        SaveManager.Instance.ActiveCharacterId);
+
+                if (activeCharacter == null)
+                {
+                    ShowFeedback("Active character data could not be loaded.");
+                    return;
+                }
+
+                string race = string.IsNullOrWhiteSpace(activeCharacter.Race)
+                    ? "Human"
+                    : activeCharacter.Race;
+
+                if (!PlayerModelAppearance.IsSkinAvailableForRace(race, requestedSkin))
+                {
+                    int[] availableSkins = PlayerModelAppearance.GetAvailableSkinsForRace(race);
+                    ShowFeedback(
+                        $"Skin {requestedSkin} is not available for {race}. Available: {string.Join(", ", availableSkins)}");
+                    return;
+                }
+
+                activeCharacter.Skin = requestedSkin;
+                SaveManager.Instance.SaveCharacterMeta(activeCharacter);
+
+                if (_playerModelRoot != null && IsInstanceValid(_playerModelRoot))
+                    PlayerModelAppearance.ApplySkin(_playerModelRoot, race, requestedSkin);
+
+                ShowFeedback($"{race} skin set to {requestedSkin}.");
+                break;
+            }
+
+            // =================================================================
+            // /name color <cyan|magenta|yellow|red|green|blue>
+            // Changes the active character's saved display-name color.
+            // =================================================================
+
+            case "name":
+            {
+                if (parts.Length < 3 ||
+                    !parts[1].Equals("color", StringComparison.OrdinalIgnoreCase))
+                {
+                    ShowFeedback("Usage: /name color <cyan|magenta|yellow|red|green|blue>");
+                    return;
+                }
+
+                if (!CharacterNamePalette.TryGetName(parts[2], out string requestedNameColor))
+                {
+                    ShowFeedback("Color must be cyan, magenta, yellow, red, green, or blue.");
+                    return;
+                }
+
+                if (SaveManager.Instance == null ||
+                    string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId))
+                {
+                    ShowFeedback("No active character is selected.");
+                    return;
+                }
+
+                CharacterMeta activeCharacter =
+                    SaveManager.Instance.LoadCharacterMeta(
+                        SaveManager.Instance.ActiveCharacterId);
+
+                if (activeCharacter == null)
+                {
+                    ShowFeedback("Active character data could not be loaded.");
+                    return;
+                }
+
+                activeCharacter.NameColor = requestedNameColor;
+                SaveManager.Instance.SaveCharacterMeta(activeCharacter);
+                ShowFeedback($"Name color set to {requestedNameColor}.");
+                break;
+            }
 
             // =================================================================
             // /gamemode

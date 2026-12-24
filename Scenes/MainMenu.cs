@@ -35,9 +35,6 @@ public partial class MainMenu : Control
     private static readonly string[] SeasonOptions     = { "Spring", "Summer", "Autumn", "Winter" };
 
     // Character creation options
-    private static readonly string[] CheatOptions      = { "Off", "On" };
-    private static readonly string[] KeepInvOptions    = { "Off", "On" };
-    private static readonly string[] GamemodeOptions   = { "Survival", "Create", "Story" };
     private static readonly string[] DifficultyOptions = { "Peaceful", "Easy", "Normal", "Hard" };
     private static readonly string[] RaceOptions = { "???", "Cat", "Bunny", "Bear" };
     private static readonly string[] ClassOptions = { "Saber", "Ranger", "Weaver" };
@@ -80,12 +77,14 @@ public partial class MainMenu : Control
     private CycleSelector _seasonSelector     = new CycleSelector();
 
     private LineEdit _characterNameEdit;
-    private CycleSelector _cheatSelector          = new CycleSelector();
-    private CycleSelector _keepInvSelector        = new CycleSelector();
-    private CycleSelector _charGamemodeSelector   = new CycleSelector();
     private CycleSelector _charDifficultySelector = new CycleSelector();
     private CycleSelector _raceSelector = new CycleSelector();
     private CycleSelector _classSelector = new CycleSelector();
+    private CycleSelector _skinSelector = new CycleSelector();
+    private static readonly int[] NameColorWheelOrder = { 3, 2, 4, 0, 5, 1 };
+    private readonly List<Button> _newCharacterNameColorSwatches = new();
+    private BitmapFontLabel _newCharacterNameColorLabel;
+    private string _newCharacterNameColor = "Blue";
 
     public override void _Ready()
     {
@@ -596,6 +595,8 @@ public partial class MainMenu : Control
         }
 
         Node3D model = playerScene.Instantiate<Node3D>();
+        PlayerModelAppearance.ApplySkin(
+            model, activeCharacter?.Race ?? "Human", activeCharacter?.Skin ?? 0);
         PlayerModelAppearance.ApplyMatte(model);
         model.Position = new Vector3(0f, -0.9f, 0f);
         _activeCharacterPreviewPivot.AddChild(model);
@@ -834,6 +835,7 @@ public partial class MainMenu : Control
                 SaveManager.Instance.ActiveCharacterId))
         {
             _activeCharacterName.Text = "No Character";
+            _activeCharacterName.FontColor = Colors.White;
             if (_activeCharacterDetails != null)
                 _activeCharacterDetails.Text = "";
 
@@ -848,6 +850,7 @@ public partial class MainMenu : Control
         if (meta == null)
         {
             _activeCharacterName.Text = "No Character";
+            _activeCharacterName.FontColor = Colors.White;
             if (_activeCharacterDetails != null)
                 _activeCharacterDetails.Text = "";
             RebuildActiveCharacterPreviewModel();
@@ -855,6 +858,7 @@ public partial class MainMenu : Control
         }
 
         _activeCharacterName.Text = meta.DisplayName;
+        _activeCharacterName.FontColor = CharacterNamePalette.GetColor(meta.NameColor);
         if (_activeCharacterDetails != null)
         {
             string race = string.IsNullOrWhiteSpace(meta.Race) ? "Human" : meta.Race;
@@ -862,7 +866,8 @@ public partial class MainMenu : Control
             if (characterClass.Equals("Archer", StringComparison.OrdinalIgnoreCase))
                 characterClass = "Ranger";
             string raceDisplay = race.Equals("Human", StringComparison.OrdinalIgnoreCase) ? "???" : race;
-            _activeCharacterDetails.Text = $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}";
+            _activeCharacterDetails.Text =
+                $"{raceDisplay.ToUpper()}  /  {characterClass.ToUpper()}";
         }
 
         RebuildActiveCharacterPreviewModel();
@@ -1385,37 +1390,17 @@ public partial class MainMenu : Control
         );
 
         grid.AddChild(
-            _cheatSelector.Build(
-                "Cheats",
-                CheatOptions
-            )
-        );
-
-        grid.AddChild(
-            _keepInvSelector.Build(
-                "Keep Inventory",
-                KeepInvOptions
-            )
-        );
-
-        grid.AddChild(
-            _charGamemodeSelector.Build(
-                "Gamemode",
-                GamemodeOptions
-            )
-        );
-
-        grid.AddChild(
-            _charDifficultySelector.Build(
-                "Difficulty",
-                DifficultyOptions
-            )
-        );
-
-        grid.AddChild(
             _raceSelector.Build(
                 "Race",
                 RaceOptions
+            )
+        );
+        _raceSelector.ValueChanged += _ => RefreshSkinOptionsForSelectedRace();
+
+        grid.AddChild(
+            _skinSelector.Build(
+                "Skin",
+                GetSkinOptionsForRace("Human")
             )
         );
 
@@ -1426,7 +1411,15 @@ public partial class MainMenu : Control
             )
         );
 
+        grid.AddChild(
+            _charDifficultySelector.Build(
+                "Difficulty",
+                DifficultyOptions
+            )
+        );
+
         vbox.AddChild(grid);
+        vbox.AddChild(BuildNewCharacterNameColorPicker());
 
         var identityNote = new BitmapFontLabel
         {
@@ -1473,19 +1466,179 @@ public partial class MainMenu : Control
         return vbox;
     }
 
+    private Control BuildNewCharacterNameColorPicker()
+    {
+        var picker = new Control
+        {
+            CustomMinimumSize = new Vector2(220f, 142f),
+            SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+
+        var title = new BitmapFontLabel
+        {
+            Text = "NAME COLOR",
+            AnchorLeft = 0f,
+            AnchorRight = 1f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetTop = 0f,
+            OffsetBottom = 18f,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        title.AddThemeFontSizeOverride("font_size", 11);
+        title.AddThemeColorOverride("font_color", new Color(0.88f, 0.92f, 0.98f));
+        picker.AddChild(title);
+
+        var wheel = new Control
+        {
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = -64f,
+            OffsetRight = 64f,
+            OffsetTop = 14f,
+            OffsetBottom = 118f,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        picker.AddChild(wheel);
+
+        const float center = 52f;
+        const float radius = 39f;
+        for (int wheelPosition = 0; wheelPosition < NameColorWheelOrder.Length; wheelPosition++)
+        {
+            int colorIndex = NameColorWheelOrder[wheelPosition];
+            float angle = -Mathf.Pi * 0.5f + Mathf.Tau * wheelPosition / NameColorWheelOrder.Length;
+            Vector2 offset = new Vector2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
+
+            var swatch = new Button
+            {
+                Position = new Vector2(center + offset.X - 12f, center + offset.Y - 12f),
+                Size = new Vector2(24f, 24f),
+                CustomMinimumSize = new Vector2(24f, 24f),
+                TooltipText = CharacterNamePalette.GetName(colorIndex),
+                FocusMode = Control.FocusModeEnum.None
+            };
+            bool selected = CharacterNamePalette.GetName(colorIndex) == _newCharacterNameColor;
+            swatch.AddThemeStyleboxOverride("normal", MakeNameColorSwatchStyle(
+                CharacterNamePalette.GetColor(colorIndex),
+                selected ? Colors.White : new Color(0.02f, 0.04f, 0.08f),
+                selected ? 4 : 2));
+            swatch.AddThemeStyleboxOverride("hover", MakeNameColorSwatchStyle(
+                CharacterNamePalette.GetColor(colorIndex).Lightened(0.16f), Colors.White, 3));
+            swatch.AddThemeStyleboxOverride("pressed", MakeNameColorSwatchStyle(
+                CharacterNamePalette.GetColor(colorIndex).Darkened(0.12f), Colors.White, 3));
+            swatch.Pressed += () => SetNewCharacterNameColor(CharacterNamePalette.GetName(colorIndex));
+            wheel.AddChild(swatch);
+            _newCharacterNameColorSwatches.Add(swatch);
+        }
+
+        _newCharacterNameColorLabel = new BitmapFontLabel
+        {
+            AnchorLeft = 0f,
+            AnchorRight = 1f,
+            AnchorTop = 1f,
+            AnchorBottom = 1f,
+            OffsetTop = -22f,
+            OffsetBottom = -2f,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _newCharacterNameColorLabel.AddThemeFontSizeOverride("font_size", 10);
+        picker.AddChild(_newCharacterNameColorLabel);
+        SetNewCharacterNameColor(_newCharacterNameColor);
+
+        return picker;
+    }
+
+    private void SetNewCharacterNameColor(string colorName)
+    {
+        if (!CharacterNamePalette.TryGetName(colorName, out string normalizedColor))
+            normalizedColor = "Blue";
+
+        _newCharacterNameColor = normalizedColor;
+        Color selectedColor = CharacterNamePalette.GetColor(normalizedColor);
+
+        if (_newCharacterNameColorLabel != null)
+        {
+            _newCharacterNameColorLabel.Text = normalizedColor.ToUpperInvariant();
+            _newCharacterNameColorLabel.FontColor = selectedColor;
+        }
+
+        for (int i = 0; i < _newCharacterNameColorSwatches.Count; i++)
+        {
+            int colorIndex = NameColorWheelOrder[i];
+            bool selected = CharacterNamePalette.GetName(colorIndex) == normalizedColor;
+            _newCharacterNameColorSwatches[i].AddThemeStyleboxOverride("normal",
+                MakeNameColorSwatchStyle(
+                    CharacterNamePalette.GetColor(colorIndex),
+                    selected ? Colors.White : new Color(0.02f, 0.04f, 0.08f),
+                    selected ? 4 : 2));
+        }
+    }
+
+    private static StyleBoxFlat MakeNameColorSwatchStyle(Color fill, Color border, int borderWidth)
+    {
+        return new StyleBoxFlat
+        {
+            BgColor = fill,
+            BorderColor = border,
+            BorderWidthTop = borderWidth,
+            BorderWidthBottom = borderWidth,
+            BorderWidthLeft = borderWidth,
+            BorderWidthRight = borderWidth,
+            CornerRadiusTopLeft = 16,
+            CornerRadiusTopRight = 16,
+            CornerRadiusBottomLeft = 16,
+            CornerRadiusBottomRight = 16,
+            ContentMarginLeft = 0f,
+            ContentMarginRight = 0f,
+            ContentMarginTop = 0f,
+            ContentMarginBottom = 0f
+        };
+    }
+
     private void OnNewCharacterPressed()
     {
         SetBitmapFontInputText(_characterNameEdit, "");
 
-        _cheatSelector.Reset();
-        _keepInvSelector.Reset();
-        _charGamemodeSelector.Reset();
         _charDifficultySelector.Reset();
         _raceSelector.Reset();
         _classSelector.Reset();
+        RefreshSkinOptionsForSelectedRace();
+        SetNewCharacterNameColor("Blue");
 
         _characterSelectPanel.Visible = false;
         _newCharacterOptionsPanel.Visible = true;
+    }
+
+    private string[] GetSkinOptionsForRace(string race)
+    {
+        int[] skins = PlayerModelAppearance.GetAvailableSkinsForRace(race);
+        if (skins == null || skins.Length == 0)
+            return new[] { "0" };
+
+        var options = new string[skins.Length];
+        for (int i = 0; i < skins.Length; i++)
+            options[i] = skins[i].ToString();
+
+        return options;
+    }
+
+    private void RefreshSkinOptionsForSelectedRace()
+    {
+        if (_skinSelector == null)
+            return;
+
+        string race = _raceSelector.CurrentValue == "???"
+            ? "Human"
+            : _raceSelector.CurrentValue;
+
+        _skinSelector.SetOptions(GetSkinOptionsForRace(race), "0");
     }
 
     private void OnCreateCharacterConfirmed()
@@ -1497,15 +1650,24 @@ public partial class MainMenu : Control
                 ? "New Character"
                 : _characterNameEdit.Text;
 
+        string selectedRace = _raceSelector.CurrentValue == "???"
+            ? "Human"
+            : _raceSelector.CurrentValue;
+        int.TryParse(_skinSelector.CurrentValue, out int selectedSkin);
+
+        // These legacy character-level toggles are no longer creator options.
+        // Their saved fields remain for compatibility with existing characters.
         var character =
             SaveManager.Instance.CreateCharacter(
                 charName,
-                _cheatSelector.CurrentValue,
-                _keepInvSelector.CurrentValue,
-                _charGamemodeSelector.CurrentValue,
+                "Off",
+                "Off",
+                "Survival",
                 _charDifficultySelector.CurrentValue,
-                _raceSelector.CurrentValue == "???" ? "Human" : _raceSelector.CurrentValue,
-                _classSelector.CurrentValue
+                selectedRace,
+                _classSelector.CurrentValue,
+                selectedSkin,
+                _newCharacterNameColor
             );
 
         SaveManager.Instance.SetActiveCharacter(
@@ -1529,9 +1691,26 @@ public partial class MainMenu : Control
         private Button _lockBtn;
 
         public string CurrentValue =>
-            _options[_index];
+            _options != null && _options.Length > 0
+                ? _options[Mathf.Clamp(_index, 0, _options.Length - 1)]
+                : "0";
 
         public bool IsLocked { get; private set; } = false;
+        public event Action<string> ValueChanged;
+
+        public void SetOptions(string[] options, string preferredValue = null)
+        {
+            _options = options != null && options.Length > 0
+                ? options
+                : new[] { "0" };
+
+            _index = Array.IndexOf(_options, preferredValue ?? "");
+            if (_index < 0)
+                _index = 0;
+
+            if (_valueLabel != null)
+                _valueLabel.Text = CurrentValue;
+        }
 
         public void Reset()
         {
@@ -1598,6 +1777,7 @@ public partial class MainMenu : Control
 
                 _valueLabel.Text =
                     CurrentValue;
+                ValueChanged?.Invoke(CurrentValue);
             };
 
             _valueLabel = new BitmapFontLabel();
@@ -1625,6 +1805,7 @@ public partial class MainMenu : Control
 
                 _valueLabel.Text =
                     CurrentValue;
+                ValueChanged?.Invoke(CurrentValue);
             };
 
             row.AddChild(leftBtn);

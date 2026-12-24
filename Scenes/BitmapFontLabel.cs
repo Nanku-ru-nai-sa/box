@@ -18,6 +18,8 @@ public partial class BitmapFontLabel : Control
     private string _text = "";
     private int _pixelScale = 3;
     private Color _fontColor = Colors.White;
+    private Color _outlineColor = Colors.Black;
+    private int _outlineSize;
     private HorizontalAlignment _horizontalAlignment = HorizontalAlignment.Center;
     private VerticalAlignment _verticalAlignment = VerticalAlignment.Center;
 
@@ -80,6 +82,27 @@ public partial class BitmapFontLabel : Control
         set
         {
             _fontColor = value;
+            QueueRedraw();
+        }
+    }
+
+    public Color OutlineColor
+    {
+        get => _outlineColor;
+        set
+        {
+            _outlineColor = value;
+            QueueRedraw();
+        }
+    }
+
+    // Width is measured in source-font pixels and scales with PixelScale.
+    public int OutlineSize
+    {
+        get => _outlineSize;
+        set
+        {
+            _outlineSize = Mathf.Clamp(value, 0, 4);
             QueueRedraw();
         }
     }
@@ -221,6 +244,30 @@ public partial class BitmapFontLabel : Control
                 glyphHeight
             );
 
+            if (_outlineSize > 0 && _outlineColor.A > 0f)
+            {
+                for (int outlineY = -_outlineSize; outlineY <= _outlineSize; outlineY++)
+                {
+                    for (int outlineX = -_outlineSize; outlineX <= _outlineSize; outlineX++)
+                    {
+                        if (outlineX == 0 && outlineY == 0)
+                            continue;
+
+                        Rect2 outlineDestination = new Rect2(
+                            destination.Position + new Vector2(
+                                outlineX * drawScale,
+                                outlineY * drawScale),
+                            destination.Size);
+
+                        DrawTextureRectRegion(
+                            _atlas,
+                            outlineDestination,
+                            source,
+                            _outlineColor);
+                    }
+                }
+            }
+
             DrawTextureRectRegion(
                 _atlas,
                 destination,
@@ -246,6 +293,27 @@ public partial class BitmapFontLabel : Control
             startX = Mathf.Round(Size.X - width);
 
         float baseline = Mathf.Round((Size.Y - font.GetHeight(fontSize)) * 0.5f + font.GetAscent(fontSize));
+        if (_outlineSize > 0 && _outlineColor.A > 0f)
+        {
+            for (int outlineY = -_outlineSize; outlineY <= _outlineSize; outlineY++)
+            {
+                for (int outlineX = -_outlineSize; outlineX <= _outlineSize; outlineX++)
+                {
+                    if (outlineX == 0 && outlineY == 0)
+                        continue;
+
+                    DrawString(
+                        font,
+                        new Vector2(startX + outlineX * drawScale, baseline + outlineY * drawScale),
+                        displayText,
+                        HorizontalAlignment.Left,
+                        -1,
+                        fontSize,
+                        _outlineColor);
+                }
+            }
+        }
+
         DrawString(font, new Vector2(startX, baseline), displayText, HorizontalAlignment.Left, -1, fontSize, _fontColor);
     }
 
