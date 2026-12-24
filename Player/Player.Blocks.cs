@@ -298,14 +298,16 @@ public partial class Player : CharacterBody3D
         if (world == null)
             return false;
 
+        // Sample the full player body volume, not just three points. Webs are
+        // non-solid cross planes, so relying on physics overlap misses them.
         float bodyHeight = _isCrawling ? 0.8f : (_isCrouching ? 1.35f : 1.85f);
-        float halfWidth = 0.24f;
-        float[] heights = { 0.12f, bodyHeight * 0.5f, Mathf.Max(0.2f, bodyHeight - 0.08f) };
-        float[] offsets = { -halfWidth, 0f, halfWidth };
+        const float halfWidth = 0.34f;
+        const float horizontalStep = 0.17f;
+        const float verticalStep = 0.20f;
 
-        foreach (float height in heights)
-        foreach (float offsetX in offsets)
-        foreach (float offsetZ in offsets)
+        for (float height = 0.08f; height <= bodyHeight; height += verticalStep)
+        for (float offsetX = -halfWidth; offsetX <= halfWidth + 0.001f; offsetX += horizontalStep)
+        for (float offsetZ = -halfWidth; offsetZ <= halfWidth + 0.001f; offsetZ += horizontalStep)
         {
             Vector3 sample = GlobalPosition + new Vector3(offsetX, height, offsetZ);
             Vector3I cell = new(
