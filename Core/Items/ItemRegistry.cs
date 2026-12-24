@@ -73,7 +73,8 @@ public partial class ItemRegistry : Node
             var item = new ItemResource { ItemId = gun, DisplayName = gun == "pistol" ? "Pistol" : "SMG", IsStackable = false, MaxStackSize = 1 };
             // Rotate the gun 90 degrees counterclockwise in the view, then pitch it 90 degrees forward.
             // Keep this per-item so future authored weapons can choose their own hand orientation.
-            item.HeldModelRotationDegrees = new Vector3(90f, 0f, 90f);
+            // Apply only the counterclockwise quarter-turn first; keep the forward pitch separate until the barrel direction is confirmed.
+            item.HeldModelRotationDegrees = new Vector3(0f, 0f, 90f);
             string path = $"res://Assets/Models/Custom/guns/{gun}.png";
             if (ResourceLoader.Exists(path)) item.Icon = ResourceLoader.Load<Texture2D>(path);
             _items[gun] = item;
