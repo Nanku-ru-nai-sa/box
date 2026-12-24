@@ -71,6 +71,7 @@ public partial class ItemRegistry : Node
         foreach (string gun in new[] { "pistol", "smg" })
         {
             var item = new ItemResource { ItemId = gun, DisplayName = gun == "pistol" ? "Pistol" : "SMG", IsStackable = false, MaxStackSize = 1 };
+            item.HeldModelRotationDegrees = new Vector3(0f, 90f, 0f);
             string path = $"res://Assets/Models/Custom/guns/{gun}.png";
             if (ResourceLoader.Exists(path)) item.Icon = ResourceLoader.Load<Texture2D>(path);
             _items[gun] = item;
