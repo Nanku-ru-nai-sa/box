@@ -892,7 +892,8 @@ public partial class Player : CharacterBody3D
         Vector3 worldPosition,
         Vector3? tossVelocity = null,
         bool armBomb = false,
-        bool useFullItemTexture = false)
+        bool useFullItemTexture = false,
+        string customName = "")
     {
         if (string.IsNullOrEmpty(itemId) || count <= 0)
             return;
@@ -905,6 +906,7 @@ public partial class Player : CharacterBody3D
         pickup.IsPlayerDropped = tossVelocity.HasValue;
         pickup.ArmAsBomb = armBomb;
         pickup.UseFullItemTexture = useFullItemTexture;
+        pickup.CustomName = customName;
 
         GetTree().Root.AddChild(pickup);
         pickup.GlobalPosition = worldPosition;
