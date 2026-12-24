@@ -21,6 +21,7 @@ public partial class ItemPickup : Node3D
     // the scene tree. See Player.SpawnItemDrop().
     public string ItemId = "";
     public int Count = 1;
+    public string CustomName = "";
 
     // If set, used as the initial velocity instead of the random
     // "popped out of a broken block" toss.
@@ -1325,7 +1326,9 @@ public partial class ItemPickup : Node3D
         int leftover =
             _player.CollectPickup(
                 ItemId,
-                Count
+                Count,
+                null,
+                CustomName
             );
 
 
