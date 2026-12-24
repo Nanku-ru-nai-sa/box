@@ -876,6 +876,29 @@ Register(root);
         RegisterWoodLadder("oak_ladder", "Oak Ladder", "oak_ladder");
         RegisterWoodLadder("birch_ladder", "Birch Ladder", "birch_ladder");
         RegisterWoodLadder("pine_ladder", "Pine Ladder", "pine_ladder");
+        
+        // Wood fences reuse each species' plank texture and connect to any
+        // neighboring wood fence, including diagonal neighbors.
+        void RegisterWoodFence(string id, string displayName, Texture2D plankTexture)
+        {
+            var fence = new BlockResource();
+            fence.BlockId = id;
+            fence.DisplayName = displayName;
+            fence.IsSolid = true;
+            fence.IsTransparent = false;
+            fence.CanChisel = false;
+            fence.IsFence = true;
+            fence.Hardness = 1.0f;
+            fence.TextureTop = plankTexture;
+            fence.TextureSide = plankTexture;
+            fence.TextureBottom = plankTexture;
+            fence.Drops = new[] { id };
+            Register(fence);
+        }
+
+        RegisterWoodFence("oak_fence", "Oak Fence", oakPlanksTex);
+        RegisterWoodFence("birch_fence", "Birch Fence", birchPlanksTex);
+        RegisterWoodFence("pine_fence", "Pine Fence", pinePlanksTex);
 
         // Keep the old ID registered so existing worlds and inventories load.
         RegisterWoodLadder("ladder", "Ladder", "ladder");
