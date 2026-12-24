@@ -62,7 +62,7 @@ public partial class Player : CharacterBody3D
         string cause = GetDeathCrossDetail(block, "death:cause:", "Unknown cause");
         string coordinates = GetDeathCrossDetail(block, "death:coordinates:", "Unknown coordinates");
         _deathCrossHoverLabel.Text =
-            $"DEATH MARKER\\n{name}\\nCause: {cause}\\n{coordinates}";
+            string.Join("\\n", "DEATH MARKER", name, "Cause: " + cause, coordinates);
         _deathCrossHoverPanel.Visible = true;
 
         Vector2 viewportSize = GetViewport().GetVisibleRect().Size;
@@ -1297,10 +1297,11 @@ else if (b.BlockId is "crate" or "barrel")
 
             if (b.BlockId == "death_cross")
             {
-                string crossName = "Cross \\"" +
-                    GetDeathCrossDetail(b, "death:name:", "Unknown") + "\\" \\"" +
-                    GetDeathCrossDetail(b, "death:cause:", "Unknown cause") + "\\" \\"" +
-                    GetDeathCrossDetail(b, "death:coordinates:", "Unknown coordinates") + "\\"";
+                string quote = ((char)34).ToString();
+                string crossName = "Cross " + quote +
+                    GetDeathCrossDetail(b, "death:name:", "Unknown") + quote + " " + quote +
+                    GetDeathCrossDetail(b, "death:cause:", "Unknown cause") + quote + " " + quote +
+                    GetDeathCrossDetail(b, "death:coordinates:", "Unknown coordinates") + quote;
                 int remainingCrosses = AddItemToInventory("death_cross", 1, null, crossName);
                 if (remainingCrosses > 0)
                     SpawnItemDrop("death_cross", remainingCrosses, dropWorldPos, customName: crossName);
