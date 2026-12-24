@@ -1222,7 +1222,8 @@ void fragment() {
                             resource,
                             x,
                             y,
-                            z
+                            z,
+                            block.BlockId == "web" ? GetStableWebRotationRadians(x, y, z) : 0f
                         );
 
                         // Invisible full-block target.
@@ -2800,10 +2801,95 @@ private void AddQuadCropped(
         BlockResource resource,
         int x,
         int y,
-        int z)
+        int z,
+        float rotationRadians = 0f)
     {
         Texture2D tex = resource.TextureSide ?? resource.TextureTop;
-        AddCrossTextureFaces(surfaces, tex, x, y, z, resource.CrossHeight);
+        AddCrossTextureFaces(surfaces, tex, x, y, z, resource.CrossHeight, rotationRadians);
+    }
+
+    // Webs use a location-seeded angle rather than a random runtime value.
+    // Rebuilding or reloading a chunk therefore keeps every web in the same
+    // orientation without adding per-block save data.
+    private float GetStableWebRotationRadians(int x, int y, int z)
+    {
+        int worldX = ChunkPosition.X * SIZE + x;
+        int worldY = ChunkPosition.Y * HEIGHT + y;
+        int worldZ = ChunkPosition.Z * SIZE + z;
+        uint hash = 2166136261u;
+        unchecked
+        {
+            hash = (hash ^ (uint)worldX) * 16777619u;
+            hash = (hash ^ (uint)worldY) * 16777619u;
+            hash = (hash ^ (uint)worldZ) * 16777619u;
+            hash = (hash ^ 0x574542u) * 16777619u;
+        }
+        return (hash % 36000u) / 36000f * Mathf.Tau;
+    }
+
+    private void AddCrossTextureFaces(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        Texture2D tex,
+        int x,
+        int y,
+        int z,
+        float plantHeight,
+        float rotationRadians = 0f)
+    {
+        if (tex == null)
+            return;
+
+        if (!surfaces.TryGetValue(tex, out SurfaceTool st))
+        {
+            st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+            surfaces[tex] = st;
+        }
+
+        float topY = y + Mathf.Max(1f, plantHeight);
+        float centerX = x + 0.5f;
+        float centerZ = z + 0.5f;
+        float cosine = Mathf.Cos(rotationRadians);
+        float sine = Mathf.Sin(rotationRadians);
+
+        Vector3 RotatePoint(float px, float py, float pz)
+        {
+            float dx = px - centerX;
+            float dz = pz - centerZ;
+            return new Vector3(
+                centerX + dx * cosine - dz * sine,
+                py,
+                centerZ + dx * sine + dz * cosine);
+        }
+
+        void AddDoubleSidedQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            st.SetUV(new Vector2(0, 0)); st.AddVertex(a);
+            st.SetUV(new Vector2(1, 0)); st.AddVertex(b);
+            st.SetUV(new Vector2(1, 1)); st.AddVertex(c);
+            st.SetUV(new Vector2(0, 0)); st.AddVertex(a);
+            st.SetUV(new Vector2(1, 1)); st.AddVertex(c);
+            st.SetUV(new Vector2(0, 1)); st.AddVertex(d);
+
+            st.SetUV(new Vector2(0, 0)); st.AddVertex(b);
+            st.SetUV(new Vector2(1, 0)); st.AddVertex(a);
+            st.SetUV(new Vector2(1, 1)); st.AddVertex(d);
+            st.SetUV(new Vector2(0, 0)); st.AddVertex(b);
+            st.SetUV(new Vector2(1, 1)); st.AddVertex(d);
+            st.SetUV(new Vector2(0, 1)); st.AddVertex(c);
+        }
+
+        AddDoubleSidedQuad(
+            RotatePoint(x, topY, z),
+            RotatePoint(x + 1, topY, z + 1),
+            RotatePoint(x + 1, y, z + 1),
+            RotatePoint(x, y, z));
+
+        AddDoubleSidedQuad(
+            RotatePoint(x + 1, topY, z),
+            RotatePoint(x, topY, z + 1),
+            RotatePoint(x, y, z + 1),
+            RotatePoint(x + 1, y, z));
     }
 
     // Fire combines four vertical perimeter planes with the familiar crossed
