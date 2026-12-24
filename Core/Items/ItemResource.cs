@@ -21,6 +21,7 @@ public partial class ItemResource : Resource
     // Zero means this item cannot be used as kiln fuel.
     [Export] public float FuelBurnSeconds { get; set; } = 0f;
     [Export] public string[] Tags { get; set; } = new string[0];
+    [Export] public Vector3 HeldModelRotationDegrees { get; set; } = Vector3.Zero;
     [Export] public Texture2D Icon { get; set; }
     [Export] public bool IsEquippable { get; set; } = false;
     [Export] public string EquipSlot { get; set; } = "";
