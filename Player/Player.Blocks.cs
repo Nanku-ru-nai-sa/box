@@ -62,7 +62,7 @@ public partial class Player : CharacterBody3D
         string cause = GetDeathCrossDetail(block, "death:cause:", "Unknown cause");
         string coordinates = GetDeathCrossDetail(block, "death:coordinates:", "Unknown coordinates");
         _deathCrossHoverLabel.Text =
-            string.Join("\\n", "DEATH MARKER", name, "Cause: " + cause, coordinates);
+            string.Join("\n", "DEATH MARKER", name, "Cause: " + cause, coordinates);
         _deathCrossHoverPanel.Visible = true;
 
         Vector2 viewportSize = GetViewport().GetVisibleRect().Size;
