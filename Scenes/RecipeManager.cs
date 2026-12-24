@@ -335,10 +335,27 @@ public partial class RecipeManager : Node
         };
     }
 
+    private static bool HasSpeciesLadderStick(string[,] grid, int gridSize)
+    {
+        for (int row = 0; row < gridSize; row++)
+        for (int column = 0; column < gridSize; column++)
+        {
+            string itemId = grid[row, column] ?? "";
+            if (itemId is "oak_stick" or "birch_stick" or "pine_stick")
+                return true;
+        }
+        return false;
+    }
+
     public Recipe FindMatch(string[,] grid, int gridSize)
     {
+        bool hasSpeciesLadderStick = HasSpeciesLadderStick(grid, gridSize);
         foreach (var recipe in _allRecipes)
         {
+            // Keep the legacy generic ladder recipe for generic/old wood
+            // sticks, while allowing species-matched stick recipes to win.
+            if (recipe.Id == "ladders" && hasSpeciesLadderStick)
+                continue;
             if (recipe.Shaped)
             {
                 if (MatchShaped(recipe, grid, gridSize)) return recipe;
