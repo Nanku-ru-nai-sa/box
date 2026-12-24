@@ -370,8 +370,8 @@ public partial class Player : CharacterBody3D
             // Pitch the held object 45 degrees upward/back toward the player.
             // Keep the block's existing held angle. Restore only the ordinary
             // item PNG to its earlier upright, inward-facing orientation.
-            RotationDegrees = usesAuthoredModel && (itemId == "pistol" || itemId == "smg")
-                ? new Vector3(0f, 90f, 0f)
+            RotationDegrees = !isBlock && usesAuthoredModel
+                ? item.HeldModelRotationDegrees
                 : isTorch || isLogBlock
                 ? new Vector3(90f, 90f, 270f)
                 : isKindling
