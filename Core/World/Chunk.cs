@@ -526,8 +526,10 @@ public partial class Chunk : Node3D
         _isDirty = true;
     }
 
-    public void RequestRebuild()
+    public void RequestRebuild(bool rebuildCollision = false)
     {
+        if (rebuildCollision)
+            _collisionDirty = true;
         _isDirty = true;
         _chunkManager?.QueueChunkMeshRebuild(this);
     }
