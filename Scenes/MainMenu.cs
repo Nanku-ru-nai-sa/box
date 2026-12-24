@@ -1219,7 +1219,7 @@ public partial class MainMenu : Control
 
         grid.AddChild(
             _themeSelector.Build(
-                "Theme",
+                "Biome Theme",
                 ThemeOptions
             )
         );
