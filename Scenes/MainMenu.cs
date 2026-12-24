@@ -30,6 +30,7 @@ public partial class MainMenu : Control
 
     // World creation options
     private static readonly string[] ThemeOptions      = { "Normal", "Only Forest", "Only Desert" };
+    private static readonly string[] WorldSizeOptions  = { "8c -", "16c Cozy", "32c Small", "64c Default", "128c Large", "256c +" };
     private static readonly string[] StartBonusOptions = { "None" };
     private static readonly string[] TypeOptions       = { "Normal", "Flat", "Sky Islands", "One Block", "Chunk Test 9x9" };
     private static readonly string[] SeasonOptions     = { "Spring", "Summer", "Autumn", "Winter" };
@@ -72,6 +73,7 @@ public partial class MainMenu : Control
     private LineEdit _worldSeedEdit;
 
     private CycleSelector _themeSelector      = new CycleSelector();
+    private CycleSelector _worldSizeSelector  = new CycleSelector();
     private CycleSelector _startBonusSelector = new CycleSelector();
     private CycleSelector _typeSelector       = new CycleSelector();
     private CycleSelector _seasonSelector     = new CycleSelector();
@@ -1232,6 +1234,13 @@ public partial class MainMenu : Control
         );
 
         grid.AddChild(
+            _worldSizeSelector.Build(
+                "Size",
+                WorldSizeOptions
+            )
+        );
+
+        grid.AddChild(
             _typeSelector.Build(
                 "Type",
                 TypeOptions
@@ -1287,6 +1296,7 @@ public partial class MainMenu : Control
         SetBitmapFontInputText(_worldSeedEdit, "");
 
         _themeSelector.Reset();
+        _worldSizeSelector.SetOptions(WorldSizeOptions, "64c Default");
         _startBonusSelector.Reset();
         _typeSelector.Reset();
         _seasonSelector.Reset();
@@ -1320,7 +1330,16 @@ public partial class MainMenu : Control
             _startBonusSelector.CurrentValue,
             _typeSelector.CurrentValue,
             _seasonSelector.CurrentValue,
-            _seasonSelector.IsLocked
+            _seasonSelector.IsLocked,
+            _worldSizeSelector.CurrentValue switch
+            {
+                "8c -" => 8,
+                "16c Cozy" => 16,
+                "32c Small" => 32,
+                "128c Large" => 128,
+                "256c +" => 256,
+                _ => 64
+            }
         );
 
         SaveManager.Instance.SetActiveWorld(
