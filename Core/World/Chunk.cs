@@ -2387,10 +2387,10 @@ private void AddFenceFaces(
         float length = Mathf.Sqrt(dx * dx + dz * dz);
         float dirX = dx / length;
         float dirZ = dz / length;
-        // Extend the rail by 1px at each end (2px total) without changing
-        // its direction or height. The neighboring half overlaps cleanly.
+        // Keep the rail start tucked in by 1px, but stop its far end
+        // at the block boundary so it cannot protrude into a cross texture.
         float startDistance = -1f / 16f;
-        float endDistance = 0.5f * length + 1f / 16f;
+        float endDistance = 0.5f * length;
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
@@ -2442,9 +2442,9 @@ private void AddFenceCollisionFaces(
         float length = Mathf.Sqrt(dx * dx + dz * dz);
         float dirX = dx / length;
         float dirZ = dz / length;
-        // Match the visible rail's 1px outward extension at both ends.
+        // Match the visible rail: 1px inset at the start, no far-end overhang.
         float startDistance = -1f / 16f;
-        float endDistance = 0.5f * length + 1f / 16f;
+        float endDistance = 0.5f * length;
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
