@@ -75,8 +75,9 @@ public partial class Player : CharacterBody3D
             slideDirection = slideDirection.Slerp(steerDirection, 0.12f).Normalized();
         }
 
-        velocity.X = slideDirection.X * _pilotSlideSpeed;
-        velocity.Z = slideDirection.Z * _pilotSlideSpeed;
+        float webSpeedMultiplier = _touchingWeb ? 0.5f : 1f;
+        velocity.X = slideDirection.X * _pilotSlideSpeed * webSpeedMultiplier;
+        velocity.Z = slideDirection.Z * _pilotSlideSpeed * webSpeedMultiplier;
 
         if (_pilotSlideTime >= PilotSlideDuration ||
             _pilotSlideSpeed <= PilotSlideMinimumSpeed + 0.05f)
