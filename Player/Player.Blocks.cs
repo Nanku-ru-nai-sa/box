@@ -1151,7 +1151,9 @@ public partial class Player : CharacterBody3D
                     GetDeathCrossDetail(b, "death:name:", "Unknown") + quote + " " + quote +
                     GetDeathCrossDetail(b, "death:cause:", "Unknown cause") + quote + " " + quote +
                     GetDeathCrossDetail(b, "death:coordinates:", "Unknown coordinates") + quote;
-                AddItemToInventory("death_cross", 1, null, crossName);
+                int remainingCrosses = AddItemToInventory("death_cross", 1, null, crossName);
+                if (remainingCrosses > 0)
+                    SpawnItemDrop("death_cross", remainingCrosses, creativeDropPosition, customName: crossName);
             }
             else if (IsTreeLeavesBlock(b.BlockId))
             {
