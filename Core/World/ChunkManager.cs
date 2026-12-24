@@ -121,9 +121,9 @@ public partial class ChunkManager : Node3D
     // Vertical world limits remain unchanged: bedrock below and the existing
     // world-height cap above. A narrow seam blend keeps terrain noise periodic
     // without changing the established terrain shape across most of the map.
-    private const int WorldChunkCount = 64;
-    private const int WorldBlockSize = WorldChunkCount * Chunk.SIZE;
-    private const int WorldHalfBlockSize = WorldBlockSize / 2;
+    private static int WorldChunkCount = 64;
+    private static int WorldBlockSize => WorldChunkCount * Chunk.SIZE;
+    private static int WorldHalfBlockSize => WorldBlockSize / 2;
     private const float WorldSeamBlendWidth = 64f; // blend terrain noise over the final four chunks before each horizontal seam
 
     private FastNoiseLite _lowNoise = new FastNoiseLite();
@@ -250,7 +250,10 @@ public partial class ChunkManager : Node3D
             Seed = unchecked((int)activeWorld.Seed);
             WorldType = ParseWorldType(activeWorld.Type);
             WorldTheme = ParseWorldTheme(activeWorld.Theme);
-            GD.Print($"Loaded world '{activeWorld.DisplayName}' — seed {Seed}, type {WorldType}, theme {WorldTheme}");
+            WorldChunkCount = activeWorld.SizeChunks is 8 or 16 or 32 or 64 or 128 or 256
+                ? activeWorld.SizeChunks
+                : 64;
+            GD.Print($"Loaded world '{activeWorld.DisplayName}' — seed {Seed}, type {WorldType}, theme {WorldTheme}, size {WorldChunkCount} chunks");
         }
         else
         {
