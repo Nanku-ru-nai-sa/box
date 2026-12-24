@@ -1320,7 +1320,7 @@ void fragment() {
                                 hasPlantTargets = true;
                             }
                         }
-                        else if (block.BlockId == "ladder" || block.BlockId.EndsWith("_ladder", StringComparison.Ordinal))
+                        else if (block.BlockId.EndsWith("_ladder", StringComparison.Ordinal))
                         {
                             if (!AddLadderPixelPrisms(
                                     surfaces, rebuildCollision ? barricadeCollisionSurface : null,
