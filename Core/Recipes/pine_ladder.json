@@ -1,0 +1,13 @@
+{
+  "id": "pine_ladder",
+  "result": "pine_ladder",
+  "count": 4,
+  "shaped": true,
+  "pattern": [
+    "SS",
+    "SS"
+  ],
+  "key": {
+    "S": "pine_stick"
+  }
+}
