@@ -4076,6 +4076,7 @@ public override void _UnhandledInput(InputEvent @event)
             // Left mouse: break blocks.
             if (mb.ButtonIndex == MouseButton.Left)
             {
+                if (mb.Pressed && TryFireGameGun()) { _isBreaking = false; ResetBreak(); return; }
                 if (mb.Pressed && TryThrowTomato())
                 {
                     _isBreaking = false;
@@ -4310,6 +4311,7 @@ if (key.Keycode == Key.Escape)
 
         if (key.Keycode == Key.E && !_creativeMenuOpen)
         {
+            if (!_inventoryOpen && !_containerOpen && TryClearDebris()) { GetViewport().SetInputAsHandled(); return; }
             if (TryStartClimbing())
             {
                 GetViewport().SetInputAsHandled();
@@ -5186,6 +5188,30 @@ if (key.Keycode == Key.Escape)
 
         switch (cmd)
         {
+            case "debris":
+            {
+                if (GameModeManager.Instance?.IsCreate != true) { ShowFeedback("Debris requires Create mode."); return; }
+                if (parts.Length != 2 || !int.TryParse(parts[1], out int cost) || cost < 0 || !TryGetCommandTarget(out Vector3I target))
+                { ShowFeedback("Look at a block and use /debris <XP cost>."); return; }
+                var cm = ChunkManager.Instance;
+                var start = cm.GetBlockAtWorld(target);
+                if (start.IsAir() || start.HasFeature("debris")) { ShowFeedback("Choose a non-debris block."); return; }
+                var queue = new System.Collections.Generic.Queue<Vector3I>();
+                var seen = new System.Collections.Generic.HashSet<Vector3I>();
+                var cells = new System.Collections.Generic.List<Vector3I>();
+                queue.Enqueue(target); seen.Add(target);
+                Vector3I[] dirs = { Vector3I.Up, Vector3I.Down, Vector3I.Left, Vector3I.Right, Vector3I.Forward, Vector3I.Back };
+                while (queue.Count > 0)
+                {
+                    var pos = queue.Dequeue(); var state = cm.GetBlockAtWorld(pos);
+                    if (state.IsAir() || state.BlockId != start.BlockId || state.HasFeature("debris")) continue;
+                    cells.Add(pos);
+                    if (cells.Count > 32768) { ShowFeedback("Debris limited to 32768 blocks."); return; }
+                    foreach (var d in dirs) { var next = pos + d; if (seen.Add(next)) queue.Enqueue(next); }
+                }
+                foreach (var pos in cells) { var state = cm.GetBlockAtWorld(pos); state.AddFeature("debris"); state.AddFeature("debris_cost:" + cost); cm.SetBlockAtWorld(pos, state); }
+                ShowFeedback($"Marked {cells.Count} blocks as debris."); return;
+            }
             case "fill":
             {
                 if (GameModeManager.Instance?.IsCreate != true)
