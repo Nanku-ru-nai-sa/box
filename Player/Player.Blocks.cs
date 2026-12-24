@@ -1144,7 +1144,16 @@ public partial class Player : CharacterBody3D
                 chunk.GlobalPosition +
                 new Vector3(bx + 0.5f, by + 0.5f, bz + 0.5f);
 
-            if (IsTreeLeavesBlock(b.BlockId))
+            if (b.BlockId == "death_cross")
+            {
+                string quote = ((char)34).ToString();
+                string crossName = "Cross " + quote +
+                    GetDeathCrossDetail(b, "death:name:", "Unknown") + quote + " " + quote +
+                    GetDeathCrossDetail(b, "death:cause:", "Unknown cause") + quote + " " + quote +
+                    GetDeathCrossDetail(b, "death:coordinates:", "Unknown coordinates") + quote;
+                AddItemToInventory("death_cross", 1, null, crossName);
+            }
+            else if (IsTreeLeavesBlock(b.BlockId))
             {
                 // Leaves never drop themselves; each species rolls its own rewards.
                 RollLeafDrops(b.BlockId, creativeDropPosition, true);
