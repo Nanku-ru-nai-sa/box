@@ -112,7 +112,7 @@ public partial class Player
                     Mathf.FloorToInt(insideBlock.X),
                     Mathf.FloorToInt(insideBlock.Y),
                     Mathf.FloorToInt(insideBlock.Z));
-                if (ChunkManager.Instance?.GetBlockAtWorld(hitBlock).BlockId == "ladder")
+                if (IsLadderBlockId(ChunkManager.Instance?.GetBlockAtWorld(hitBlock).BlockId))
                     continue;
 
                 wallNormal = normal.Normalized();
@@ -168,7 +168,7 @@ public partial class Player
         for (int z = minZ; z <= maxZ; z++)
         {
             BlockState candidate = chunks.GetBlockAtWorld(new Vector3I(x, y, z));
-            if (candidate.BlockId != "ladder") continue;
+            if (!IsLadderBlockId(candidate.BlockId)) continue;
 
             float verticalOverlap = Mathf.Min(headY, y + 1f) - Mathf.Max(feetY, y);
             if (verticalOverlap <= 0.015f) continue;
