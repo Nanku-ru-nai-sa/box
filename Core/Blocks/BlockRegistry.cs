@@ -898,6 +898,23 @@ Register(root);
         web.Drops = new[] { "web" };
         Register(web);
 
+        // Death marker: the custom model is built from two pixel-exact stone
+        // cuboids (2x12x2 stem and 10x2x2 crossbar).
+        var deathCross = new BlockResource();
+        deathCross.BlockId = "death_cross";
+        deathCross.DisplayName = "Cross";
+        deathCross.IsSolid = true;
+        deathCross.CanChisel = false;
+        deathCross.Hardness = 1.5f;
+        deathCross.IsCustomShape = true;
+        deathCross.CustomShapeSize = new Vector3(10f / 16f, 14f / 16f, 2f / 16f);
+        deathCross.CustomModelPath = "res://Assets/Models/Custom/death_cross.json";
+        deathCross.TextureTop = stoneTex;
+        deathCross.TextureSide = stoneTex;
+        deathCross.TextureBottom = stoneTex;
+        deathCross.Drops = new[] { "death_cross" };
+        Register(deathCross);
+
         // Perk machines use their existing 14x32x14 Blockbench models and
         // matching artwork from Assets/Textures/Items/vending. Registering
         // each as a block automatically gives it a placeable inventory item.
