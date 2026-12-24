@@ -898,8 +898,8 @@ Register(root);
         web.Drops = new[] { "web" };
         Register(web);
 
-        // Death marker: the custom model is built from two pixel-exact stone
-        // cuboids (2x12x2 stem and 10x2x2 crossbar).
+        // Death marker: 2px-wide post with 4px above the crossbar and
+        // 8px below it; the 10px crossbar extends 4px to either side.
         var deathCross = new BlockResource();
         deathCross.BlockId = "death_cross";
         deathCross.DisplayName = "Cross";
