@@ -223,7 +223,7 @@ public partial class Player : CharacterBody3D
     private bool _chatOpen = false;
     private readonly List<string> _chatHistory = new();
     private int _chatHistoryIndex = -1;
-    private const int MaxChatHistory = 50;
+    private const int MaxChatHistory = 20;
     private CanvasLayer _chatLayer;
     private LineEdit _chatInput;
     private BitmapFontLabel _chatFeedback;
@@ -404,6 +404,7 @@ public bool IsMounted =>
         _pauseMenu.Init(this);
         AddChild(_pauseMenu);
 
+        LoadChatHistory();
         BuildChatBar();
         BuildLevelUpChoiceUi();
         RestorePendingLevelChoices();
@@ -5063,10 +5064,38 @@ if (key.Keycode == Key.Escape)
         if (_chatHistory.Count > MaxChatHistory)
             _chatHistory.RemoveAt(0);
 
+        SaveChatHistory();
         _chatHistoryIndex =
             _chatHistory.Count;
 
         ParseCommand(text);
+    }
+
+    private const string ChatHistoryPath = "user://chat_history.cfg";
+
+    private void LoadChatHistory()
+    {
+        var config = new ConfigFile();
+        if (config.Load(ChatHistoryPath) != Error.Ok)
+            return;
+        var entries = config.GetValue("chat", "entries", new string[0]).AsStringArray();
+        _chatHistory.Clear();
+        foreach (string entry in entries)
+        {
+            if (!string.IsNullOrWhiteSpace(entry))
+                _chatHistory.Add(entry);
+        }
+        while (_chatHistory.Count > MaxChatHistory)
+            _chatHistory.RemoveAt(0);
+        _chatHistoryIndex = _chatHistory.Count;
+    }
+
+    private void SaveChatHistory()
+    {
+        var config = new ConfigFile();
+        config.SetValue("chat", "entries", _chatHistory.ToArray());
+        if (config.Save(ChatHistoryPath) != Error.Ok)
+            GD.PushWarning("Could not save chat history.");
     }
 
     private void NavigateChatHistory(int direction)
