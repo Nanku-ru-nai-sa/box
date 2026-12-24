@@ -262,16 +262,17 @@ public partial class Player
 
         // No input means hold position on the ladder. Only Jump or pressing
         // forward into the supporting wall climbs upward.
-        float verticalSpeed = moveUp && !moveDown
+        float webSpeedMultiplier = _touchingWeb ? 0.5f : 1f;
+        float verticalSpeed = (moveUp && !moveDown
             ? LadderClimbSpeed
             : moveDown && !moveUp
                 ? -LadderClimbSpeed
-                : 0f;
+                : 0f) * webSpeedMultiplier;
 
         // Sideways movement follows the ladder wall without rotating the view.
         Vector3 lateral = moveDirection -
             currentNormal * moveDirection.Dot(currentNormal);
-        lateral *= 2.0f;
+        lateral *= 2.0f * webSpeedMultiplier;
 
         Velocity = new Vector3(lateral.X, verticalSpeed, lateral.Z);
         MoveAndSlide();
@@ -495,7 +496,7 @@ public partial class Player
             }
         }
 
-        Velocity = climbDirection * ClimbSpeed;
+        Velocity = climbDirection * ClimbSpeed * (_touchingWeb ? 0.5f : 1f);
         MoveAndSlide();
     }
 
