@@ -1821,6 +1821,13 @@ public Vector2? LoadPlayerLook()
             RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 0, -1));
         if (localZ == Chunk.SIZE - 1)
             RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 0, 1));
+
+        // Diagonal fence rails can reach across a chunk corner, so rebuild
+        // the diagonal neighbor too when an edited corner cell changes.
+        int diagonalX = localX == 0 ? -1 : localX == Chunk.SIZE - 1 ? 1 : 0;
+        int diagonalZ = localZ == 0 ? -1 : localZ == Chunk.SIZE - 1 ? 1 : 0;
+        if (diagonalX != 0 && diagonalZ != 0)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(diagonalX, 0, diagonalZ));
     }
 
     private void RequestChunkMeshRebuild(Vector3I chunkPos)
