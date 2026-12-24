@@ -2749,6 +2749,7 @@ public bool IsMounted =>
     UpdateCampfireInteraction(dt);
     UpdateBarricadeInteraction(dt);
     UpdateClimbPrompt();
+    UpdateDebrisPrompt();
     UpdateBlockOutline();
     UpdateDeathCrossHover();
 
