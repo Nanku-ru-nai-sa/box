@@ -803,7 +803,8 @@ private void OnSlotMouseEntered(int slotIndex)
         control,
         slot.CurrentDurability,
         isCopiedSpecial,
-        copiedInfo
+        copiedInfo,
+        slot.CustomName
     );
 }
 
@@ -1985,7 +1986,8 @@ private Control GetSlotControl(int slotIndex)
             _hotbarSlots[hotbarIdx],
             slot.CurrentDurability,
             isCopiedSpecial,
-            copiedInfo
+            copiedInfo,
+            slot.CustomName
         );
     }
 
