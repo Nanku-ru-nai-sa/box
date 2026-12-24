@@ -56,8 +56,36 @@ public partial class Player : CharacterBody3D
     {
         var slot = _inventory?.Slots[MainInvSize + _selectedSlot];
         if (slot == null || slot.IsEmpty || (slot.ItemId != "pistol" && slot.ItemId != "smg")) return false;
-        if (_rayCast != null && _rayCast.IsColliding() && _rayCast.GetCollider() is Mob mob && mob.Health > 0)
-            mob.TakeDamage(slot.ItemId == "pistol" ? 6f : 3f, GlobalPosition, this);
+        if (_rayCast == null || _playerCamera?.GetCamera() is not Camera3D camera) return true;
+        Vector3 origin = camera.GlobalPosition;
+        Vector3 direction = -camera.GlobalTransform.Basis.Z;
+        Vector3 end = origin + direction * 48f;
+        var query = PhysicsRayQueryParameters3D.Create(origin, end, _rayCast.CollisionMask);
+        query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
+        if (hit.Count > 0)
+        {
+            end = hit["position"].AsVector3();
+            if (hit["collider"].AsGodotObject() is Mob mob && mob.Health > 0)
+                mob.TakeDamage(slot.ItemId == "pistol" ? 6f : 3f, GlobalPosition, this);
+        }
+        var tracer = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.035f, 0.18f) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        tracer.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.75f, 0.25f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+        GetTree().CurrentScene.AddChild(tracer);
+        Vector3 muzzle = origin + direction * 0.7f + camera.GlobalTransform.Basis.X * 0.18f - Vector3.Up * 0.12f;
+        tracer.GlobalPosition = muzzle;
+        if (muzzle.DistanceSquaredTo(end) > 0.001f) tracer.LookAt(end, Vector3.Up);
+        var tween = tracer.CreateTween();
+        tween.TweenProperty(tracer, "global_position", end, Math.Max(0.04, muzzle.DistanceTo(end) / 85.0));
+        tween.TweenCallback(Callable.From(() => tracer.QueueFree()));
+        if (_heldItemMesh != null)
+        {
+            var gun = _heldItemMesh;
+            Vector3 rest = gun.Position;
+            var kick = gun.CreateTween();
+            kick.TweenProperty(gun, "position", rest + new Vector3(0, 0.035f, 0.025f), 0.045f);
+            kick.TweenProperty(gun, "position", rest, 0.12f);
+        }
         return true;
     }
 }
