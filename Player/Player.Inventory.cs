@@ -966,6 +966,7 @@ public partial class Player : CharacterBody3D
             return false;
 
         string itemId = slot.ItemId;
+        string customName = slot.CustomName;
         int dropCount = dropWholeStack ? slot.Count : 1;
 
         slot.Count -= dropCount;
@@ -986,7 +987,7 @@ public partial class Player : CharacterBody3D
             forward * DropForwardSpeed +
             Vector3.Up * DropUpSpeed;
 
-        SpawnItemDrop(itemId, dropCount, spawnPos, tossVel);
+        SpawnItemDrop(itemId, dropCount, spawnPos, tossVel, customName: customName);
         return true;
     }
 
@@ -1001,6 +1002,7 @@ public partial class Player : CharacterBody3D
 
         string itemId = _heldSlot.ItemId;
         int count = _heldSlot.Count;
+        string customName = _heldSlot.CustomName;
         _heldSlot.Clear();
 
         Vector3 forward = -_rayCast.GlobalTransform.Basis.Z;
@@ -1013,7 +1015,7 @@ public partial class Player : CharacterBody3D
             forward * DropForwardSpeed +
             Vector3.Up * DropUpSpeed;
 
-        SpawnItemDrop(itemId, count, spawnPos, tossVelocity);
+        SpawnItemDrop(itemId, count, spawnPos, tossVelocity, customName: customName);
 
         FireChanged();
         UpdateCursorVisual();
@@ -1029,6 +1031,7 @@ public partial class Player : CharacterBody3D
             return;
 
         string itemId = _heldSlot.ItemId;
+        string customName = _heldSlot.CustomName;
         _heldSlot.Count--;
 
         if (_heldSlot.Count <= 0)
@@ -1044,7 +1047,7 @@ public partial class Player : CharacterBody3D
             forward * DropForwardSpeed +
             Vector3.Up * DropUpSpeed;
 
-        SpawnItemDrop(itemId, 1, spawnPos, tossVelocity);
+        SpawnItemDrop(itemId, 1, spawnPos, tossVelocity, customName: customName);
 
         FireChanged();
         UpdateCursorVisual();
