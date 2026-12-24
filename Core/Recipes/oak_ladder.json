@@ -1,0 +1,13 @@
+{
+  "id": "oak_ladder",
+  "result": "oak_ladder",
+  "count": 4,
+  "shaped": true,
+  "pattern": [
+    "SS",
+    "SS"
+  ],
+  "key": {
+    "S": "oak_stick"
+  }
+}
