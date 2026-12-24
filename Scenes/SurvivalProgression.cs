@@ -61,6 +61,16 @@ public partial class SurvivalProgression : Node
         GD.Print("[Progression] Progress reset.");
     }
 
+    public bool TrySpendExperience(int amount)
+    {
+        if (amount < 0 || amount > TotalExperience) return false;
+        TotalExperience -= amount;
+        Level = GetLevelForExperience(TotalExperience);
+        SaveProgress();
+        ProgressChanged?.Invoke();
+        return true;
+    }
+
     public void AddExperience(int amount)
     {
         if (amount <= 0)
