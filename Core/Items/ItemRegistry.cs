@@ -68,6 +68,14 @@ public partial class ItemRegistry : Node
             GD.PrintErr("ItemRegistry: BlockRegistry.Instance was still null on deferred init - block items were not registered.");
         }
 
+        foreach (string gun in new[] { "pistol", "smg" })
+        {
+            var item = new ItemResource { ItemId = gun, DisplayName = gun == "pistol" ? "Pistol" : "SMG", IsStackable = false, MaxStackSize = 1 };
+            string path = $"res://Assets/Models/Custom/guns/{gun}.png";
+            if (ResourceLoader.Exists(path)) item.Icon = ResourceLoader.Load<Texture2D>(path);
+            _items[gun] = item;
+        }
+
         // Death crosses carry a unique saved custom name, so they must
         // occupy their own inventory slot rather than stacking together.
         if (_items.TryGetValue("death_cross", out ItemResource deathCrossItem))
