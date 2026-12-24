@@ -1796,7 +1796,7 @@ public Vector2? LoadPlayerLook()
             if (_chunks.TryGetValue(neighborPos, out Chunk neighbor) &&
                 neighbor != null && GodotObject.IsInstanceValid(neighbor))
             {
-                neighbor.RequestRebuild();
+                neighbor.RequestRebuild(rebuildCollision: true);
             }
         }
     }
