@@ -2387,8 +2387,10 @@ private void AddFenceFaces(
         float length = Mathf.Sqrt(dx * dx + dz * dz);
         float dirX = dx / length;
         float dirZ = dz / length;
-        // Extend each rail 2px farther into both connected posts.
-        // The centerline and height stay exactly where they were.
+        // Extend the rail 2px outward at each end without changing its
+        // direction or height. The neighboring half overlaps cleanly.
+        float startDistance = -2f / 16f;
+        float endDistance = 0.5f * length + 2f / 16f;
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
@@ -2440,10 +2442,9 @@ private void AddFenceCollisionFaces(
         float length = Mathf.Sqrt(dx * dx + dz * dz);
         float dirX = dx / length;
         float dirZ = dz / length;
-        // Extend each rail 2px farther into both connected posts.
-        // Keep the rail centerline and vertical placement unchanged.
-        float startDistance = 0f; // Extend 2px into this post without moving the rail center.
-        float endDistance = 0.5f * length; // Extend 2px into the connected post.
+        // Match the visible rail's 2px outward extension at both ends.
+        float startDistance = -2f / 16f;
+        float endDistance = 0.5f * length + 2f / 16f;
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
