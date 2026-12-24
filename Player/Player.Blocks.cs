@@ -319,32 +319,7 @@ public partial class Player : CharacterBody3D
         return false;
     }
 
-    private bool IsPlayerTouchingWeb()
-    {
-        ChunkManager world = ChunkManager.Instance;
-        if (world == null)
-            return false;
 
-        float bodyHeight = _isCrawling ? 0.8f : (_isCrouching ? 1.35f : 1.85f);
-        float halfWidth = 0.24f;
-        float[] heights = { 0.12f, bodyHeight * 0.5f, Mathf.Max(0.2f, bodyHeight - 0.08f) };
-        float[] offsets = { -halfWidth, 0f, halfWidth };
-
-        foreach (float height in heights)
-        foreach (float offsetX in offsets)
-        foreach (float offsetZ in offsets)
-        {
-            Vector3 sample = GlobalPosition + new Vector3(offsetX, height, offsetZ);
-            Vector3I cell = new(
-                Mathf.FloorToInt(sample.X),
-                Mathf.FloorToInt(sample.Y),
-                Mathf.FloorToInt(sample.Z));
-            if (world.GetBlockAtWorld(cell).BlockId == "web")
-                return true;
-        }
-
-        return false;
-    }
 
     // =========================================================================
     // BLOCK DROPS
