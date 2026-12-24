@@ -1225,7 +1225,8 @@ void fragment() {
                             x,
                             y,
                             z,
-                            block.BlockId == "web" ? GetStableWebRotation(x, y, z) : Vector3.Zero
+                            block.BlockId == "web" ? GetStableWebRotation(x, y, z) : Vector3.Zero,
+                            block.BlockId == "web"
                         );
 
                         // Invisible full-block target.
@@ -2386,10 +2387,8 @@ private void AddFenceFaces(
         float length = Mathf.Sqrt(dx * dx + dz * dz);
         float dirX = dx / length;
         float dirZ = dz / length;
-        // Meet the 2px post edges exactly; the old extra half-pixel
-        // offset left a visible seam between the rails and each post.
-        float startDistance = 0f; // Extend 2px into this post without moving the rail center.
-        float endDistance = 0.5f * length; // Extend 2px into the connected post.
+        // Extend each rail 2px farther into both connected posts.
+        // The centerline and height stay exactly where they were.
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
@@ -3007,10 +3006,11 @@ private void AddQuadCropped(
         int x,
         int y,
         int z,
-        Vector3 rotationEuler = default)
+        Vector3 rotationEuler = default,
+        bool addHalfSlabPlane = false)
     {
         Texture2D tex = resource.TextureSide ?? resource.TextureTop;
-        AddCrossTextureFaces(surfaces, tex, x, y, z, resource.CrossHeight, rotationEuler);
+        AddCrossTextureFaces(surfaces, tex, x, y, z, resource.CrossHeight, rotationEuler, addHalfSlabPlane);
     }
 
     // Each web gets a stable 3D orientation from its world position.
@@ -3047,7 +3047,8 @@ private void AddQuadCropped(
         int y,
         int z,
         float plantHeight,
-        Vector3 rotationEuler = default)
+        Vector3 rotationEuler = default,
+        bool addHalfSlabPlane = false)
     {
         if (tex == null)
             return;
@@ -3100,15 +3101,18 @@ private void AddQuadCropped(
             RotatePoint(x, y, z + 1),
             RotatePoint(x + 1, y, z));
 
-        // A third horizontal web sheet sits at the top face of a half slab
-        // (8px above the block bottom). It shares the exact same 3D rotation
-        // as the two crossed vertical sheets.
-        float halfSlabTop = y + 0.5f;
-        AddDoubleSidedQuad(
-            RotatePoint(x, halfSlabTop, z),
-            RotatePoint(x + 1, halfSlabTop, z),
-            RotatePoint(x + 1, halfSlabTop, z + 1),
-            RotatePoint(x, halfSlabTop, z + 1));
+        if (addHalfSlabPlane)
+        {
+            // A third horizontal web sheet sits at the top face of a half slab
+            // (8px above the block bottom). It shares the exact same 3D rotation
+            // as the two crossed vertical sheets.
+            float halfSlabTop = y + 0.5f;
+            AddDoubleSidedQuad(
+                RotatePoint(x, halfSlabTop, z),
+                RotatePoint(x + 1, halfSlabTop, z),
+                RotatePoint(x + 1, halfSlabTop, z + 1),
+                RotatePoint(x, halfSlabTop, z + 1));
+        }
     }
 
     // Fire combines four vertical perimeter planes with the familiar crossed
