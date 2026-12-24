@@ -75,9 +75,8 @@ public partial class Player : CharacterBody3D
             slideDirection = slideDirection.Slerp(steerDirection, 0.12f).Normalized();
         }
 
-        float webSpeedMultiplier = _touchingWeb ? 0.5f : 1f;
-        velocity.X = slideDirection.X * _pilotSlideSpeed * webSpeedMultiplier;
-        velocity.Z = slideDirection.Z * _pilotSlideSpeed * webSpeedMultiplier;
+        velocity.X = slideDirection.X * _pilotSlideSpeed;
+        velocity.Z = slideDirection.Z * _pilotSlideSpeed;
 
         if (_pilotSlideTime >= PilotSlideDuration ||
             _pilotSlideSpeed <= PilotSlideMinimumSpeed + 0.05f)
@@ -124,8 +123,6 @@ public partial class Player : CharacterBody3D
 
         float currentHorizontalSpeed = new Vector2(velocity.X, velocity.Z).Length();
         float runSpeed = Mathf.Max(currentHorizontalSpeed, PilotWallRunSpeed);
-        if (_touchingWeb)
-            runSpeed *= 0.5f;
         velocity.X = tangent.X * runSpeed;
         velocity.Z = tangent.Z * runSpeed;
 
