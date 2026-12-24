@@ -2388,8 +2388,8 @@ private void AddFenceFaces(
         float dirZ = dz / length;
         // Meet the 2px post edges exactly; the old extra half-pixel
         // offset left a visible seam between the rails and each post.
-        float startDistance = 2f / 16f;
-        float endDistance = 0.5f * length - 2f / 16f;
+        float startDistance = 0f; // Extend 2px into this post without moving the rail center.
+        float endDistance = 0.5f * length; // Extend 2px into the connected post.
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
@@ -2443,8 +2443,8 @@ private void AddFenceCollisionFaces(
         float dirZ = dz / length;
         // Meet the 2px post edges exactly; the old extra half-pixel
         // offset left a visible seam between the rails and each post.
-        float startDistance = 2f / 16f;
-        float endDistance = 0.5f * length - 2f / 16f;
+        float startDistance = 0f; // Extend 2px into this post without moving the rail center.
+        float endDistance = 0.5f * length; // Extend 2px into the connected post.
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
@@ -3099,6 +3099,16 @@ private void AddQuadCropped(
             RotatePoint(x, topY, z + 1),
             RotatePoint(x, y, z + 1),
             RotatePoint(x + 1, y, z));
+
+        // A third horizontal web sheet sits at the top face of a half slab
+        // (8px above the block bottom). It shares the exact same 3D rotation
+        // as the two crossed vertical sheets.
+        float halfSlabTop = y + 0.5f;
+        AddDoubleSidedQuad(
+            RotatePoint(x, halfSlabTop, z),
+            RotatePoint(x + 1, halfSlabTop, z),
+            RotatePoint(x + 1, halfSlabTop, z + 1),
+            RotatePoint(x, halfSlabTop, z + 1));
     }
 
     // Fire combines four vertical perimeter planes with the familiar crossed
