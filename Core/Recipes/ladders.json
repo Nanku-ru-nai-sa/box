@@ -3,8 +3,11 @@
   "result": "ladder",
   "count": 4,
   "shaped": true,
-  "pattern": ["SS", "SS"],
+  "pattern": [
+    "SS",
+    "SS"
+  ],
   "key": {
-    "S": "wood_stick"
+    "S": "stick"
   }
 }
