@@ -144,7 +144,10 @@ public partial class RecipeManager : Node
             "ladders",
             "oak_ladder",
             "birch_ladder",
-            "pine_ladder"
+            "pine_ladder",
+            "oak_fence",
+            "birch_fence",
+            "pine_fence"
         };
 
         bool changed = false;
