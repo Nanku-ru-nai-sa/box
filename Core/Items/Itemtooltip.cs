@@ -106,12 +106,12 @@ public partial class ItemTooltip : Control
     // InventorySlot) - pass null (or omit) when there isn't a specific
     // instance yet (like a fresh Tool Bench craft preview), which shows
     // max/max.
-    public void ShowFor(ItemResource item, Control anchor, int? currentDurability = null, bool specialOverride = false, string specialInfo = null)
+    public void ShowFor(ItemResource item, Control anchor, int? currentDurability = null, bool specialOverride = false, string specialInfo = null, string customName = null)
     {
         if (item == null) { HideTooltip(); return; }
         _anchor = anchor;
 
-        _titleLabel.Text = item.DisplayName;
+        _titleLabel.Text = string.IsNullOrWhiteSpace(customName) ? item.DisplayName : customName;
         bool isSpecial = specialOverride || IsSpecialItem(item);
         _titleLabel.FontColor = isSpecial ? SpecialTitleColor : GetItemTitleColor(item);
         Color itemTextColor = _titleLabel.FontColor;

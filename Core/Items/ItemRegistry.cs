@@ -68,6 +68,15 @@ public partial class ItemRegistry : Node
             GD.PrintErr("ItemRegistry: BlockRegistry.Instance was still null on deferred init - block items were not registered.");
         }
 
+        // Death crosses carry a unique saved custom name, so they must
+        // occupy their own inventory slot rather than stacking together.
+        if (_items.TryGetValue("death_cross", out ItemResource deathCrossItem))
+        {
+            deathCrossItem.IsStackable = false;
+            deathCrossItem.MaxStackSize = 1;
+            deathCrossItem.Description = "A marker recording a character's name, cause of death, and coordinates.";
+        }
+
         // The door has a dedicated inventory artwork separate from its
         // world-block texture. Keep the world mesh texture untouched and
         // use this artwork for the placeable door item icon.

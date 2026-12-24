@@ -849,28 +849,94 @@ Register(root);
         Register(bomb);
 
 
-        // Ladders are a one-pixel-thick upright model. Their physical
-        // surface is still solid so the player can detect and mount it.
-        Texture2D ladderTexture = ResourceLoader.Load<Texture2D>(
-            "res://Assets/Textures/Blocks/ladder.png");
-        var ladder = new BlockResource();
-        ladder.BlockId = "ladder";
-        ladder.DisplayName = "Ladder";
-        // A ladder is a climbable, non-blocking surface. Its invisible
-        // target volume is used for selection; it must not stop the player.
-        ladder.IsSolid = false;
-        ladder.IsTransparent = true;
-        ladder.CanChisel = false;
-        ladder.CanRotate = true;
-        ladder.Hardness = 0.6f;
-        ladder.IsCustomShape = true;
-        ladder.CustomShapeSize = new Vector3(1f, 1f, 1f / 16f);
-        ladder.CustomModelPath = "res://Assets/Models/Custom/ladder.json";
-        ladder.TextureTop = ladderTexture;
-        ladder.TextureSide = ladderTexture;
-        ladder.TextureBottom = ladderTexture;
-        ladder.Drops = new[] { "ladder" };
-        Register(ladder);
+        // Species-specific ladders share the pixel-cut ladder geometry but
+        // use their own 16px textures and matching item/block IDs.
+        void RegisterWoodLadder(string id, string displayName, string textureName)
+        {
+            Texture2D texture = ResourceLoader.Load<Texture2D>(
+                $"res://Assets/Textures/Blocks/{textureName}.png");
+            var ladder = new BlockResource();
+            ladder.BlockId = id;
+            ladder.DisplayName = displayName;
+            ladder.IsSolid = false;
+            ladder.IsTransparent = true;
+            ladder.CanChisel = false;
+            ladder.CanRotate = true;
+            ladder.Hardness = 0.6f;
+            ladder.IsCustomShape = true;
+            ladder.CustomShapeSize = new Vector3(1f, 1f, 1f / 16f);
+            ladder.CustomModelPath = "res://Assets/Models/Custom/ladder.json";
+            ladder.TextureTop = texture;
+            ladder.TextureSide = texture;
+            ladder.TextureBottom = texture;
+            ladder.Drops = new[] { id };
+            Register(ladder);
+        }
+
+        RegisterWoodLadder("oak_ladder", "Oak Ladder", "oak_ladder");
+        RegisterWoodLadder("birch_ladder", "Birch Ladder", "birch_ladder");
+        RegisterWoodLadder("pine_ladder", "Pine Ladder", "pine_ladder");
+        
+        // Wood fences reuse each species' plank texture and connect to any
+        // neighboring wood fence, including diagonal neighbors.
+        void RegisterWoodFence(string id, string displayName, Texture2D plankTexture)
+        {
+            var fence = new BlockResource();
+            fence.BlockId = id;
+            fence.DisplayName = displayName;
+            fence.IsSolid = true;
+            fence.IsTransparent = false;
+            fence.CanChisel = false;
+            // Fences are solid for collision but not full cubes for face culling.
+            fence.IsCustomShape = true;
+            fence.IsFence = true;
+            fence.IsFlammable = true;
+            fence.Hardness = 1.0f;
+            fence.TextureTop = plankTexture;
+            fence.TextureSide = plankTexture;
+            fence.TextureBottom = plankTexture;
+            fence.Drops = new[] { id };
+            Register(fence);
+        }
+
+        RegisterWoodFence("oak_fence", "Oak Fence", oakPlanksTex);
+        RegisterWoodFence("birch_fence", "Birch Fence", birchPlanksTex);
+        RegisterWoodFence("pine_fence", "Pine Fence", pinePlanksTex);
+
+        // Cave webs use crossed, cutout planes so the source 16x16 PNG is
+        // never stretched across a cube face.
+        Texture2D webTexture = ResourceLoader.Load<Texture2D>(
+            "res://Assets/Textures/Blocks/web.png");
+        var web = new BlockResource();
+        web.BlockId = "web";
+        web.DisplayName = "Web";
+        web.IsSolid = false;
+        web.IsTransparent = true;
+        web.IsCross = true;
+        web.CanChisel = false;
+        web.Hardness = 0.3f;
+        web.TextureTop = webTexture;
+        web.TextureSide = webTexture;
+        web.TextureBottom = webTexture;
+        web.Drops = new[] { "web" };
+        Register(web);
+
+        // Death marker: 2px-wide post with 4px above the crossbar and
+        // 8px below it; the 10px crossbar extends 4px to either side.
+        var deathCross = new BlockResource();
+        deathCross.BlockId = "death_cross";
+        deathCross.DisplayName = "Cross";
+        deathCross.IsSolid = true;
+        deathCross.CanChisel = false;
+        deathCross.Hardness = 1.5f;
+        deathCross.IsCustomShape = true;
+        deathCross.CustomShapeSize = new Vector3(10f / 16f, 14f / 16f, 2f / 16f);
+        deathCross.CustomModelPath = "res://Assets/Models/Custom/death_cross.json";
+        deathCross.TextureTop = stoneTex;
+        deathCross.TextureSide = stoneTex;
+        deathCross.TextureBottom = stoneTex;
+        deathCross.Drops = new[] { "death_cross" };
+        Register(deathCross);
 
         // Perk machines use their existing 14x32x14 Blockbench models and
         // matching artwork from Assets/Textures/Items/vending. Registering

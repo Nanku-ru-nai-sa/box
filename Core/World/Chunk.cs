@@ -526,8 +526,10 @@ public partial class Chunk : Node3D
         _isDirty = true;
     }
 
-    public void RequestRebuild()
+    public void RequestRebuild(bool rebuildCollision = false)
     {
+        if (rebuildCollision)
+            _collisionDirty = true;
         _isDirty = true;
         _chunkManager?.QueueChunkMeshRebuild(this);
     }
@@ -1222,7 +1224,9 @@ void fragment() {
                             resource,
                             x,
                             y,
-                            z
+                            z,
+                            block.BlockId == "web" ? GetStableWebRotation(x, y, z) : Vector3.Zero,
+                            block.BlockId == "web"
                         );
 
                         // Invisible full-block target.
@@ -1274,6 +1278,16 @@ void fragment() {
                             hasPlantTargets = true;
                         }
                     }
+                    else if (resource.IsFence)
+                    {
+                        Texture2D fenceTexture = resource.TextureSide ?? resource.TextureTop;
+                        AddFenceFaces(surfaces, fenceTexture, x, y, z);
+                        if (rebuildCollision && barricadeCollisionSurface != null)
+                        {
+                            AddFenceCollisionFaces(barricadeCollisionSurface, fenceTexture, x, y, z);
+                            hasBarricadeCollisionGeometry = true;
+                        }
+                    }
                     else if (resource.IsCustomShape)
                     {
                         // Barricades are pixel-extruded boards. Alpha-scissor
@@ -1307,7 +1321,7 @@ void fragment() {
                                 hasPlantTargets = true;
                             }
                         }
-                        else if (block.BlockId == "ladder")
+                        else if (block.BlockId.EndsWith("_ladder", StringComparison.Ordinal))
                         {
                             if (!AddLadderPixelPrisms(
                                     surfaces, rebuildCollision ? barricadeCollisionSurface : null,
@@ -2329,6 +2343,198 @@ private bool AddLadderPixelPrisms(
     return true;
 }
 
+private bool IsFenceAtWorld(int worldX, int worldY, int worldZ)
+{
+    ChunkManager world = ChunkManager.Instance;
+    if (world == null)
+        return false;
+    BlockState neighbor = world.GetBlockAtWorld(new Vector3I(worldX, worldY, worldZ));
+    return BlockRegistry.Instance?.GetBlock(neighbor.BlockId)?.IsFence == true;
+}
+
+private void AddFenceFaces(
+    Dictionary<Texture2D, SurfaceTool> surfaces,
+    Texture2D texture,
+    int x, int y, int z)
+{
+    if (texture == null)
+        return;
+
+    SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
+    float cx = x + 0.5f;
+    float cz = z + 0.5f;
+    const float postHalf = 2f / 16f;
+    AddFenceCuboid(surface, texture,
+        cx - postHalf, y, cz - postHalf,
+        cx + postHalf, y + 1f, cz + postHalf);
+
+    int wx = ChunkPosition.X * SIZE + x;
+    int wy = ChunkPosition.Y * HEIGHT + y;
+    int wz = ChunkPosition.Z * SIZE + z;
+    int[,] directions =
+    {
+        { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
+        { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 }
+    };
+
+    for (int i = 0; i < directions.GetLength(0); i++)
+    {
+        int dx = directions[i, 0];
+        int dz = directions[i, 1];
+        if (!IsFenceAtWorld(wx + dx, wy, wz + dz))
+            continue;
+
+        float length = Mathf.Sqrt(dx * dx + dz * dz);
+        float dirX = dx / length;
+        float dirZ = dz / length;
+        // Keep the rail start tucked in by 1px, but stop its far end
+        // at the block boundary so it cannot protrude into a cross texture.
+        float startDistance = -1f / 16f;
+        float endDistance = 0.5f * length;
+        float startX = cx + dirX * startDistance;
+        float startZ = cz + dirZ * startDistance;
+        float endX = cx + dirX * endDistance;
+        float endZ = cz + dirZ * endDistance;
+
+        // Both visible rails sit higher on the post, with the upper rail
+        // finishing just below the one-block visible post top.
+        AddFenceOrientedRail(surface, texture, startX, startZ, endX, endZ,
+            y + 6f / 16f, y + 8f / 16f, 2f / 16f);
+        AddFenceOrientedRail(surface, texture, startX, startZ, endX, endZ,
+            y + 13f / 16f, y + 15f / 16f, 2f / 16f);
+    }
+}
+
+private void AddFenceCollisionFaces(
+    SurfaceTool collision,
+    Texture2D texture,
+    int x, int y, int z)
+{
+    if (texture == null)
+        return;
+
+    float cx = x + 0.5f;
+    float cz = z + 0.5f;
+    const float postHalf = 2f / 16f;
+
+    // The visible post stops at one block; its invisible collision post
+    // reaches 1.5 blocks, matching the intended fence obstruction height.
+    AddFenceCuboid(collision, texture,
+        cx - postHalf, y, cz - postHalf,
+        cx + postHalf, y + 1.5f, cz + postHalf);
+
+    int wx = ChunkPosition.X * SIZE + x;
+    int wy = ChunkPosition.Y * HEIGHT + y;
+    int wz = ChunkPosition.Z * SIZE + z;
+    int[,] directions =
+    {
+        { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
+        { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 }
+    };
+
+    for (int i = 0; i < directions.GetLength(0); i++)
+    {
+        int dx = directions[i, 0];
+        int dz = directions[i, 1];
+        if (!IsFenceAtWorld(wx + dx, wy, wz + dz))
+            continue;
+
+        float length = Mathf.Sqrt(dx * dx + dz * dz);
+        float dirX = dx / length;
+        float dirZ = dz / length;
+        // Match the visible rail: 1px inset at the start, no far-end overhang.
+        float startDistance = -1f / 16f;
+        float endDistance = 0.5f * length;
+        float startX = cx + dirX * startDistance;
+        float startZ = cz + dirZ * startDistance;
+        float endX = cx + dirX * endDistance;
+        float endZ = cz + dirZ * endDistance;
+
+        AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
+            y + 6f / 16f, y + 8f / 16f, 2f / 16f);
+        AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
+            y + 13f / 16f, y + 15f / 16f, 2f / 16f);
+        // Invisible upper rail reaches the 1.5-block collision height.
+        AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
+            y + 24f / 16f, y + 26f / 16f, 2f / 16f);
+    }
+}
+
+private void AddFenceCuboid(
+    SurfaceTool surface,
+    Texture2D texture,
+    float x0, float y0, float z0,
+    float x1, float y1, float z1)
+{
+    float width = x1 - x0;
+    float height = y1 - y0;
+    float depth = z1 - z0;
+    foreach (FaceDirection face in Enum.GetValues<FaceDirection>())
+    {
+        Vector3[] vertices = GetCustomShapeFaceVertices(
+            x0, y0, z0, width, height, depth, face);
+        Vector4 uv = face switch
+        {
+            FaceDirection.Top or FaceDirection.Bottom =>
+                new Vector4(0f, 0f, width * 16f, depth * 16f),
+            FaceDirection.East or FaceDirection.West =>
+                new Vector4(0f, 0f, depth * 16f, height * 16f),
+            _ => new Vector4(0f, 0f, width * 16f, height * 16f)
+        };
+        AddFenceDoubleSidedQuad(surface, vertices, uv);
+    }
+}
+
+private void AddFenceDoubleSidedQuad(SurfaceTool surface, Vector3[] vertices, Vector4 uv)
+{
+    AddCustomModelQuad(surface, vertices, uv, 0);
+    AddCustomModelQuad(surface,
+        new[] { vertices[3], vertices[2], vertices[1], vertices[0] },
+        uv, 0);
+}
+
+private void AddFenceOrientedRail(
+    SurfaceTool surface,
+    Texture2D texture,
+    float startX, float startZ,
+    float endX, float endZ,
+    float bottomY, float topY,
+    float width)
+{
+    float dx = endX - startX;
+    float dz = endZ - startZ;
+    float length = Mathf.Sqrt(dx * dx + dz * dz);
+    if (length < 0.001f)
+        return;
+
+    float perpendicularX = -dz / length * width * 0.5f;
+    float perpendicularZ = dx / length * width * 0.5f;
+    Vector3 aTop = new(startX + perpendicularX, topY, startZ + perpendicularZ);
+    Vector3 bTop = new(endX + perpendicularX, topY, endZ + perpendicularZ);
+    Vector3 cTop = new(endX - perpendicularX, topY, endZ - perpendicularZ);
+    Vector3 dTop = new(startX - perpendicularX, topY, startZ - perpendicularZ);
+    Vector3 aBottom = new(aTop.X, bottomY, aTop.Z);
+    Vector3 bBottom = new(bTop.X, bottomY, bTop.Z);
+    Vector3 cBottom = new(cTop.X, bottomY, cTop.Z);
+    Vector3 dBottom = new(dTop.X, bottomY, dTop.Z);
+
+    float lengthPixels = length * 16f;
+    float widthPixels = width * 16f;
+    float heightPixels = (topY - bottomY) * 16f;
+    AddFenceDoubleSidedQuad(surface, new[] { aTop, bTop, cTop, dTop },
+        new Vector4(0f, 0f, lengthPixels, widthPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { dBottom, cBottom, bBottom, aBottom },
+        new Vector4(0f, 0f, lengthPixels, widthPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { aTop, dTop, dBottom, aBottom },
+        new Vector4(0f, 0f, widthPixels, heightPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { bTop, cTop, cBottom, bBottom },
+        new Vector4(0f, 0f, widthPixels, heightPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { aTop, bTop, bBottom, aBottom },
+        new Vector4(0f, 0f, lengthPixels, heightPixels));
+    AddFenceDoubleSidedQuad(surface, new[] { dTop, cTop, cBottom, dBottom },
+        new Vector4(0f, 0f, lengthPixels, heightPixels));
+}
+
 private void AddCustomShapeFaces(
     Dictionary<Texture2D, SurfaceTool> surfaces,
     BlockState block,
@@ -2800,10 +3006,114 @@ private void AddQuadCropped(
         BlockResource resource,
         int x,
         int y,
-        int z)
+        int z,
+        Vector3 rotationEuler = default,
+        bool addHalfSlabPlane = false)
     {
         Texture2D tex = resource.TextureSide ?? resource.TextureTop;
-        AddCrossTextureFaces(surfaces, tex, x, y, z, resource.CrossHeight);
+        AddCrossTextureFaces(surfaces, tex, x, y, z, resource.CrossHeight, rotationEuler, addHalfSlabPlane);
+    }
+
+    // Each web gets a stable 3D orientation from its world position.
+    // The three independent Euler angles let the crossed web planes tilt
+    // forward/back, side-to-side, and turn around the vertical axis.
+    private Vector3 GetStableWebRotation(int x, int y, int z)
+    {
+        int worldX = ChunkPosition.X * SIZE + x;
+        int worldY = ChunkPosition.Y * HEIGHT + y;
+        int worldZ = ChunkPosition.Z * SIZE + z;
+        uint hash = 2166136261u;
+        unchecked
+        {
+            hash = (hash ^ (uint)worldX) * 16777619u;
+            hash = (hash ^ (uint)worldY) * 16777619u;
+            hash = (hash ^ (uint)worldZ) * 16777619u;
+            hash = (hash ^ 0x574542u) * 16777619u;
+        }
+
+        uint xHash = hash * 2246822519u + 3266489917u;
+        uint yHash = hash * 3266489917u + 668265263u;
+        uint zHash = hash * 668265263u + 2246822519u;
+        const float fullTurn = Mathf.Pi * 2f;
+        return new Vector3(
+            (xHash / (float)uint.MaxValue) * fullTurn,
+            (yHash / (float)uint.MaxValue) * fullTurn,
+            (zHash / (float)uint.MaxValue) * fullTurn);
+    }
+
+    private void AddCrossTextureFaces(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        Texture2D tex,
+        int x,
+        int y,
+        int z,
+        float plantHeight,
+        Vector3 rotationEuler = default,
+        bool addHalfSlabPlane = false)
+    {
+        if (tex == null)
+            return;
+
+        if (!surfaces.TryGetValue(tex, out SurfaceTool st))
+        {
+            st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+            surfaces[tex] = st;
+        }
+
+        float topY = y + Mathf.Max(1f, plantHeight);
+        float centerX = x + 0.5f;
+        float centerZ = z + 0.5f;
+        Basis rotation = Basis.FromEuler(rotationEuler);
+
+        Vector3 RotatePoint(float px, float py, float pz)
+        {
+            Vector3 center = new(centerX, y + 0.5f, centerZ);
+            Vector3 point = new(px, py, pz);
+            return center + rotation * (point - center);
+        }
+
+        void AddDoubleSidedQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            st.SetUV(new Vector2(0, 0)); st.AddVertex(a);
+            st.SetUV(new Vector2(1, 0)); st.AddVertex(b);
+            st.SetUV(new Vector2(1, 1)); st.AddVertex(c);
+            st.SetUV(new Vector2(0, 0)); st.AddVertex(a);
+            st.SetUV(new Vector2(1, 1)); st.AddVertex(c);
+            st.SetUV(new Vector2(0, 1)); st.AddVertex(d);
+
+            st.SetUV(new Vector2(0, 0)); st.AddVertex(b);
+            st.SetUV(new Vector2(1, 0)); st.AddVertex(a);
+            st.SetUV(new Vector2(1, 1)); st.AddVertex(d);
+            st.SetUV(new Vector2(0, 0)); st.AddVertex(b);
+            st.SetUV(new Vector2(1, 1)); st.AddVertex(d);
+            st.SetUV(new Vector2(0, 1)); st.AddVertex(c);
+        }
+
+        AddDoubleSidedQuad(
+            RotatePoint(x, topY, z),
+            RotatePoint(x + 1, topY, z + 1),
+            RotatePoint(x + 1, y, z + 1),
+            RotatePoint(x, y, z));
+
+        AddDoubleSidedQuad(
+            RotatePoint(x + 1, topY, z),
+            RotatePoint(x, topY, z + 1),
+            RotatePoint(x, y, z + 1),
+            RotatePoint(x + 1, y, z));
+
+        if (addHalfSlabPlane)
+        {
+            // A third horizontal web sheet sits at the top face of a half slab
+            // (8px above the block bottom). It shares the exact same 3D rotation
+            // as the two crossed vertical sheets.
+            float halfSlabTop = y + 0.5f;
+            AddDoubleSidedQuad(
+                RotatePoint(x, halfSlabTop, z),
+                RotatePoint(x + 1, halfSlabTop, z),
+                RotatePoint(x + 1, halfSlabTop, z + 1),
+                RotatePoint(x, halfSlabTop, z + 1));
+        }
     }
 
     // Fire combines four vertical perimeter planes with the familiar crossed

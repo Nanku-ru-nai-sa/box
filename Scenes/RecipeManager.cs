@@ -141,7 +141,12 @@ public partial class RecipeManager : Node
             "sharp_stick_pine",
             "sharp_bamboo",
             "bone_club",
-            "ladders"
+            "oak_ladder",
+            "birch_ladder",
+            "pine_ladder",
+            "oak_fence",
+            "birch_fence",
+            "pine_fence"
         };
 
         bool changed = false;

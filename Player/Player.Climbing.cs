@@ -112,7 +112,7 @@ public partial class Player
                     Mathf.FloorToInt(insideBlock.X),
                     Mathf.FloorToInt(insideBlock.Y),
                     Mathf.FloorToInt(insideBlock.Z));
-                if (ChunkManager.Instance?.GetBlockAtWorld(hitBlock).BlockId == "ladder")
+                if (IsLadderBlockId(ChunkManager.Instance?.GetBlockAtWorld(hitBlock).BlockId))
                     continue;
 
                 wallNormal = normal.Normalized();
@@ -168,7 +168,7 @@ public partial class Player
         for (int z = minZ; z <= maxZ; z++)
         {
             BlockState candidate = chunks.GetBlockAtWorld(new Vector3I(x, y, z));
-            if (candidate.BlockId != "ladder") continue;
+            if (!IsLadderBlockId(candidate.BlockId)) continue;
 
             float verticalOverlap = Mathf.Min(headY, y + 1f) - Mathf.Max(feetY, y);
             if (verticalOverlap <= 0.015f) continue;
@@ -262,16 +262,17 @@ public partial class Player
 
         // No input means hold position on the ladder. Only Jump or pressing
         // forward into the supporting wall climbs upward.
-        float verticalSpeed = moveUp && !moveDown
+        float webSpeedMultiplier = _touchingWeb ? 0.5f : 1f;
+        float verticalSpeed = (moveUp && !moveDown
             ? LadderClimbSpeed
             : moveDown && !moveUp
                 ? -LadderClimbSpeed
-                : 0f;
+                : 0f) * webSpeedMultiplier;
 
         // Sideways movement follows the ladder wall without rotating the view.
         Vector3 lateral = moveDirection -
             currentNormal * moveDirection.Dot(currentNormal);
-        lateral *= 2.0f;
+        lateral *= 2.0f * webSpeedMultiplier;
 
         Velocity = new Vector3(lateral.X, verticalSpeed, lateral.Z);
         MoveAndSlide();
@@ -495,7 +496,7 @@ public partial class Player
             }
         }
 
-        Velocity = climbDirection * ClimbSpeed;
+        Velocity = climbDirection * ClimbSpeed * (_touchingWeb ? 0.5f : 1f);
         MoveAndSlide();
     }
 

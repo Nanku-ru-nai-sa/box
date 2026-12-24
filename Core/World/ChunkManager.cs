@@ -121,9 +121,9 @@ public partial class ChunkManager : Node3D
     // Vertical world limits remain unchanged: bedrock below and the existing
     // world-height cap above. A narrow seam blend keeps terrain noise periodic
     // without changing the established terrain shape across most of the map.
-    private const int WorldChunkCount = 64;
-    private const int WorldBlockSize = WorldChunkCount * Chunk.SIZE;
-    private const int WorldHalfBlockSize = WorldBlockSize / 2;
+    private static int WorldChunkCount = 64;
+    private static int WorldBlockSize => WorldChunkCount * Chunk.SIZE;
+    private static int WorldHalfBlockSize => WorldBlockSize / 2;
     private const float WorldSeamBlendWidth = 64f; // blend terrain noise over the final four chunks before each horizontal seam
 
     private FastNoiseLite _lowNoise = new FastNoiseLite();
@@ -250,7 +250,10 @@ public partial class ChunkManager : Node3D
             Seed = unchecked((int)activeWorld.Seed);
             WorldType = ParseWorldType(activeWorld.Type);
             WorldTheme = ParseWorldTheme(activeWorld.Theme);
-            GD.Print($"Loaded world '{activeWorld.DisplayName}' — seed {Seed}, type {WorldType}, theme {WorldTheme}");
+            WorldChunkCount = activeWorld.SizeChunks is 8 or 16 or 32 or 64 or 128 or 256
+                ? activeWorld.SizeChunks
+                : 64;
+            GD.Print($"Loaded world '{activeWorld.DisplayName}' — seed {Seed}, type {WorldType}, theme {WorldTheme}, size {WorldChunkCount} chunks");
         }
         else
         {
@@ -1793,7 +1796,7 @@ public Vector2? LoadPlayerLook()
             if (_chunks.TryGetValue(neighborPos, out Chunk neighbor) &&
                 neighbor != null && GodotObject.IsInstanceValid(neighbor))
             {
-                neighbor.RequestRebuild();
+                neighbor.RequestRebuild(rebuildCollision: true);
             }
         }
     }
@@ -1818,6 +1821,13 @@ public Vector2? LoadPlayerLook()
             RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 0, -1));
         if (localZ == Chunk.SIZE - 1)
             RequestChunkMeshRebuild(chunkPos + new Vector3I(0, 0, 1));
+
+        // Diagonal fence rails can reach across a chunk corner, so rebuild
+        // the diagonal neighbor too when an edited corner cell changes.
+        int diagonalX = localX == 0 ? -1 : localX == Chunk.SIZE - 1 ? 1 : 0;
+        int diagonalZ = localZ == 0 ? -1 : localZ == Chunk.SIZE - 1 ? 1 : 0;
+        if (diagonalX != 0 && diagonalZ != 0)
+            RequestChunkMeshRebuild(chunkPos + new Vector3I(diagonalX, 0, diagonalZ));
     }
 
     private void RequestChunkMeshRebuild(Vector3I chunkPos)
@@ -1828,7 +1838,7 @@ public Vector2? LoadPlayerLook()
         if (_chunks.TryGetValue(chunkPos, out Chunk neighbor) &&
             neighbor != null && GodotObject.IsInstanceValid(neighbor))
         {
-            neighbor.RequestRebuild();
+            neighbor.RequestRebuild(rebuildCollision: true);
         }
     }
 
@@ -1998,7 +2008,7 @@ public Vector2? LoadPlayerLook()
         }
     }
 
-    private enum Biome { Plains, Forest, Desert, Beach }
+    private enum Biome { Plains, Forest, Jungle, Desert, Beach }
     public enum BiomeVariant { VariantA, VariantB, VariantC }
 
     private Biome GetBaseBiome(int worldX, int worldZ)
@@ -2011,7 +2021,10 @@ public Vector2? LoadPlayerLook()
         // height/density fields, so biome tuning does not reshape terrain.
         float region = GetWrappedNoise2D(_biomeRegionNoise, worldX, worldZ);
         if (region < -0.18f) return Biome.Desert;
-        if (region > 0.05f) return Biome.Forest;
+        if (region > 0.05f)
+            return GetWrappedNoise2D(_biomeVariantNoise, worldX, worldZ) > 0.55f
+                ? Biome.Jungle
+                : Biome.Forest;
         return Biome.Plains;
     }
 
@@ -2243,7 +2256,7 @@ public Vector2? LoadPlayerLook()
         // plunge straight to nearly their max depth instead of grading in
         // gradually.
         float depth = depthShaped < 0f ? depthShaped * 0.55f : depthShaped;
-        const float heightCenterSwing = 46f; // how many blocks the height center can rise/dip from the LAND baseline (below) - pushed up from beta's real ~12-below/4-above blocks for a bigger, "amplified" range
+        float heightCenterSwing = GetBaseBiome(worldX, worldZ) == Biome.Jungle ? 92f : 46f; // how many blocks the height center can rise/dip from the LAND baseline (below) - pushed up from beta's real ~12-below/4-above blocks for a bigger, "amplified" range
 
         // Land bias: a positive baseline shift so typical/flat noise
         // generates dry land instead of landing exactly at WaterLevel.
@@ -2924,6 +2937,19 @@ public Vector3 GetWorldSpawnPosition()
                     if (block.BlockId == "sand" && TouchesWaterAtGen(worldX, worldY, worldZ, waterFloor))
                         block = new BlockState { BlockId = "wet_sand1", BitMask = 0xFF };
 
+                    // Sparse cave webs prefer the underside of solid cave
+                    // ceilings. Their deterministic noise roll keeps the
+                    // result stable across chunk reloads and world wrapping.
+                    if (block.IsAir() &&
+                        WorldType != WorldGenType.Flat &&
+                        WorldType != WorldGenType.OneBlock &&
+                        worldY >= CaveMinY && worldY <= CaveMaxY &&
+                        GetDensity(worldX, worldY + 1, worldZ) > 0f &&
+                        GetWrappedNoise3D(_caveRadiusNoise, worldX * 0.73f, worldY * 0.73f, worldZ * 0.73f) > 0.78f)
+                    {
+                        block = new BlockState { BlockId = "web", BitMask = 0xFF };
+                    }
+
                     chunk.SetBlockInternal(x, y, z, block);
                     yield return true;
                 }
@@ -3489,7 +3515,7 @@ public Vector3 GetWorldSpawnPosition()
                 int worldX = chunkPos.X * Chunk.SIZE + x;
                 int worldZ = chunkPos.Z * Chunk.SIZE + z;
                 Biome biome = GetBaseBiome(worldX, worldZ);
-                float treeChance = biome == Biome.Forest ? 0.04f : 0.02f;
+                float treeChance = biome == Biome.Jungle ? 0.08f : biome == Biome.Forest ? 0.04f : 0.02f;
                 if (_treeRng.Randf() > treeChance) continue;
 
                 int surfaceY = GetSurfaceHeight(worldX, worldZ);
@@ -3505,6 +3531,16 @@ public Vector3 GetWorldSpawnPosition()
 
                 BlockState surface = chunk.GetBlock(x, localSurfaceY, z);
                 if (surface.BlockId != "grass_block") continue;
+
+                // Jungle floors occasionally carry a loose oak-leaf pile,
+                // similar to the small ground plants generated elsewhere.
+                if (biome == Biome.Jungle && _treeRng.Randf() < 0.35f &&
+                    chunk.GetBlock(x, localSurfaceY + 1, z).IsAir())
+                {
+                    chunk.SetBlockInternal(x, localSurfaceY + 1, z,
+                        new BlockState { BlockId = "oak_leaves", BitMask = 0xFF });
+                    continue;
+                }
 
                 // Species are selected deterministically from the chunk seed.
                 // Cold regions favor Pine; forests contain a varied mix of

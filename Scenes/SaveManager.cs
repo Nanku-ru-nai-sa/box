@@ -395,7 +395,8 @@ public partial class SaveManager : Node
         string startBonus,
         string type,
         string season,
-        bool seasonLocked)
+        bool seasonLocked,
+        int sizeChunks = 64)
     {
         string id =
             SanitizeId(displayName) +
@@ -411,6 +412,7 @@ public partial class SaveManager : Node
                 Theme = theme,
                 StartBonus = startBonus,
                 Type = type,
+                SizeChunks = sizeChunks is 8 or 16 or 32 or 64 or 128 or 256 ? sizeChunks : 64,
 
                 Season =
                     string.IsNullOrEmpty(season)

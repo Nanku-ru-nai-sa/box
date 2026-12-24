@@ -45,6 +45,10 @@ public class WorldMeta
     public string StartBonus { get; set; } = "None";
     public string Type { get; set; } = "Normal";
 
+    // Horizontal wrapping world circumference, measured in chunks.
+    // Older worlds without this field retain the original 64-chunk size.
+    public int SizeChunks { get; set; } = 64;
+
     // ============================================================
     // SEASON
     // ============================================================

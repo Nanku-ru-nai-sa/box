@@ -30,6 +30,7 @@ public partial class MainMenu : Control
 
     // World creation options
     private static readonly string[] ThemeOptions      = { "Normal", "Only Forest", "Only Desert" };
+    private static readonly string[] WorldSizeOptions  = { "8 -", "16 - Cozy", "32 - Small", "64 - Default", "128 - Large", "256 -" };
     private static readonly string[] StartBonusOptions = { "None" };
     private static readonly string[] TypeOptions       = { "Normal", "Flat", "Sky Islands", "One Block", "Chunk Test 9x9" };
     private static readonly string[] SeasonOptions     = { "Spring", "Summer", "Autumn", "Winter" };
@@ -72,6 +73,7 @@ public partial class MainMenu : Control
     private LineEdit _worldSeedEdit;
 
     private CycleSelector _themeSelector      = new CycleSelector();
+    private CycleSelector _worldSizeSelector  = new CycleSelector();
     private CycleSelector _startBonusSelector = new CycleSelector();
     private CycleSelector _typeSelector       = new CycleSelector();
     private CycleSelector _seasonSelector     = new CycleSelector();
@@ -1219,7 +1221,7 @@ public partial class MainMenu : Control
 
         grid.AddChild(
             _themeSelector.Build(
-                "Theme",
+                "Biome Theme",
                 ThemeOptions
             )
         );
@@ -1228,6 +1230,13 @@ public partial class MainMenu : Control
             _startBonusSelector.Build(
                 "Start Bonus",
                 StartBonusOptions
+            )
+        );
+
+        grid.AddChild(
+            _worldSizeSelector.Build(
+                "Size",
+                WorldSizeOptions
             )
         );
 
@@ -1287,6 +1296,7 @@ public partial class MainMenu : Control
         SetBitmapFontInputText(_worldSeedEdit, "");
 
         _themeSelector.Reset();
+        _worldSizeSelector.SetOptions(WorldSizeOptions, "64 - Default");
         _startBonusSelector.Reset();
         _typeSelector.Reset();
         _seasonSelector.Reset();
@@ -1320,7 +1330,16 @@ public partial class MainMenu : Control
             _startBonusSelector.CurrentValue,
             _typeSelector.CurrentValue,
             _seasonSelector.CurrentValue,
-            _seasonSelector.IsLocked
+            _seasonSelector.IsLocked,
+            _worldSizeSelector.CurrentValue switch
+            {
+                "8 -" => 8,
+                "16 - Cozy" => 16,
+                "32 - Small" => 32,
+                "128 - Large" => 128,
+                "256 -" => 256,
+                _ => 64
+            }
         );
 
         SaveManager.Instance.SetActiveWorld(

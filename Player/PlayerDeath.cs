@@ -53,6 +53,7 @@ ApplyDeathPipPenalty();
 
 // Remember exactly where the player died.
 _deathPosition = GlobalPosition;
+SpawnDeathCross();
 
 // Stop movement immediately.
 Velocity = Vector3.Zero;
@@ -69,6 +70,55 @@ GD.Print(
     $"Player died at {_deathPosition}"
 );
 
+}
+
+
+// -------------------------------------------------------------------------
+// DEATH CROSS
+// -------------------------------------------------------------------------
+
+private void SpawnDeathCross()
+{
+    ChunkManager chunks = ChunkManager.Instance;
+    if (chunks == null || BlockRegistry.Instance?.BlockExists("death_cross") != true)
+        return;
+
+    CharacterMeta character = SaveManager.Instance?.LoadCharacterMeta(
+        SaveManager.Instance.ActiveCharacterId);
+    string characterName = string.IsNullOrWhiteSpace(character?.DisplayName)
+        ? "Unknown"
+        : character.DisplayName;
+    string cause = string.IsNullOrWhiteSpace(_lastDamageCause)
+        ? "Unknown cause"
+        : _lastDamageCause;
+    string coordinates = $"X:{_deathPosition.X:F1} Y:{_deathPosition.Y:F1} Z:{_deathPosition.Z:F1}";
+
+    Vector3I position = new Vector3I(
+        Mathf.FloorToInt(_deathPosition.X),
+        Mathf.FloorToInt(_deathPosition.Y),
+        Mathf.FloorToInt(_deathPosition.Z));
+
+    // Avoid replacing the terrain or another placed block if the player died
+    // while embedded in a solid cell. The next cell above is the fallback.
+    if (!chunks.GetBlockAtWorld(position).IsAir())
+        position += Vector3I.Up;
+    if (!chunks.GetBlockAtWorld(position).IsAir())
+    {
+        GD.PrintErr("[DeathCross] No clear block cell at the death location.");
+        return;
+    }
+
+    chunks.SetBlockAtWorld(position, new BlockState
+    {
+        BlockId = "death_cross",
+        BitMask = 0xFF,
+        Features = new[]
+        {
+            "death:name:" + characterName,
+            "death:cause:" + cause,
+            "death:coordinates:" + coordinates
+        }
+    });
 }
 
 // -------------------------------------------------------------------------
