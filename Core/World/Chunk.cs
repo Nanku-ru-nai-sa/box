@@ -2440,8 +2440,8 @@ private void AddFenceCollisionFaces(
         float length = Mathf.Sqrt(dx * dx + dz * dz);
         float dirX = dx / length;
         float dirZ = dz / length;
-        // Meet the 2px post edges exactly; the old extra half-pixel
-        // offset left a visible seam between the rails and each post.
+        // Extend each rail 2px farther into both connected posts.
+        // Keep the rail centerline and vertical placement unchanged.
         float startDistance = 0f; // Extend 2px into this post without moving the rail center.
         float endDistance = 0.5f * length; // Extend 2px into the connected post.
         float startX = cx + dirX * startDistance;
