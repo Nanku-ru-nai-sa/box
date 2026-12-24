@@ -2385,7 +2385,7 @@ private void AddFenceFaces(
         float dirX = dx / length;
         float dirZ = dz / length;
         float startDistance = 2.5f / 16f;
-        float endDistance = 0.5f;
+        float endDistance = 0.5f * length;
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
@@ -2436,7 +2436,7 @@ private void AddFenceCollisionFaces(
         float dirX = dx / length;
         float dirZ = dz / length;
         float startDistance = 2.5f / 16f;
-        float endDistance = 0.5f;
+        float endDistance = 0.5f * length;
         float startX = cx + dirX * startDistance;
         float startZ = cz + dirZ * startDistance;
         float endX = cx + dirX * endDistance;
