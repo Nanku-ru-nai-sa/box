@@ -2749,6 +2749,7 @@ public bool IsMounted =>
     UpdateBarricadeInteraction(dt);
     UpdateClimbPrompt();
     UpdateBlockOutline();
+    UpdateDeathCrossHover();
 
     if (_isBreaking)
         SyncBreakOverlayPosition();
