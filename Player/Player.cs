@@ -23,6 +23,8 @@ public partial class Player : CharacterBody3D
     private float _poseSmoothing = 1f;
     private PlayerStats _stats;
     private float _fireDamageTimer = 0f;
+    private float _webContactCheckTimer = 0f;
+    private bool _touchingWeb = false;
     private float _burningTimer = 0f;
     private float _terrainDamageTimer = 0f;
     private string _lastDamageCause = "Unknown";
@@ -2759,6 +2761,13 @@ public bool IsMounted =>
     UpdateFireDamage(dt);
     UpdateTerrainStuck(dt);
 
+    _webContactCheckTimer -= dt;
+    if (_webContactCheckTimer <= 0f)
+    {
+        _touchingWeb = IsPlayerTouchingWeb();
+        _webContactCheckTimer = 0.1f;
+    }
+
     if (_chatOpen)
     return;
 
@@ -2962,6 +2971,12 @@ if (_isBreaking)
             ref velocity
         );
 
+        if (_touchingWeb)
+        {
+            velocity.X *= 0.5f;
+            velocity.Z *= 0.5f;
+        }
+
         Velocity = velocity;
 
         MoveAndSlide();
@@ -3086,6 +3101,8 @@ if (_isBreaking)
         : (_isCrouching
             ? CrouchSpeed
             : (_isSprinting ? SprintSpeed : WalkSpeed));
+    if (_touchingWeb)
+        moveSpeed *= 0.5f;
 
     // ---------------------------------------------------------
     // HORIZONTAL MOVEMENT
