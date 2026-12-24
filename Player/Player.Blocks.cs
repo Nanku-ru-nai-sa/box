@@ -16,8 +16,8 @@ public partial class Player : CharacterBody3D
 
     private static bool IsLadderBlockId(string blockId)
     {
-        return blockId == "ladder" ||
-               (!string.IsNullOrEmpty(blockId) && blockId.EndsWith("_ladder", StringComparison.Ordinal));
+        return !string.IsNullOrEmpty(blockId) &&
+               blockId.EndsWith("_ladder", StringComparison.Ordinal);
     }
     private CanvasLayer _deathCrossHoverLayer;
     private PanelContainer _deathCrossHoverPanel;
