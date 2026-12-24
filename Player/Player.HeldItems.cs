@@ -192,6 +192,15 @@ public partial class Player : CharacterBody3D
             usesAuthoredModel = mesh != null;
             _heldItemRoot.Position = new Vector3(0f, _heldItemAnchorY - 4f * PixelWorldSize, _heldItemFrontZ);
         }
+        else if (heldBlock?.IsFence == true)
+        {
+            texture = heldBlock.TextureSide ?? heldBlock.TextureTop;
+            mesh = BuildHeldFenceMesh();
+            objectHeight = 1f;
+            isCustomShapeHeld = true;
+            _heldItemRoot.Position = new Vector3(0f,
+                _heldItemAnchorY - 6f * PixelWorldSize, _heldItemFrontZ);
+        }
         else if (isBlock)
         {
             BlockResource block = heldBlock;
@@ -921,6 +930,36 @@ public partial class Player : CharacterBody3D
         st.SetNormal(normal); st.SetUV(uv0); st.AddVertex(p0);
         st.SetNormal(normal); st.SetUV(uv3); st.AddVertex(p3);
         st.SetNormal(normal); st.SetUV(uv2); st.AddVertex(p2);
+    }
+
+    private Mesh BuildHeldFenceMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        void Box(float x0, float y0, float z0, float x1, float y1, float z1)
+        {
+            float p = PixelWorldSize;
+            Vector3 a = new((x0 - 8f) * p, (y0 - 8f) * p, (z0 - 8f) * p);
+            Vector3 b = new((x1 - 8f) * p, (y1 - 8f) * p, (z1 - 8f) * p);
+            Vector3 c = (a + b) * 0.5f;
+            float w = b.X-a.X, h = b.Y-a.Y, d = b.Z-a.Z;
+            Vector4 uv(float u, float v) => new(0f, 0f, u/16f, v/16f);
+            AddHeldFaceUv(st, new(b.X,c.Y,c.Z), Vector3.Right, Vector3.Back, Vector3.Up, d,h,uv(z1-z0,y1-y0));
+            AddHeldFaceUv(st, new(a.X,c.Y,c.Z), Vector3.Left, Vector3.Forward, Vector3.Up, d,h,uv(z1-z0,y1-y0));
+            AddHeldFaceUv(st, new(c.X,b.Y,c.Z), Vector3.Up, Vector3.Right, Vector3.Back, w,d,uv(x1-x0,z1-z0));
+            AddHeldFaceUv(st, new(c.X,a.Y,c.Z), Vector3.Down, Vector3.Right, Vector3.Forward, w,d,uv(x1-x0,z1-z0));
+            AddHeldFaceUv(st, new(c.X,c.Y,b.Z), Vector3.Back, Vector3.Right, Vector3.Up, w,h,uv(x1-x0,y1-y0));
+            AddHeldFaceUv(st, new(c.X,c.Y,a.Z), Vector3.Forward, Vector3.Left, Vector3.Up, w,h,uv(x1-x0,y1-y0));
+        }
+        Box(6,0,6,10,16,10);
+        foreach (float y in new[] { 6f, 12f })
+        {
+            Box(0,y,7,6,y+3,9);
+            Box(10,y,7,16,y+3,9);
+            Box(7,y,0,9,y+3,6);
+            Box(7,y,10,9,y+3,16);
+        }
+        return st.Commit();
     }
 
     private Mesh BuildHeldBlockMesh(Vector3 size)
