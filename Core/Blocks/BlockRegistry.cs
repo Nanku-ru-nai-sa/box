@@ -903,6 +903,21 @@ Register(root);
         RegisterWoodFence("birch_fence", "Birch Fence", birchPlanksTex);
         RegisterWoodFence("pine_fence", "Pine Fence", pinePlanksTex);
 
+        var stoneFence = new BlockResource();
+        stoneFence.BlockId = "stone_fence";
+        stoneFence.DisplayName = "Stone Fence";
+        stoneFence.IsSolid = true;
+        stoneFence.IsTransparent = false;
+        stoneFence.CanChisel = false;
+        stoneFence.IsCustomShape = true;
+        stoneFence.IsFence = true;
+        stoneFence.Hardness = 1.5f;
+        stoneFence.TextureTop = stoneTex;
+        stoneFence.TextureSide = stoneTex;
+        stoneFence.TextureBottom = stoneTex;
+        stoneFence.Drops = new[] { "stone_fence" };
+        Register(stoneFence);
+
         // Cave webs use crossed, cutout planes so the source 16x16 PNG is
         // never stretched across a cube face.
         Texture2D webTexture = ResourceLoader.Load<Texture2D>(
