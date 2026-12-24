@@ -30,7 +30,7 @@ public partial class MainMenu : Control
 
     // World creation options
     private static readonly string[] ThemeOptions      = { "Normal", "Only Forest", "Only Desert" };
-    private static readonly string[] WorldSizeOptions  = { "8c -", "16c Cozy", "32c Small", "64c Default", "128c Large", "256c +" };
+    private static readonly string[] WorldSizeOptions  = { "8 -", "16 - Cozy", "32 - Small", "64 - Default", "128 - Large", "256 -" };
     private static readonly string[] StartBonusOptions = { "None" };
     private static readonly string[] TypeOptions       = { "Normal", "Flat", "Sky Islands", "One Block", "Chunk Test 9x9" };
     private static readonly string[] SeasonOptions     = { "Spring", "Summer", "Autumn", "Winter" };
@@ -1296,7 +1296,7 @@ public partial class MainMenu : Control
         SetBitmapFontInputText(_worldSeedEdit, "");
 
         _themeSelector.Reset();
-        _worldSizeSelector.SetOptions(WorldSizeOptions, "64c Default");
+        _worldSizeSelector.SetOptions(WorldSizeOptions, "64 - Default");
         _startBonusSelector.Reset();
         _typeSelector.Reset();
         _seasonSelector.Reset();
@@ -1333,11 +1333,11 @@ public partial class MainMenu : Control
             _seasonSelector.IsLocked,
             _worldSizeSelector.CurrentValue switch
             {
-                "8c -" => 8,
-                "16c Cozy" => 16,
-                "32c Small" => 32,
-                "128c Large" => 128,
-                "256c +" => 256,
+                "8 -" => 8,
+                "16 - Cozy" => 16,
+                "32 - Small" => 32,
+                "128 - Large" => 128,
+                "256 -" => 256,
                 _ => 64
             }
         );
