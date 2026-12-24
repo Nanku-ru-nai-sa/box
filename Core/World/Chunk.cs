@@ -1275,6 +1275,16 @@ void fragment() {
                             hasPlantTargets = true;
                         }
                     }
+                    else if (resource.IsFence)
+                    {
+                        Texture2D fenceTexture = resource.TextureSide ?? resource.TextureTop;
+                        AddFenceFaces(surfaces, fenceTexture, x, y, z);
+                        if (rebuildCollision && barricadeCollisionSurface != null)
+                        {
+                            AddFenceCollisionFaces(barricadeCollisionSurface, fenceTexture, x, y, z);
+                            hasBarricadeCollisionGeometry = true;
+                        }
+                    }
                     else if (resource.IsCustomShape)
                     {
                         // Barricades are pixel-extruded boards. Alpha-scissor
@@ -2328,6 +2338,182 @@ private bool AddLadderPixelPrisms(
     }
 
     return true;
+}
+
+private bool IsFenceAtWorld(int worldX, int worldY, int worldZ)
+{
+    ChunkManager world = ChunkManager.Instance;
+    if (world == null)
+        return false;
+    BlockState neighbor = world.GetBlockAtWorld(new Vector3I(worldX, worldY, worldZ));
+    return BlockRegistry.Instance?.GetBlock(neighbor.BlockId)?.IsFence == true;
+}
+
+private void AddFenceFaces(
+    Dictionary<Texture2D, SurfaceTool> surfaces,
+    Texture2D texture,
+    int x, int y, int z)
+{
+    if (texture == null)
+        return;
+
+    SurfaceTool surface = GetOrCreateSurface(surfaces, texture);
+    float cx = x + 0.5f;
+    float cz = z + 0.5f;
+    const float postHalf = 2f / 16f;
+    AddFenceCuboid(surface, texture,
+        cx - postHalf, y, cz - postHalf,
+        cx + postHalf, y + 1f, cz + postHalf);
+
+    int wx = ChunkPosition.X * SIZE + x;
+    int wy = ChunkPosition.Y * HEIGHT + y;
+    int wz = ChunkPosition.Z * SIZE + z;
+    int[,] directions =
+    {
+        { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
+        { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 }
+    };
+
+    for (int i = 0; i < directions.GetLength(0); i++)
+    {
+        int dx = directions[i, 0];
+        int dz = directions[i, 1];
+        if (!IsFenceAtWorld(wx + dx, wy, wz + dz))
+            continue;
+
+        float length = Mathf.Sqrt(dx * dx + dz * dz);
+        float dirX = dx / length;
+        float dirZ = dz / length;
+        float startDistance = 2.5f / 16f;
+        float endDistance = 0.5f;
+        float startX = cx + dirX * startDistance;
+        float startZ = cz + dirZ * startDistance;
+        float endX = cx + dirX * endDistance;
+        float endZ = cz + dirZ * endDistance;
+
+        AddFenceOrientedRail(surface, texture, startX, startZ, endX, endZ,
+            y + 5f / 16f, y + 7f / 16f, 2f / 16f);
+        AddFenceOrientedRail(surface, texture, startX, startZ, endX, endZ,
+            y + 10f / 16f, y + 12f / 16f, 2f / 16f);
+    }
+}
+
+private void AddFenceCollisionFaces(
+    SurfaceTool collision,
+    Texture2D texture,
+    int x, int y, int z)
+{
+    if (texture == null)
+        return;
+
+    float cx = x + 0.5f;
+    float cz = z + 0.5f;
+    const float postHalf = 2f / 16f;
+
+    // The visible post stops at one block; its invisible collision post
+    // reaches 1.5 blocks, matching the intended fence obstruction height.
+    AddFenceCuboid(collision, texture,
+        cx - postHalf, y, cz - postHalf,
+        cx + postHalf, y + 1.5f, cz + postHalf);
+
+    int wx = ChunkPosition.X * SIZE + x;
+    int wy = ChunkPosition.Y * HEIGHT + y;
+    int wz = ChunkPosition.Z * SIZE + z;
+    int[,] directions =
+    {
+        { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 },
+        { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 }
+    };
+
+    for (int i = 0; i < directions.GetLength(0); i++)
+    {
+        int dx = directions[i, 0];
+        int dz = directions[i, 1];
+        if (!IsFenceAtWorld(wx + dx, wy, wz + dz))
+            continue;
+
+        float length = Mathf.Sqrt(dx * dx + dz * dz);
+        float dirX = dx / length;
+        float dirZ = dz / length;
+        float startDistance = 2.5f / 16f;
+        float endDistance = 0.5f;
+        float startX = cx + dirX * startDistance;
+        float startZ = cz + dirZ * startDistance;
+        float endX = cx + dirX * endDistance;
+        float endZ = cz + dirZ * endDistance;
+
+        AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
+            y + 5f / 16f, y + 7f / 16f, 2f / 16f);
+        AddFenceOrientedRail(collision, texture, startX, startZ, endX, endZ,
+            y + 10f / 16f, y + 12f / 16f, 2f / 16f);
+    }
+}
+
+private void AddFenceCuboid(
+    SurfaceTool surface,
+    Texture2D texture,
+    float x0, float y0, float z0,
+    float x1, float y1, float z1)
+{
+    float width = x1 - x0;
+    float height = y1 - y0;
+    float depth = z1 - z0;
+    foreach (FaceDirection face in Enum.GetValues<FaceDirection>())
+    {
+        Vector3[] vertices = GetCustomShapeFaceVertices(
+            x0, y0, z0, width, height, depth, face);
+        Vector4 uv = face switch
+        {
+            FaceDirection.Top or FaceDirection.Bottom =>
+                new Vector4(0f, 0f, width * 16f, depth * 16f),
+            FaceDirection.East or FaceDirection.West =>
+                new Vector4(0f, 0f, depth * 16f, height * 16f),
+            _ => new Vector4(0f, 0f, width * 16f, height * 16f)
+        };
+        AddCustomModelQuad(surface, vertices, uv, 0);
+    }
+}
+
+private void AddFenceOrientedRail(
+    SurfaceTool surface,
+    Texture2D texture,
+    float startX, float startZ,
+    float endX, float endZ,
+    float bottomY, float topY,
+    float width)
+{
+    float dx = endX - startX;
+    float dz = endZ - startZ;
+    float length = Mathf.Sqrt(dx * dx + dz * dz);
+    if (length < 0.001f)
+        return;
+
+    float perpendicularX = -dz / length * width * 0.5f;
+    float perpendicularZ = dx / length * width * 0.5f;
+    Vector3 aTop = new(startX + perpendicularX, topY, startZ + perpendicularZ);
+    Vector3 bTop = new(endX + perpendicularX, topY, endZ + perpendicularZ);
+    Vector3 cTop = new(endX - perpendicularX, topY, endZ - perpendicularZ);
+    Vector3 dTop = new(startX - perpendicularX, topY, startZ - perpendicularZ);
+    Vector3 aBottom = new(aTop.X, bottomY, aTop.Z);
+    Vector3 bBottom = new(bTop.X, bottomY, bTop.Z);
+    Vector3 cBottom = new(cTop.X, bottomY, cTop.Z);
+    Vector3 dBottom = new(dTop.X, bottomY, dTop.Z);
+
+    float lengthPixels = length * 16f;
+    float widthPixels = width * 16f;
+    float heightPixels = (topY - bottomY) * 16f;
+    AddCustomModelQuad(surface, new[] { aTop, bTop, cTop, dTop },
+        new Vector4(0f, 0f, lengthPixels, widthPixels), 0);
+    AddCustomModelQuad(surface, new[] { dBottom, cBottom, bBottom, aBottom },
+        new Vector4(0f, 0f, lengthPixels, widthPixels), 0);
+    AddCustomModelQuad(surface, new[] { aTop, dTop, dBottom, aBottom },
+        new Vector4(0f, 0f, widthPixels, heightPixels), 0);
+    AddCustomModelQuad(surface, new[] { bTop, cTop, cBottom, bBottom },
+        new Vector4(0f, 0f, widthPixels, heightPixels), 0);
+    AddCustomModelQuad(surface, new[] { aTop, bTop, bBottom, aBottom },
+        new Vector4(0f, 0f, lengthPixels, heightPixels), 0);
+    AddCustomModelQuad(surface, new[] { dTop, cTop, cBottom, dBottom },
+        new Vector4(0f, 0f, lengthPixels, heightPixels), 0);
 }
 
 private void AddCustomShapeFaces(
