@@ -13,6 +13,12 @@ public partial class Player : CharacterBody3D
     // =========================================================================
 
     private string _blockOutlineShapeKey = "";
+
+    private static bool IsLadderBlockId(string blockId)
+    {
+        return blockId == "ladder" ||
+               (!string.IsNullOrEmpty(blockId) && blockId.EndsWith("_ladder", StringComparison.Ordinal));
+    }
     private CanvasLayer _deathCrossHoverLayer;
     private PanelContainer _deathCrossHoverPanel;
     private Label _deathCrossHoverLabel;
@@ -236,7 +242,7 @@ public partial class Player : CharacterBody3D
                 else if (facing == "east") { x = 0f; z = 0f; }
                 else { x = 1f - thickness; z = 0f; }
             }
-            else if (block.BlockId == "ladder")
+            else if (IsLadderBlockId(block.BlockId))
             {
                 // Match the actual one-pixel panel position after the same
                 // quarter-turn used by the custom-model renderer.
@@ -2238,7 +2244,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         // Ladders attach to the side of a supporting block. Rotation stores
         // the outward direction from the support toward the ladder/player:
         // 0 = north (-Z), 1 = east (+X), 2 = south (+Z), 3 = west (-X).
-        if (placementBlockId == "ladder")
+        if (IsLadderBlockId(placementBlockId))
         {
             Vector3I faceNormal = GetWandFaceNormal(_rayCast.GetCollisionNormal());
             if (faceNormal.Y != 0 || faceNormal == Vector3I.Zero)
@@ -2279,7 +2285,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
             cm.SetBlockAtWorld(ladderPosition, new BlockState
             {
-                BlockId = "ladder",
+                BlockId = placementBlockId,
                 BitMask = 0xFF,
                 Rotation = ladderRotation,
                 Features = Array.Empty<string>()
