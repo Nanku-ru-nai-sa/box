@@ -185,7 +185,14 @@ public partial class Player : CharacterBody3D
         bool isCustomShapeHeld = false;
         bool usesAuthoredModel = false;
 
-        if (isBlock)
+        if (itemId == "pistol" || itemId == "smg")
+        {
+            texture = item.Icon;
+            mesh = BuildHeldCustomModelMesh($"res://Assets/Models/Custom/guns/{itemId}.json", out objectHeight);
+            usesAuthoredModel = mesh != null;
+            _heldItemRoot.Position = new Vector3(0f, _heldItemAnchorY - 4f * PixelWorldSize, _heldItemFrontZ);
+        }
+        else if (isBlock)
         {
             BlockResource block = heldBlock;
             Texture2D source = block?.TextureSide ?? block?.TextureTop ?? GetItemIcon(itemId);
