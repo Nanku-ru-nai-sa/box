@@ -13,6 +13,115 @@ public partial class Player : CharacterBody3D
     // =========================================================================
 
     private string _blockOutlineShapeKey = "";
+    private CanvasLayer _deathCrossHoverLayer;
+    private PanelContainer _deathCrossHoverPanel;
+    private Label _deathCrossHoverLabel;
+
+    private void UpdateDeathCrossHover()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding())
+        {
+            if (_deathCrossHoverPanel != null)
+                _deathCrossHoverPanel.Visible = false;
+            return;
+        }
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+        {
+            if (_deathCrossHoverPanel != null)
+                _deathCrossHoverPanel.Visible = false;
+            return;
+        }
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+        {
+            if (_deathCrossHoverPanel != null)
+                _deathCrossHoverPanel.Visible = false;
+            return;
+        }
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        BlockState block = chunk.GetBlock(cell.X, cell.Y, cell.Z);
+        if (block.BlockId != "death_cross")
+        {
+            if (_deathCrossHoverPanel != null)
+                _deathCrossHoverPanel.Visible = false;
+            return;
+        }
+
+        EnsureDeathCrossHoverUi();
+        string name = GetDeathCrossDetail(block, "death:name:", "Unknown");
+        string cause = GetDeathCrossDetail(block, "death:cause:", "Unknown cause");
+        string coordinates = GetDeathCrossDetail(block, "death:coordinates:", "Unknown coordinates");
+        _deathCrossHoverLabel.Text =
+            $"DEATH MARKER\\n{name}\\nCause: {cause}\\n{coordinates}";
+        _deathCrossHoverPanel.Visible = true;
+
+        Vector2 viewportSize = GetViewport().GetVisibleRect().Size;
+        Vector2 panelSize = _deathCrossHoverPanel.GetCombinedMinimumSize();
+        _deathCrossHoverPanel.Position = new Vector2(
+            Mathf.Clamp(viewportSize.X * 0.5f + 18f, 8f, Mathf.Max(8f, viewportSize.X - panelSize.X - 8f)),
+            Mathf.Clamp(viewportSize.Y * 0.5f + 18f, 8f, Mathf.Max(8f, viewportSize.Y - panelSize.Y - 8f)));
+    }
+
+    private void EnsureDeathCrossHoverUi()
+    {
+        if (_deathCrossHoverPanel != null && IsInstanceValid(_deathCrossHoverPanel))
+            return;
+
+        _deathCrossHoverLayer = new CanvasLayer { Layer = 85 };
+        GetTree().Root.AddChild(_deathCrossHoverLayer);
+
+        _deathCrossHoverPanel = new PanelContainer { Visible = false };
+        var style = new StyleBoxFlat
+        {
+            BgColor = new Color(0.035f, 0.045f, 0.055f, 0.96f),
+            BorderColor = new Color(0.72f, 0.72f, 0.72f, 1f),
+            BorderWidthTop = 2,
+            BorderWidthBottom = 2,
+            BorderWidthLeft = 2,
+            BorderWidthRight = 2
+        };
+        _deathCrossHoverPanel.AddThemeStyleboxOverride("panel", style);
+        _deathCrossHoverLayer.AddChild(_deathCrossHoverPanel);
+
+        var margin = new MarginContainer();
+        margin.AddThemeConstantOverride("margin_left", 8);
+        margin.AddThemeConstantOverride("margin_right", 8);
+        margin.AddThemeConstantOverride("margin_top", 6);
+        margin.AddThemeConstantOverride("margin_bottom", 6);
+        _deathCrossHoverPanel.AddChild(margin);
+
+        _deathCrossHoverLabel = new Label
+        {
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(240f, 0f)
+        };
+        margin.AddChild(_deathCrossHoverLabel);
+    }
+
+    private static string GetDeathCrossDetail(BlockState block, string prefix, string fallback)
+    {
+        if (block.Features == null)
+            return fallback;
+
+        foreach (string feature in block.Features)
+        {
+            if (feature != null && feature.StartsWith(prefix, StringComparison.Ordinal))
+                return feature.Substring(prefix.Length);
+        }
+
+        return fallback;
+    }
+
 
     private void UpdateBlockOutline()
     {
@@ -175,6 +284,33 @@ public partial class Player : CharacterBody3D
         _blockOutline.GlobalPosition = chunk.GlobalPosition +
             new Vector3(cell.X, cell.Y, cell.Z);
         _blockOutline.Visible = true;
+    }
+
+    private bool IsPlayerTouchingWeb()
+    {
+        ChunkManager world = ChunkManager.Instance;
+        if (world == null)
+            return false;
+
+        float bodyHeight = _isCrawling ? 0.8f : (_isCrouching ? 1.35f : 1.85f);
+        float halfWidth = 0.24f;
+        float[] heights = { 0.12f, bodyHeight * 0.5f, Mathf.Max(0.2f, bodyHeight - 0.08f) };
+        float[] offsets = { -halfWidth, 0f, halfWidth };
+
+        foreach (float height in heights)
+        foreach (float offsetX in offsets)
+        foreach (float offsetZ in offsets)
+        {
+            Vector3 sample = GlobalPosition + new Vector3(offsetX, height, offsetZ);
+            Vector3I cell = new(
+                Mathf.FloorToInt(sample.X),
+                Mathf.FloorToInt(sample.Y),
+                Mathf.FloorToInt(sample.Z));
+            if (world.GetBlockAtWorld(cell).BlockId == "web")
+                return true;
+        }
+
+        return false;
     }
 
     private bool IsPlayerTouchingWeb()
@@ -1159,7 +1295,14 @@ else if (b.BlockId is "crate" or "barrel")
                     bz + 0.5f
                 );
 
-            if (silkTouchCanCollect)
+            if (b.BlockId == "death_cross")
+            {
+                string crossName = $"Cross \\"{GetDeathCrossDetail(b, "death:name:", "Unknown")}\\" \\"{GetDeathCrossDetail(b, "death:cause:", "Unknown cause")}\\" \\"{GetDeathCrossDetail(b, "death:coordinates:", "Unknown coordinates")}\\"";
+                int remainingCrosses = AddItemToInventory("death_cross", 1, null, crossName);
+                if (remainingCrosses > 0)
+                    SpawnItemDrop("death_cross", remainingCrosses, dropWorldPos, customName: crossName);
+            }
+            else if (silkTouchCanCollect)
             {
                 if (!string.IsNullOrEmpty(drop) && dropCount > 0)
                     SpawnItemDrop(drop, dropCount, dropWorldPos);
