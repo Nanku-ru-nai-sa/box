@@ -888,6 +888,7 @@ Register(root);
             fence.IsTransparent = false;
             fence.CanChisel = false;
             fence.IsFence = true;
+            fence.IsFlammable = true;
             fence.Hardness = 1.0f;
             fence.TextureTop = plankTexture;
             fence.TextureSide = plankTexture;
