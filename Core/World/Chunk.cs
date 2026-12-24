@@ -3016,7 +3016,7 @@ private void AddQuadCropped(
             hash = (hash ^ (uint)worldZ) * 16777619u;
             hash = (hash ^ 0x574542u) * 16777619u;
         }
-        return (hash % 36000u) / 36000f * Mathf.Tau;
+        return (hash % 36000u) / 36000f * (Mathf.Pi * 2f);
     }
 
     private void AddCrossTextureFaces(
