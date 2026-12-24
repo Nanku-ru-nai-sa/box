@@ -124,6 +124,8 @@ public partial class Player : CharacterBody3D
 
         float currentHorizontalSpeed = new Vector2(velocity.X, velocity.Z).Length();
         float runSpeed = Mathf.Max(currentHorizontalSpeed, PilotWallRunSpeed);
+        if (_touchingWeb)
+            runSpeed *= 0.5f;
         velocity.X = tangent.X * runSpeed;
         velocity.Z = tangent.Z * runSpeed;
 
