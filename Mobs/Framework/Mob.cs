@@ -269,6 +269,8 @@ private float _stepTargetY = 0f;
     private float _burningTimer = 0f;
     private float _fireContactCheckTimer = 0f;
     private bool _cachedFireContact = false;
+    private float _webContactCheckTimer = 0f;
+    private bool _cachedWebContact = false;
     private float _liquidFlowRefreshTimer = 0f;
     private Vector3 _cachedLiquidFlow = Vector3.Zero;
     private BurningEffect _burningEffect;
@@ -2330,6 +2332,7 @@ private void RollAppearance()
 
         UpdateMobFallAndVoidDamage(dt);
         UpdateFireDamage(dt);
+        UpdateWebContact(dt);
 
         bool bombFusing = UpdateBombBehavior(dt);
 
@@ -2572,6 +2575,8 @@ private void RollAppearance()
                 GetMountSpeed(
                     _mountedSprinting
                 );
+            if (_cachedWebContact)
+                mountSpeed *= 0.5f;
 
             if (_mountedMoveDirection.LengthSquared() >
                 0.0001f)
@@ -2680,6 +2685,48 @@ private void RollAppearance()
 
         if (scale > 1.001f)
             Velocity /= scale;
+    }
+
+    private void UpdateWebContact(float dt)
+    {
+        _webContactCheckTimer -= dt;
+        if (_webContactCheckTimer > 0f)
+            return;
+
+        _cachedWebContact = IsMobTouchingWeb();
+        _webContactCheckTimer = 0.15f;
+    }
+
+    private bool IsMobTouchingWeb()
+    {
+        ChunkManager world = ChunkManager.Instance;
+        if (world == null)
+            return false;
+
+        float height = _collisionBuilt ? Mathf.Max(1f, _adultCollisionSize.Y) : 1.8f;
+        float feetOffset = _collisionBuilt
+            ? _adultCollisionPosition.Y - _adultCollisionSize.Y * 0.5f
+            : 0f;
+        float halfWidth = _collisionBuilt
+            ? Mathf.Clamp(Mathf.Max(_adultCollisionSize.X, _adultCollisionSize.Z) * 0.4f, 0.2f, 0.45f)
+            : 0.3f;
+
+        int minX = Mathf.FloorToInt(GlobalPosition.X - halfWidth);
+        int maxX = Mathf.FloorToInt(GlobalPosition.X + halfWidth);
+        int minZ = Mathf.FloorToInt(GlobalPosition.Z - halfWidth);
+        int maxZ = Mathf.FloorToInt(GlobalPosition.Z + halfWidth);
+        int minY = Mathf.FloorToInt(GlobalPosition.Y + feetOffset);
+        int maxY = Mathf.FloorToInt(GlobalPosition.Y + feetOffset + height - 0.05f);
+
+        for (int y = minY; y <= maxY; y++)
+        for (int x = minX; x <= maxX; x++)
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            if (world.GetBlockAtWorld(new Vector3I(x, y, z)).BlockId == "web")
+                return true;
+        }
+
+        return false;
     }
 
     private void UpdateFireDamage(float dt)
@@ -2861,6 +2908,7 @@ private void RollAppearance()
         float dt,
         ref Vector3 velocity)
     {
+        float movementSpeed = _cachedWebContact ? MoveSpeed * 0.5f : MoveSpeed;
         _navigationRetryTimer = Mathf.Max(0f, _navigationRetryTimer - dt);
 
         if (_isSleeping)
@@ -2874,8 +2922,8 @@ private void RollAppearance()
         {
             _navigationPath = null;
             _navigationPathIndex = 0;
-            velocity.X = Mathf.MoveToward(velocity.X, 0f, MoveSpeed * 6f * dt);
-            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, MoveSpeed * 6f * dt);
+            velocity.X = Mathf.MoveToward(velocity.X, 0f, movementSpeed * 6f * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, movementSpeed * 6f * dt);
             return;
         }
 
@@ -2926,8 +2974,8 @@ private void RollAppearance()
             // Preserve the established one-block step-up behavior.
             if (!bambooAhead && TryStepUp(direction))
             {
-                velocity.X = direction.X * MoveSpeed;
-                velocity.Z = direction.Z * MoveSpeed;
+                velocity.X = direction.X * movementSpeed;
+                velocity.Z = direction.Z * movementSpeed;
                 FaceDirection(direction, dt);
                 return;
             }
@@ -2945,8 +2993,8 @@ private void RollAppearance()
                 Vector3 routeDirection = toWaypoint.Normalized();
                 if (!IsMovementBlocked(routeDirection))
                 {
-                    velocity.X = routeDirection.X * MoveSpeed;
-                    velocity.Z = routeDirection.Z * MoveSpeed;
+                    velocity.X = routeDirection.X * movementSpeed;
+                    velocity.Z = routeDirection.Z * movementSpeed;
                     FaceDirection(routeDirection, dt);
                     CheckIfStuck(dt, ref velocity);
                     return;
@@ -2961,14 +3009,14 @@ private void RollAppearance()
 
             // No route currently exists. Stop instead of oscillating into the
             // wall; CheckIfStuck requests a fresh route or ends wandering.
-            velocity.X = Mathf.MoveToward(velocity.X, 0f, MoveSpeed * 8f * dt);
-            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, MoveSpeed * 8f * dt);
+            velocity.X = Mathf.MoveToward(velocity.X, 0f, movementSpeed * 8f * dt);
+            velocity.Z = Mathf.MoveToward(velocity.Z, 0f, movementSpeed * 8f * dt);
             CheckIfStuck(dt, ref velocity);
             return;
         }
 
-        velocity.X = direction.X * MoveSpeed;
-        velocity.Z = direction.Z * MoveSpeed;
+        velocity.X = direction.X * movementSpeed;
+        velocity.Z = direction.Z * movementSpeed;
         FaceDirection(direction, dt);
         CheckIfStuck(dt, ref velocity);
     }
