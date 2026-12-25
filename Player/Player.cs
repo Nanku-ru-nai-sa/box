@@ -2520,6 +2520,8 @@ public bool IsMounted =>
 
     public override void _Process(double delta)
 {
+    UpdateModelTuner();
+
     _heldItemThrowTimer = Mathf.Max(0f, _heldItemThrowTimer - (float)delta);
     UpdateFirstPersonArms((float)delta);
     UpdatePlayerHeadLook();
@@ -3973,6 +3975,8 @@ private Mob GetMobUnderCrosshair()
 
 public override void _UnhandledInput(InputEvent @event)
 {
+    if (HandleModelTunerInput(@event)) return;
+
     if (@event is InputEventKey barricadeEUp &&
         !barricadeEUp.Pressed &&
         barricadeEUp.Keycode == Key.E &&
