@@ -223,7 +223,7 @@ public partial class Player : CharacterBody3D
     private bool _chatOpen = false;
     private readonly List<string> _chatHistory = new();
     private int _chatHistoryIndex = -1;
-    private const int MaxChatHistory = 50;
+    private const int MaxChatHistory = 20;
     private CanvasLayer _chatLayer;
     private LineEdit _chatInput;
     private BitmapFontLabel _chatFeedback;
@@ -404,6 +404,7 @@ public bool IsMounted =>
         _pauseMenu.Init(this);
         AddChild(_pauseMenu);
 
+        LoadChatHistory();
         BuildChatBar();
         BuildLevelUpChoiceUi();
         RestorePendingLevelChoices();
@@ -2519,6 +2520,8 @@ public bool IsMounted =>
 
     public override void _Process(double delta)
 {
+    UpdateModelTuner();
+
     _heldItemThrowTimer = Mathf.Max(0f, _heldItemThrowTimer - (float)delta);
     UpdateFirstPersonArms((float)delta);
     UpdatePlayerHeadLook();
@@ -2748,6 +2751,7 @@ public bool IsMounted =>
     UpdateCampfireInteraction(dt);
     UpdateBarricadeInteraction(dt);
     UpdateClimbPrompt();
+    UpdateDebrisPrompt();
     UpdateBlockOutline();
     UpdateDeathCrossHover();
 
@@ -3971,6 +3975,8 @@ private Mob GetMobUnderCrosshair()
 
 public override void _UnhandledInput(InputEvent @event)
 {
+    if (HandleModelTunerInput(@event)) return;
+
     if (@event is InputEventKey barricadeEUp &&
         !barricadeEUp.Pressed &&
         barricadeEUp.Keycode == Key.E &&
@@ -4075,6 +4081,7 @@ public override void _UnhandledInput(InputEvent @event)
             // Left mouse: break blocks.
             if (mb.ButtonIndex == MouseButton.Left)
             {
+                if (mb.Pressed && TryFireGameGun()) { _isBreaking = false; ResetBreak(); return; }
                 if (mb.Pressed && TryThrowTomato())
                 {
                     _isBreaking = false;
@@ -4309,6 +4316,7 @@ if (key.Keycode == Key.Escape)
 
         if (key.Keycode == Key.E && !_creativeMenuOpen)
         {
+            if (!_inventoryOpen && !_containerOpen && TryClearDebris()) { GetViewport().SetInputAsHandled(); return; }
             if (TryStartClimbing())
             {
                 GetViewport().SetInputAsHandled();
@@ -5006,6 +5014,18 @@ if (key.Keycode == Key.Escape)
             key.Echo)
             return;
 
+        if (key.Keycode == Key.Tab && _chatInput.Text.Trim().Equals("/fill", StringComparison.OrdinalIgnoreCase))
+        {
+            if (TryGetCommandTarget(out Vector3I target))
+            {
+                _chatInput.Text = $"/fill {target.X} {target.Y} {target.Z} ";
+                _chatInput.CaretColumn = _chatInput.Text.Length;
+            }
+            else ShowFeedback("Look at a block first.");
+            _chatInput.AcceptEvent();
+            return;
+        }
+
         if (key.Keycode == Key.Up)
         {
             NavigateChatHistory(-1);
@@ -5063,10 +5083,38 @@ if (key.Keycode == Key.Escape)
         if (_chatHistory.Count > MaxChatHistory)
             _chatHistory.RemoveAt(0);
 
+        SaveChatHistory();
         _chatHistoryIndex =
             _chatHistory.Count;
 
         ParseCommand(text);
+    }
+
+    private const string ChatHistoryPath = "user://chat_history.cfg";
+
+    private void LoadChatHistory()
+    {
+        var config = new ConfigFile();
+        if (config.Load(ChatHistoryPath) != Error.Ok)
+            return;
+        var entries = config.GetValue("chat", "entries", new string[0]).AsStringArray();
+        _chatHistory.Clear();
+        foreach (string entry in entries)
+        {
+            if (!string.IsNullOrWhiteSpace(entry))
+                _chatHistory.Add(entry);
+        }
+        while (_chatHistory.Count > MaxChatHistory)
+            _chatHistory.RemoveAt(0);
+        _chatHistoryIndex = _chatHistory.Count;
+    }
+
+    private void SaveChatHistory()
+    {
+        var config = new ConfigFile();
+        config.SetValue("chat", "entries", _chatHistory.ToArray());
+        if (config.Save(ChatHistoryPath) != Error.Ok)
+            GD.PushWarning("Could not save chat history.");
     }
 
     private void NavigateChatHistory(int direction)
@@ -5117,6 +5165,21 @@ if (key.Keycode == Key.Escape)
         _survivalProgression?.AddExperience(amount);
     }
 
+    private bool TryGetCommandTarget(out Vector3I target)
+    {
+        target = default;
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return false;
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null) return false;
+        Vector3 p = _rayCast.GetCollisionPoint() - _rayCast.GetCollisionNormal() * 0.001f;
+        target = new Vector3I(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Y), Mathf.FloorToInt(p.Z));
+        return true;
+    }
+
     private void ParseCommand(string input)
     {
         if (!input.StartsWith("/"))
@@ -5130,6 +5193,69 @@ if (key.Keycode == Key.Escape)
 
         switch (cmd)
         {
+            case "debris":
+            {
+                if (GameModeManager.Instance?.IsCreate != true) { ShowFeedback("Debris requires Create mode."); return; }
+                if (parts.Length != 2 || !int.TryParse(parts[1], out int cost) || cost < 0 || !TryGetCommandTarget(out Vector3I target))
+                { ShowFeedback("Look at a block and use /debris <XP cost>."); return; }
+                var cm = ChunkManager.Instance;
+                var start = cm.GetBlockAtWorld(target);
+                if (start.IsAir() || start.HasFeature("debris")) { ShowFeedback("Choose a non-debris block."); return; }
+                var queue = new System.Collections.Generic.Queue<Vector3I>();
+                var seen = new System.Collections.Generic.HashSet<Vector3I>();
+                var cells = new System.Collections.Generic.List<Vector3I>();
+                queue.Enqueue(target); seen.Add(target);
+                Vector3I[] dirs = { Vector3I.Up, Vector3I.Down, Vector3I.Left, Vector3I.Right, Vector3I.Forward, Vector3I.Back };
+                while (queue.Count > 0)
+                {
+                    var pos = queue.Dequeue(); var state = cm.GetBlockAtWorld(pos);
+                    if (state.IsAir() || state.BlockId != start.BlockId || state.HasFeature("debris")) continue;
+                    cells.Add(pos);
+                    if (cells.Count > 32768) { ShowFeedback("Debris limited to 32768 blocks."); return; }
+                    foreach (var d in dirs) { var next = pos + d; if (seen.Add(next)) queue.Enqueue(next); }
+                }
+                foreach (var pos in cells) { var state = cm.GetBlockAtWorld(pos); state.AddFeature("debris"); state.AddFeature("debris_cost:" + cost); cm.SetBlockAtWorld(pos, state); }
+                ShowFeedback($"Marked {cells.Count} blocks as debris."); return;
+            }
+            case "fill":
+            {
+                if (GameModeManager.Instance?.IsCreate != true)
+                {
+                    ShowFeedback("Fill requires Create mode.");
+                    return;
+                }
+                if (parts.Length != 8 ||
+                    !int.TryParse(parts[1], out int x1) || !int.TryParse(parts[2], out int y1) ||
+                    !int.TryParse(parts[3], out int z1) || !int.TryParse(parts[4], out int x2) ||
+                    !int.TryParse(parts[5], out int y2) || !int.TryParse(parts[6], out int z2))
+                {
+                    ShowFeedback("Usage: /fill x1 y1 z1 x2 y2 z2 block_id");
+                    return;
+                }
+                var cm = ChunkManager.Instance;
+                string id = parts[7].ToLowerInvariant();
+                if (cm == null || (id != "air" && BlockRegistry.Instance?.GetBlock(id) == null))
+                {
+                    ShowFeedback("Unknown block or world unavailable.");
+                    return;
+                }
+                int minX = Math.Min(x1,x2), maxX = Math.Max(x1,x2);
+                int minY = Math.Min(y1,y2), maxY = Math.Max(y1,y2);
+                int minZ = Math.Min(z1,z2), maxZ = Math.Max(z1,z2);
+                double volume = ((double)maxX-minX+1) * ((double)maxY-minY+1) * ((double)maxZ-minZ+1);
+                if (volume > 32768 || maxX == int.MaxValue || maxY == int.MaxValue || maxZ == int.MaxValue)
+                {
+                    ShowFeedback("Fill limited to 32768 blocks.");
+                    return;
+                }
+                for (int x=minX; x<=maxX; x++)
+                    for (int y=minY; y<=maxY; y++)
+                        for (int z=minZ; z<=maxZ; z++)
+                            cm.SetBlockAtWorld(new Vector3I(x,y,z), id == "air" ? BlockState.Air : new BlockState(id));
+                ShowFeedback($"Filled {(int)volume} blocks.");
+                return;
+            }
+
             case "reset":
             {
                 if (parts.Length < 2 || !parts[1].Equals("progress", StringComparison.OrdinalIgnoreCase))
