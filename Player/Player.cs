@@ -2530,6 +2530,7 @@ public bool IsMounted =>
     else
         UpdateThirdPersonCameraAnchor();
     UpdateFirstPersonBodyLegFade((float)delta);
+    AimHeldGunAtCrosshair();
 
     if (_feedbackTimer > 0f)
     {
