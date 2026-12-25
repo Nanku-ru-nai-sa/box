@@ -1364,6 +1364,20 @@ public bool IsMounted =>
                 : 0f;
             pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend
                 + firstPersonLift;
+
+            // In first person, let the held arm bend with the camera's vertical
+            // look angle. This is an additive pose adjustment on the existing
+            // shoulder/elbow pivots only; the authored mesh and joint positions
+            // remain untouched. Looking up raises the arm into frame, and
+            // looking down lowers it with the view.
+            if (_cameraMode == 0 && _playerCamera != null &&
+                IsInstanceValid(_playerCamera) && !_isCrawling && !IsMounted)
+            {
+                float lookPitch = Mathf.Clamp(_playerCamera.GetPitch(), -1.2f, 1.2f);
+                float cameraFollow = isHeldUpperArm ? 0.68f : 0.42f;
+                pitch += lookPitch * cameraFollow;
+            }
+
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
         }
