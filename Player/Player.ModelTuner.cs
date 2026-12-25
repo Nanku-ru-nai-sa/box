@@ -167,7 +167,7 @@ public partial class Player
             var p = _heldItemMesh.Position;
             var r = _heldItemMesh.RotationDegrees;
             var s = _heldItemMesh.Scale;
-            string v(Vector3 a) => FormattableString.Invariant($"new Vector3({a.X:0.####}f, {a.Y:0.####}f, {a.Z:0.####}f)");
+            string v(Vector3 a) => System.FormattableString.Invariant($"new Vector3({a.X:0.####}f, {a.Y:0.####}f, {a.Z:0.####}f)");
             string report = $"Item: {_heldVisualItemId}\nPosition: {v(p)}\nRotationDegrees: {v(r)}\nScale: {v(s)}";
             DisplayServer.ClipboardSet(report);
             GD.Print(report);
