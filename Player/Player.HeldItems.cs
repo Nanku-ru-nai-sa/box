@@ -19,6 +19,7 @@ public partial class Player : CharacterBody3D
     // models are reduced at the final MeshInstance transform.
     private const float HeldItemScale = 1f;
 
+    private Transform3D _gunRestTransform;
     private Node3D _heldItemRoot;
     private MeshInstance3D _heldItemMesh;
     private string _heldVisualItemId = "";
@@ -190,7 +191,7 @@ public partial class Player : CharacterBody3D
             texture = item.Icon;
             mesh = BuildHeldCustomModelMesh($"res://Assets/Models/Custom/guns/{itemId}.json", out objectHeight);
             usesAuthoredModel = mesh != null;
-            _heldItemRoot.Position = new Vector3(0f, _heldItemAnchorY - 4f * PixelWorldSize, _heldItemFrontZ);
+            _heldItemRoot.Position = new Vector3(0f, _heldItemAnchorY - 2f * PixelWorldSize, _heldItemFrontZ);
         }
         else if (heldBlock?.IsFence == true)
         {
@@ -396,6 +397,32 @@ public partial class Player : CharacterBody3D
         _heldItemRoot.AddChild(_heldItemMesh);
         if (_tunerTransforms.TryGetValue(itemId, out Transform3D tunedTransform))
             _heldItemMesh.Transform = tunedTransform;
+        _gunRestTransform = _heldItemMesh.Transform;
+    }
+
+    private void AimHeldGunAtCrosshair()
+    {
+        if (_cameraMode != 0 || (_heldVisualItemId != "pistol" && _heldVisualItemId != "smg") ||
+            _heldItemMesh == null || !GodotObject.IsInstanceValid(_heldItemMesh) ||
+            _heldItemRoot == null || _playerCamera?.GetCamera() is not Camera3D camera)
+            return;
+
+        // The authored gun points along local -Z. Aim from its position toward
+        // the center-camera ray, retaining the original grip and model scale.
+        Transform3D rest = _gunRestTransform;
+        Vector3 worldOrigin = _heldItemRoot.ToGlobal(rest.Origin);
+        Vector2 center = GetViewport().GetVisibleRect().Size * 0.5f;
+        Vector3 rayOrigin = camera.ProjectRayOrigin(center);
+        Vector3 rayDirection = camera.ProjectRayNormal(center);
+        Vector3 target = rayOrigin + rayDirection * 32f;
+        Vector3 localTarget = _heldItemRoot.ToLocal(target);
+        Vector3 desired = (localTarget - rest.Origin).Normalized();
+        Vector3 forward = (rest.Basis * Vector3.Forward).Normalized();
+        if (desired.IsZeroApprox() || forward.IsZeroApprox())
+            return;
+        Quaternion correction = new Quaternion(forward, desired);
+        rest.Basis = new Basis(correction) * rest.Basis;
+        _heldItemMesh.Transform = rest;
     }
 
     private enum HeldModelFace
