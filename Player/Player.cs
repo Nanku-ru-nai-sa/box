@@ -1356,7 +1356,14 @@ public bool IsMounted =>
                 : 0f;
             float throwLift = isHeldUpperArm ? 0.50f : 0.30f;
             // Positive pitch sends the throwing arm outward instead of folding it inward.
-            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend;
+            // In first person, lift the occupied arm so the hand and a short
+            // strip of forearm remain in the camera frame. Keep action swings
+            // and the third-person pose unchanged.
+            float firstPersonLift = _cameraMode == 0 && !_isCrawling && !IsMounted
+                ? (isHeldUpperArm ? 0.18f : 0.06f)
+                : 0f;
+            pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend
+                + firstPersonLift;
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
         }
