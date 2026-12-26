@@ -396,6 +396,7 @@ public partial class Player
                          !_isFlying && !IsMounted && !_isInWater &&
                          !TryGetLadderContact(out _) &&
                          TryGetClimbSurface(out _, out _);
+        _climbPromptLabel.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
         _climbPromptLabel.Visible = canPrompt;
     }
 
