@@ -3,6 +3,7 @@ using System;
 
 public partial class Player : CharacterBody3D
 {
+    private CanvasLayer _debrisPromptLayer;
     private BitmapFontLabel _debrisPrompt;
     // Search along the same camera-centre ray used by barricades, but look
     // specifically for the requested block instead of stopping at the first
@@ -61,70 +62,78 @@ public partial class Player : CharacterBody3D
         return false;
     }
 
-    // Match the working barricade camera ray and occlusion tolerance.
+    // Use the same camera-centre voxel scan and physics occlusion limit as
+    // barricades. A filtered scan keeps looking through ordinary voxels until
+    // it finds the requested interaction block, without selecting through a wall.
     private bool TryGetAimedInteractionCell(bool perk, out Vector3I cell)
     {
         cell = default;
         ChunkManager cm = ChunkManager.Instance;
-        if (cm == null || _rayCast == null ||
-            _playerCamera?.GetCamera() is not Camera3D camera)
+        if (cm == null)
             return false;
 
-        bool IsWantedBlock(BlockState state)
+        Vector3I matchedCell = default;
+        bool found = TryGetAimedVoxelCell((sampleCell, sampleState) =>
         {
-            if (state.IsAir())
-                return false;
-            return perk
-                ? state.BlockId != null && PerkMachineOffers.ContainsKey(state.BlockId)
-                : state.HasFeature("debris");
-        }
-
-        // First use the same physical chunk hit used by the working
-        // campfire interaction. This resolves the exact voxel at the hit
-        // point instead of guessing from the camera position.
-        if (_rayCast.IsColliding() &&
-            _rayCast.GetCollider() is Node collider &&
-            collider.HasMeta("chunk") &&
-            collider.GetMeta("chunk").AsGodotObject() is Chunk chunk)
-        {
-            Vector3 inside = _rayCast.GetCollisionPoint() -
-                             _rayCast.GetCollisionNormal() * 0.001f;
-            Vector3 local = inside - chunk.GlobalPosition;
-            Vector3I hitCell = new(
-                chunk.ChunkPosition.X * Chunk.SIZE + Mathf.FloorToInt(local.X),
-                chunk.ChunkPosition.Y * Chunk.HEIGHT + Mathf.FloorToInt(local.Y),
-                chunk.ChunkPosition.Z * Chunk.SIZE + Mathf.FloorToInt(local.Z));
-
-            // Vending machines are two blocks tall but stored in their base
-            // voxel. A hit on the upper model half therefore checks down to
-            // the base cell. Ordinary debris is checked at the hit voxel.
             int maxDown = perk ? 2 : 0;
             for (int down = 0; down <= maxDown; down++)
             {
-                Vector3I candidate = hitCell + new Vector3I(0, -down, 0);
-                BlockState state = cm.GetBlockAtWorld(candidate);
-                if (!IsWantedBlock(state))
+                Vector3I candidate = sampleCell + new Vector3I(0, -down, 0);
+                BlockState candidateState = down == 0
+                    ? sampleState
+                    : cm.GetBlockAtWorld(candidate);
+
+                if (candidateState.IsAir())
                     continue;
 
-                cell = candidate;
+                bool matches = perk
+                    ? candidateState.BlockId != null &&
+                      PerkMachineOffers.ContainsKey(candidateState.BlockId)
+                    : candidateState.HasFeature("debris");
+
+                if (!matches)
+                    continue;
+
+                matchedCell = candidate;
                 return true;
             }
-        }
 
-        // Fallback for transparent/custom geometry where a physics hit may
-        // not land inside the voxel that stores the model or feature.
-        float rayLength = _rayCast.TargetPosition.Length();
-        if (!BlockTargetResolver.TryGetBlockAlongRay(
-                camera, _rayCast, rayLength,
-                out Vector3I aimedCell,
-                out BlockState aimedBlock,
-                out _,
-                out _) ||
-            !IsWantedBlock(aimedBlock))
+            return false;
+        }, out _);
+
+        if (!found)
             return false;
 
-        cell = aimedCell;
+        cell = matchedCell;
         return true;
+    }
+
+    private void BuildDebrisPromptUi()
+    {
+        if (_debrisPromptLayer != null)
+            return;
+
+        _debrisPromptLayer = new CanvasLayer
+        {
+            Name = "DebrisPromptLayer",
+            Layer = 47
+        };
+        AddChild(_debrisPromptLayer);
+
+        _debrisPrompt = new BitmapFontLabel
+        {
+            Name = "DebrisPrompt",
+            Text = "Press E to clear debris",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _debrisPrompt.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _debrisPrompt.Position = new Vector2(-250f, -158f);
+        _debrisPrompt.Size = new Vector2(500f, 34f);
+        _debrisPrompt.AddThemeFontSizeOverride("font_size", 18);
+        _debrisPromptLayer.AddChild(_debrisPrompt);
     }
 
     private bool TryGetDebris(out Vector3I pos, out int cost)
@@ -142,9 +151,22 @@ public partial class Player : CharacterBody3D
 
     private void UpdateDebrisPrompt()
     {
-        // Debris prompt is drawn by the shared barricade action label in
-        // UpdateBarricadeInteraction. Keep this method inert while existing
-        // callers are phased out to avoid a competing second label.
+        if (_debrisPrompt == null)
+            return;
+
+        bool uiAllowed =
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true &&
+            _stats?.IsDead != true && !_isRestingByCampfire;
+
+        bool hasDebris = uiAllowed && TryGetDebris(out _, out int cost);
+        _debrisPrompt.FontColor =
+            SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+        if (hasDebris)
+            _debrisPrompt.Text = $"Press E to clear debris  ({cost} XP)";
+
+        _debrisPrompt.Visible =
+            hasDebris && !_barricadeHoldPending && !_perkMachineHoldPending;
     }
 
     private bool TryClearDebris()
