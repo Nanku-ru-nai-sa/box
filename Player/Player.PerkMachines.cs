@@ -44,79 +44,81 @@ public partial class Player
 
     private void BuildPerkMachinePromptUi()
     {
-        // All world action text uses the same working barricade CanvasLayer.
-        _perkMachinePromptLayer = _barricadePromptLayer;
-        _perkMachinePromptLabel = _barricadePromptLabel;
-
-        if (_perkMachinePromptLayer == null || _perkMachinePromptLabel == null)
-        {
-            GD.PrintErr("[PerkMachines] Shared barricade prompt UI is unavailable.");
+        if (_perkMachinePromptLayer != null)
             return;
-        }
 
-        if (_perkMachinePriceLabel == null)
+        _perkMachinePromptLayer = new CanvasLayer
         {
-            _perkMachinePriceLabel = new BitmapFontLabel
-            {
-                Name = "PerkMachinePrice",
-                Text = "250",
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                FontColor = Colors.White,
-                OutlineSize = 1,
-                OutlineColor = Colors.White,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                Visible = false
-            };
-            _perkMachinePriceLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-            _perkMachinePriceLabel.Size = new Vector2(90f, 34f);
-            _perkMachinePriceLabel.AddThemeFontSizeOverride("font_size", 18);
-            _perkMachinePromptLayer.AddChild(_perkMachinePriceLabel);
-        }
+            Name = "PerkMachinePromptLayer",
+            Layer = 48
+        };
+        AddChild(_perkMachinePromptLayer);
 
-        if (_perkMachineCurrencyLabel == null)
+        _perkMachinePromptLabel = new BitmapFontLabel
         {
-            _perkMachineCurrencyLabel = new BitmapFontLabel
-            {
-                Name = "PerkMachineCurrency",
-                Text = "XP",
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                FontColor = Colors.White,
-                OutlineSize = 1,
-                OutlineColor = Colors.White,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                Visible = false
-            };
-            _perkMachineCurrencyLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-            _perkMachineCurrencyLabel.Size = new Vector2(45f, 34f);
-            _perkMachineCurrencyLabel.AddThemeFontSizeOverride("font_size", 18);
-            _perkMachinePromptLayer.AddChild(_perkMachineCurrencyLabel);
-        }
+            Name = "PerkMachinePrompt",
+            Text = "",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _perkMachinePromptLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _perkMachinePromptLabel.Position = new Vector2(-250f, -158f);
+        _perkMachinePromptLabel.Size = new Vector2(500f, 34f);
+        _perkMachinePromptLabel.AddThemeFontSizeOverride("font_size", 18);
+        _perkMachinePromptLayer.AddChild(_perkMachinePromptLabel);
 
-        if (_perkMachineProgressBar == null)
+        _perkMachinePriceLabel = new BitmapFontLabel
         {
-            _perkMachineProgressBar = new ProgressBar
-            {
-                Name = "PerkMachinePurchaseProgress",
-                MinValue = 0,
-                MaxValue = 1,
-                Value = 0,
-                ShowPercentage = false,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                Visible = false
-            };
-            _perkMachineProgressBar.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-            _perkMachineProgressBar.Position = new Vector2(-90f, -122f);
-            _perkMachineProgressBar.Size = new Vector2(180f, 7f);
-            _perkMachineProgressBar.AddThemeStyleboxOverride(
-                "background",
-                new StyleBoxFlat { BgColor = new Color(0.08f, 0.08f, 0.08f, 0.95f) });
-            _perkMachineProgressBar.AddThemeStyleboxOverride(
-                "fill",
-                new StyleBoxFlat { BgColor = new Color(0.58f, 0.78f, 0.34f, 1f) });
-            _perkMachinePromptLayer.AddChild(_perkMachineProgressBar);
-        }
+            Name = "PerkMachinePrice",
+            Text = "250",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontColor = Colors.White,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _perkMachinePriceLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _perkMachinePriceLabel.Size = new Vector2(90f, 34f);
+        _perkMachinePriceLabel.AddThemeFontSizeOverride("font_size", 18);
+        _perkMachinePromptLayer.AddChild(_perkMachinePriceLabel);
+
+        _perkMachineCurrencyLabel = new BitmapFontLabel
+        {
+            Name = "PerkMachineCurrency",
+            Text = "XP",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontColor = Colors.White,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _perkMachineCurrencyLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _perkMachineCurrencyLabel.Size = new Vector2(45f, 34f);
+        _perkMachineCurrencyLabel.AddThemeFontSizeOverride("font_size", 18);
+        _perkMachinePromptLayer.AddChild(_perkMachineCurrencyLabel);
+
+        _perkMachineProgressBar = new ProgressBar
+        {
+            Name = "PerkMachinePurchaseProgress",
+            MinValue = 0,
+            MaxValue = 1,
+            Value = 0,
+            ShowPercentage = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _perkMachineProgressBar.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _perkMachineProgressBar.Position = new Vector2(-90f, -122f);
+        _perkMachineProgressBar.Size = new Vector2(180f, 7f);
+        _perkMachineProgressBar.AddThemeStyleboxOverride(
+            "background",
+            new StyleBoxFlat { BgColor = new Color(0.08f, 0.08f, 0.08f, 0.95f) });
+        _perkMachineProgressBar.AddThemeStyleboxOverride(
+            "fill",
+            new StyleBoxFlat { BgColor = new Color(0.58f, 0.78f, 0.34f, 1f) });
+        _perkMachinePromptLayer.AddChild(_perkMachineProgressBar);
     }
 
     private bool TryGetAimedPerkMachine(
@@ -172,9 +174,65 @@ public partial class Player
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             _stats?.IsDead != true;
 
-        // Prompt visibility/text is handled together with barricades in
-        // UpdateBarricadeInteraction so all world-action prompts share the
-        // same known-working label, layer, anchoring and draw path.
+        // Keep the machine prompt independent from barricades and debris.
+        // Aiming at one interaction must never hide another interaction's UI.
+        if (_perkMachinePromptLabel != null)
+        {
+            Color hoverTextColor =
+                SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+
+            if (canInteract && !_perkMachineHoldPending && offer != null)
+            {
+                string promptText = $"Hold E to buy {offer.DisplayName}";
+                string priceText = offer.Price.ToString();
+                const float glyphAdvanceAtScale3 = 18f;
+                float promptWidth = promptText.Length * glyphAdvanceAtScale3;
+                float priceWidth = priceText.Length * glyphAdvanceAtScale3;
+                float currencyWidth = 2f * glyphAdvanceAtScale3;
+                float totalWidth = promptWidth + priceWidth + currencyWidth;
+                float left = -totalWidth * 0.5f;
+
+                _perkMachinePromptLabel.FontColor = hoverTextColor;
+                _perkMachinePromptLabel.HorizontalAlignment = HorizontalAlignment.Right;
+                _perkMachinePromptLabel.Position = new Vector2(left, -158f);
+                _perkMachinePromptLabel.Size = new Vector2(promptWidth, 34f);
+                _perkMachinePromptLabel.Text = promptText;
+                _perkMachinePromptLabel.Visible = true;
+
+                if (_perkMachinePriceLabel != null)
+                {
+                    _perkMachinePriceLabel.Text = priceText;
+                    _perkMachinePriceLabel.Position =
+                        new Vector2(left + promptWidth, -158f);
+                    _perkMachinePriceLabel.Size = new Vector2(priceWidth, 34f);
+                    _perkMachinePriceLabel.FontColor =
+                        _survivalProgression != null &&
+                        _survivalProgression.ExperienceProgress >= offer.Price
+                            ? hoverTextColor
+                            : new Color(1f, 0.16f, 0.16f);
+                    _perkMachinePriceLabel.Visible = true;
+                }
+
+                if (_perkMachineCurrencyLabel != null)
+                {
+                    _perkMachineCurrencyLabel.Text = "XP";
+                    _perkMachineCurrencyLabel.FontColor = hoverTextColor;
+                    _perkMachineCurrencyLabel.Position =
+                        new Vector2(left + promptWidth + priceWidth, -158f);
+                    _perkMachineCurrencyLabel.Size = new Vector2(currencyWidth, 34f);
+                    _perkMachineCurrencyLabel.Visible = true;
+                }
+            }
+            else
+            {
+                _perkMachinePromptLabel.Visible = false;
+                if (_perkMachinePriceLabel != null)
+                    _perkMachinePriceLabel.Visible = false;
+                if (_perkMachineCurrencyLabel != null)
+                    _perkMachineCurrencyLabel.Visible = false;
+            }
+        }
+
         if (!_perkMachineHoldPending)
             return;
 
