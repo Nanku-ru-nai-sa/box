@@ -275,7 +275,10 @@ public partial class Player : CharacterBody3D
             _stats?.IsDead != true;
 
         if (_barricadePromptLabel != null)
+        {
+            _barricadePromptLabel.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
             _barricadePromptLabel.Visible = canRepair && !_barricadeHoldPending;
+        }
 
         if (!_barricadeHoldPending)
             return;
