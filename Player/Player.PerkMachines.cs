@@ -33,6 +33,8 @@ public partial class Player
     private const float PerkMachineHoldSeconds = 0.8f;
     private CanvasLayer _perkMachinePromptLayer;
     private BitmapFontLabel _perkMachinePromptLabel;
+    private BitmapFontLabel _perkMachinePriceLabel;
+    private BitmapFontLabel _perkMachineCurrencyLabel;
     private ProgressBar _perkMachineProgressBar;
     private bool _perkMachineEHandled;
     private bool _perkMachineHoldPending;
@@ -56,7 +58,7 @@ public partial class Player
         {
             Name = "PerkMachinePrompt",
             Text = "Hold E to buy Juggernog",
-            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             Visible = false
@@ -66,6 +68,38 @@ public partial class Player
         _perkMachinePromptLabel.Size = new Vector2(560f, 34f);
         _perkMachinePromptLabel.AddThemeFontSizeOverride("font_size", 18);
         _perkMachinePromptLayer.AddChild(_perkMachinePromptLabel);
+
+        _perkMachinePriceLabel = new BitmapFontLabel
+        {
+            Name = "PerkMachinePrice",
+            Text = "250",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontColor = Colors.White,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _perkMachinePriceLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _perkMachinePriceLabel.Position = new Vector2(0f, -158f);
+        _perkMachinePriceLabel.Size = new Vector2(90f, 34f);
+        _perkMachinePriceLabel.AddThemeFontSizeOverride("font_size", 18);
+        _perkMachinePromptLayer.AddChild(_perkMachinePriceLabel);
+
+        _perkMachineCurrencyLabel = new BitmapFontLabel
+        {
+            Name = "PerkMachineCurrency",
+            Text = "XP",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontColor = Colors.White,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _perkMachineCurrencyLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _perkMachineCurrencyLabel.Position = new Vector2(0f, -158f);
+        _perkMachineCurrencyLabel.Size = new Vector2(45f, 34f);
+        _perkMachineCurrencyLabel.AddThemeFontSizeOverride("font_size", 18);
+        _perkMachinePromptLayer.AddChild(_perkMachineCurrencyLabel);
 
         _perkMachineProgressBar = new ProgressBar
         {
@@ -145,16 +179,39 @@ public partial class Player
         if (_perkMachinePromptLabel != null)
         {
             _perkMachinePromptLabel.Visible = canInteract;
+            if (_perkMachinePriceLabel != null)
+                _perkMachinePriceLabel.Visible = canInteract;
+            if (_perkMachineCurrencyLabel != null)
+                _perkMachineCurrencyLabel.Visible = canInteract;
+
             if (canInteract && offer != null)
             {
-                string status = "";
-                if (_survivalProgression == null ||
-                    _survivalProgression.ExperienceProgress < offer.Price)
-                    status = " — Not enough XP";
-                else if (!CanReceivePerkItem(offer.ItemId))
-                    status = " — Inventory Full";
-                _perkMachinePromptLabel.Text =
-                    $"Hold E to buy {offer.DisplayName} — {offer.Price} XP{status}";
+                string promptText = $"Hold E to buy {offer.DisplayName}";
+                string priceText = offer.Price.ToString();
+                _perkMachinePromptLabel.Text = promptText;
+                _perkMachinePriceLabel.Text = priceText;
+                _perkMachineCurrencyLabel.Text = "XP";
+
+                // BitmapFontLabel uses a 6-pixel glyph advance at the
+                // configured 3x scale (18 screen pixels per character).
+                float promptWidth = promptText.Length * 18f;
+                float priceWidth = priceText.Length * 18f;
+                float currencyWidth = 2 * 18f;
+                float totalWidth = promptWidth + priceWidth + currencyWidth;
+                float left = -totalWidth * 0.5f;
+
+                _perkMachinePromptLabel.Position = new Vector2(left, -158f);
+                _perkMachinePromptLabel.Size = new Vector2(promptWidth, 34f);
+                _perkMachinePriceLabel.Position = new Vector2(left + promptWidth, -158f);
+                _perkMachinePriceLabel.Size = new Vector2(priceWidth, 34f);
+                _perkMachineCurrencyLabel.Position = new Vector2(left + promptWidth + priceWidth, -158f);
+                _perkMachineCurrencyLabel.Size = new Vector2(currencyWidth, 34f);
+
+                bool canAfford = _survivalProgression != null &&
+                    _survivalProgression.ExperienceProgress >= offer.Price;
+                _perkMachinePriceLabel.FontColor = canAfford
+                    ? Colors.White
+                    : new Color(1f, 0.16f, 0.16f);
             }
         }
 
