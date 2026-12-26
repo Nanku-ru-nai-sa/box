@@ -268,16 +268,48 @@ public partial class Player : CharacterBody3D
             out _,
             out _);
 
-        bool canRepair = hasBarricade &&
-            HasRepairableConnectedBarricade(ChunkManager.Instance, aimedPosition) &&
+        bool commonUiAllowed =
             !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             _stats?.IsDead != true;
 
+        bool canRepair = hasBarricade &&
+            HasRepairableConnectedBarricade(ChunkManager.Instance, aimedPosition) &&
+            commonUiAllowed;
+
+        bool hasDebris = commonUiAllowed &&
+            TryGetDebris(out _, out int debrisCost);
+
+        bool hasPerkMachine = commonUiAllowed &&
+            TryGetAimedPerkMachine(
+                out _,
+                out _,
+                out PerkMachineOffer perkOffer);
+
         if (_barricadePromptLabel != null)
         {
-            _barricadePromptLabel.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-            _barricadePromptLabel.Visible = canRepair && !_barricadeHoldPending;
+            _barricadePromptLabel.FontColor =
+                SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+
+            if (hasDebris && !_barricadeHoldPending)
+            {
+                _barricadePromptLabel.Text =
+                    $"Press E to clear debris  ({debrisCost} XP)";
+                _barricadePromptLabel.Visible = true;
+            }
+            else if (hasPerkMachine && !_barricadeHoldPending)
+            {
+                _barricadePromptLabel.Text =
+                    $"Hold E to buy {perkOffer.DisplayName}  ({perkOffer.Price} XP)";
+                _barricadePromptLabel.Visible = true;
+            }
+            else
+            {
+                _barricadePromptLabel.Text =
+                    "Hold E to Rebuild Barricade  (+1 XP / barricade)";
+                _barricadePromptLabel.Visible =
+                    canRepair && !_barricadeHoldPending;
+            }
         }
 
         if (!_barricadeHoldPending)
@@ -314,8 +346,6 @@ public partial class Player : CharacterBody3D
                 return;
             }
 
-            // Keep the interaction active while E stays held. The progress
-            // meter resets and immediately begins loading the next board.
             _barricadeHoldTimer = 0f;
             if (_barricadeProgressBar != null)
                 _barricadeProgressBar.Value = 0f;
