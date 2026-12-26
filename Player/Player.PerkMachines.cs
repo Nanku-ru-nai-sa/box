@@ -132,10 +132,47 @@ public partial class Player
         blockId = "";
         offer = null;
 
-        if (!TryGetTargetBlock(out position, out blockId))
+        // Vending machines are two blocks tall but stored at their base cell.
+        // Resolve the ray-hit cell and the cell below it so the upper half of
+        // the actual machine mesh/hitbox still targets the base machine block.
+        if (_rayCast == null || !_rayCast.IsColliding())
             return false;
 
-        return PerkMachineOffers.TryGetValue(blockId, out offer);
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+            return false;
+
+        Vector3 hitPoint = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 localHit = hitPoint - chunk.GlobalPosition;
+        int x = Mathf.FloorToInt(localHit.X);
+        int hitY = Mathf.FloorToInt(localHit.Y);
+        int z = Mathf.FloorToInt(localHit.Z);
+
+        for (int yOffset = 0; yOffset <= 1; yOffset++)
+        {
+            int y = hitY - yOffset;
+            if (y < 0)
+                continue;
+
+            BlockState candidate = chunk.GetBlock(x, y, z);
+            string candidateId = candidate.BlockId ?? "";
+            if (!PerkMachineOffers.TryGetValue(candidateId, out offer))
+                continue;
+
+            position = new Vector3I(
+                Mathf.FloorToInt(chunk.GlobalPosition.X) + x,
+                Mathf.FloorToInt(chunk.GlobalPosition.Y) + y,
+                Mathf.FloorToInt(chunk.GlobalPosition.Z) + z);
+            blockId = candidateId;
+            return true;
+        }
+
+        return false;
     }
 
     private bool TryBeginPerkMachineHold()
@@ -189,6 +226,9 @@ public partial class Player
                 string promptText = $"Hold E to buy {offer.DisplayName}";
                 string priceText = offer.Price.ToString();
                 _perkMachinePromptLabel.Text = promptText;
+                Color hoverTextColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+                _perkMachinePromptLabel.FontColor = hoverTextColor;
+                _perkMachineCurrencyLabel.FontColor = hoverTextColor;
                 _perkMachinePriceLabel.Text = priceText;
                 _perkMachineCurrencyLabel.Text = "XP";
 
@@ -210,7 +250,7 @@ public partial class Player
                 bool canAfford = _survivalProgression != null &&
                     _survivalProgression.ExperienceProgress >= offer.Price;
                 _perkMachinePriceLabel.FontColor = canAfford
-                    ? Colors.White
+                    ? hoverTextColor
                     : new Color(1f, 0.16f, 0.16f);
             }
         }
