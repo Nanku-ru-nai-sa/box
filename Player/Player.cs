@@ -4789,7 +4789,7 @@ if (key.Keycode == Key.Escape)
                 return "Looking at: None";
 
             Vector3 collision = _rayCast.GetCollisionPoint();
-            return $"Collider hit @ {collision.X:0.00}, {collision.Y:0.00}, {collision.Z:0.00} (no block resolved)";
+            return $"Looking at: collider only | Hit {collision.X:0.00}, {collision.Y:0.00}, {collision.Z:0.00}";
         }
 
         string displayName = !string.IsNullOrWhiteSpace(resource?.DisplayName)
@@ -4801,12 +4801,18 @@ if (key.Keycode == Key.Escape)
             : "Model: 16x16x16 px";
 
         string modelPath = !string.IsNullOrWhiteSpace(resource?.CustomModelPath)
-            ? $"\nAsset: {resource.CustomModelPath}"
-            : "";
+            ? $"Asset: {resource.CustomModelPath}"
+            : "Asset: default block mesh";
+
+        string features = block.Features == null || block.Features.Length == 0
+            ? "Features: none"
+            : $"Features: {string.Join(", ", block.Features)}";
 
         return $"Looking at: {displayName} ({block.BlockId})\n" +
                $"Block: X {blockPosition.X}, Y {blockPosition.Y}, Z {blockPosition.Z} | Rot {block.Rotation}\n" +
-               $"{dimensions}{modelPath}\n" +
+               $"{dimensions}\n" +
+               $"{features}\n" +
+               $"{modelPath}\n" +
                $"Hit: {hitPoint.X:0.00}, {hitPoint.Y:0.00}, {hitPoint.Z:0.00} | Mask 0x{block.BitMask:X2}";
     }
 
