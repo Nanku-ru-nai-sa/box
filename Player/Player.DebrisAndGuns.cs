@@ -4,14 +4,17 @@ using System;
 public partial class Player : CharacterBody3D
 {
     private BitmapFontLabel _debrisPrompt;
-    // Resolve the first voxel under the crosshair by sampling the camera ray.
-    // This works for custom block meshes/hitboxes even when the physics collider
-    // is not the Chunk node itself (the old metadata-only test missed those).
-    private bool TryGetAimedVoxelCell(out Vector3I cell)
+    // Search along the same camera-centre ray used by barricades, but look
+    // specifically for the requested block instead of stopping at the first
+    // solid voxel. This is important for tall/custom meshes and for debris
+    // blocks whose visible hit area does not fill their base voxel.
+    private bool TryGetAimedVoxelCell(
+        Func<Vector3I, BlockState, bool> matches,
+        out Vector3I cell)
     {
         cell = default;
         ChunkManager cm = ChunkManager.Instance;
-        if (cm == null || _rayCast == null ||
+        if (matches == null || cm == null || _rayCast == null ||
             _playerCamera?.GetCamera() is not Camera3D camera)
             return false;
 
@@ -21,18 +24,23 @@ public partial class Player : CharacterBody3D
         if (rayLength <= 0.01f || direction.LengthSquared() <= 0.001f)
             return false;
 
-        float maxDistance = rayLength;
+        float blockingHitDistance = float.PositiveInfinity;
         if (_rayCast.IsColliding())
         {
-            float hitDistance = (_rayCast.GetCollisionPoint() - origin).Dot(direction);
-            if (hitDistance >= 0f)
-                maxDistance = Mathf.Min(maxDistance, hitDistance + 0.08f);
+            blockingHitDistance =
+                (_rayCast.GetCollisionPoint() - origin).Dot(direction);
+            if (blockingHitDistance < 0f)
+                blockingHitDistance = 0f;
         }
 
         const float sampleStep = 0.04f;
+        const float hitTolerance = 0.08f;
         Vector3I previous = new(int.MinValue, int.MinValue, int.MinValue);
-        for (float distance = sampleStep; distance <= maxDistance; distance += sampleStep)
+        for (float distance = sampleStep; distance <= rayLength; distance += sampleStep)
         {
+            if (distance > blockingHitDistance + hitTolerance)
+                break;
+
             Vector3 sample = origin + direction * distance;
             Vector3I candidate = new(
                 Mathf.FloorToInt(sample.X),
@@ -42,11 +50,12 @@ public partial class Player : CharacterBody3D
                 continue;
             previous = candidate;
 
-            if (!cm.GetBlockAtWorld(candidate).IsAir())
-            {
-                cell = candidate;
-                return true;
-            }
+            BlockState state = cm.GetBlockAtWorld(candidate);
+            if (!matches(candidate, state))
+                continue;
+
+            cell = candidate;
+            return true;
         }
 
         return false;
@@ -55,12 +64,13 @@ public partial class Player : CharacterBody3D
     private bool TryGetDebris(out Vector3I pos, out int cost)
     {
         cost = 0;
-        if (!TryGetAimedVoxelCell(out pos) || ChunkManager.Instance == null)
+        if (!TryGetAimedVoxelCell(
+                (_, state) => state.HasFeature("debris"),
+                out pos) ||
+            ChunkManager.Instance == null)
             return false;
 
         BlockState state = ChunkManager.Instance.GetBlockAtWorld(pos);
-        if (!state.HasFeature("debris"))
-            return false;
 
         foreach (string feature in state.Features)
         {
