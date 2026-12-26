@@ -61,23 +61,51 @@ public partial class Player : CharacterBody3D
         return false;
     }
 
+    // Match the working barricade camera ray and occlusion tolerance.
+    private bool TryGetAimedInteractionCell(bool perk, out Vector3I cell)
+    {
+        cell = default;
+        var cm = ChunkManager.Instance;
+        if (cm == null || _rayCast == null ||
+            _playerCamera?.GetCamera() is not Camera3D camera)
+            return false;
+        Vector3 origin = camera.GlobalPosition;
+        Vector3 direction = -camera.GlobalTransform.Basis.Z.Normalized();
+        float length = _rayCast.TargetPosition.Length();
+        if (length <= 0.01f) return false;
+        float limit = float.PositiveInfinity;
+        if (_rayCast.IsColliding())
+            limit = Mathf.Max(0f, (_rayCast.GetCollisionPoint() - origin).Dot(direction));
+        for (float d = 0.025f; d <= length && d <= limit + 0.08f; d += 0.025f)
+        {
+            Vector3 p = origin + direction * d;
+            Vector3I v = new(Mathf.FloorToInt(p.X), Mathf.FloorToInt(p.Y), Mathf.FloorToInt(p.Z));
+            for (int down = 0; down <= (perk ? 1 : 0); down++)
+            {
+                Vector3I candidate = v + new Vector3I(0, -down, 0);
+                BlockState state = cm.GetBlockAtWorld(candidate);
+                if (state.IsAir()) continue;
+                bool matches = perk
+                    ? state.BlockId != null && PerkMachineOffers.ContainsKey(state.BlockId)
+                    : state.HasFeature("debris");
+                if (!matches) continue;
+                cell = candidate;
+                return true;
+            }
+        }
+        return false;
+    }
+
     private bool TryGetDebris(out Vector3I pos, out int cost)
     {
         cost = 0;
-        pos = default;
-        if (ChunkManager.Instance == null || !TryGetCommandTarget(out pos))
-            return false;
-
+        if (!TryGetAimedInteractionCell(false, out pos)) return false;
         BlockState state = ChunkManager.Instance.GetBlockAtWorld(pos);
-        if (!state.HasFeature("debris"))
-            return false;
-
         if (state.Features != null)
             foreach (string feature in state.Features)
                 if (feature != null && feature.StartsWith("debris_cost:") &&
                     int.TryParse(feature.Substring(12), out int parsedCost))
                     cost = Math.Max(0, parsedCost);
-
         return true;
     }
 
