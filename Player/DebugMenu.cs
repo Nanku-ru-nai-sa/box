@@ -213,10 +213,43 @@ public partial class DebugMenu : CanvasLayer
 
     private void SetDebugLines(params string[] lines)
     {
-        // Reuse the existing labels while the menu is open. Rebuilding the
-        // entire list every frame caused queued nodes to pile up and made
-        // the debug panel progressively slower.
-        if (_lineLabels.Count != lines.Length)
+        // BitmapFontLabel draws a single line only; newline characters are
+        // not line breaks in its atlas renderer. Expand and wrap every line
+        // before creating labels so block details and long asset paths remain
+        // visible inside the narrow debug panel.
+        var displayLines = new List<string>();
+        int maxCharacters = Mathf.Max(12,
+            Mathf.FloorToInt((_panel.Size.X - 42f) / 12f));
+
+        foreach (string sourceLine in lines)
+        {
+            string normalized = (sourceLine ?? string.Empty).Replace("\\r", string.Empty);
+            foreach (string rawLine in normalized.Split('\\n'))
+            {
+                if (rawLine.Length == 0)
+                {
+                    displayLines.Add(string.Empty);
+                    continue;
+                }
+
+                string remaining = rawLine.Trim();
+                while (remaining.Length > maxCharacters)
+                {
+                    int breakAt = remaining.LastIndexOf(' ', maxCharacters - 1);
+                    if (breakAt <= 0)
+                        breakAt = maxCharacters;
+
+                    displayLines.Add(remaining.Substring(0, breakAt).TrimEnd());
+                    remaining = remaining.Substring(breakAt).TrimStart();
+                }
+
+                displayLines.Add(remaining);
+            }
+        }
+
+        // Reuse existing labels while the menu is open. Rebuilding every
+        // frame caused queued nodes to pile up and made the panel slower.
+        if (_lineLabels.Count != displayLines.Count)
         {
             foreach (BitmapFontLabel oldLabel in _lineLabels)
             {
@@ -225,7 +258,7 @@ public partial class DebugMenu : CanvasLayer
             }
             _lineLabels.Clear();
 
-            foreach (string unused in lines)
+            foreach (string unused in displayLines)
             {
                 var label = new BitmapFontLabel
                 {
@@ -241,13 +274,12 @@ public partial class DebugMenu : CanvasLayer
             }
         }
 
-        for (int i = 0; i < lines.Length; i++)
+        for (int i = 0; i < displayLines.Count; i++)
         {
-            if (_lineLabels[i].Text != lines[i])
-                _lineLabels[i].Text = lines[i];
+            if (_lineLabels[i].Text != displayLines[i])
+                _lineLabels[i].Text = displayLines[i];
 
-            _lineLabels[i].CustomMinimumSize = new Vector2(
-                0f, lines[i].Contains('\n') ? 52f : 13f);
+            _lineLabels[i].CustomMinimumSize = new Vector2(0f, 13f);
         }
     }
 
