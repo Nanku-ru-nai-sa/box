@@ -159,7 +159,8 @@ public partial class Player : CharacterBody3D
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             _stats?.IsDead != true && !_isRestingByCampfire;
 
-        bool hasDebris = uiAllowed && TryGetDebris(out _, out int cost);
+        int cost = 0;
+        bool hasDebris = uiAllowed && TryGetDebris(out _, out cost);
         _debrisPrompt.FontColor =
             SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
         if (hasDebris)
