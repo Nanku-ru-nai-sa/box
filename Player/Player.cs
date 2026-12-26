@@ -5196,6 +5196,7 @@ if (key.Keycode == Key.Escape)
 
     private void ShowFeedback(string msg)
     {
+        _chatFeedback.FontColor = SettingsManager.Instance?.ChatFeedbackTextColor ?? Colors.Black;
         _chatFeedback.Text = msg;
         _chatFeedback.Visible = true;
         _feedbackTimer =
