@@ -280,11 +280,12 @@ public partial class Player : CharacterBody3D
         bool hasDebris = commonUiAllowed &&
             TryGetDebris(out _, out int debrisCost);
 
+        PerkMachineOffer perkOffer = null;
         bool hasPerkMachine = commonUiAllowed &&
             TryGetAimedPerkMachine(
                 out _,
                 out _,
-                out PerkMachineOffer perkOffer);
+                out perkOffer);
 
         if (_barricadePromptLabel != null)
         {
