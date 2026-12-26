@@ -28,17 +28,32 @@ public static class BlockTargetResolver
             maxDistance <= 0.01f)
             return false;
 
-        Vector3 origin = camera.GlobalPosition;
-        Vector3 direction = -camera.GlobalTransform.Basis.Z.Normalized();
+        Vector3 origin = blockingRay != null ? blockingRay.GlobalPosition : camera.GlobalPosition;
+        Vector3 direction = blockingRay != null
+            ? (blockingRay.ToGlobal(blockingRay.TargetPosition) - origin).Normalized()
+            : -camera.GlobalTransform.Basis.Z.Normalized();
         if (direction.LengthSquared() <= 0.001f)
             return false;
 
         float blockerDistance = float.PositiveInfinity;
         if (blockingRay != null && blockingRay.IsColliding())
         {
-            blockerDistance = (blockingRay.GetCollisionPoint() - origin).Dot(direction);
-            if (blockerDistance < 0f)
-                blockerDistance = 0f;
+            Vector3 hit = blockingRay.GetCollisionPoint();
+            blockerDistance = Mathf.Max(0f, (hit - origin).Dot(direction));
+            Vector3 inside = hit - blockingRay.GetCollisionNormal() * 0.002f;
+            Vector3I cell = new(
+                Mathf.FloorToInt(inside.X),
+                Mathf.FloorToInt(inside.Y),
+                Mathf.FloorToInt(inside.Z));
+            BlockState state = chunks.GetBlockAtWorld(cell);
+            if (!state.IsAir())
+            {
+                blockPosition = cell;
+                block = state;
+                resource = BlockRegistry.Instance?.GetBlock(state.BlockId);
+                hitPoint = hit;
+                return true;
+            }
         }
 
         // Sample the ray finely enough to avoid skipping narrow custom models.
