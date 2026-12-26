@@ -142,36 +142,9 @@ public partial class Player : CharacterBody3D
 
     private void UpdateDebrisPrompt()
     {
-        if (_debrisPrompt == null)
-        {
-            if (_barricadePromptLayer == null) return;
-            _debrisPrompt = new BitmapFontLabel
-            {
-                Name = "DebrisPrompt",
-                Text = "Press E to clear debris",
-                PixelScale = 3,
-                OutlineSize = 1,
-                OutlineColor = Colors.White,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-                Visible = false
-            };
-            _barricadePromptLayer.AddChild(_debrisPrompt);
-            _debrisPrompt.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-            _debrisPrompt.Position = new Vector2(-300f, -158f);
-            _debrisPrompt.Size = new Vector2(600f, 34f);
-        }
-
-        bool show = !_inventoryOpen && !_containerOpen && !_chatOpen &&
-            !_creativeMenuOpen && _pauseMenu?.IsOpen != true &&
-            _stats?.IsDead != true && TryGetDebris(out _, out _);
-        _debrisPrompt.Visible = show;
-        if (show && TryGetDebris(out _, out int amount))
-        {
-            _debrisPrompt.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-            _debrisPrompt.Text = $"Press E to clear debris  ({amount} XP)";
-        }
+        // Debris prompt is drawn by the shared barricade action label in
+        // UpdateBarricadeInteraction. Keep this method inert while existing
+        // callers are phased out to avoid a competing second label.
     }
 
     private bool TryClearDebris()
