@@ -4,14 +4,71 @@ using System;
 public partial class Player : CharacterBody3D
 {
     private BitmapFontLabel _debrisPrompt;
+    // Resolve the first voxel under the crosshair by sampling the camera ray.
+    // This works for custom block meshes/hitboxes even when the physics collider
+    // is not the Chunk node itself (the old metadata-only test missed those).
+    private bool TryGetAimedVoxelCell(out Vector3I cell)
+    {
+        cell = default;
+        ChunkManager cm = ChunkManager.Instance;
+        if (cm == null || _rayCast == null ||
+            _playerCamera?.GetCamera() is not Camera3D camera)
+            return false;
+
+        Vector3 origin = camera.GlobalPosition;
+        Vector3 direction = -camera.GlobalTransform.Basis.Z.Normalized();
+        float rayLength = _rayCast.TargetPosition.Length();
+        if (rayLength <= 0.01f || direction.LengthSquared() <= 0.001f)
+            return false;
+
+        float maxDistance = rayLength;
+        if (_rayCast.IsColliding())
+        {
+            float hitDistance = (_rayCast.GetCollisionPoint() - origin).Dot(direction);
+            if (hitDistance >= 0f)
+                maxDistance = Mathf.Min(maxDistance, hitDistance + 0.08f);
+        }
+
+        const float sampleStep = 0.04f;
+        Vector3I previous = new(int.MinValue, int.MinValue, int.MinValue);
+        for (float distance = sampleStep; distance <= maxDistance; distance += sampleStep)
+        {
+            Vector3 sample = origin + direction * distance;
+            Vector3I candidate = new(
+                Mathf.FloorToInt(sample.X),
+                Mathf.FloorToInt(sample.Y),
+                Mathf.FloorToInt(sample.Z));
+            if (candidate == previous)
+                continue;
+            previous = candidate;
+
+            if (!cm.GetBlockAtWorld(candidate).IsAir())
+            {
+                cell = candidate;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private bool TryGetDebris(out Vector3I pos, out int cost)
     {
         cost = 0;
-        if (!TryGetCommandTarget(out pos) || ChunkManager.Instance == null) return false;
-        var state = ChunkManager.Instance.GetBlockAtWorld(pos);
-        if (!state.HasFeature("debris")) return false;
-        foreach (string f in state.Features)
-            if (f.StartsWith("debris_cost:") && int.TryParse(f.Substring(12), out int n)) cost = Math.Max(0,n);
+        if (!TryGetAimedVoxelCell(out pos) || ChunkManager.Instance == null)
+            return false;
+
+        BlockState state = ChunkManager.Instance.GetBlockAtWorld(pos);
+        if (!state.HasFeature("debris"))
+            return false;
+
+        foreach (string feature in state.Features)
+        {
+            if (feature.StartsWith("debris_cost:") &&
+                int.TryParse(feature.Substring(12), out int parsedCost))
+                cost = Math.Max(0, parsedCost);
+        }
+
         return true;
     }
     private void UpdateDebrisPrompt()
