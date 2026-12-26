@@ -286,6 +286,7 @@ public bool IsMounted =>
         BuildCampfirePromptUi();
         BuildBarricadePromptUi();
         BuildPerkMachinePromptUi();
+        BuildDebrisPromptUi();
 
         AddToGroup("player");
 
@@ -4773,20 +4774,51 @@ if (key.Keycode == Key.Escape)
 
     public string GetDebugLookAtBlockDescription()
     {
+        bool hasBarricadeTarget = TryGetAimedBarricade(
+            out Vector3I barricadePosition,
+            out BlockState barricadeLower,
+            out _);
+        bool barricadeNeedsRepair = hasBarricadeTarget &&
+            HasRepairableConnectedBarricade(ChunkManager.Instance, barricadePosition);
+
         bool hasDebrisTarget = TryGetDebris(
             out Vector3I debrisPosition, out int debrisCost);
         bool hasPerkTarget = TryGetAimedPerkMachine(
             out Vector3I perkPosition, out string perkBlockId, out _);
 
-        string interactionTarget = hasDebrisTarget
-            ? $"Interaction: DEBRIS candidate at {debrisPosition} ({debrisCost} XP)"
-            : hasPerkTarget
-                ? $"Interaction: PERK candidate {perkBlockId} at {perkPosition}"
-                : "Interaction: no debris/perk candidate";
+        string barricadeInfo = hasBarricadeTarget
+            ? $"Barricade: YES at {barricadePosition} | repairable: {(barricadeNeedsRepair ? "YES" : "NO")}"
+            : "Barricade: no candidate";
+        string debrisInfo = hasDebrisTarget
+            ? $"Debris: YES at {debrisPosition} | cost: {debrisCost} XP"
+            : "Debris: no candidate";
+        string perkInfo = hasPerkTarget
+            ? $"Perk: YES {perkBlockId} at {perkPosition}"
+            : "Perk: no candidate";
+
+        string rayInfo = _rayCast == null
+            ? "Ray: unavailable"
+            : $"Ray: length {_rayCast.TargetPosition.Length():0.00} | colliding: {(_rayCast.IsColliding() ? "YES" : "NO")}";
+
+        string colliderInfo = "Collider: none";
+        if (_rayCast != null && _rayCast.IsColliding())
+        {
+            GodotObject colliderObject = _rayCast.GetCollider();
+            string colliderName = colliderObject is Node colliderNode
+                ? $"{colliderNode.Name} ({colliderNode.GetClass()})"
+                : colliderObject?.GetClass() ?? "unknown";
+            Vector3 collisionPoint = _rayCast.GetCollisionPoint();
+            Vector3 collisionNormal = _rayCast.GetCollisionNormal();
+            colliderInfo =
+                $"Collider: {colliderName} | hit {collisionPoint.X:0.00}, {collisionPoint.Y:0.00}, {collisionPoint.Z:0.00} | normal {collisionNormal.X:0.00}, {collisionNormal.Y:0.00}, {collisionNormal.Z:0.00}";
+        }
+
+        string interactionDiagnostics =
+            $"{barricadeInfo}\n{debrisInfo}\n{perkInfo}\n{rayInfo}\n{colliderInfo}";
 
         if (_rayCast == null ||
             _playerCamera?.GetCamera() is not Camera3D camera)
-            return $"Looking at: None\n{interactionTarget}";
+            return $"Looking at: None\n{interactionDiagnostics}";
 
         float rayLength = _rayCast.TargetPosition.Length();
         if (!BlockTargetResolver.TryGetBlockAlongRay(
@@ -4795,13 +4827,7 @@ if (key.Keycode == Key.Escape)
                 out BlockState block,
                 out BlockResource resource,
                 out Vector3 hitPoint))
-        {
-            if (!_rayCast.IsColliding())
-                return $"Looking at: None\n{interactionTarget}";
-
-            Vector3 collision = _rayCast.GetCollisionPoint();
-            return $"Looking at: collider only | Hit {collision.X:0.00}, {collision.Y:0.00}, {collision.Z:0.00}\n{interactionTarget}";
-        }
+            return $"Looking at: None\n{interactionDiagnostics}";
 
         string displayName = !string.IsNullOrWhiteSpace(resource?.DisplayName)
             ? resource.DisplayName
@@ -4823,7 +4849,7 @@ if (key.Keycode == Key.Escape)
                $"Block: X {blockPosition.X}, Y {blockPosition.Y}, Z {blockPosition.Z} | Rot {block.Rotation}\n" +
                $"{dimensions}\n" +
                $"{features}\n" +
-               $"{interactionTarget}\n" +
+               $"{interactionDiagnostics}\n" +
                $"{modelPath}\n" +
                $"Hit: {hitPoint.X:0.00}, {hitPoint.Y:0.00}, {hitPoint.Z:0.00} | Mask 0x{block.BitMask:X2}";
     }
