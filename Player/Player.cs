@@ -4808,10 +4808,17 @@ if (key.Keycode == Key.Escape)
             ? "Features: none"
             : $"Features: {string.Join(", ", block.Features)}";
 
+        string interactionTarget = block.HasFeature("debris")
+            ? "Interaction: DEBRIS prompt candidate"
+            : block.BlockId != null && PerkMachineOffers.ContainsKey(block.BlockId)
+                ? "Interaction: PERK MACHINE prompt candidate"
+                : "Interaction: no debris/perk prompt match";
+
         return $"Looking at: {displayName} ({block.BlockId})\n" +
                $"Block: X {blockPosition.X}, Y {blockPosition.Y}, Z {blockPosition.Z} | Rot {block.Rotation}\n" +
                $"{dimensions}\n" +
                $"{features}\n" +
+               $"{interactionTarget}\n" +
                $"{modelPath}\n" +
                $"Hit: {hitPoint.X:0.00}, {hitPoint.Y:0.00}, {hitPoint.Z:0.00} | Mask 0x{block.BitMask:X2}";
     }
