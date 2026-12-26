@@ -159,8 +159,6 @@ public partial class Player
 
         const float sampleStep = 0.025f;
         const float modelInset = 0.02f;
-        Vector3I previousSampleCell = new(int.MinValue, int.MinValue, int.MinValue);
-
         for (float distance = sampleStep; distance <= rayLength; distance += sampleStep)
         {
             // A real collider still blocks selection. A custom machine with no
@@ -173,9 +171,6 @@ public partial class Player
                 Mathf.FloorToInt(sample.X),
                 Mathf.FloorToInt(sample.Y),
                 Mathf.FloorToInt(sample.Z));
-            if (sampleCell == previousSampleCell)
-                continue;
-            previousSampleCell = sampleCell;
 
             // Check nearby base cells because the model is narrower than its
             // voxel and the upper half of the model is stored as air.
