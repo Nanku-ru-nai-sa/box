@@ -132,42 +132,25 @@ public partial class Player
         blockId = "";
         offer = null;
 
-        // Vending machines are two blocks tall but stored at their base cell.
-        // Resolve the ray-hit cell and the cell below it so the upper half of
-        // the actual machine mesh/hitbox still targets the base machine block.
-        if (_rayCast == null || !_rayCast.IsColliding())
+        // Use the same voxel-ray targeting as debris and barricades. Vending
+        // machines are two cells tall but their block ID is stored at the base,
+        // so check the sampled cell and the cell immediately below it.
+        if (!TryGetAimedVoxelCell(out Vector3I hitCell))
             return false;
 
-        Node collider = _rayCast.GetCollider() as Node;
-        if (collider == null || !collider.HasMeta("chunk"))
+        ChunkManager chunks = ChunkManager.Instance;
+        if (chunks == null)
             return false;
-
-        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
-        if (chunk == null)
-            return false;
-
-        Vector3 hitPoint = _rayCast.GetCollisionPoint() -
-            _rayCast.GetCollisionNormal() * 0.001f;
-        Vector3 localHit = hitPoint - chunk.GlobalPosition;
-        int x = Mathf.FloorToInt(localHit.X);
-        int hitY = Mathf.FloorToInt(localHit.Y);
-        int z = Mathf.FloorToInt(localHit.Z);
 
         for (int yOffset = 0; yOffset <= 1; yOffset++)
         {
-            int y = hitY - yOffset;
-            if (y < 0)
-                continue;
-
-            BlockState candidate = chunk.GetBlock(x, y, z);
+            Vector3I candidatePosition = hitCell - new Vector3I(0, yOffset, 0);
+            BlockState candidate = chunks.GetBlockAtWorld(candidatePosition);
             string candidateId = candidate.BlockId ?? "";
             if (!PerkMachineOffers.TryGetValue(candidateId, out offer))
                 continue;
 
-            position = new Vector3I(
-                Mathf.FloorToInt(chunk.GlobalPosition.X) + x,
-                Mathf.FloorToInt(chunk.GlobalPosition.Y) + y,
-                Mathf.FloorToInt(chunk.GlobalPosition.Z) + z);
+            position = candidatePosition;
             blockId = candidateId;
             return true;
         }
