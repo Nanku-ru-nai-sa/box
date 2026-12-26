@@ -132,39 +132,83 @@ public partial class Player
         blockId = "";
         offer = null;
 
-        // Search the full unobstructed centre ray for a perk-machine base.
-        // The visible machine is two cells tall, while its registered block ID
-        // is stored at the bottom cell.
         ChunkManager chunks = ChunkManager.Instance;
-        if (chunks == null ||
-            !TryGetAimedVoxelCell(
-                (cell, state) =>
-                {
-                    string id = state.BlockId ?? "";
-                    if (PerkMachineOffers.ContainsKey(id))
-                        return true;
-
-                    Vector3I below = cell + Vector3I.Down;
-                    string belowId = chunks.GetBlockAtWorld(below).BlockId ?? "";
-                    return PerkMachineOffers.ContainsKey(belowId);
-                },
-                out Vector3I hitCell))
+        if (chunks == null || _rayCast == null ||
+            _playerCamera?.GetCamera() is not Camera3D camera)
             return false;
 
-        BlockState hitState = chunks.GetBlockAtWorld(hitCell);
-        string hitId = hitState.BlockId ?? "";
-        if (!PerkMachineOffers.ContainsKey(hitId))
+        // Perk machines are custom Blockbench meshes. Their rendered model is
+        // two blocks tall and narrower than a voxel, and its collision mesh is
+        // not guaranteed to produce a RayCast hit. Trace the camera ray and
+        // test the actual machine footprint rather than relying on the first
+        // solid voxel encountered by the generic block selector.
+        Vector3 origin = camera.GlobalPosition;
+        Vector3 direction = -camera.GlobalTransform.Basis.Z.Normalized();
+        float rayLength = _rayCast.TargetPosition.Length();
+        if (rayLength <= 0.01f || direction.LengthSquared() <= 0.001f)
+            return false;
+
+        float blockingHitDistance = float.PositiveInfinity;
+        if (_rayCast.IsColliding())
         {
-            position = hitCell + Vector3I.Down;
-            blockId = chunks.GetBlockAtWorld(position).BlockId ?? "";
-        }
-        else
-        {
-            position = hitCell;
-            blockId = hitId;
+            blockingHitDistance =
+                (_rayCast.GetCollisionPoint() - origin).Dot(direction);
+            if (blockingHitDistance < 0f)
+                blockingHitDistance = 0f;
         }
 
-        return PerkMachineOffers.TryGetValue(blockId, out offer);
+        const float sampleStep = 0.025f;
+        const float modelInset = 0.02f;
+        Vector3I previousSampleCell = new(int.MinValue, int.MinValue, int.MinValue);
+
+        for (float distance = sampleStep; distance <= rayLength; distance += sampleStep)
+        {
+            // A real collider still blocks selection. A custom machine with no
+            // collider is found before the wall/floor behind it.
+            if (distance > blockingHitDistance + 0.08f)
+                break;
+
+            Vector3 sample = origin + direction * distance;
+            Vector3I sampleCell = new(
+                Mathf.FloorToInt(sample.X),
+                Mathf.FloorToInt(sample.Y),
+                Mathf.FloorToInt(sample.Z));
+            if (sampleCell == previousSampleCell)
+                continue;
+            previousSampleCell = sampleCell;
+
+            // Check nearby base cells because the model is narrower than its
+            // voxel and the upper half of the model is stored as air.
+            for (int yOffset = -1; yOffset <= 1; yOffset++)
+            for (int xOffset = -1; xOffset <= 1; xOffset++)
+            for (int zOffset = -1; zOffset <= 1; zOffset++)
+            {
+                Vector3I candidatePosition = sampleCell +
+                    new Vector3I(xOffset, yOffset, zOffset);
+                string candidateId =
+                    chunks.GetBlockAtWorld(candidatePosition).BlockId ?? "";
+                if (!PerkMachineOffers.TryGetValue(candidateId, out PerkMachineOffer candidateOffer))
+                    continue;
+
+                float localX = sample.X - candidatePosition.X;
+                float localY = sample.Y - candidatePosition.Y;
+                float localZ = sample.Z - candidatePosition.Z;
+
+                // Match the registered 14x32x14 model footprint (with a tiny
+                // tolerance for floating-point sampling at the mesh boundary).
+                if (localX < modelInset || localX > 1f - modelInset ||
+                    localY < -modelInset || localY > 2f + modelInset ||
+                    localZ < modelInset || localZ > 1f - modelInset)
+                    continue;
+
+                position = candidatePosition;
+                blockId = candidateId;
+                offer = candidateOffer;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool TryBeginPerkMachineHold()
