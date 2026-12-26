@@ -4773,9 +4773,20 @@ if (key.Keycode == Key.Escape)
 
     public string GetDebugLookAtBlockDescription()
     {
+        bool hasDebrisTarget = TryGetDebris(
+            out Vector3I debrisPosition, out int debrisCost);
+        bool hasPerkTarget = TryGetAimedPerkMachine(
+            out Vector3I perkPosition, out string perkBlockId, out _);
+
+        string interactionTarget = hasDebrisTarget
+            ? $"Interaction: DEBRIS candidate at {debrisPosition} ({debrisCost} XP)"
+            : hasPerkTarget
+                ? $"Interaction: PERK candidate {perkBlockId} at {perkPosition}"
+                : "Interaction: no debris/perk candidate";
+
         if (_rayCast == null ||
             _playerCamera?.GetCamera() is not Camera3D camera)
-            return "Looking at: None";
+            return $"Looking at: None\n{interactionTarget}";
 
         float rayLength = _rayCast.TargetPosition.Length();
         if (!BlockTargetResolver.TryGetBlockAlongRay(
@@ -4786,10 +4797,10 @@ if (key.Keycode == Key.Escape)
                 out Vector3 hitPoint))
         {
             if (!_rayCast.IsColliding())
-                return "Looking at: None";
+                return $"Looking at: None\n{interactionTarget}";
 
             Vector3 collision = _rayCast.GetCollisionPoint();
-            return $"Looking at: collider only | Hit {collision.X:0.00}, {collision.Y:0.00}, {collision.Z:0.00}";
+            return $"Looking at: collider only | Hit {collision.X:0.00}, {collision.Y:0.00}, {collision.Z:0.00}\n{interactionTarget}";
         }
 
         string displayName = !string.IsNullOrWhiteSpace(resource?.DisplayName)
@@ -4807,12 +4818,6 @@ if (key.Keycode == Key.Escape)
         string features = block.Features == null || block.Features.Length == 0
             ? "Features: none"
             : $"Features: {string.Join(", ", block.Features)}";
-
-        string interactionTarget = block.HasFeature("debris")
-            ? "Interaction: DEBRIS prompt candidate"
-            : block.BlockId != null && PerkMachineOffers.ContainsKey(block.BlockId)
-                ? "Interaction: PERK MACHINE prompt candidate"
-                : "Interaction: no debris/perk prompt match";
 
         return $"Looking at: {displayName} ({block.BlockId})\n" +
                $"Block: X {blockPosition.X}, Y {blockPosition.Y}, Z {blockPosition.Z} | Rot {block.Rotation}\n" +
