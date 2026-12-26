@@ -268,98 +268,14 @@ public partial class Player : CharacterBody3D
             out _,
             out _);
 
-        bool commonUiAllowed =
+        bool canRepair = hasBarricade &&
+            HasRepairableConnectedBarricade(ChunkManager.Instance, aimedPosition) &&
             !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             _stats?.IsDead != true;
 
-        bool canRepair = hasBarricade &&
-            HasRepairableConnectedBarricade(ChunkManager.Instance, aimedPosition) &&
-            commonUiAllowed;
-
-        int debrisCost = 0;
-        bool hasDebris = commonUiAllowed &&
-            TryGetDebris(out _, out debrisCost);
-
-        PerkMachineOffer perkOffer = null;
-        bool hasPerkMachine = commonUiAllowed &&
-            TryGetAimedPerkMachine(out _, out _, out perkOffer);
-
         if (_barricadePromptLabel != null)
-        {
-            Color hoverTextColor =
-                SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-            _barricadePromptLabel.FontColor = hoverTextColor;
-
-            if (hasDebris && !_barricadeHoldPending)
-            {
-                _barricadePromptLabel.HorizontalAlignment = HorizontalAlignment.Center;
-                _barricadePromptLabel.Position = new Vector2(-250f, -158f);
-                _barricadePromptLabel.Size = new Vector2(500f, 34f);
-                _barricadePromptLabel.Text =
-                    $"Press E to clear debris  ({debrisCost} XP)";
-                _barricadePromptLabel.Visible = true;
-                if (_perkMachinePriceLabel != null)
-                    _perkMachinePriceLabel.Visible = false;
-                if (_perkMachineCurrencyLabel != null)
-                    _perkMachineCurrencyLabel.Visible = false;
-            }
-            else if (hasPerkMachine && !_barricadeHoldPending && perkOffer != null)
-            {
-                string promptText = $"Hold E to buy {perkOffer.DisplayName}";
-                string priceText = perkOffer.Price.ToString();
-                const float glyphAdvanceAtScale3 = 18f;
-                float promptWidth = promptText.Length * glyphAdvanceAtScale3;
-                float priceWidth = priceText.Length * glyphAdvanceAtScale3;
-                float currencyWidth = 2f * glyphAdvanceAtScale3;
-                float totalWidth = promptWidth + priceWidth + currencyWidth;
-                float left = -totalWidth * 0.5f;
-
-                _barricadePromptLabel.HorizontalAlignment = HorizontalAlignment.Right;
-                _barricadePromptLabel.Position = new Vector2(left, -158f);
-                _barricadePromptLabel.Size = new Vector2(promptWidth, 34f);
-                _barricadePromptLabel.Text = promptText;
-                _barricadePromptLabel.Visible = true;
-
-                if (_perkMachinePriceLabel != null)
-                {
-                    _perkMachinePriceLabel.Text = priceText;
-                    _perkMachinePriceLabel.Position =
-                        new Vector2(left + promptWidth, -158f);
-                    _perkMachinePriceLabel.Size = new Vector2(priceWidth, 34f);
-                    _perkMachinePriceLabel.FontColor =
-                        _survivalProgression != null &&
-                        _survivalProgression.ExperienceProgress >= perkOffer.Price
-                            ? hoverTextColor
-                            : new Color(1f, 0.16f, 0.16f);
-                    _perkMachinePriceLabel.Visible = true;
-                }
-
-                if (_perkMachineCurrencyLabel != null)
-                {
-                    _perkMachineCurrencyLabel.Text = "XP";
-                    _perkMachineCurrencyLabel.FontColor = hoverTextColor;
-                    _perkMachineCurrencyLabel.Position =
-                        new Vector2(left + promptWidth + priceWidth, -158f);
-                    _perkMachineCurrencyLabel.Size = new Vector2(currencyWidth, 34f);
-                    _perkMachineCurrencyLabel.Visible = true;
-                }
-            }
-            else
-            {
-                _barricadePromptLabel.HorizontalAlignment = HorizontalAlignment.Center;
-                _barricadePromptLabel.Position = new Vector2(-250f, -158f);
-                _barricadePromptLabel.Size = new Vector2(500f, 34f);
-                _barricadePromptLabel.Text =
-                    "Hold E to Rebuild Barricade  (+1 XP / barricade)";
-                _barricadePromptLabel.Visible =
-                    canRepair && !_barricadeHoldPending;
-                if (_perkMachinePriceLabel != null)
-                    _perkMachinePriceLabel.Visible = false;
-                if (_perkMachineCurrencyLabel != null)
-                    _perkMachineCurrencyLabel.Visible = false;
-            }
-        }
+            _barricadePromptLabel.Visible = canRepair && !_barricadeHoldPending;
 
         if (!_barricadeHoldPending)
             return;
@@ -395,6 +311,8 @@ public partial class Player : CharacterBody3D
                 return;
             }
 
+            // Keep the interaction active while E stays held. The progress
+            // meter resets and immediately begins loading the next board.
             _barricadeHoldTimer = 0f;
             if (_barricadeProgressBar != null)
                 _barricadeProgressBar.Value = 0f;
