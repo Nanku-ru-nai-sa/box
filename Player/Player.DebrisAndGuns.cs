@@ -64,39 +64,57 @@ public partial class Player : CharacterBody3D
     private bool TryGetDebris(out Vector3I pos, out int cost)
     {
         cost = 0;
-        if (!TryGetAimedVoxelCell(
-                (_, state) => state.HasFeature("debris"),
-                out pos) ||
-            ChunkManager.Instance == null)
+        pos = default;
+        if (ChunkManager.Instance == null || !TryGetCommandTarget(out pos))
             return false;
 
         BlockState state = ChunkManager.Instance.GetBlockAtWorld(pos);
+        if (!state.HasFeature("debris"))
+            return false;
 
-        foreach (string feature in state.Features)
-        {
-            if (feature.StartsWith("debris_cost:") &&
-                int.TryParse(feature.Substring(12), out int parsedCost))
-                cost = Math.Max(0, parsedCost);
-        }
+        if (state.Features != null)
+            foreach (string feature in state.Features)
+                if (feature != null && feature.StartsWith("debris_cost:") &&
+                    int.TryParse(feature.Substring(12), out int parsedCost))
+                    cost = Math.Max(0, parsedCost);
 
         return true;
     }
+
     private void UpdateDebrisPrompt()
     {
         if (_debrisPrompt == null)
         {
             if (_barricadePromptLayer == null) return;
-            _debrisPrompt = new BitmapFontLabel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+            _debrisPrompt = new BitmapFontLabel
+            {
+                Name = "DebrisPrompt",
+                Text = "Press E to clear debris",
+                PixelScale = 3,
+                OutlineSize = 1,
+                OutlineColor = Colors.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Visible = false
+            };
             _barricadePromptLayer.AddChild(_debrisPrompt);
             _debrisPrompt.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-            _debrisPrompt.Position = new Vector2(-250,-195);
-            _debrisPrompt.Size = new Vector2(500,34);
+            _debrisPrompt.Position = new Vector2(-300f, -158f);
+            _debrisPrompt.Size = new Vector2(600f, 34f);
         }
-        bool show = !_inventoryOpen && !_chatOpen && !_creativeMenuOpen && TryGetDebris(out _, out int cost);
-        _debrisPrompt.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+
+        bool show = !_inventoryOpen && !_containerOpen && !_chatOpen &&
+            !_creativeMenuOpen && _pauseMenu?.IsOpen != true &&
+            _stats?.IsDead != true && TryGetDebris(out _, out _);
         _debrisPrompt.Visible = show;
-        if (show && TryGetDebris(out _, out int amount)) _debrisPrompt.Text = $"Press E to clear debris costs: {amount}";
+        if (show && TryGetDebris(out _, out int amount))
+        {
+            _debrisPrompt.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+            _debrisPrompt.Text = $"Press E to clear debris  ({amount} XP)";
+        }
     }
+
     private bool TryClearDebris()
     {
         if (!TryGetDebris(out var pos, out int cost)) return false;
