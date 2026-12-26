@@ -1222,19 +1222,7 @@ private void OnSlotMouseEntered(int slotIndex)
 
         _stationTooltipLabel.Text = label;
 
-        // Match the item tooltip's color behavior: use the station item's
-        // icon color when enabled, and the standard cyan/neutral palette off.
-        Color stationColor = new Color(0.4f, 0.85f, 0.95f);
-        string stationId = _stationSlotIds[index];
-        var stationItem = !string.IsNullOrEmpty(stationId) && stationId != "default"
-            ? ItemRegistry.Instance?.GetItem(stationId)
-            : null;
-        if (stationItem != null)
-            stationColor = ItemTooltip.GetItemTitleColor(stationItem);
-
-        bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
-        Color titleColor = useColorText ? stationColor : new Color(0.4f, 0.85f, 0.95f);
-        titleColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+        Color titleColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
         _stationTooltipLabel.FontColor = titleColor;
         if (_stationTooltip.GetThemeStylebox("panel") is StyleBoxFlat stationStyle)
             stationStyle.BorderColor = titleColor;
