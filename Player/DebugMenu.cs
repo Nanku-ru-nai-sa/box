@@ -206,7 +206,7 @@ public partial class DebugMenu : CanvasLayer
         UpdateDisplay();
 
         string snapshot =
-            $"BOX DEBUG SNAPSHOT\nCaptured: {Time.GetDatetimeStringFromSystem()}\n\n{_lastDebugText}";
+            $"BOX DEBUG SNAPSHOT\nCaptured: {DateTime.Now:yyyy-MM-dd HH:mm:ss zzz}\n\n{_lastDebugText}";
         DisplayServer.ClipboardSet(snapshot);
 
         if (_copyDebugInfoButton != null)
