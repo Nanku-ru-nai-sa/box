@@ -67,6 +67,8 @@ public partial class Player
         _perkMachinePromptLabel.Position = new Vector2(-280f, -158f);
         _perkMachinePromptLabel.Size = new Vector2(560f, 34f);
         _perkMachinePromptLabel.AddThemeFontSizeOverride("font_size", 18);
+        _perkMachinePromptLabel.OutlineSize = 1;
+        _perkMachinePromptLabel.OutlineColor = Colors.White;
         _perkMachinePromptLayer.AddChild(_perkMachinePromptLabel);
 
         _perkMachinePriceLabel = new BitmapFontLabel
@@ -136,23 +138,41 @@ public partial class Player
             _playerCamera?.GetCamera() is not Camera3D camera)
             return false;
 
-        float rayLength = _rayCast.TargetPosition.Length();
-        if (!BlockTargetResolver.TryGetBlockAlongRay(
-                camera, _rayCast, rayLength,
-                out Vector3I targetPosition,
-                out BlockState targetBlock,
-                out _,
-                out _))
+        Vector3 origin = _rayCast.GlobalPosition;
+        Vector3 end = _rayCast.ToGlobal(_rayCast.TargetPosition);
+        Vector3 ray = end - origin;
+        float length = ray.Length();
+        if (length <= 0.01f || ChunkManager.Instance == null)
             return false;
 
-        string targetId = targetBlock.BlockId ?? "";
-        if (!PerkMachineOffers.TryGetValue(targetId, out PerkMachineOffer targetOffer))
-            return false;
+        Vector3 direction = ray / length;
+        float limit = length;
+        if (_rayCast.IsColliding())
+            limit = Mathf.Min(limit, Mathf.Max(0f,
+                (_rayCast.GetCollisionPoint() - origin).Dot(direction)) + 0.08f);
 
-        position = targetPosition;
-        blockId = targetId;
-        offer = targetOffer;
-        return true;
+        // Check the base cell as well as the cell above it: the upper
+        // half of a machine is not a separately stored block.
+        for (float distance = 0f; distance <= limit; distance += 0.025f)
+        {
+            Vector3 p = origin + direction * distance;
+            Vector3I cell = new(Mathf.FloorToInt(p.X),
+                Mathf.FloorToInt(p.Y), Mathf.FloorToInt(p.Z));
+            for (int down = 0; down <= 1; down++)
+            {
+                Vector3I candidate = cell + new Vector3I(0, -down, 0);
+                BlockState state = ChunkManager.Instance.GetBlockAtWorld(candidate);
+                if (state.IsAir() || state.BlockId == null ||
+                    !PerkMachineOffers.TryGetValue(state.BlockId, out PerkMachineOffer found))
+                    continue;
+
+                position = candidate;
+                blockId = state.BlockId;
+                offer = found;
+                return true;
+            }
+        }
+        return false;
     }
 
     private bool TryBeginPerkMachineHold()
