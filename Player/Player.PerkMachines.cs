@@ -130,49 +130,14 @@ public partial class Player
         out string blockId,
         out PerkMachineOffer offer)
     {
-        position = Vector3I.Zero;
+        position = default;
         blockId = "";
         offer = null;
-
-        if (_rayCast == null ||
-            _playerCamera?.GetCamera() is not Camera3D camera)
+        if (!TryGetAimedInteractionCell(true, out position))
             return false;
-
-        Vector3 origin = _rayCast.GlobalPosition;
-        Vector3 end = _rayCast.ToGlobal(_rayCast.TargetPosition);
-        Vector3 ray = end - origin;
-        float length = ray.Length();
-        if (length <= 0.01f || ChunkManager.Instance == null)
-            return false;
-
-        Vector3 direction = ray / length;
-        float limit = length;
-        if (_rayCast.IsColliding())
-            limit = Mathf.Min(limit, Mathf.Max(0f,
-                (_rayCast.GetCollisionPoint() - origin).Dot(direction)) + 0.08f);
-
-        // Check the base cell as well as the cell above it: the upper
-        // half of a machine is not a separately stored block.
-        for (float distance = 0f; distance <= limit; distance += 0.025f)
-        {
-            Vector3 p = origin + direction * distance;
-            Vector3I cell = new(Mathf.FloorToInt(p.X),
-                Mathf.FloorToInt(p.Y), Mathf.FloorToInt(p.Z));
-            for (int down = 0; down <= 1; down++)
-            {
-                Vector3I candidate = cell + new Vector3I(0, -down, 0);
-                BlockState state = ChunkManager.Instance.GetBlockAtWorld(candidate);
-                if (state.IsAir() || state.BlockId == null ||
-                    !PerkMachineOffers.TryGetValue(state.BlockId, out PerkMachineOffer found))
-                    continue;
-
-                position = candidate;
-                blockId = state.BlockId;
-                offer = found;
-                return true;
-            }
-        }
-        return false;
+        BlockState state = ChunkManager.Instance.GetBlockAtWorld(position);
+        blockId = state.BlockId;
+        return blockId != null && PerkMachineOffers.TryGetValue(blockId, out offer);
     }
 
     private bool TryBeginPerkMachineHold()
