@@ -4773,28 +4773,41 @@ if (key.Keycode == Key.Escape)
 
     public string GetDebugLookAtBlockDescription()
     {
-        if (_rayCast == null || !_rayCast.IsColliding())
-            return "None";
+        if (_rayCast == null ||
+            _playerCamera?.GetCamera() is not Camera3D camera)
+            return "Looking at: None";
 
-        Vector3 targetPoint =
-            _rayCast.GetCollisionPoint() -
-            _rayCast.GetCollisionNormal() * 0.5f;
+        float rayLength = _rayCast.TargetPosition.Length();
+        if (!BlockTargetResolver.TryGetBlockAlongRay(
+                camera, _rayCast, rayLength,
+                out Vector3I blockPosition,
+                out BlockState block,
+                out BlockResource resource,
+                out Vector3 hitPoint))
+        {
+            if (!_rayCast.IsColliding())
+                return "Looking at: None";
 
-        Vector3I blockPosition = new Vector3I(
-            Mathf.FloorToInt(targetPoint.X),
-            Mathf.FloorToInt(targetPoint.Y),
-            Mathf.FloorToInt(targetPoint.Z)
-        );
+            Vector3 collision = _rayCast.GetCollisionPoint();
+            return $"Collider hit @ {collision.X:0.00}, {collision.Y:0.00}, {collision.Z:0.00} (no block resolved)";
+        }
 
-        ChunkManager chunks = ChunkManager.Instance;
-        if (chunks == null || !GodotObject.IsInstanceValid(chunks))
-            return $"Unknown @ {blockPosition}";
+        string displayName = !string.IsNullOrWhiteSpace(resource?.DisplayName)
+            ? resource.DisplayName
+            : block.BlockId;
 
-        BlockState block = chunks.GetBlockAtWorld(blockPosition);
-        if (block.IsAir())
-            return $"Air / unloaded @ {blockPosition}";
+        string dimensions = resource != null && resource.IsCustomShape
+            ? $"Model: {resource.CustomShapeSize.X * 16f:0.#}x{resource.CustomShapeSize.Y * 16f:0.#}x{resource.CustomShapeSize.Z * 16f:0.#} px"
+            : "Model: 16x16x16 px";
 
-        return $"{block.BlockId} @ {blockPosition}";
+        string modelPath = !string.IsNullOrWhiteSpace(resource?.CustomModelPath)
+            ? $"\nAsset: {resource.CustomModelPath}"
+            : "";
+
+        return $"Looking at: {displayName} ({block.BlockId})\n" +
+               $"Block: X {blockPosition.X}, Y {blockPosition.Y}, Z {blockPosition.Z} | Rot {block.Rotation}\n" +
+               $"{dimensions}{modelPath}\n" +
+               $"Hit: {hitPoint.X:0.00}, {hitPoint.Y:0.00}, {hitPoint.Z:0.00} | Mask 0x{block.BitMask:X2}";
     }
 
     public void SetChunkBordersFromDebugMenu(bool visible)
