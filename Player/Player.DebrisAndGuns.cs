@@ -26,6 +26,7 @@ public partial class Player : CharacterBody3D
             _debrisPrompt.Size = new Vector2(500,34);
         }
         bool show = !_inventoryOpen && !_chatOpen && !_creativeMenuOpen && TryGetDebris(out _, out int cost);
+        _debrisPrompt.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
         _debrisPrompt.Visible = show;
         if (show && TryGetDebris(out _, out int amount)) _debrisPrompt.Text = $"Press E to clear debris costs: {amount}";
     }
