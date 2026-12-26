@@ -247,7 +247,7 @@ public partial class DebugMenu : CanvasLayer
                 _lineLabels[i].Text = lines[i];
 
             _lineLabels[i].CustomMinimumSize = new Vector2(
-                0f, lines[i].Contains("\\n") ? 52f : 13f);
+                0f, lines[i].Contains('\n') ? 52f : 13f);
         }
     }
 
