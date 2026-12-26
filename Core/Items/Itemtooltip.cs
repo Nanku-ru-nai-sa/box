@@ -114,9 +114,12 @@ public partial class ItemTooltip : Control
         _titleLabel.Text = string.IsNullOrWhiteSpace(customName) ? item.DisplayName : customName;
         bool isSpecial = specialOverride || IsSpecialItem(item);
         _titleLabel.FontColor = isSpecial ? SpecialTitleColor : GetItemTitleColor(item);
-        // The Hover Text setting controls the entire tooltip, including its title.
-        Color displayTitleColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-        Color displayInfoColor = displayTitleColor;
+        Color itemTextColor = _titleLabel.FontColor;
+        bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
+        // Creative state copies always retain their purple identity, even when
+        // ordinary item color text is disabled.
+        Color displayTitleColor = (useColorText || isSpecial) ? itemTextColor : new Color(0.4f, 0.85f, 0.95f);
+        Color displayInfoColor = useColorText ? itemTextColor : new Color(0.85f, 0.85f, 0.85f);
         _titleLabel.FontColor = displayTitleColor;
         if (_tooltipStyle != null)
             _tooltipStyle.BorderColor = displayTitleColor;
