@@ -296,7 +296,7 @@ public bool IsMounted =>
         _survivalProgression.Name = "SurvivalProgression";
         AddChild(_survivalProgression);
         _survivalProgression.Init(_inventory);
-        _survivalProgression.LevelReached += OnProgressionLevelReached;
+        _survivalProgression.ProgressChanged += SyncAvailableLevelChoice;
         _survivalProgression.AllocationsReset += OnProgressionAllocationsReset;
         _stats.RestoreProgression(
             _survivalProgression.Level,
