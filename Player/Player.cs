@@ -4806,7 +4806,7 @@ if (key.Keycode == Key.Escape)
             GodotObject colliderObject = _rayCast.GetCollider();
             string colliderName = colliderObject is Node colliderNode
                 ? $"{colliderNode.Name} ({colliderNode.GetClass()})"
-                : colliderObject?.GetClass() ?? "unknown";
+                : colliderObject?.GetClass().ToString() ?? "unknown";
             Vector3 collisionPoint = _rayCast.GetCollisionPoint();
             Vector3 collisionNormal = _rayCast.GetCollisionNormal();
             colliderInfo =
