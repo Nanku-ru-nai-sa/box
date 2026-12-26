@@ -65,28 +65,62 @@ public partial class Player : CharacterBody3D
     private bool TryGetAimedInteractionCell(bool perk, out Vector3I cell)
     {
         cell = default;
-        if (ChunkManager.Instance == null ||
-            _rayCast == null ||
+        ChunkManager cm = ChunkManager.Instance;
+        if (cm == null || _rayCast == null ||
             _playerCamera?.GetCamera() is not Camera3D camera)
             return false;
 
-        // Use the same resolved block as the F6 "Looking at" display.
-        // This resolver accounts for tall custom models whose visible upper
-        // half is stored in the lower voxel, unlike checking only the voxel
-        // directly intersected by the camera ray.
+        bool IsWantedBlock(BlockState state)
+        {
+            if (state.IsAir())
+                return false;
+            return perk
+                ? state.BlockId != null && PerkMachineOffers.ContainsKey(state.BlockId)
+                : state.HasFeature("debris");
+        }
+
+        // First use the same physical chunk hit used by the working
+        // campfire interaction. This resolves the exact voxel at the hit
+        // point instead of guessing from the camera position.
+        if (_rayCast.IsColliding() &&
+            _rayCast.GetCollider() is Node collider &&
+            collider.HasMeta("chunk") &&
+            collider.GetMeta("chunk").AsGodotObject() is Chunk chunk)
+        {
+            Vector3 inside = _rayCast.GetCollisionPoint() -
+                             _rayCast.GetCollisionNormal() * 0.001f;
+            Vector3 local = inside - chunk.GlobalPosition;
+            Vector3I hitCell = new(
+                chunk.ChunkPosition.X * Chunk.SIZE + Mathf.FloorToInt(local.X),
+                chunk.ChunkPosition.Y * Chunk.HEIGHT + Mathf.FloorToInt(local.Y),
+                chunk.ChunkPosition.Z * Chunk.SIZE + Mathf.FloorToInt(local.Z));
+
+            // Vending machines are two blocks tall but stored in their base
+            // voxel. A hit on the upper model half therefore checks down to
+            // the base cell. Ordinary debris is checked at the hit voxel.
+            int maxDown = perk ? 2 : 0;
+            for (int down = 0; down <= maxDown; down++)
+            {
+                Vector3I candidate = hitCell + new Vector3I(0, -down, 0);
+                BlockState state = cm.GetBlockAtWorld(candidate);
+                if (!IsWantedBlock(state))
+                    continue;
+
+                cell = candidate;
+                return true;
+            }
+        }
+
+        // Fallback for transparent/custom geometry where a physics hit may
+        // not land inside the voxel that stores the model or feature.
         float rayLength = _rayCast.TargetPosition.Length();
         if (!BlockTargetResolver.TryGetBlockAlongRay(
                 camera, _rayCast, rayLength,
                 out Vector3I aimedCell,
                 out BlockState aimedBlock,
                 out _,
-                out _))
-            return false;
-
-        bool matches = perk
-            ? aimedBlock.BlockId != null && PerkMachineOffers.ContainsKey(aimedBlock.BlockId)
-            : aimedBlock.HasFeature("debris");
-        if (!matches)
+                out _) ||
+            !IsWantedBlock(aimedBlock))
             return false;
 
         cell = aimedCell;
