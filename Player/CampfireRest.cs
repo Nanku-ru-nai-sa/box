@@ -113,6 +113,7 @@ public partial class Player : CharacterBody3D
         bool hasCampfire = TryGetAimedLitCampfire(out Vector3I aimedPosition);
         if (_campfirePromptLabel != null)
         {
+            _campfirePromptLabel.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
             _campfirePromptLabel.Visible = hasCampfire && !_isRestingByCampfire &&
                 !_inventoryOpen && !_containerOpen && !_creativeMenuOpen && !_chatOpen &&
                 _pauseMenu?.IsOpen != true;
