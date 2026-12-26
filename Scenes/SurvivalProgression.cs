@@ -19,7 +19,7 @@ public partial class SurvivalProgression : Node
     public int HealthPips { get; private set; }
     public int ManaPips { get; private set; }
     public int StaminaPips { get; private set; }
-    public int PendingStatChoices { get; private set; }
+    public int PendingStatChoices => ExperienceProgress >= ExperienceToNextLevel ? 1 : 0;
 
     public event Action ProgressChanged;
     public event Action<int> LevelReached;
@@ -54,7 +54,7 @@ public partial class SurvivalProgression : Node
         CraftieUnlocked = false;
         TotalExperience = 0;
         Level = 1;
-        HealthPips = ManaPips = StaminaPips = PendingStatChoices = 0;
+        HealthPips = ManaPips = StaminaPips = 0;
         AllocationsReset?.Invoke();
         SaveProgress();
         ProgressChanged?.Invoke();
@@ -63,9 +63,8 @@ public partial class SurvivalProgression : Node
 
     public bool TrySpendExperience(int amount)
     {
-        if (amount < 0 || amount > TotalExperience) return false;
+        if (amount < 0 || amount > ExperienceProgress) return false;
         TotalExperience -= amount;
-        Level = GetLevelForExperience(TotalExperience);
         SaveProgress();
         ProgressChanged?.Invoke();
         return true;
@@ -76,19 +75,11 @@ public partial class SurvivalProgression : Node
         if (amount <= 0)
             return;
 
-        int previousLevel = Level;
         long newTotal = (long)TotalExperience + amount;
         TotalExperience = (int)Math.Min((long)int.MaxValue, newTotal);
-        Level = GetLevelForExperience(TotalExperience);
-
-        int levelsGained = Mathf.Max(0, Level - previousLevel);
-        PendingStatChoices += levelsGained;
 
         SaveProgress();
         ProgressChanged?.Invoke();
-
-        for (int reached = previousLevel + 1; reached <= Level; reached++)
-            LevelReached?.Invoke(reached);
 
         GD.Print($"[Progression] +{amount} XP. Total={TotalExperience}, Level={Level}, bar={ExperienceProgress}/{ExperienceToNextLevel}.");
     }
@@ -190,11 +181,10 @@ public partial class SurvivalProgression : Node
             CraftieUnlocked = data.CraftieUnlocked;
             TotalExperience = Mathf.Max(0, data.TotalExperience);
             // Total XP is authoritative and remains compatible with older saves.
-            Level = GetLevelForExperience(TotalExperience);
+            Level = Math.Max(1, Math.Min(data.Level, GetLevelForExperience(TotalExperience)));
             HealthPips = Mathf.Max(0, data.HealthPips);
             ManaPips = Mathf.Max(0, data.ManaPips);
             StaminaPips = Mathf.Max(0, data.StaminaPips);
-            PendingStatChoices = Mathf.Max(0, data.PendingStatChoices);
         }
         catch (Exception e)
         {
@@ -257,7 +247,6 @@ public partial class SurvivalProgression : Node
         TotalExperience = ExperienceForLevel(targetLevel);
 
         HealthPips = ManaPips = StaminaPips = 0;
-        PendingStatChoices = Mathf.Max(0, targetLevel - 1);
 
         AllocationsReset?.Invoke();
         SaveProgress();
@@ -312,9 +301,10 @@ public partial class SurvivalProgression : Node
             default: return false;
         }
 
-        PendingStatChoices--;
+        Level++;
         SaveProgress();
         ProgressChanged?.Invoke();
+        LevelReached?.Invoke(Level);
         return true;
     }
 
