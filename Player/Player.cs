@@ -285,6 +285,7 @@ public bool IsMounted =>
         AddChild(_burningEffect);
         BuildCampfirePromptUi();
         BuildBarricadePromptUi();
+        BuildPerkMachinePromptUi();
 
         AddToGroup("player");
 
@@ -2771,6 +2772,7 @@ public bool IsMounted =>
     }
 
     UpdateCampfireInteraction(dt);
+    UpdatePerkMachineInteraction(dt);
     UpdateBarricadeInteraction(dt);
     UpdateClimbPrompt();
     UpdateDebrisPrompt();
@@ -3999,6 +4001,17 @@ public override void _UnhandledInput(InputEvent @event)
 {
     if (HandleModelTunerInput(@event)) return;
 
+    if (@event is InputEventKey perkMachineEUp &&
+        !perkMachineEUp.Pressed &&
+        perkMachineEUp.Keycode == Key.E &&
+        _perkMachineEHandled)
+    {
+        _perkMachineEHandled = false;
+        CancelPerkMachineHold();
+        GetViewport().SetInputAsHandled();
+        return;
+    }
+
     if (@event is InputEventKey barricadeEUp &&
         !barricadeEUp.Pressed &&
         barricadeEUp.Keycode == Key.E &&
@@ -4341,6 +4354,13 @@ if (key.Keycode == Key.Escape)
             if (!_inventoryOpen && !_containerOpen && TryClearDebris()) { GetViewport().SetInputAsHandled(); return; }
             if (TryStartClimbing())
             {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            if (TryBeginPerkMachineHold())
+            {
+                _perkMachineEHandled = true;
                 GetViewport().SetInputAsHandled();
                 return;
             }
