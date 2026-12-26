@@ -44,12 +44,9 @@ public partial class Player
 
     private void BuildPerkMachinePromptUi()
     {
-        // Reuse the working barricade interaction layer and label instead
-        // of drawing this prompt on a separate CanvasLayer.
+        // All world action text uses the same working barricade CanvasLayer.
         _perkMachinePromptLayer = _barricadePromptLayer;
         _perkMachinePromptLabel = _barricadePromptLabel;
-        _perkMachinePriceLabel = null;
-        _perkMachineCurrencyLabel = null;
 
         if (_perkMachinePromptLayer == null || _perkMachinePromptLabel == null)
         {
@@ -57,29 +54,69 @@ public partial class Player
             return;
         }
 
-        if (_perkMachineProgressBar != null)
-            return;
-
-        _perkMachineProgressBar = new ProgressBar
+        if (_perkMachinePriceLabel == null)
         {
-            Name = "PerkMachinePurchaseProgress",
-            MinValue = 0,
-            MaxValue = 1,
-            Value = 0,
-            ShowPercentage = false,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-            Visible = false
-        };
-        _perkMachineProgressBar.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _perkMachineProgressBar.Position = new Vector2(-90f, -122f);
-        _perkMachineProgressBar.Size = new Vector2(180f, 7f);
-        _perkMachineProgressBar.AddThemeStyleboxOverride(
-            "background",
-            new StyleBoxFlat { BgColor = new Color(0.08f, 0.08f, 0.08f, 0.95f) });
-        _perkMachineProgressBar.AddThemeStyleboxOverride(
-            "fill",
-            new StyleBoxFlat { BgColor = new Color(0.58f, 0.78f, 0.34f, 1f) });
-        _perkMachinePromptLayer.AddChild(_perkMachineProgressBar);
+            _perkMachinePriceLabel = new BitmapFontLabel
+            {
+                Name = "PerkMachinePrice",
+                Text = "250",
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                FontColor = Colors.White,
+                OutlineSize = 1,
+                OutlineColor = Colors.White,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Visible = false
+            };
+            _perkMachinePriceLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+            _perkMachinePriceLabel.Size = new Vector2(90f, 34f);
+            _perkMachinePriceLabel.AddThemeFontSizeOverride("font_size", 18);
+            _perkMachinePromptLayer.AddChild(_perkMachinePriceLabel);
+        }
+
+        if (_perkMachineCurrencyLabel == null)
+        {
+            _perkMachineCurrencyLabel = new BitmapFontLabel
+            {
+                Name = "PerkMachineCurrency",
+                Text = "XP",
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                FontColor = Colors.White,
+                OutlineSize = 1,
+                OutlineColor = Colors.White,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Visible = false
+            };
+            _perkMachineCurrencyLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+            _perkMachineCurrencyLabel.Size = new Vector2(45f, 34f);
+            _perkMachineCurrencyLabel.AddThemeFontSizeOverride("font_size", 18);
+            _perkMachinePromptLayer.AddChild(_perkMachineCurrencyLabel);
+        }
+
+        if (_perkMachineProgressBar == null)
+        {
+            _perkMachineProgressBar = new ProgressBar
+            {
+                Name = "PerkMachinePurchaseProgress",
+                MinValue = 0,
+                MaxValue = 1,
+                Value = 0,
+                ShowPercentage = false,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Visible = false
+            };
+            _perkMachineProgressBar.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+            _perkMachineProgressBar.Position = new Vector2(-90f, -122f);
+            _perkMachineProgressBar.Size = new Vector2(180f, 7f);
+            _perkMachineProgressBar.AddThemeStyleboxOverride(
+                "background",
+                new StyleBoxFlat { BgColor = new Color(0.08f, 0.08f, 0.08f, 0.95f) });
+            _perkMachineProgressBar.AddThemeStyleboxOverride(
+                "fill",
+                new StyleBoxFlat { BgColor = new Color(0.58f, 0.78f, 0.34f, 1f) });
+            _perkMachinePromptLayer.AddChild(_perkMachineProgressBar);
+        }
     }
 
     private bool TryGetAimedPerkMachine(
