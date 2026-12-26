@@ -132,30 +132,39 @@ public partial class Player
         blockId = "";
         offer = null;
 
-        // Use the same voxel-ray targeting as debris and barricades. Vending
-        // machines are two cells tall but their block ID is stored at the base,
-        // so check the sampled cell and the cell immediately below it.
-        if (!TryGetAimedVoxelCell(out Vector3I hitCell))
-            return false;
-
+        // Search the full unobstructed centre ray for a perk-machine base.
+        // The visible machine is two cells tall, while its registered block ID
+        // is stored at the bottom cell.
         ChunkManager chunks = ChunkManager.Instance;
-        if (chunks == null)
+        if (chunks == null ||
+            !TryGetAimedVoxelCell(
+                (cell, state) =>
+                {
+                    string id = state.BlockId ?? "";
+                    if (PerkMachineOffers.ContainsKey(id))
+                        return true;
+
+                    Vector3I below = cell + Vector3I.Down;
+                    string belowId = chunks.GetBlockAtWorld(below).BlockId ?? "";
+                    return PerkMachineOffers.ContainsKey(belowId);
+                },
+                out Vector3I hitCell))
             return false;
 
-        for (int yOffset = 0; yOffset <= 1; yOffset++)
+        BlockState hitState = chunks.GetBlockAtWorld(hitCell);
+        string hitId = hitState.BlockId ?? "";
+        if (!PerkMachineOffers.ContainsKey(hitId))
         {
-            Vector3I candidatePosition = hitCell - new Vector3I(0, yOffset, 0);
-            BlockState candidate = chunks.GetBlockAtWorld(candidatePosition);
-            string candidateId = candidate.BlockId ?? "";
-            if (!PerkMachineOffers.TryGetValue(candidateId, out offer))
-                continue;
-
-            position = candidatePosition;
-            blockId = candidateId;
-            return true;
+            position = hitCell + Vector3I.Down;
+            blockId = chunks.GetBlockAtWorld(position).BlockId ?? "";
+        }
+        else
+        {
+            position = hitCell;
+            blockId = hitId;
         }
 
-        return false;
+        return PerkMachineOffers.TryGetValue(blockId, out offer);
     }
 
     private bool TryBeginPerkMachineHold()
