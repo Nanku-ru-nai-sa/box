@@ -1234,6 +1234,7 @@ private void OnSlotMouseEntered(int slotIndex)
 
         bool useColorText = SettingsManager.Instance?.UseColorText ?? true;
         Color titleColor = useColorText ? stationColor : new Color(0.4f, 0.85f, 0.95f);
+        titleColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
         _stationTooltipLabel.FontColor = titleColor;
         if (_stationTooltip.GetThemeStylebox("panel") is StyleBoxFlat stationStyle)
             stationStyle.BorderColor = titleColor;
