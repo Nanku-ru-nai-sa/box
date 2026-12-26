@@ -183,6 +183,12 @@ public partial class CalendarPanel : Control
             return;
         }
 
+        Color textColor = SettingsManager.Instance?.CalendarTextColor ?? Colors.Black;
+        _yearLabel.FontColor = textColor;
+        _seasonLabel.FontColor = textColor;
+        _dayLabel.FontColor = textColor;
+        _moonLabel.FontColor = textColor;
+
         _yearLabel.Text = $"Year {_seasonManager.CurrentYear}";
         _seasonLabel.Text = _seasonManager.GetSeasonName();
         _dayLabel.Text =
