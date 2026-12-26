@@ -13,6 +13,8 @@ public partial class DebugMenu : CanvasLayer
     private BitmapFontButton _pauseTimeButton;
     private BitmapFontButton _seasonLockButton;
     private BitmapFontButton _chunkBordersButton;
+    private BitmapFontButton _copyDebugInfoButton;
+    private string _lastDebugText = "";
     private Input.MouseModeEnum _previousMouseMode = Input.MouseModeEnum.Captured;
 
     private bool _visible;
@@ -184,6 +186,7 @@ public partial class DebugMenu : CanvasLayer
         _debugLines.AddThemeConstantOverride("separation", 3);
         _content.AddChild(_debugLines);
 
+        _copyDebugInfoButton = CreateTestButton("COPY DEBUG INFO", CopyDebugInfo);
         _pauseTimeButton = CreateTestButton("Pause Time", OnPauseTimePressed);
         CreateTestButton("Advance One Day  [F7]", AdvanceDay);
         CreateTestButton("Advance One Hour  [F10]", AdvanceHour);
@@ -194,6 +197,20 @@ public partial class DebugMenu : CanvasLayer
         CreateTestButton("Clear Weather", OnClearWeatherPressed);
         CreateTestButton("KILL ALL MOBS", KillAllMobs);
         CreateTestButton("Close Debug Menu  [F6]", () => SetMenuVisible(false));
+    }
+
+    private void CopyDebugInfo()
+    {
+        // Refresh before copying so the snapshot includes the block and
+        // interaction targets currently under the crosshair.
+        UpdateDisplay();
+
+        string snapshot =
+            $"BOX DEBUG SNAPSHOT\nCaptured: {Time.GetDatetimeStringFromSystem()}\n\n{_lastDebugText}";
+        DisplayServer.ClipboardSet(snapshot);
+
+        if (_copyDebugInfoButton != null)
+            _copyDebugInfoButton.Text = "COPIED TO CLIPBOARD";
     }
 
     private BitmapFontButton CreateTestButton(string text, Action pressed)
@@ -213,6 +230,9 @@ public partial class DebugMenu : CanvasLayer
 
     private void SetDebugLines(params string[] lines)
     {
+        // Keep the original, unwrapped text for the clipboard; UI wrapping is
+        // only a visual layout choice and must not discard diagnostic details.
+        _lastDebugText = string.Join("\n", lines ?? Array.Empty<string>());
         // BitmapFontLabel draws a single line only; newline characters are
         // not line breaks in its atlas renderer. Expand and wrap every line
         // before creating labels so block details and long asset paths remain
