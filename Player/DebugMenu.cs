@@ -223,8 +223,8 @@ public partial class DebugMenu : CanvasLayer
 
         foreach (string sourceLine in lines)
         {
-            string normalized = (sourceLine ?? string.Empty).Replace("\\r", string.Empty);
-            foreach (string rawLine in normalized.Split('\\n'))
+            string normalized = (sourceLine ?? string.Empty).Replace("\r", string.Empty);
+            foreach (string rawLine in normalized.Split('\n'))
             {
                 if (rawLine.Length == 0)
                 {
