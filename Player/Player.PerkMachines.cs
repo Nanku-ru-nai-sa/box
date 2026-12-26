@@ -246,6 +246,8 @@ public partial class Player
 
         if (item != null)
         {
+            item.DisplayName = PerkMachineOffers.Values.FirstOrDefault(x =>
+                string.Equals(x.ItemId, itemId, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? item.DisplayName;
             item.IsStackable = true;
             item.MaxStackSize = 100;
             item.Description = "A bottled perk purchased from a vending machine.";
