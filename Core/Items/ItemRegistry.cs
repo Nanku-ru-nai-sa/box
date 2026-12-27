@@ -158,7 +158,12 @@ public partial class ItemRegistry : Node
                     const string chalkFolder = "res://Assets/Textures/Items/tool/chalk";
                     nestedIconPath = FindItemTexturePath(chalkFolder, id);
                     if (string.IsNullOrEmpty(nestedIconPath))
-                        nestedIconPath = FindItemTexturePath(chalkFolder, id.Substring("chalk_".Length));
+                    {
+                        string chalkSourceId = id.Substring("chalk_".Length);
+                        if (chalkSourceId.EndsWith("_alt", StringComparison.OrdinalIgnoreCase))
+                            chalkSourceId = chalkSourceId.Substring(0, chalkSourceId.Length - 4);
+                        nestedIconPath = FindItemTexturePath(chalkFolder, chalkSourceId);
+                    }
                 }
 
                 if (!string.IsNullOrEmpty(nestedIconPath))
