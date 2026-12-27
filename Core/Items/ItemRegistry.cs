@@ -152,6 +152,15 @@ public partial class ItemRegistry : Node
             else
             {
                 string nestedIconPath = FindItemTexturePath("res://Assets/Textures/Items", id);
+                if (string.IsNullOrEmpty(nestedIconPath) &&
+                    id.StartsWith("chalk_", StringComparison.OrdinalIgnoreCase))
+                {
+                    const string chalkFolder = "res://Assets/Textures/Items/tool/chalk";
+                    nestedIconPath = FindItemTexturePath(chalkFolder, id);
+                    if (string.IsNullOrEmpty(nestedIconPath))
+                        nestedIconPath = FindItemTexturePath(chalkFolder, id.Substring("chalk_".Length));
+                }
+
                 if (!string.IsNullOrEmpty(nestedIconPath))
                     item.Icon = ResourceLoader.Load<Texture2D>(nestedIconPath);
             }
@@ -575,5 +584,17 @@ public partial class ItemRegistry : Node
             _items[item.ItemId] = item;
             GD.Print($"ItemRegistry: Runtime-registered {item.ItemId}");
         }
+    }
+
+    // Restore the exact ItemResource snapshot saved into a wall-buy chalk feature.
+    public void RegisterOrReplaceRuntime(ItemResource item)
+    {
+        if (item == null || string.IsNullOrEmpty(item.ItemId))
+        {
+            GD.PrintErr("ItemRegistry: Tried to replace a null item or one with no ItemId.");
+            return;
+        }
+
+        _items[item.ItemId] = item;
     }
 }
