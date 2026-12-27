@@ -391,7 +391,7 @@ public partial class Player
         }
 
         if (_inventory?.Slots == null ||
-            MainInvSize + _selectedSlot >= _inventory.Slots.Count)
+            MainInvSize + _selectedSlot >= _inventory.Slots.Length)
         {
             ShowFeedback("Hold the item you want to sell in your hand.");
             return;
