@@ -167,7 +167,8 @@ public partial class Player : CharacterBody3D
             _debrisPrompt.Text = $"Press E to clear debris  ({cost} XP)";
 
         _debrisPrompt.Visible =
-            hasDebris && !_barricadeHoldPending && !_perkMachineHoldPending;
+            hasDebris && !_barricadeHoldPending &&
+            !_perkMachineHoldPending && !_wallBuyHoldPending;
     }
 
     private bool TryClearDebris()
@@ -211,7 +212,7 @@ public partial class Player : CharacterBody3D
                 mob.TakeDamage(slot.ItemId == "pistol" ? 6f : 3f, GlobalPosition, this);
         }
         var tracer = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.035f, 0.18f) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        tracer.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.75f, 0.25f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+        tracer.MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors.Black, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
         GetTree().CurrentScene.AddChild(tracer);
         Vector3 muzzle = origin + direction * 0.7f + camera.GlobalTransform.Basis.X * 0.18f - Vector3.Up * 0.12f;
         tracer.GlobalPosition = muzzle;
