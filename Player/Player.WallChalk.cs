@@ -439,8 +439,10 @@ public partial class Player
 
     private bool TryPlaceWallChalkAtCrosshair()
     {
-        if (OverlayRegistry.Instance?.TryGetWallChalkOverlayForItem(
-                _selectedBlockId, out OverlayResource chalk) != true)
+        OverlayRegistry registry = OverlayRegistry.Instance;
+        if (registry == null ||
+            !registry.TryGetWallChalkOverlayForItem(
+                _selectedBlockId, out OverlayResource chalk))
             return false;
 
         if (GameModeManager.Instance?.IsCreate != true)
@@ -636,7 +638,9 @@ public partial class Player
 
         foreach (InventorySlot slot in _inventory.Slots)
         {
-            if (slot == null || slot.IsEmpty)
+            if (slot == null)
+                continue;
+            if (slot.IsEmpty)
                 return true;
 
             if (item.IsStackable &&
