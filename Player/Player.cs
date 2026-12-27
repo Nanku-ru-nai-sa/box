@@ -285,6 +285,8 @@ public bool IsMounted =>
         AddChild(_burningEffect);
         BuildCampfirePromptUi();
         BuildBarricadePromptUi();
+        BuildPerkMachinePromptUi();
+        BuildDebrisPromptUi();
 
         AddToGroup("player");
 
@@ -296,7 +298,7 @@ public bool IsMounted =>
         _survivalProgression.Name = "SurvivalProgression";
         AddChild(_survivalProgression);
         _survivalProgression.Init(_inventory);
-        _survivalProgression.LevelReached += OnProgressionLevelReached;
+        _survivalProgression.ProgressChanged += SyncAvailableLevelChoice;
         _survivalProgression.AllocationsReset += OnProgressionAllocationsReset;
         _stats.RestoreProgression(
             _survivalProgression.Level,
@@ -2771,6 +2773,7 @@ public bool IsMounted =>
     }
 
     UpdateCampfireInteraction(dt);
+    UpdatePerkMachineInteraction(dt);
     UpdateBarricadeInteraction(dt);
     UpdateClimbPrompt();
     UpdateDebrisPrompt();
@@ -3999,6 +4002,17 @@ public override void _UnhandledInput(InputEvent @event)
 {
     if (HandleModelTunerInput(@event)) return;
 
+    if (@event is InputEventKey perkMachineEUp &&
+        !perkMachineEUp.Pressed &&
+        perkMachineEUp.Keycode == Key.E &&
+        _perkMachineEHandled)
+    {
+        _perkMachineEHandled = false;
+        CancelPerkMachineHold();
+        GetViewport().SetInputAsHandled();
+        return;
+    }
+
     if (@event is InputEventKey barricadeEUp &&
         !barricadeEUp.Pressed &&
         barricadeEUp.Keycode == Key.E &&
@@ -4341,6 +4355,13 @@ if (key.Keycode == Key.Escape)
             if (!_inventoryOpen && !_containerOpen && TryClearDebris()) { GetViewport().SetInputAsHandled(); return; }
             if (TryStartClimbing())
             {
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            if (TryBeginPerkMachineHold())
+            {
+                _perkMachineEHandled = true;
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -4753,28 +4774,84 @@ if (key.Keycode == Key.Escape)
 
     public string GetDebugLookAtBlockDescription()
     {
-        if (_rayCast == null || !_rayCast.IsColliding())
-            return "None";
+        bool hasBarricadeTarget = TryGetAimedBarricade(
+            out Vector3I barricadePosition,
+            out BlockState barricadeLower,
+            out _);
+        bool barricadeNeedsRepair = hasBarricadeTarget &&
+            HasRepairableConnectedBarricade(ChunkManager.Instance, barricadePosition);
 
-        Vector3 targetPoint =
-            _rayCast.GetCollisionPoint() -
-            _rayCast.GetCollisionNormal() * 0.5f;
+        bool hasDebrisTarget = TryGetDebris(
+            out Vector3I debrisPosition, out int debrisCost);
+        bool hasPerkTarget = TryGetAimedPerkMachine(
+            out Vector3I perkPosition, out string perkBlockId, out _);
 
-        Vector3I blockPosition = new Vector3I(
-            Mathf.FloorToInt(targetPoint.X),
-            Mathf.FloorToInt(targetPoint.Y),
-            Mathf.FloorToInt(targetPoint.Z)
-        );
+        string barricadeInfo = hasBarricadeTarget
+            ? $"Barricade: YES at {barricadePosition} | repairable: {(barricadeNeedsRepair ? "YES" : "NO")}"
+            : "Barricade: no candidate";
+        string debrisInfo = hasDebrisTarget
+            ? $"Debris: YES at {debrisPosition} | cost: {debrisCost} XP"
+            : "Debris: no candidate";
+        string perkInfo = hasPerkTarget
+            ? $"Perk: YES {perkBlockId} at {perkPosition}"
+            : "Perk: no candidate";
 
-        ChunkManager chunks = ChunkManager.Instance;
-        if (chunks == null || !GodotObject.IsInstanceValid(chunks))
-            return $"Unknown @ {blockPosition}";
+        string rayInfo = _rayCast == null
+            ? "Ray: unavailable"
+            : $"Ray: length {_rayCast.TargetPosition.Length():0.00} | colliding: {(_rayCast.IsColliding() ? "YES" : "NO")}";
 
-        BlockState block = chunks.GetBlockAtWorld(blockPosition);
-        if (block.IsAir())
-            return $"Air / unloaded @ {blockPosition}";
+        string colliderInfo = "Collider: none";
+        if (_rayCast != null && _rayCast.IsColliding())
+        {
+            GodotObject colliderObject = _rayCast.GetCollider();
+            string colliderName = colliderObject is Node colliderNode
+                ? $"{colliderNode.Name} ({colliderNode.GetClass()})"
+                : colliderObject?.GetClass().ToString() ?? "unknown";
+            Vector3 collisionPoint = _rayCast.GetCollisionPoint();
+            Vector3 collisionNormal = _rayCast.GetCollisionNormal();
+            colliderInfo =
+                $"Collider: {colliderName} | hit {collisionPoint.X:0.00}, {collisionPoint.Y:0.00}, {collisionPoint.Z:0.00} | normal {collisionNormal.X:0.00}, {collisionNormal.Y:0.00}, {collisionNormal.Z:0.00}";
+        }
 
-        return $"{block.BlockId} @ {blockPosition}";
+        string interactionDiagnostics =
+            $"{barricadeInfo}\n{debrisInfo}\n{perkInfo}\n{rayInfo}\n{colliderInfo}";
+
+        if (_rayCast == null ||
+            _playerCamera?.GetCamera() is not Camera3D camera)
+            return $"Looking at: None\n{interactionDiagnostics}";
+
+        float rayLength = _rayCast.TargetPosition.Length();
+        if (!BlockTargetResolver.TryGetBlockAlongRay(
+                camera, _rayCast, rayLength,
+                out Vector3I blockPosition,
+                out BlockState block,
+                out BlockResource resource,
+                out Vector3 hitPoint))
+            return $"Looking at: None\n{interactionDiagnostics}";
+
+        string displayName = !string.IsNullOrWhiteSpace(resource?.DisplayName)
+            ? resource.DisplayName
+            : block.BlockId;
+
+        string dimensions = resource != null && resource.IsCustomShape
+            ? $"Model: {resource.CustomShapeSize.X * 16f:0.#}x{resource.CustomShapeSize.Y * 16f:0.#}x{resource.CustomShapeSize.Z * 16f:0.#} px"
+            : "Model: 16x16x16 px";
+
+        string modelPath = !string.IsNullOrWhiteSpace(resource?.CustomModelPath)
+            ? $"Asset: {resource.CustomModelPath}"
+            : "Asset: default block mesh";
+
+        string features = block.Features == null || block.Features.Length == 0
+            ? "Features: none"
+            : $"Features: {string.Join(", ", block.Features)}";
+
+        return $"Looking at: {displayName} ({block.BlockId})\n" +
+               $"Block: X {blockPosition.X}, Y {blockPosition.Y}, Z {blockPosition.Z} | Rot {block.Rotation}\n" +
+               $"{dimensions}\n" +
+               $"{features}\n" +
+               $"{interactionDiagnostics}\n" +
+               $"{modelPath}\n" +
+               $"Hit: {hitPoint.X:0.00}, {hitPoint.Y:0.00}, {hitPoint.Z:0.00} | Mask 0x{block.BitMask:X2}";
     }
 
     public void SetChunkBordersFromDebugMenu(bool visible)
@@ -5176,6 +5253,7 @@ if (key.Keycode == Key.Escape)
 
     private void ShowFeedback(string msg)
     {
+        _chatFeedback.FontColor = SettingsManager.Instance?.ChatFeedbackTextColor ?? Colors.Black;
         _chatFeedback.Text = msg;
         _chatFeedback.Visible = true;
         _feedbackTimer =

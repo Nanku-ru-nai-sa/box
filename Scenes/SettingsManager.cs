@@ -30,6 +30,10 @@ public partial class SettingsManager : Node
     public bool UseCapitalLetters { get; private set; } = true;
     public bool UseColorText { get; private set; } = true;
 
+    public Color ChatFeedbackTextColor { get; private set; } = Colors.Black;
+    public Color HoverTextColor { get; private set; } = Colors.Black;
+    public Color CalendarTextColor { get; private set; } = Colors.Black;
+
     // Accessibility: allow players to use the standard readable UI font.
 
 
@@ -128,6 +132,27 @@ public partial class SettingsManager : Node
         OnSettingsChanged?.Invoke();
     }
 
+    public void SetChatFeedbackTextColor(Color value)
+    {
+        ChatFeedbackTextColor = value;
+        Save();
+        OnSettingsChanged?.Invoke();
+    }
+
+    public void SetHoverTextColor(Color value)
+    {
+        HoverTextColor = value;
+        Save();
+        OnSettingsChanged?.Invoke();
+    }
+
+    public void SetCalendarTextColor(Color value)
+    {
+        CalendarTextColor = value;
+        Save();
+        OnSettingsChanged?.Invoke();
+    }
+
     public bool TryUnlockAdmin(string password)
     {
         if (password == AdminPassword)
@@ -203,7 +228,10 @@ public partial class SettingsManager : Node
             ["show_player_stats"] = ShowPlayerStats,
             ["use_bitmap_font"] = UseBitmapFont,
             ["use_capital_letters"] = UseCapitalLetters,
-            ["use_color_text"] = UseColorText
+            ["use_color_text"] = UseColorText,
+            ["chat_feedback_text_color"] = ChatFeedbackTextColor.ToHtml(),
+            ["hover_text_color"] = HoverTextColor.ToHtml(),
+            ["calendar_text_color"] = CalendarTextColor.ToHtml()
         };
 
         using var file = FileAccess.Open(
@@ -269,6 +297,13 @@ public partial class SettingsManager : Node
         // Older settings files default to colorized item text being enabled.
         if (parsed.ContainsKey("use_color_text"))
             UseColorText = (bool)parsed["use_color_text"];
+
+        if (parsed.ContainsKey("chat_feedback_text_color"))
+            ChatFeedbackTextColor = Color.FromHtml(parsed["chat_feedback_text_color"].AsString());
+        if (parsed.ContainsKey("hover_text_color"))
+            HoverTextColor = Color.FromHtml(parsed["hover_text_color"].AsString());
+        if (parsed.ContainsKey("calendar_text_color"))
+            CalendarTextColor = Color.FromHtml(parsed["calendar_text_color"].AsString());
 
         GD.Print("Settings loaded.");
     }

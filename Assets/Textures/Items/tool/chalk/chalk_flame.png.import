@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b1jkoimftv2tn"
-path="res://.godot/imported/chalk_pickaxe.png-4c844743281a2cca9f3884a7626688d4.ctex"
+uid="uid://dvf2n1q8nxgx"
+path="res://.godot/imported/chalk_flame.png-84094da584573c54417c398fefd890a7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/vending/chalk_pickaxe.png"
-dest_files=["res://.godot/imported/chalk_pickaxe.png-4c844743281a2cca9f3884a7626688d4.ctex"]
+source_file="res://Assets/Textures/Items/tool/chalk/chalk_flame.png"
+dest_files=["res://.godot/imported/chalk_flame.png-84094da584573c54417c398fefd890a7.ctex"]
 
 [params]
 

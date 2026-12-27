@@ -3,32 +3,173 @@ using System;
 
 public partial class Player : CharacterBody3D
 {
+    private CanvasLayer _debrisPromptLayer;
     private BitmapFontLabel _debrisPrompt;
+    // Search along the same camera-centre ray used by barricades, but look
+    // specifically for the requested block instead of stopping at the first
+    // solid voxel. This is important for tall/custom meshes and for debris
+    // blocks whose visible hit area does not fill their base voxel.
+    private bool TryGetAimedVoxelCell(
+        Func<Vector3I, BlockState, bool> matches,
+        out Vector3I cell)
+    {
+        cell = default;
+        ChunkManager cm = ChunkManager.Instance;
+        if (matches == null || cm == null || _rayCast == null ||
+            _playerCamera?.GetCamera() is not Camera3D camera)
+            return false;
+
+        Vector3 origin = camera.GlobalPosition;
+        Vector3 direction = -camera.GlobalTransform.Basis.Z.Normalized();
+        float rayLength = _rayCast.TargetPosition.Length();
+        if (rayLength <= 0.01f || direction.LengthSquared() <= 0.001f)
+            return false;
+
+        float blockingHitDistance = float.PositiveInfinity;
+        if (_rayCast.IsColliding())
+        {
+            blockingHitDistance =
+                (_rayCast.GetCollisionPoint() - origin).Dot(direction);
+            if (blockingHitDistance < 0f)
+                blockingHitDistance = 0f;
+        }
+
+        const float sampleStep = 0.04f;
+        const float hitTolerance = 0.08f;
+        Vector3I previous = new(int.MinValue, int.MinValue, int.MinValue);
+        for (float distance = sampleStep; distance <= rayLength; distance += sampleStep)
+        {
+            if (distance > blockingHitDistance + hitTolerance)
+                break;
+
+            Vector3 sample = origin + direction * distance;
+            Vector3I candidate = new(
+                Mathf.FloorToInt(sample.X),
+                Mathf.FloorToInt(sample.Y),
+                Mathf.FloorToInt(sample.Z));
+            if (candidate == previous)
+                continue;
+            previous = candidate;
+
+            BlockState state = cm.GetBlockAtWorld(candidate);
+            if (!matches(candidate, state))
+                continue;
+
+            cell = candidate;
+            return true;
+        }
+
+        return false;
+    }
+
+    // Use the same camera-centre voxel scan and physics occlusion limit as
+    // barricades. A filtered scan keeps looking through ordinary voxels until
+    // it finds the requested interaction block, without selecting through a wall.
+    private bool TryGetAimedInteractionCell(bool perk, out Vector3I cell)
+    {
+        cell = default;
+        ChunkManager cm = ChunkManager.Instance;
+        if (cm == null)
+            return false;
+
+        Vector3I matchedCell = default;
+        bool found = TryGetAimedVoxelCell((sampleCell, sampleState) =>
+        {
+            int maxDown = perk ? 2 : 0;
+            for (int down = 0; down <= maxDown; down++)
+            {
+                Vector3I candidate = sampleCell + new Vector3I(0, -down, 0);
+                BlockState candidateState = down == 0
+                    ? sampleState
+                    : cm.GetBlockAtWorld(candidate);
+
+                if (candidateState.IsAir())
+                    continue;
+
+                bool matches = perk
+                    ? candidateState.BlockId != null &&
+                      PerkMachineOffers.ContainsKey(candidateState.BlockId)
+                    : candidateState.HasFeature("debris");
+
+                if (!matches)
+                    continue;
+
+                matchedCell = candidate;
+                return true;
+            }
+
+            return false;
+        }, out _);
+
+        if (!found)
+            return false;
+
+        cell = matchedCell;
+        return true;
+    }
+
+    private void BuildDebrisPromptUi()
+    {
+        if (_debrisPromptLayer != null)
+            return;
+
+        _debrisPromptLayer = new CanvasLayer
+        {
+            Name = "DebrisPromptLayer",
+            Layer = 47
+        };
+        AddChild(_debrisPromptLayer);
+
+        _debrisPrompt = new BitmapFontLabel
+        {
+            Name = "DebrisPrompt",
+            Text = "Press E to clear debris",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _debrisPrompt.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _debrisPrompt.Position = new Vector2(-250f, -158f);
+        _debrisPrompt.Size = new Vector2(500f, 34f);
+        _debrisPrompt.AddThemeFontSizeOverride("font_size", 18);
+        _debrisPromptLayer.AddChild(_debrisPrompt);
+    }
+
     private bool TryGetDebris(out Vector3I pos, out int cost)
     {
         cost = 0;
-        if (!TryGetCommandTarget(out pos) || ChunkManager.Instance == null) return false;
-        var state = ChunkManager.Instance.GetBlockAtWorld(pos);
-        if (!state.HasFeature("debris")) return false;
-        foreach (string f in state.Features)
-            if (f.StartsWith("debris_cost:") && int.TryParse(f.Substring(12), out int n)) cost = Math.Max(0,n);
+        if (!TryGetAimedInteractionCell(false, out pos)) return false;
+        BlockState state = ChunkManager.Instance.GetBlockAtWorld(pos);
+        if (state.Features != null)
+            foreach (string feature in state.Features)
+                if (feature != null && feature.StartsWith("debris_cost:") &&
+                    int.TryParse(feature.Substring(12), out int parsedCost))
+                    cost = Math.Max(0, parsedCost);
         return true;
     }
+
     private void UpdateDebrisPrompt()
     {
         if (_debrisPrompt == null)
-        {
-            if (_barricadePromptLayer == null) return;
-            _debrisPrompt = new BitmapFontLabel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
-            _barricadePromptLayer.AddChild(_debrisPrompt);
-            _debrisPrompt.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-            _debrisPrompt.Position = new Vector2(-250,-195);
-            _debrisPrompt.Size = new Vector2(500,34);
-        }
-        bool show = !_inventoryOpen && !_chatOpen && !_creativeMenuOpen && TryGetDebris(out _, out int cost);
-        _debrisPrompt.Visible = show;
-        if (show && TryGetDebris(out _, out int amount)) _debrisPrompt.Text = $"Press E to clear debris costs: {amount}";
+            return;
+
+        bool uiAllowed =
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true &&
+            _stats?.IsDead != true && !_isRestingByCampfire;
+
+        int cost = 0;
+        bool hasDebris = uiAllowed && TryGetDebris(out _, out cost);
+        _debrisPrompt.FontColor =
+            SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+        if (hasDebris)
+            _debrisPrompt.Text = $"Press E to clear debris  ({cost} XP)";
+
+        _debrisPrompt.Visible =
+            hasDebris && !_barricadeHoldPending && !_perkMachineHoldPending;
     }
+
     private bool TryClearDebris()
     {
         if (!TryGetDebris(out var pos, out int cost)) return false;

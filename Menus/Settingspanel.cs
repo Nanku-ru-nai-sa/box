@@ -301,6 +301,18 @@ public partial class SettingsPanel : Panel
         colorTextRow.AddChild(colorTextToggle);
         vbox.AddChild(colorTextRow);
 
+        var textColorsTitle = new BitmapFontLabel();
+        textColorsTitle.PixelScale = 2;
+        textColorsTitle.Text = "Text Colors";
+        vbox.AddChild(textColorsTitle);
+
+        AddColorPickerRow(vbox, "Chat / Feedback", sm.ChatFeedbackTextColor,
+            color => SettingsManager.Instance?.SetChatFeedbackTextColor(color));
+        AddColorPickerRow(vbox, "Hover Text", sm.HoverTextColor,
+            color => SettingsManager.Instance?.SetHoverTextColor(color));
+        AddColorPickerRow(vbox, "Calendar", sm.CalendarTextColor,
+            color => SettingsManager.Instance?.SetCalendarTextColor(color));
+
         // Show Player Stats
         // ------------------------------------------------------------
 
@@ -376,7 +388,38 @@ public partial class SettingsPanel : Panel
             SettingsManager.Instance?.SetUseColorText(v);
         };
 
-        return vbox;
+        var scroll = new ScrollContainer();
+        scroll.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        scroll.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        scroll.CustomMinimumSize = new Vector2(0f, 300f);
+        vbox.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        scroll.AddChild(vbox);
+        return scroll;
+    }
+
+    private void AddColorPickerRow(VBoxContainer parent, string labelText, Color current, Action<Color> onChanged)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 12);
+
+        var label = new BitmapFontLabel();
+        label.PixelScale = 2;
+        label.Text = labelText;
+        label.CustomMinimumSize = new Vector2(180f, 0f);
+        label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+
+        var picker = new ColorPickerButton
+        {
+            Color = current,
+            CustomMinimumSize = new Vector2(52f, 30f),
+            SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd
+        };
+        picker.ColorChanged += color => onChanged?.Invoke(color);
+
+        row.AddChild(label);
+        row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        row.AddChild(picker);
+        parent.AddChild(row);
     }
 
     // ================================================================

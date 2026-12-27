@@ -64,7 +64,7 @@ public partial class CalendarPanel : Control
         {
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
-            FontColor = new Color(1f, 1f, 0.6f),
+            FontColor = SettingsManager.Instance?.CalendarTextColor ?? Colors.Black,
             PixelScale = 2,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             MouseFilter = Control.MouseFilterEnum.Ignore
@@ -182,6 +182,12 @@ public partial class CalendarPanel : Control
             ClearDisplay();
             return;
         }
+
+        Color textColor = SettingsManager.Instance?.CalendarTextColor ?? Colors.Black;
+        _yearLabel.FontColor = textColor;
+        _seasonLabel.FontColor = textColor;
+        _dayLabel.FontColor = textColor;
+        _moonLabel.FontColor = textColor;
 
         _yearLabel.Text = $"Year {_seasonManager.CurrentYear}";
         _seasonLabel.Text = _seasonManager.GetSeasonName();

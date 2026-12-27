@@ -148,13 +148,11 @@ public partial class Player : CharacterBody3D
             _staminaChoiceText.Text = $"SP {staminaPips} PIPS";
     }
 
-    private void OnProgressionLevelReached(int newLevel)
+    private void SyncAvailableLevelChoice()
     {
-        if (_stats != null && _stats.Level < newLevel)
-            _stats.LevelUp();
-
-        _levelUpChoiceQueue.Enqueue(newLevel);
-        ShowFeedback($"LEVEL UP! LEVEL {newLevel} - Open inventory to choose a stat pip.");
+        _levelUpChoiceQueue.Clear();
+        if (_survivalProgression?.PendingStatChoices > 0)
+            _levelUpChoiceQueue.Enqueue(_survivalProgression.Level + 1);
         ShowNextLevelChoice();
     }
 
@@ -174,18 +172,7 @@ public partial class Player : CharacterBody3D
         RestorePendingLevelChoices();
     }
 
-    private void RestorePendingLevelChoices()
-    {
-        if (_survivalProgression == null || _levelUpChoiceLayer == null)
-            return;
-
-        int count = _survivalProgression.PendingStatChoices;
-        int firstLevel = Mathf.Max(2, _survivalProgression.Level - count + 1);
-        for (int i = 0; i < count; i++)
-            _levelUpChoiceQueue.Enqueue(firstLevel + i);
-
-        ShowNextLevelChoice();
-    }
+    private void RestorePendingLevelChoices() => SyncAvailableLevelChoice();
 
     private void RefreshLevelUpChoiceVisibility()
     {
@@ -214,23 +201,17 @@ public partial class Player : CharacterBody3D
     private void ChooseLevelStat(PlayerStats.StatType stat)
     {
         if (_stats == null || _survivalProgression == null ||
-            _survivalProgression.PendingStatChoices <= 0 ||
-            _stats.SkillPoints <= 0)
+            !_survivalProgression.CompleteStatChoice(stat))
             return;
 
-        if (!_stats.AllocatePoint(stat))
-            return;
-
-        if (!_survivalProgression.CompleteStatChoice(stat))
-        {
-            _stats.RemoveAllocatedPip(stat);
-            return;
-        }
-
-        if (_levelUpChoiceQueue.Count > 0)
-            _levelUpChoiceQueue.Dequeue();
-
-        ShowNextLevelChoice();
+        _stats.RestoreProgression(
+            _survivalProgression.Level,
+            _survivalProgression.HealthPips,
+            _survivalProgression.ManaPips,
+            _survivalProgression.StaminaPips,
+            _survivalProgression.PendingStatChoices);
+        ShowFeedback($"LEVEL UP! LEVEL {_survivalProgression.Level}");
+        SyncAvailableLevelChoice();
     }
 
     private void ApplyDeathPipPenalty()

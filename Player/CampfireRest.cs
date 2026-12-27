@@ -34,8 +34,9 @@ public partial class Player : CharacterBody3D
             Visible = false
         };
         _campfirePromptLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _campfirePromptLabel.Position = new Vector2(-190f, -122f);
-        _campfirePromptLabel.Size = new Vector2(380f, 38f);
+        // Keep action prompts aligned with the other centre-bottom interaction hints.
+        _campfirePromptLabel.Position = new Vector2(-250f, -158f);
+        _campfirePromptLabel.Size = new Vector2(500f, 34f);
         _campfirePromptLabel.AddThemeFontSizeOverride("font_size", 18);
         _campfirePromptLayer.AddChild(_campfirePromptLabel);
     }
@@ -113,6 +114,7 @@ public partial class Player : CharacterBody3D
         bool hasCampfire = TryGetAimedLitCampfire(out Vector3I aimedPosition);
         if (_campfirePromptLabel != null)
         {
+            _campfirePromptLabel.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
             _campfirePromptLabel.Visible = hasCampfire && !_isRestingByCampfire &&
                 !_inventoryOpen && !_containerOpen && !_creativeMenuOpen && !_chatOpen &&
                 _pauseMenu?.IsOpen != true;

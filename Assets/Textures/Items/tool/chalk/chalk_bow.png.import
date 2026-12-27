@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://baii2woty8pfe"
-path="res://.godot/imported/chalk_flame.png-a2f53c71bea06eaa999b796d12802799.ctex"
+uid="uid://b6o81xdfnf2dy"
+path="res://.godot/imported/chalk_bow.png-c23ab76f608c1137b1b7776d5adb53a7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/vending/chalk_flame.png"
-dest_files=["res://.godot/imported/chalk_flame.png-a2f53c71bea06eaa999b796d12802799.ctex"]
+source_file="res://Assets/Textures/Items/tool/chalk/chalk_bow.png"
+dest_files=["res://.godot/imported/chalk_bow.png-c23ab76f608c1137b1b7776d5adb53a7.ctex"]
 
 [params]
 
