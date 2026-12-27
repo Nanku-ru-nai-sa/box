@@ -2113,6 +2113,9 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         if (gm != null && gm.IsStory)
             return;
 
+        if (TryPlaceWallChalkAtCrosshair())
+            return;
+
         bool consume = gm == null || !gm.IsCreate;
 
         var col = _rayCast.GetCollider() as Node;
@@ -2450,10 +2453,11 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         Vector3 localPosition = worldTarget - targetChunk.GlobalPosition;
         BlockResource placedResource = BlockRegistry.Instance.GetBlock(placementBlockId);
 
-        // Survival plants must be planted on natural dirt-like ground.
-        // Create mode is intentionally exempt so items can be placed freely.
-        if (consume && placedResource != null &&
-            (placedResource.IsCross || placedResource.BlockId == "clover"))
+        // Clover is a true ground plant in every mode: it must always sit
+        // directly above a dirt block. Other cross plants keep the survival
+        // dirt/grass/soil rule and the existing Create-mode freedom.
+        bool isClover = placedResource?.BlockId == "clover";
+        if (isClover || (consume && placedResource != null && placedResource.IsCross))
         {
             Vector3I plantCell = new Vector3I(
                 Mathf.FloorToInt(worldTarget.X),
@@ -2467,7 +2471,11 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
             Chunk groundChunk = cm.GetChunk(cm.WorldToChunk(groundWorld));
             if (groundChunk == null)
+            {
+                if (isClover)
+                    ShowFeedback("Clover can only be planted on dirt.");
                 return;
+            }
 
             Vector3 groundLocal = groundWorld - groundChunk.GlobalPosition;
             BlockState groundBlock = groundChunk.GetBlock(
@@ -2476,11 +2484,14 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 Mathf.FloorToInt(groundLocal.Z)
             );
 
-            if (groundBlock.BlockId != "dirt" &&
-                groundBlock.BlockId != "grass_block" &&
-                groundBlock.BlockId != "soil")
+            bool validGround = isClover
+                ? groundBlock.BlockId == "dirt"
+                : groundBlock.BlockId is "dirt" or "grass_block" or "soil";
+            if (!validGround)
             {
-                ShowFeedback("Plants can only be placed on dirt, grass, or soil");
+                ShowFeedback(isClover
+                    ? "Clover can only be planted on dirt."
+                    : "Plants can only be placed on dirt, grass, or soil");
                 return;
             }
         }
