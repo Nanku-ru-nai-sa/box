@@ -32,6 +32,7 @@ public partial class Player
 
     private const float PerkMachineHoldSeconds = 0.8f;
     private CanvasLayer _perkMachinePromptLayer;
+    private HBoxContainer _perkMachinePromptRow;
     private BitmapFontLabel _perkMachinePromptLabel;
     private BitmapFontLabel _perkMachinePriceLabel;
     private BitmapFontLabel _perkMachineCurrencyLabel;
@@ -54,20 +55,32 @@ public partial class Player
         };
         AddChild(_perkMachinePromptLayer);
 
-        _perkMachinePromptLabel = new BitmapFontLabel
+        // Use the same centre-bottom layout as the working campfire, barricade
+        // and debris prompts. A container measures the three text parts using
+        // BitmapFontLabel's real minimum sizes instead of estimated glyph widths.
+        _perkMachinePromptRow = new HBoxContainer
         {
-            Name = "PerkMachinePrompt",
-            Text = "",
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
+            Name = "PerkMachinePromptRow",
+            Alignment = BoxContainer.AlignmentMode.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             Visible = false
         };
-        _perkMachinePromptLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _perkMachinePromptLabel.Position = new Vector2(-250f, -158f);
-        _perkMachinePromptLabel.Size = new Vector2(500f, 34f);
+        _perkMachinePromptRow.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _perkMachinePromptRow.Position = new Vector2(-420f, -158f);
+        _perkMachinePromptRow.Size = new Vector2(840f, 34f);
+        _perkMachinePromptRow.AddThemeConstantOverride("separation", 8);
+        _perkMachinePromptLayer.AddChild(_perkMachinePromptRow);
+
+        _perkMachinePromptLabel = new BitmapFontLabel
+        {
+            Name = "PerkMachinePrompt",
+            Text = "Hold E to buy Juggernog",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
         _perkMachinePromptLabel.AddThemeFontSizeOverride("font_size", 18);
-        _perkMachinePromptLayer.AddChild(_perkMachinePromptLabel);
+        _perkMachinePromptRow.AddChild(_perkMachinePromptLabel);
 
         _perkMachinePriceLabel = new BitmapFontLabel
         {
@@ -75,14 +88,10 @@ public partial class Player
             Text = "250",
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            FontColor = Colors.White,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-            Visible = false
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        _perkMachinePriceLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _perkMachinePriceLabel.Size = new Vector2(90f, 34f);
         _perkMachinePriceLabel.AddThemeFontSizeOverride("font_size", 18);
-        _perkMachinePromptLayer.AddChild(_perkMachinePriceLabel);
+        _perkMachinePromptRow.AddChild(_perkMachinePriceLabel);
 
         _perkMachineCurrencyLabel = new BitmapFontLabel
         {
@@ -90,14 +99,10 @@ public partial class Player
             Text = "XP",
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            FontColor = Colors.White,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-            Visible = false
+            MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        _perkMachineCurrencyLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _perkMachineCurrencyLabel.Size = new Vector2(45f, 34f);
         _perkMachineCurrencyLabel.AddThemeFontSizeOverride("font_size", 18);
-        _perkMachinePromptLayer.AddChild(_perkMachineCurrencyLabel);
+        _perkMachinePromptRow.AddChild(_perkMachineCurrencyLabel);
 
         _perkMachineProgressBar = new ProgressBar
         {
@@ -175,61 +180,32 @@ public partial class Player
             _stats?.IsDead != true;
 
         // Keep the machine prompt independent from barricades and debris.
-        // Aiming at one interaction must never hide another interaction's UI.
-        if (_perkMachinePromptLabel != null)
+        // The row is laid out by Godot's container using each bitmap label's
+        // actual minimum width, so long perk names cannot collapse or clip it.
+        if (_perkMachinePromptRow != null)
         {
             Color hoverTextColor =
                 SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
 
             if (canInteract && !_perkMachineHoldPending && offer != null)
             {
-                string promptText = $"Hold E to buy {offer.DisplayName}";
-                string priceText = offer.Price.ToString();
-                const float glyphAdvanceAtScale3 = 18f;
-                float promptWidth = promptText.Length * glyphAdvanceAtScale3;
-                float priceWidth = priceText.Length * glyphAdvanceAtScale3;
-                float currencyWidth = 2f * glyphAdvanceAtScale3;
-                float totalWidth = promptWidth + priceWidth + currencyWidth;
-                float left = -totalWidth * 0.5f;
-
+                _perkMachinePromptLabel.Text = $"Hold E to buy {offer.DisplayName}";
                 _perkMachinePromptLabel.FontColor = hoverTextColor;
-                _perkMachinePromptLabel.HorizontalAlignment = HorizontalAlignment.Right;
-                _perkMachinePromptLabel.Position = new Vector2(left, -158f);
-                _perkMachinePromptLabel.Size = new Vector2(promptWidth, 34f);
-                _perkMachinePromptLabel.Text = promptText;
-                _perkMachinePromptLabel.Visible = true;
 
-                if (_perkMachinePriceLabel != null)
-                {
-                    _perkMachinePriceLabel.Text = priceText;
-                    _perkMachinePriceLabel.Position =
-                        new Vector2(left + promptWidth, -158f);
-                    _perkMachinePriceLabel.Size = new Vector2(priceWidth, 34f);
-                    _perkMachinePriceLabel.FontColor =
-                        _survivalProgression != null &&
-                        _survivalProgression.ExperienceProgress >= offer.Price
-                            ? hoverTextColor
-                            : new Color(1f, 0.16f, 0.16f);
-                    _perkMachinePriceLabel.Visible = true;
-                }
+                _perkMachinePriceLabel.Text = offer.Price.ToString();
+                _perkMachinePriceLabel.FontColor =
+                    _survivalProgression != null &&
+                    _survivalProgression.ExperienceProgress >= offer.Price
+                        ? hoverTextColor
+                        : new Color(1f, 0.16f, 0.16f);
 
-                if (_perkMachineCurrencyLabel != null)
-                {
-                    _perkMachineCurrencyLabel.Text = "XP";
-                    _perkMachineCurrencyLabel.FontColor = hoverTextColor;
-                    _perkMachineCurrencyLabel.Position =
-                        new Vector2(left + promptWidth + priceWidth, -158f);
-                    _perkMachineCurrencyLabel.Size = new Vector2(currencyWidth, 34f);
-                    _perkMachineCurrencyLabel.Visible = true;
-                }
+                _perkMachineCurrencyLabel.Text = "XP";
+                _perkMachineCurrencyLabel.FontColor = hoverTextColor;
+                _perkMachinePromptRow.Visible = true;
             }
             else
             {
-                _perkMachinePromptLabel.Visible = false;
-                if (_perkMachinePriceLabel != null)
-                    _perkMachinePriceLabel.Visible = false;
-                if (_perkMachineCurrencyLabel != null)
-                    _perkMachineCurrencyLabel.Visible = false;
+                _perkMachinePromptRow.Visible = false;
             }
         }
 
