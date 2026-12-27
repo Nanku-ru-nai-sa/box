@@ -140,12 +140,20 @@ private static void ScanItemFolder(string folderPath)
                 id.StartsWith("handle_", StringComparison.OrdinalIgnoreCase) ||
                 id.StartsWith("guard_", StringComparison.OrdinalIgnoreCase);
 
+            // Vending machine sprites are also the placeable blocks' artwork.
+            // Only treat those names as aliases inside Items/vending; preserve
+            // perk_* bottle items and unrelated icons in that same folder.
+            bool isVendingMachineArtwork =
+                folderPath.EndsWith("/vending/", StringComparison.OrdinalIgnoreCase) &&
+                VendingMachineArtworkIds.Contains(id);
+
             // Numeric artwork variants belong to the matching base item.
             bool isStackTextureVariant = IsNumberedTextureVariant(folderPath, id);
 
             // The old chalk/hoe.png texture is retained only as a UI fallback;
             // do not expose a duplicate "hoe" item in Creative.
             if (!isToolPartTexture &&
+                !isVendingMachineArtwork &&
                 !isStackTextureVariant &&
                 !string.Equals(id, "hoe", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(id, "small_bamboo", StringComparison.OrdinalIgnoreCase) &&
