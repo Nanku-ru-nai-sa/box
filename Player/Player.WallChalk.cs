@@ -445,6 +445,11 @@ public partial class Player
                 _selectedBlockId, out OverlayResource chalk))
             return false;
 
+        // Chalk is a single click action, not a continuously placeable block.
+        // Stop the repeat-placement loop even when the placement is invalid.
+        _isPlacing = false;
+        _placeTimer = 0f;
+
         if (GameModeManager.Instance?.IsCreate != true)
         {
             ShowFeedback("Wall chalk can only be placed in Create mode.");
@@ -480,9 +485,10 @@ public partial class Player
         {
             foreach (string feature in state.Features)
             {
-                if (feature == null ||
-                    feature.StartsWith(WallChalkFeaturePrefix, StringComparison.OrdinalIgnoreCase) ||
-                    feature.StartsWith(WallBuyFeaturePrefix, StringComparison.OrdinalIgnoreCase))
+                // Replace only the artwork. Keep the wall-buy snapshot so
+                // changing a chalk picture does not silently delete the shop.
+                if (feature != null &&
+                    feature.StartsWith(WallChalkFeaturePrefix, StringComparison.OrdinalIgnoreCase))
                     continue;
                 features.Add(feature);
             }
