@@ -132,6 +132,13 @@ private static void ScanItemFolder(string folderPath)
                     fileName.Length - 4
                 );
 
+            // Files in the wall-chalk folder each get a unique Creative inventory
+            // ID. Prefix plain names so chalk_axe does not collide with a real axe;
+            // filenames already starting with chalk_ keep their original ID.
+            if (folderPath.EndsWith("/tool/chalk/", StringComparison.OrdinalIgnoreCase) &&
+                !id.StartsWith("chalk_", StringComparison.OrdinalIgnoreCase))
+                id = "chalk_" + id;
+
             // Tool part sprites are composition layers, not inventory items.
             // The actual crafting materials (flint, copper, copper_rod, wood sticks)
             // have their own item textures elsewhere in Items/.
