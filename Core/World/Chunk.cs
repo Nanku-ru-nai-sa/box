@@ -65,6 +65,8 @@ public partial class Chunk : Node3D
 
     private float _meshRebuildCooldown = 0f;
     private const float MeshRebuildMinInterval = 0.1f;
+    private int _emptyMeshBuildRetries;
+    private const int MaxEmptyMeshBuildRetries = 5;
 
     private enum FaceDirection
     {
@@ -1124,6 +1126,7 @@ void fragment() {
         }
 
         bool hasPlantTargets = false;
+        bool hasNonAirBlocks = false;
         var blockResourceCache = new Dictionary<string, BlockResource>();
         List<(Vector3 Position, int LightLevel)> lightSources =
             _lightsDirty ? new List<(Vector3 Position, int LightLevel)>() : null;
@@ -1139,6 +1142,8 @@ void fragment() {
 
                     if (block.IsAir() || string.IsNullOrEmpty(block.BlockId))
                         continue;
+
+                    hasNonAirBlocks = true;
 
                     if (!blockResourceCache.TryGetValue(
                             block.BlockId,
@@ -1512,9 +1517,29 @@ void fragment() {
                 );
         }
 
-        _meshInstance.Mesh = arrayMesh.GetSurfaceCount() > 0
-            ? arrayMesh
-            : null;
+        int renderSurfaceCount = arrayMesh.GetSurfaceCount();
+        bool retryEmptyRenderMesh =
+            renderSurfaceCount == 0 &&
+            hasNonAirBlocks &&
+            _emptyMeshBuildRetries < MaxEmptyMeshBuildRetries;
+
+        if (renderSurfaceCount > 0)
+        {
+            _meshInstance.Mesh = arrayMesh;
+            _emptyMeshBuildRetries = 0;
+        }
+        else if (retryEmptyRenderMesh)
+        {
+            // Keep the last good render mesh while textures/materials finish
+            // resolving. Retry a transient empty rebuild instead of exposing
+            // a temporary hole in the world during an edit.
+            _emptyMeshBuildRetries++;
+        }
+        else
+        {
+            _meshInstance.Mesh = null;
+            _emptyMeshBuildRetries = 0;
+        }
 
         if (rebuildCollision)
         {
@@ -1533,7 +1558,7 @@ void fragment() {
         }
 
         IsGenerated = true;
-        _isDirty = false;
+        _isDirty = retryEmptyRenderMesh;
         _meshRebuildCooldown = MeshRebuildMinInterval;
     }
 
