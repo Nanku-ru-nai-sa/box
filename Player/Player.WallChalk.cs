@@ -1,0 +1,701 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+
+public partial class Player
+{
+    private const string WallChalkFeaturePrefix = "wallchalk:";
+    private const string WallBuyFeaturePrefix = "wallbuy:";
+    private const float WallBuyHoldSeconds = 0.8f;
+
+    private sealed class WallBuyItemSnapshot
+    {
+        public WallBuyItemSnapshot() { }
+
+        public string ItemId { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        public string Description { get; set; } = "";
+        public int GridWidth { get; set; } = 1;
+        public int GridHeight { get; set; } = 1;
+        public bool CanRotate { get; set; } = true;
+        public bool IsStackable { get; set; } = true;
+        public int MaxStackSize { get; set; } = 100;
+        public float FuelBurnSeconds { get; set; }
+        public string[] Tags { get; set; } = Array.Empty<string>();
+        public float HeldRotationX { get; set; }
+        public float HeldRotationY { get; set; }
+        public float HeldRotationZ { get; set; }
+        public string IconPath { get; set; } = "";
+        public bool IsEquippable { get; set; }
+        public string EquipSlot { get; set; } = "";
+        public string PlacesBlockId { get; set; } = "";
+        public float BonusHealth { get; set; }
+        public float BonusStamina { get; set; }
+        public float BonusMana { get; set; }
+        public float BonusMovementSpeed { get; set; }
+        public float BonusSprintSpeed { get; set; }
+        public float BonusCrouchSpeed { get; set; }
+        public bool GrantsDoubleJump { get; set; }
+        public bool GrantsWallClimb { get; set; }
+        public bool GrantsSwimming { get; set; }
+        public bool GrantsGliding { get; set; }
+        public bool GrantsGrapple { get; set; }
+        public float AttackDamage { get; set; }
+        public float AttackSpeed { get; set; }
+        public float AttackRange { get; set; }
+        public float BlockAmount { get; set; }
+        public bool IsChisel { get; set; }
+        public string ToolType { get; set; } = "";
+        public float ToolSpeed { get; set; } = 1f;
+        public int ToolTier { get; set; }
+        public int MiningPower { get; set; } = 1;
+        public float CooldownSeconds { get; set; } = 1f;
+        public string ToolTraitId { get; set; } = "";
+        public float ToolTraitMagnitude { get; set; }
+        public string[] ToolTraits { get; set; } = Array.Empty<string>();
+        public bool HasDurability { get; set; }
+        public bool CanIgnite { get; set; }
+        public int MaxDurability { get; set; }
+        public bool IsConsumable { get; set; }
+        public float HealHealth { get; set; }
+        public float RestoreStamina { get; set; }
+        public float RestoreMana { get; set; }
+        public string SoundPickup { get; set; } = "";
+        public string SoundDrop { get; set; } = "";
+        public string SoundUse { get; set; } = "";
+        public string SoundEquip { get; set; } = "";
+        public int CurrentDurability { get; set; }
+        public string CustomName { get; set; } = "";
+    }
+
+    private sealed class WallBuyRecord
+    {
+        public WallBuyRecord() { }
+        public int Price { get; set; }
+        public WallBuyItemSnapshot Item { get; set; }
+    }
+
+    private CanvasLayer _wallChalkPromptLayer;
+    private HBoxContainer _wallBuyPromptRow;
+    private BitmapFontLabel _wallBuyPromptLabel;
+    private BitmapFontLabel _wallBuyForLabel;
+    private BitmapFontLabel _wallBuyPriceLabel;
+    private BitmapFontLabel _wallBuyCurrencyLabel;
+    private ProgressBar _wallBuyProgressBar;
+    private bool _wallBuyEHandled;
+    private bool _wallBuyHoldPending;
+    private float _wallBuyHoldTimer;
+    private Vector3I _wallBuyHoldPosition;
+    private string _wallBuyHoldItemId = "";
+    private int _wallBuyHoldPrice;
+
+    private void BuildWallChalkPromptUi()
+    {
+        if (_wallChalkPromptLayer != null)
+            return;
+
+        _wallChalkPromptLayer = new CanvasLayer
+        {
+            Name = "WallChalkPromptLayer",
+            Layer = 49
+        };
+        AddChild(_wallChalkPromptLayer);
+
+        // This is a separate layer like the perk-machine prompt. The row uses
+        // real BitmapFontLabel minimum widths rather than estimated text lengths.
+        _wallBuyPromptRow = new HBoxContainer
+        {
+            Name = "WallBuyPromptRow",
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _wallBuyPromptRow.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _wallBuyPromptRow.Position = new Vector2(-500f, -158f);
+        _wallBuyPromptRow.Size = new Vector2(1000f, 34f);
+        _wallBuyPromptRow.AddThemeConstantOverride("separation", 7);
+        _wallChalkPromptLayer.AddChild(_wallBuyPromptRow);
+
+        _wallBuyPromptLabel = CreateWallBuyLabel("WallBuyPrompt", "Hold E to buy Item");
+        _wallBuyPromptRow.AddChild(_wallBuyPromptLabel);
+
+        _wallBuyForLabel = CreateWallBuyLabel("WallBuyFor", "for");
+        _wallBuyPromptRow.AddChild(_wallBuyForLabel);
+
+        _wallBuyPriceLabel = CreateWallBuyLabel("WallBuyPrice", "100");
+        _wallBuyPromptRow.AddChild(_wallBuyPriceLabel);
+
+        _wallBuyCurrencyLabel = CreateWallBuyLabel("WallBuyCurrency", "XP");
+        _wallBuyPromptRow.AddChild(_wallBuyCurrencyLabel);
+
+        _wallBuyProgressBar = new ProgressBar
+        {
+            Name = "WallBuyPurchaseProgress",
+            MinValue = 0,
+            MaxValue = 1,
+            Value = 0,
+            ShowPercentage = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _wallBuyProgressBar.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _wallBuyProgressBar.Position = new Vector2(-90f, -122f);
+        _wallBuyProgressBar.Size = new Vector2(180f, 7f);
+        _wallBuyProgressBar.AddThemeStyleboxOverride(
+            "background",
+            new StyleBoxFlat { BgColor = new Color(0.08f, 0.08f, 0.08f, 0.95f) });
+        _wallBuyProgressBar.AddThemeStyleboxOverride(
+            "fill",
+            new StyleBoxFlat { BgColor = new Color(0.58f, 0.78f, 0.34f, 1f) });
+        _wallChalkPromptLayer.AddChild(_wallBuyProgressBar);
+    }
+
+    private static BitmapFontLabel CreateWallBuyLabel(string name, string initialText)
+    {
+        var label = new BitmapFontLabel
+        {
+            Name = name,
+            Text = initialText,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        label.AddThemeFontSizeOverride("font_size", 18);
+        return label;
+    }
+
+    private static bool HasFeaturePrefix(BlockState state, string prefix)
+    {
+        if (state.Features == null)
+            return false;
+
+        foreach (string feature in state.Features)
+            if (feature != null && feature.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+        return false;
+    }
+
+    private static bool TryDecodeWallBuy(BlockState state, out WallBuyRecord record)
+    {
+        record = null;
+        if (state.Features == null)
+            return false;
+
+        foreach (string feature in state.Features)
+        {
+            if (feature == null ||
+                !feature.StartsWith(WallBuyFeaturePrefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            try
+            {
+                string encoded = feature.Substring(WallBuyFeaturePrefix.Length);
+                string json = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
+                WallBuyRecord parsed = JsonSerializer.Deserialize<WallBuyRecord>(json);
+                if (parsed?.Item == null ||
+                    string.IsNullOrWhiteSpace(parsed.Item.ItemId) ||
+                    parsed.Price < 0)
+                    return false;
+
+                record = parsed;
+                return true;
+            }
+            catch (Exception e)
+            {
+                GD.PrintErr($"Wall chalk: invalid wall-buy data: {e.Message}");
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private static WallBuyItemSnapshot CreateWallBuySnapshot(
+        ItemResource item,
+        InventorySlot slot)
+    {
+        if (item == null || slot == null || slot.IsEmpty)
+            return null;
+
+        Vector3 rotation = item.HeldModelRotationDegrees;
+        return new WallBuyItemSnapshot
+        {
+            ItemId = item.ItemId,
+            DisplayName = item.DisplayName,
+            Description = item.Description,
+            GridWidth = item.GridWidth,
+            GridHeight = item.GridHeight,
+            CanRotate = item.CanRotate,
+            IsStackable = item.IsStackable,
+            MaxStackSize = item.MaxStackSize,
+            FuelBurnSeconds = item.FuelBurnSeconds,
+            Tags = item.Tags == null ? Array.Empty<string>() : (string[])item.Tags.Clone(),
+            HeldRotationX = rotation.X,
+            HeldRotationY = rotation.Y,
+            HeldRotationZ = rotation.Z,
+            IconPath = item.Icon?.ResourcePath ?? "",
+            IsEquippable = item.IsEquippable,
+            EquipSlot = item.EquipSlot,
+            PlacesBlockId = item.PlacesBlockId,
+            BonusHealth = item.BonusHealth,
+            BonusStamina = item.BonusStamina,
+            BonusMana = item.BonusMana,
+            BonusMovementSpeed = item.BonusMovementSpeed,
+            BonusSprintSpeed = item.BonusSprintSpeed,
+            BonusCrouchSpeed = item.BonusCrouchSpeed,
+            GrantsDoubleJump = item.GrantsDoubleJump,
+            GrantsWallClimb = item.GrantsWallClimb,
+            GrantsSwimming = item.GrantsSwimming,
+            GrantsGliding = item.GrantsGliding,
+            GrantsGrapple = item.GrantsGrapple,
+            AttackDamage = item.AttackDamage,
+            AttackSpeed = item.AttackSpeed,
+            AttackRange = item.AttackRange,
+            BlockAmount = item.BlockAmount,
+            IsChisel = item.IsChisel,
+            ToolType = item.ToolType,
+            ToolSpeed = item.ToolSpeed,
+            ToolTier = item.ToolTier,
+            MiningPower = item.MiningPower,
+            CooldownSeconds = item.CooldownSeconds,
+            ToolTraitId = item.ToolTraitId,
+            ToolTraitMagnitude = item.ToolTraitMagnitude,
+            ToolTraits = item.ToolTraits == null ? Array.Empty<string>() : (string[])item.ToolTraits.Clone(),
+            HasDurability = item.HasDurability,
+            CanIgnite = item.CanIgnite,
+            MaxDurability = item.MaxDurability,
+            IsConsumable = item.IsConsumable,
+            HealHealth = item.HealHealth,
+            RestoreStamina = item.RestoreStamina,
+            RestoreMana = item.RestoreMana,
+            SoundPickup = item.SoundPickup,
+            SoundDrop = item.SoundDrop,
+            SoundUse = item.SoundUse,
+            SoundEquip = item.SoundEquip,
+            CurrentDurability = slot.CurrentDurability,
+            CustomName = slot.CustomName ?? ""
+        };
+    }
+
+    private ItemResource RestoreWallBuyItem(WallBuyItemSnapshot saved)
+    {
+        if (saved == null || string.IsNullOrWhiteSpace(saved.ItemId))
+            return null;
+
+        ItemResource previous = ItemRegistry.Instance?.GetItem(saved.ItemId);
+        Texture2D icon = previous?.Icon;
+        if (!string.IsNullOrWhiteSpace(saved.IconPath) &&
+            ResourceLoader.Exists(saved.IconPath))
+            icon = ResourceLoader.Load<Texture2D>(saved.IconPath);
+
+        var item = new ItemResource
+        {
+            ItemId = saved.ItemId,
+            DisplayName = saved.DisplayName,
+            Description = saved.Description,
+            GridWidth = saved.GridWidth,
+            GridHeight = saved.GridHeight,
+            CanRotate = saved.CanRotate,
+            IsStackable = saved.IsStackable,
+            MaxStackSize = saved.MaxStackSize,
+            FuelBurnSeconds = saved.FuelBurnSeconds,
+            Tags = saved.Tags == null ? Array.Empty<string>() : (string[])saved.Tags.Clone(),
+            HeldModelRotationDegrees = new Vector3(
+                saved.HeldRotationX, saved.HeldRotationY, saved.HeldRotationZ),
+            Icon = icon,
+            IsEquippable = saved.IsEquippable,
+            EquipSlot = saved.EquipSlot,
+            PlacesBlockId = saved.PlacesBlockId,
+            BonusHealth = saved.BonusHealth,
+            BonusStamina = saved.BonusStamina,
+            BonusMana = saved.BonusMana,
+            BonusMovementSpeed = saved.BonusMovementSpeed,
+            BonusSprintSpeed = saved.BonusSprintSpeed,
+            BonusCrouchSpeed = saved.BonusCrouchSpeed,
+            GrantsDoubleJump = saved.GrantsDoubleJump,
+            GrantsWallClimb = saved.GrantsWallClimb,
+            GrantsSwimming = saved.GrantsSwimming,
+            GrantsGliding = saved.GrantsGliding,
+            GrantsGrapple = saved.GrantsGrapple,
+            AttackDamage = saved.AttackDamage,
+            AttackSpeed = saved.AttackSpeed,
+            AttackRange = saved.AttackRange,
+            BlockAmount = saved.BlockAmount,
+            IsChisel = saved.IsChisel,
+            ToolType = saved.ToolType,
+            ToolSpeed = saved.ToolSpeed,
+            ToolTier = saved.ToolTier,
+            MiningPower = saved.MiningPower,
+            CooldownSeconds = saved.CooldownSeconds,
+            ToolTraitId = saved.ToolTraitId,
+            ToolTraitMagnitude = saved.ToolTraitMagnitude,
+            ToolTraits = saved.ToolTraits == null ? Array.Empty<string>() : (string[])saved.ToolTraits.Clone(),
+            HasDurability = saved.HasDurability,
+            CanIgnite = saved.CanIgnite,
+            MaxDurability = saved.MaxDurability,
+            IsConsumable = saved.IsConsumable,
+            HealHealth = saved.HealHealth,
+            RestoreStamina = saved.RestoreStamina,
+            RestoreMana = saved.RestoreMana,
+            SoundPickup = saved.SoundPickup,
+            SoundDrop = saved.SoundDrop,
+            SoundUse = saved.SoundUse,
+            SoundEquip = saved.SoundEquip
+        };
+
+        ItemRegistry.Instance?.RegisterOrReplaceRuntime(item);
+        return item;
+    }
+
+    private void SetWallChalkBuyFromCommand(string[] parts)
+    {
+        if (GameModeManager.Instance?.IsCreate != true)
+        {
+            ShowFeedback("Wall buys require Create mode.");
+            return;
+        }
+
+        if (parts == null || parts.Length != 2 ||
+            !int.TryParse(parts[1], out int price) || price < 0)
+        {
+            ShowFeedback("Usage: /chalk <XP cost> while looking at a chalk wall.");
+            return;
+        }
+
+        if (!TryGetCommandTarget(out Vector3I target))
+        {
+            ShowFeedback("Look directly at a placed wall chalk.");
+            return;
+        }
+
+        ChunkManager cm = ChunkManager.Instance;
+        if (cm == null)
+        {
+            ShowFeedback("World is not ready.");
+            return;
+        }
+
+        BlockState state = cm.GetBlockAtWorld(target);
+        string chalkFeature = state.Features?.FirstOrDefault(feature =>
+            feature != null &&
+            feature.StartsWith(WallChalkFeaturePrefix, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrEmpty(chalkFeature) ||
+            OverlayRegistry.Instance?.OverlayExists(chalkFeature) != true)
+        {
+            ShowFeedback("Look directly at a placed wall chalk.");
+            return;
+        }
+
+        if (_inventory?.Slots == null ||
+            MainInvSize + _selectedSlot >= _inventory.Slots.Count)
+        {
+            ShowFeedback("Hold the item you want to sell in your hand.");
+            return;
+        }
+
+        InventorySlot heldSlot = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (heldSlot == null || heldSlot.IsEmpty)
+        {
+            ShowFeedback("Hold the item you want to sell in your hand.");
+            return;
+        }
+
+        ItemResource heldItem = ItemRegistry.Instance?.GetItem(heldSlot.ItemId);
+        WallBuyItemSnapshot snapshot = CreateWallBuySnapshot(heldItem, heldSlot);
+        if (snapshot == null)
+        {
+            ShowFeedback("The held item could not be copied.");
+            return;
+        }
+
+        var record = new WallBuyRecord { Price = price, Item = snapshot };
+        string json = JsonSerializer.Serialize(record);
+        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+
+        var keptFeatures = new List<string>();
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+            {
+                if (feature == null ||
+                    feature.StartsWith(WallBuyFeaturePrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                keptFeatures.Add(feature);
+            }
+        }
+        keptFeatures.Add(WallBuyFeaturePrefix + encoded);
+        state.Features = keptFeatures.ToArray();
+        cm.SetBlockAtWorld(target, state);
+
+        string displayName = string.IsNullOrWhiteSpace(snapshot.CustomName)
+            ? snapshot.DisplayName
+            : snapshot.CustomName;
+        ShowFeedback($"Wall buy set: {displayName} for {price} XP");
+    }
+
+    private bool TryPlaceWallChalkAtCrosshair()
+    {
+        if (OverlayRegistry.Instance?.TryGetWallChalkOverlayForItem(
+                _selectedBlockId, out OverlayResource chalk) != true)
+            return false;
+
+        if (GameModeManager.Instance?.IsCreate != true)
+        {
+            ShowFeedback("Wall chalk can only be placed in Create mode.");
+            return true;
+        }
+
+        if (_rayCast == null || !_rayCast.IsColliding())
+        {
+            ShowFeedback("Look at a solid block face to place chalk.");
+            return true;
+        }
+
+        ChunkManager cm = ChunkManager.Instance;
+        Vector3 pointInsideBlock =
+            _rayCast.GetCollisionPoint() - _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3I cell = new(
+            Mathf.FloorToInt(pointInsideBlock.X),
+            Mathf.FloorToInt(pointInsideBlock.Y),
+            Mathf.FloorToInt(pointInsideBlock.Z));
+
+        BlockState state = cm?.GetBlockAtWorld(cell) ?? BlockState.Air;
+        BlockResource resource = BlockRegistry.Instance?.GetBlock(state.BlockId);
+        if (cm == null || state.IsAir() || !state.IsFullBlock() ||
+            resource == null || !resource.IsSolid || resource.IsTransparent ||
+            resource.IsLiquid || resource.IsCustomShape)
+        {
+            ShowFeedback("Wall chalk needs a solid full block.");
+            return true;
+        }
+
+        var features = new List<string>();
+        if (state.Features != null)
+        {
+            foreach (string feature in state.Features)
+            {
+                if (feature == null ||
+                    feature.StartsWith(WallChalkFeaturePrefix, StringComparison.OrdinalIgnoreCase) ||
+                    feature.StartsWith(WallBuyFeaturePrefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                features.Add(feature);
+            }
+        }
+
+        features.Add(chalk.OverlayId);
+        state.Features = features.ToArray();
+        cm.SetBlockAtWorld(cell, state);
+        _worldStats?.RecordBlockPlaced();
+        ShowFeedback($"Placed {chalk.DisplayName} chalk.");
+        return true;
+    }
+
+    private bool TryGetAimedWallBuy(
+        out Vector3I position,
+        out WallBuyRecord record)
+    {
+        position = default;
+        record = null;
+
+        if (!TryGetAimedVoxelCell(
+                (cell, state) => HasFeaturePrefix(state, WallBuyFeaturePrefix),
+                out position))
+            return false;
+
+        BlockState state = ChunkManager.Instance?.GetBlockAtWorld(position) ?? BlockState.Air;
+        return TryDecodeWallBuy(state, out record);
+    }
+
+    private bool TryBeginWallBuyHold()
+    {
+        if (_wallBuyHoldPending ||
+            _inventoryOpen || _containerOpen || _creativeMenuOpen ||
+            _chatOpen || _pauseMenu?.IsOpen == true ||
+            _stats?.IsDead == true)
+            return false;
+
+        if (!TryGetAimedWallBuy(out Vector3I position, out WallBuyRecord record))
+            return false;
+
+        _wallBuyHoldPending = true;
+        _wallBuyHoldTimer = 0f;
+        _wallBuyHoldPosition = position;
+        _wallBuyHoldItemId = record.Item.ItemId;
+        _wallBuyHoldPrice = record.Price;
+        if (_wallBuyProgressBar != null)
+        {
+            _wallBuyProgressBar.Value = 0f;
+            _wallBuyProgressBar.Visible = true;
+        }
+        return true;
+    }
+
+    private void UpdateWallChalkInteraction(float delta)
+    {
+        bool hasTarget = TryGetAimedWallBuy(
+            out Vector3I aimedPosition,
+            out WallBuyRecord record);
+
+        bool canInteract = hasTarget &&
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true &&
+            _stats?.IsDead != true;
+
+        if (_wallBuyPromptRow != null)
+        {
+            Color hoverTextColor =
+                SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+
+            if (canInteract && !_wallBuyHoldPending && record?.Item != null)
+            {
+                string displayName = string.IsNullOrWhiteSpace(record.Item.CustomName)
+                    ? record.Item.DisplayName
+                    : record.Item.CustomName;
+                if (string.IsNullOrWhiteSpace(displayName))
+                    displayName = record.Item.ItemId;
+
+                _wallBuyPromptLabel.Text = $"Hold E to buy {displayName}";
+                _wallBuyForLabel.Text = "for";
+                _wallBuyPriceLabel.Text = record.Price.ToString();
+                _wallBuyCurrencyLabel.Text = "XP";
+
+                _wallBuyPromptLabel.FontColor = hoverTextColor;
+                _wallBuyForLabel.FontColor = hoverTextColor;
+                _wallBuyPriceLabel.FontColor =
+                    _survivalProgression != null &&
+                    _survivalProgression.ExperienceProgress >= record.Price
+                        ? hoverTextColor
+                        : new Color(1f, 0.16f, 0.16f);
+                _wallBuyCurrencyLabel.FontColor = hoverTextColor;
+                _wallBuyPromptRow.Visible = true;
+            }
+            else
+            {
+                _wallBuyPromptRow.Visible = false;
+            }
+        }
+
+        if (!_wallBuyHoldPending)
+            return;
+
+        if (!canInteract ||
+            aimedPosition != _wallBuyHoldPosition ||
+            record?.Item == null ||
+            !string.Equals(record.Item.ItemId, _wallBuyHoldItemId, StringComparison.OrdinalIgnoreCase) ||
+            record.Price != _wallBuyHoldPrice ||
+            !Input.IsKeyPressed(Key.E))
+        {
+            CancelWallBuyHold();
+            return;
+        }
+
+        Vector2 movement = Input.GetVector(
+            "move_left", "move_right", "move_forward", "move_back");
+        if (movement.LengthSquared() > 0.001f ||
+            Input.IsActionPressed("jump") ||
+            Velocity.LengthSquared() > 0.15f)
+        {
+            CancelWallBuyHold();
+            return;
+        }
+
+        if (_survivalProgression == null ||
+            _survivalProgression.ExperienceProgress < record.Price ||
+            !CanReceiveWallBuyItem(record.Item))
+        {
+            _wallBuyHoldTimer = 0f;
+            if (_wallBuyProgressBar != null)
+                _wallBuyProgressBar.Value = 0f;
+            return;
+        }
+
+        _wallBuyHoldTimer += delta;
+        if (_wallBuyProgressBar != null)
+            _wallBuyProgressBar.Value =
+                Mathf.Clamp(_wallBuyHoldTimer / WallBuyHoldSeconds, 0f, 1f);
+
+        if (_wallBuyHoldTimer >= WallBuyHoldSeconds)
+        {
+            CompleteWallBuyPurchase(record);
+            CancelWallBuyHold();
+        }
+    }
+
+    private bool CanReceiveWallBuyItem(WallBuyItemSnapshot item)
+    {
+        if (item == null || _inventory?.Slots == null)
+            return false;
+
+        int maxStack = Mathf.Max(
+            1,
+            Mathf.Min(_inventory.MaxStackSize, Mathf.Max(1, item.MaxStackSize)));
+
+        foreach (InventorySlot slot in _inventory.Slots)
+        {
+            if (slot == null || slot.IsEmpty)
+                return true;
+
+            if (item.IsStackable &&
+                string.Equals(slot.ItemId, item.ItemId, StringComparison.OrdinalIgnoreCase) &&
+                slot.Count < maxStack)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void CompleteWallBuyPurchase(WallBuyRecord record)
+    {
+        if (record?.Item == null || _survivalProgression == null)
+            return;
+
+        RestoreWallBuyItem(record.Item);
+        if (!CanReceiveWallBuyItem(record.Item))
+        {
+            ShowFeedback("Inventory Full");
+            return;
+        }
+
+        if (!_survivalProgression.TrySpendExperience(record.Price))
+        {
+            ShowFeedback($"Need {record.Price} XP");
+            return;
+        }
+
+        int remaining = AddItemToInventory(
+            record.Item.ItemId,
+            1,
+            record.Item.CurrentDurability,
+            record.Item.CustomName);
+        if (remaining > 0)
+        {
+            _survivalProgression.AddExperience(record.Price);
+            RefreshExperienceBar();
+            ShowFeedback("Could not add wall-buy item — XP refunded");
+            return;
+        }
+
+        FireChanged();
+        string displayName = string.IsNullOrWhiteSpace(record.Item.CustomName)
+            ? record.Item.DisplayName
+            : record.Item.CustomName;
+        ShowFeedback($"Purchased {displayName}");
+    }
+
+    private void CancelWallBuyHold()
+    {
+        _wallBuyHoldPending = false;
+        _wallBuyHoldTimer = 0f;
+        _wallBuyHoldItemId = "";
+        _wallBuyHoldPrice = 0;
+        if (_wallBuyProgressBar != null)
+        {
+            _wallBuyProgressBar.Value = 0f;
+            _wallBuyProgressBar.Visible = false;
+        }
+    }
+}
