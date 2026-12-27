@@ -287,6 +287,7 @@ public bool IsMounted =>
         BuildBarricadePromptUi();
         BuildPerkMachinePromptUi();
         BuildDebrisPromptUi();
+        BuildWallChalkPromptUi();
 
         AddToGroup("player");
 
@@ -1352,7 +1353,7 @@ public bool IsMounted =>
             // While walking, retain the normal gait pose. As movement fades
             // out, smoothly raise the arm into its item-holding position.
             float idleBlend = 1f - Mathf.Clamp(_locomotionBlend, 0f, 1f);
-            float heldPitch = isHeldUpperArm ? 0.6412032f : 0.1765632f;
+            float heldPitch = isHeldUpperArm ? 0.70f : 0.22f;
             float throwBlend = _heldItemThrowTimer > 0f
                 ? Mathf.Sin((1f - _heldItemThrowTimer / HeldItemThrowDuration) * Mathf.Pi)
                 : 0f;
@@ -1362,7 +1363,7 @@ public bool IsMounted =>
             // strip of forearm remain in the camera frame. Keep action swings
             // and the third-person pose unchanged.
             float firstPersonLift = _cameraMode == 0 && !_isCrawling && !IsMounted
-                ? (isHeldUpperArm ? 0.18f : 0.06f)
+                ? (isHeldUpperArm ? 0.22f : 0.09f)
                 : 0f;
             pitch = Mathf.Lerp(pitch, heldPitch, idleBlend) + throwLift * throwBlend
                 + firstPersonLift;
@@ -1376,7 +1377,7 @@ public bool IsMounted =>
                 IsInstanceValid(_playerCamera) && !_isCrawling && !IsMounted)
             {
                 float lookPitch = Mathf.Clamp(_playerCamera.GetPitch(), -1.2f, 1.2f);
-                float cameraFollow = isHeldUpperArm ? 0.68f : 0.42f;
+                float cameraFollow = isHeldUpperArm ? 0.74f : 0.48f;
                 pitch += lookPitch * cameraFollow;
             }
 
@@ -2774,6 +2775,7 @@ public bool IsMounted =>
 
     UpdateCampfireInteraction(dt);
     UpdatePerkMachineInteraction(dt);
+    UpdateWallChalkInteraction(dt);
     UpdateBarricadeInteraction(dt);
     UpdateClimbPrompt();
     UpdateDebrisPrompt();
@@ -2782,6 +2784,33 @@ public bool IsMounted =>
 
     if (_isBreaking)
         SyncBreakOverlayPosition();
+
+    // Repeat ordinary block placement while right mouse remains held.
+    // Context interactions above clear _isPlacing and therefore remain single-shot.
+    if (_isPlacing)
+    {
+        bool canContinuePlacing =
+            Input.IsMouseButtonPressed(MouseButton.Right) &&
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true &&
+            _stats?.IsDead != true && !IsMounted &&
+            GameModeManager.Instance?.IsStory != true;
+
+        if (!canContinuePlacing)
+        {
+            _isPlacing = false;
+            _placeTimer = 0f;
+        }
+        else
+        {
+            _placeTimer += dt;
+            if (_placeTimer >= PlaceInterval)
+            {
+                _placeTimer -= PlaceInterval;
+                TryPlaceBlock();
+            }
+        }
+    }
 
     if (_stats == null ||
         _stats.IsDead)
@@ -4002,6 +4031,17 @@ public override void _UnhandledInput(InputEvent @event)
 {
     if (HandleModelTunerInput(@event)) return;
 
+    if (@event is InputEventKey wallBuyEUp &&
+        !wallBuyEUp.Pressed &&
+        wallBuyEUp.Keycode == Key.E &&
+        _wallBuyEHandled)
+    {
+        _wallBuyEHandled = false;
+        CancelWallBuyHold();
+        GetViewport().SetInputAsHandled();
+        return;
+    }
+
     if (@event is InputEventKey perkMachineEUp &&
         !perkMachineEUp.Pressed &&
         perkMachineEUp.Keycode == Key.E &&
@@ -4353,6 +4393,13 @@ if (key.Keycode == Key.Escape)
         if (key.Keycode == Key.E && !_creativeMenuOpen)
         {
             if (!_inventoryOpen && !_containerOpen && TryClearDebris()) { GetViewport().SetInputAsHandled(); return; }
+            if (TryBeginWallBuyHold())
+            {
+                _wallBuyEHandled = true;
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (TryStartClimbing())
             {
                 GetViewport().SetInputAsHandled();
@@ -5293,6 +5340,12 @@ if (key.Keycode == Key.Escape)
 
         switch (cmd)
         {
+            case "chalk":
+            {
+                SetWallChalkBuyFromCommand(parts);
+                return;
+            }
+
             case "debris":
             {
                 if (GameModeManager.Instance?.IsCreate != true) { ShowFeedback("Debris requires Create mode."); return; }
