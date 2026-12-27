@@ -311,9 +311,12 @@ public partial class OverlayRegistry : Node
                 continue;
 
             string fileId = fileName.Substring(0, fileName.Length - 4);
-            string itemId = fileId.StartsWith("chalk_", StringComparison.OrdinalIgnoreCase)
+            bool isAlreadyPrefixed = fileId.StartsWith("chalk_", StringComparison.OrdinalIgnoreCase);
+            bool hasPrefixedArtwork = !isAlreadyPrefixed &&
+                ResourceLoader.Exists(folder + "chalk_" + fileId + ".png");
+            string itemId = isAlreadyPrefixed
                 ? fileId
-                : "chalk_" + fileId;
+                : "chalk_" + fileId + (hasPrefixedArtwork ? "_alt" : "");
             string texturePath = folder + fileName;
             Texture2D texture = ResourceLoader.Load<Texture2D>(texturePath);
             if (texture == null)
@@ -323,12 +326,15 @@ public partial class OverlayRegistry : Node
             }
 
             string rawName = itemId.Substring("chalk_".Length);
+            bool isAlternateArtwork = rawName.EndsWith("_alt", StringComparison.OrdinalIgnoreCase);
+            if (isAlternateArtwork)
+                rawName = rawName.Substring(0, rawName.Length - 4);
             string displaySuffix = string.Join(" ", rawName.Split('_')
                 .Where(part => !string.IsNullOrWhiteSpace(part))
                 .Select(part => char.ToUpperInvariant(part[0]) + part.Substring(1)));
             string displayName = string.IsNullOrWhiteSpace(displaySuffix)
                 ? "Wall Chalk"
-                : "Chalk " + displaySuffix;
+                : "Chalk " + displaySuffix + (isAlternateArtwork ? " (Alt)" : "");
 
             Register(new OverlayResource
             {
