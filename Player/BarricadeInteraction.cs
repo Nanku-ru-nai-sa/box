@@ -275,7 +275,15 @@ public partial class Player : CharacterBody3D
             _stats?.IsDead != true;
 
         if (_barricadePromptLabel != null)
-            _barricadePromptLabel.Visible = canRepair && !_barricadeHoldPending;
+        {
+            // Match campfire, debris and perk-machine prompts: use the
+            // player's Hover Text color setting instead of the label's
+            // default white font.
+            _barricadePromptLabel.FontColor =
+                SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+            _barricadePromptLabel.Visible =
+                canRepair && !_barricadeHoldPending;
+        }
 
         if (!_barricadeHoldPending)
             return;
