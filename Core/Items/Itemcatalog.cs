@@ -24,6 +24,30 @@ public static class ItemCatalog
     private static List<string> _allItemIds;
     private static Dictionary<string, string> _categories;
 
+    // These images are the artwork used by the placeable vending-machine
+    // blocks registered in BlockRegistry. They are not additional items:
+    // e.g. speed_cola is the machine artwork alias, while
+    // speed_cola_machine is the actual placeable block item and
+    // perk_speed_cola is the separate perk bottle.
+    private static readonly HashSet<string> VendingMachineArtworkIds =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            "juggernog",
+            "quick_revive",
+            "speed_cola",
+            "double_tap",
+            "staminup",
+            "phd_flopper",
+            "deadshot_daiquiri",
+            "mule_kick",
+            "electric_cherry",
+            "tombstone",
+            "vulture_aid",
+            "widows_wine",
+            "der_wunderfizz",
+            "pap"
+        };
+
     // Every item id currently known (filename minus ".png"), including
 // items inside subfolders such as Items/ore/.
 public static List<string> GetAllItemIds()
