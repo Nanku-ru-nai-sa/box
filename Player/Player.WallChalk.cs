@@ -663,12 +663,13 @@ public partial class Player
         if (record?.Item == null || _survivalProgression == null)
             return;
 
-        RestoreWallBuyItem(record.Item);
         if (!CanReceiveWallBuyItem(record.Item))
         {
             ShowFeedback("Inventory Full");
             return;
         }
+
+        RestoreWallBuyItem(record.Item);
 
         if (!_survivalProgression.TrySpendExperience(record.Price))
         {
