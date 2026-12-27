@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dklqm2kcynic6"
-path="res://.godot/imported/chalk_shovel.png-185fa97788e4fe72d5820ee34bc8e183.ctex"
+uid="uid://ba1hf3s0gndnm"
+path="res://.godot/imported/unknown2.png-0e824f85cce8233addcb61e4cbd2d02b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/vending/chalk_shovel.png"
-dest_files=["res://.godot/imported/chalk_shovel.png-185fa97788e4fe72d5820ee34bc8e183.ctex"]
+source_file="res://Assets/Textures/Items/tool/chalk/unknown2.png"
+dest_files=["res://.godot/imported/unknown2.png-0e824f85cce8233addcb61e4cbd2d02b.ctex"]
 
 [params]
 
