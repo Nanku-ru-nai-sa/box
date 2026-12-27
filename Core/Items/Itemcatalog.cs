@@ -137,7 +137,13 @@ private static void ScanItemFolder(string folderPath)
             // filenames already starting with chalk_ keep their original ID.
             if (folderPath.EndsWith("/tool/chalk/", StringComparison.OrdinalIgnoreCase) &&
                 !id.StartsWith("chalk_", StringComparison.OrdinalIgnoreCase))
-                id = "chalk_" + id;
+            {
+                // Keep both shovel designs: shovel.png and chalk_shovel.png
+                // otherwise resolve to the same inventory ID.
+                bool hasPrefixedArtwork = DirAccess.DirExistsAbsolute(folderPath) &&
+                    ResourceLoader.Exists(folderPath + "chalk_" + id + ".png");
+                id = "chalk_" + id + (hasPrefixedArtwork ? "_alt" : "");
+            }
 
             // Tool part sprites are composition layers, not inventory items.
             // The actual crafting materials (flint, copper, copper_rod, wood sticks)
