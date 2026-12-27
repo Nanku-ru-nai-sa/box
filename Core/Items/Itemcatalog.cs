@@ -140,7 +140,7 @@ private static void ScanItemFolder(string folderPath)
             {
                 // Keep both shovel designs: shovel.png and chalk_shovel.png
                 // otherwise resolve to the same inventory ID.
-                bool hasPrefixedArtwork = DirAccess.DirExistsAbsolute(folderPath) &&
+                bool hasPrefixedArtwork =
                     ResourceLoader.Exists(folderPath + "chalk_" + id + ".png");
                 id = "chalk_" + id + (hasPrefixedArtwork ? "_alt" : "");
             }
