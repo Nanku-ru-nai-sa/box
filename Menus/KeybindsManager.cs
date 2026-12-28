@@ -216,11 +216,50 @@ public partial class KeybindsManager : Node
             primary = key;
         }
 
-        // Different actions are allowed to share a key. This is intentional
-        // for contextual controls such as E = Interact and Inventory fallback.
+        // Keep the familiar no-duplicate-key behavior across actions, except
+        // for E's intentional contextual sharing between Interact and the
+        // Inventory bonus binding. A key can be bound in either column.
+        if (key != Key.None)
+        {
+            foreach (string otherAction in new List<string>(_current.Keys))
+            {
+                if (otherAction == action ||
+                    CanShareDefaultInteractionKey(action, otherAction, key))
+                    continue;
+
+                Key otherPrimary = GetKey(otherAction);
+                Key otherSecondary = GetSecondaryKey(otherAction);
+                bool changed = false;
+
+                if (otherPrimary == key)
+                {
+                    otherPrimary = Key.None;
+                    changed = true;
+                }
+                if (otherSecondary == key)
+                {
+                    otherSecondary = Key.None;
+                    changed = true;
+                }
+
+                if (changed)
+                    SetAction(otherAction, otherPrimary, otherSecondary);
+            }
+        }
+
         SetAction(action, primary, bonus);
         Save();
         OnKeybindsChanged?.Invoke();
+    }
+
+    private static bool CanShareDefaultInteractionKey(
+        string actionA,
+        string actionB,
+        Key key)
+    {
+        return key == Key.E &&
+            ((actionA == "interact" && actionB == "toggle_inventory") ||
+             (actionA == "toggle_inventory" && actionB == "interact"));
     }
 
     public void ResetToDefault(string action)
