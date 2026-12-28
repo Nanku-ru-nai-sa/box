@@ -2,6 +2,7 @@
   "plantable_blocks": [
     "dirt",
     "grass_block",
+    "soil",
     "silt",
     "clay",
     "mud"
