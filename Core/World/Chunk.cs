@@ -1175,8 +1175,11 @@ void fragment() {
                         ));
                     }
 
-                    var surfaces =
-                        resource.IsTransparent
+                    // Death markers are opaque decorations, not transparent
+                    // geometry and not part of the solid collision mesh.
+                    var surfaces = block.BlockId == "death_cross"
+                        ? visualOnlySurfaces
+                        : resource.IsTransparent
                             ? transparentSurfaces
                             : solidSurfaces;
 
