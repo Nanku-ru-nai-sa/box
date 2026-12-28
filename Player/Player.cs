@@ -2777,6 +2777,7 @@ public bool IsMounted =>
     UpdatePerkMachineInteraction(dt);
     UpdateWallChalkInteraction(dt);
     UpdateBarricadeInteraction(dt);
+    UpdateSmgAutoFire(dt);
     UpdateClimbPrompt();
     UpdateDebrisPrompt();
     UpdateBlockOutline();
@@ -4170,7 +4171,21 @@ public override void _UnhandledInput(InputEvent @event)
             // Left mouse: break blocks.
             if (mb.ButtonIndex == MouseButton.Left)
             {
-                if (mb.Pressed && TryFireGameGun()) { _isBreaking = false; ResetBreak(); return; }
+                if (!mb.Pressed)
+                {
+                    _isFiringSmg = false;
+                    _smgFireTimer = 0f;
+                }
+
+                if (mb.Pressed && TryFireGameGun())
+                {
+                    _isFiringSmg = IsSmgSelected();
+                    _smgFireTimer = SmgFireInterval;
+                    _isBreaking = false;
+                    ResetBreak();
+                    return;
+                }
+
                 if (mb.Pressed && TryThrowTomato())
                 {
                     _isBreaking = false;
