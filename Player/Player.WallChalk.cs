@@ -81,7 +81,10 @@ public partial class Player
     private CanvasLayer _wallChalkPromptLayer;
     private HBoxContainer _wallBuyPromptRow;
     private BitmapFontLabel _wallBuyPromptLabel;
+    private BitmapFontLabel _wallBuyKeyLabel;
     private BitmapFontLabel _wallBuyForLabel;
+    private BitmapFontLabel _wallBuyItemLabel;
+    private BitmapFontLabel _wallBuyCostsLabel;
     private BitmapFontLabel _wallBuyPriceLabel;
     private BitmapFontLabel _wallBuyCurrencyLabel;
     private ProgressBar _wallBuyProgressBar;
@@ -119,16 +122,25 @@ public partial class Player
         _wallBuyPromptRow.AddThemeConstantOverride("separation", 7);
         _wallChalkPromptLayer.AddChild(_wallBuyPromptRow);
 
-        _wallBuyPromptLabel = CreateWallBuyLabel("WallBuyPrompt", "Hold E to buy Item");
+        _wallBuyPromptLabel = CreateWallBuyLabel("WallBuyPrompt", "Hold");
         _wallBuyPromptRow.AddChild(_wallBuyPromptLabel);
+
+        _wallBuyKeyLabel = CreateWallBuyLabel("WallBuyKey", "E");
+        _wallBuyPromptRow.AddChild(_wallBuyKeyLabel);
 
         _wallBuyForLabel = CreateWallBuyLabel("WallBuyFor", "for");
         _wallBuyPromptRow.AddChild(_wallBuyForLabel);
 
+        _wallBuyItemLabel = CreateWallBuyLabel("WallBuyItem", "Item");
+        _wallBuyPromptRow.AddChild(_wallBuyItemLabel);
+
+        _wallBuyCostsLabel = CreateWallBuyLabel("WallBuyCosts", "[Costs:");
+        _wallBuyPromptRow.AddChild(_wallBuyCostsLabel);
+
         _wallBuyPriceLabel = CreateWallBuyLabel("WallBuyPrice", "100");
         _wallBuyPromptRow.AddChild(_wallBuyPriceLabel);
 
-        _wallBuyCurrencyLabel = CreateWallBuyLabel("WallBuyCurrency", "XP");
+        _wallBuyCurrencyLabel = CreateWallBuyLabel("WallBuyCurrency", "XP]");
         _wallBuyPromptRow.AddChild(_wallBuyCurrencyLabel);
 
         _wallBuyProgressBar = new ProgressBar
@@ -566,13 +578,21 @@ public partial class Player
                 if (string.IsNullOrWhiteSpace(displayName))
                     displayName = record.Item.ItemId;
 
-                _wallBuyPromptLabel.Text = $"Hold E to buy {displayName}";
+                Color keyColor = new Color(1f, 0.8f, 0.3f);
+                _wallBuyPromptLabel.Text = "Hold";
+                _wallBuyKeyLabel.Text =
+                    KeybindsManager.Instance?.GetKeyLabel("interact") ?? "E";
                 _wallBuyForLabel.Text = "for";
+                _wallBuyItemLabel.Text = displayName;
+                _wallBuyCostsLabel.Text = "[Costs:";
                 _wallBuyPriceLabel.Text = record.Price.ToString();
-                _wallBuyCurrencyLabel.Text = "XP";
+                _wallBuyCurrencyLabel.Text = "XP]";
 
                 _wallBuyPromptLabel.FontColor = hoverTextColor;
+                _wallBuyKeyLabel.FontColor = keyColor;
                 _wallBuyForLabel.FontColor = hoverTextColor;
+                _wallBuyItemLabel.FontColor = hoverTextColor;
+                _wallBuyCostsLabel.FontColor = hoverTextColor;
                 _wallBuyPriceLabel.FontColor =
                     _survivalProgression != null &&
                     _survivalProgression.ExperienceProgress >= record.Price
@@ -595,7 +615,7 @@ public partial class Player
             record?.Item == null ||
             !string.Equals(record.Item.ItemId, _wallBuyHoldItemId, StringComparison.OrdinalIgnoreCase) ||
             record.Price != _wallBuyHoldPrice ||
-            !Input.IsKeyPressed(Key.E))
+            !Input.IsActionPressed("interact"))
         {
             CancelWallBuyHold();
             return;
