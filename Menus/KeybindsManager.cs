@@ -271,9 +271,48 @@ public partial class KeybindsManager : Node
             ? bonus
             : Key.None;
 
-        SetAction(action, primary, secondary);
+        ApplyRebindWithoutSaving(action, primary, secondary);
         Save();
         OnKeybindsChanged?.Invoke();
+    }
+
+    private void ApplyRebindWithoutSaving(
+        string action,
+        Key primary,
+        Key secondary)
+    {
+        foreach (string otherAction in new List<string>(_current.Keys))
+        {
+            if (otherAction == action)
+                continue;
+
+            Key otherPrimary = GetKey(otherAction);
+            Key otherSecondary = GetSecondaryKey(otherAction);
+            bool changed = false;
+
+            foreach (Key key in new[] { primary, secondary })
+            {
+                if (key == Key.None ||
+                    CanShareDefaultInteractionKey(action, otherAction, key))
+                    continue;
+
+                if (otherPrimary == key)
+                {
+                    otherPrimary = Key.None;
+                    changed = true;
+                }
+                if (otherSecondary == key)
+                {
+                    otherSecondary = Key.None;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+                SetAction(otherAction, otherPrimary, otherSecondary);
+        }
+
+        SetAction(action, primary, secondary);
     }
 
     public void ResetAllToDefault()
