@@ -35,7 +35,12 @@ public partial class Player
             }
             DrawCircle(Center, 4, Colors.White);
             string mode = Mode == 1 ? "MOVE" : Mode == 2 ? "ROTATE" : "SCALE";
-            DrawString(ThemeDB.FallbackFont, new Vector2(20, 36), "Model tuner: " + mode + " | Drag an axis | J: next / exit", HorizontalAlignment.Left, -1, 18, Colors.White);
+            string tunerKey = KeybindsManager.Instance?.GetKeyLabel("toggle_model_tuner") ?? "J";
+            DrawString(
+                ThemeDB.FallbackFont,
+                new Vector2(20, 36),
+                "Model tuner: " + mode + " | Drag an axis | " + tunerKey + ": next / exit",
+                HorizontalAlignment.Left, -1, 18, Colors.White);
         }
     }
 
