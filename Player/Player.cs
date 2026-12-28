@@ -48,6 +48,8 @@ public partial class Player : CharacterBody3D
     private float _standingCapsuleHeight = 1.8f;
     private Vector3 _standingCollisionPosition = Vector3.Zero;
     private float _playerHeadHalfDepth = 0.25f;
+    private Vector3 _pendingFirstPersonCameraWorldPosition;
+    private bool _hasPendingFirstPersonCameraPosition = false;
     private Vector3 _defaultPlayerCameraPosition = new Vector3(0f, 0.6f, 0f);
     private Node3D _leftBicep;
     private Node3D _rightBicep;
@@ -942,10 +944,22 @@ public bool IsMounted =>
         if (_playerCamera == null || !IsInstanceValid(_playerCamera))
             return;
 
-        // Preserve unrestricted mouse pitch. If the animated head/eye point
-        // would enter a voxel, slide only the camera position back along the
-        // movement from its current safe position. The camera never changes
-        // the player's look angle to solve a collision.
+        // Head animation is updated in _Process, but physics-space queries
+        // must run during _PhysicsProcess. Queue the desired point and resolve
+        // its collision at the next physics tick without restricting mouse look.
+        _pendingFirstPersonCameraWorldPosition = desiredWorldPosition;
+        _hasPendingFirstPersonCameraPosition = true;
+    }
+
+    private void ResolvePendingFirstPersonCameraPosition()
+    {
+        if (!_hasPendingFirstPersonCameraPosition ||
+            _playerCamera == null ||
+            !IsInstanceValid(_playerCamera))
+            return;
+
+        _hasPendingFirstPersonCameraPosition = false;
+        Vector3 desiredWorldPosition = _pendingFirstPersonCameraWorldPosition;
         Vector3 currentWorldPosition = _playerCamera.GlobalPosition;
         Vector3 safeWorldPosition = desiredWorldPosition;
 
@@ -984,7 +998,6 @@ public bool IsMounted =>
 
         _playerCamera.Position = ToLocal(safeWorldPosition);
     }
-
     private void UpdateFirstPersonArms(float delta)
     {
         if (_playerModelParts == null || !IsInstanceValid(_playerModelParts))
@@ -2764,6 +2777,7 @@ public bool IsMounted =>
     public override void _PhysicsProcess(double delta)
 {
     float dt = (float)delta;
+    ResolvePendingFirstPersonCameraPosition();
     Vector3 statsFrameStartPosition = GlobalPosition;
     if (Input.IsActionJustPressed("toggle_sneak"))
         _toggleSneakActive = !_toggleSneakActive;
