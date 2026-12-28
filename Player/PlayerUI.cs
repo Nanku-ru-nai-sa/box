@@ -2038,8 +2038,6 @@ private Control GetSlotControl(int slotIndex)
     // SLOT VISUAL REFRESH
     // =========================================================================
 
-    private void RefreshAllSlotVisuals()
-    {
     private string GetSlotCounterText(InventorySlot slot, out Color textColor)
     {
         textColor = Colors.White;
@@ -2054,6 +2052,8 @@ private Control GetSlotControl(int slotIndex)
         return slot.Count > 1 ? slot.Count.ToString() : "";
     }
 
+    private void RefreshAllSlotVisuals()
+    {
         for (int i = 0; i < MainInvSize; i++)
         {
             var s =
