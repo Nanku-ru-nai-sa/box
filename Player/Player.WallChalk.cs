@@ -224,6 +224,7 @@ public partial class Player
                     parsed.Price < 0)
                     return false;
 
+                UpgradeLegacyWallBuyFirearm(parsed.Item);
                 record = parsed;
                 return true;
             }
@@ -235,6 +236,38 @@ public partial class Player
         }
 
         return false;
+    }
+
+    private void UpgradeLegacyWallBuyFirearm(WallBuyItemSnapshot saved)
+    {
+        if (saved == null || saved.MagazineSize > 0 ||
+            (!string.Equals(saved.ItemId, "pistol", StringComparison.OrdinalIgnoreCase) &&
+             !string.Equals(saved.ItemId, "smg", StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        // Chalked wall buys saved before magazine support did not contain
+        // firearm fields. Rehydrate those from the current registered weapon
+        // rather than replacing its real gun definition with a zero-stat copy.
+        ItemResource defaults = ItemRegistry.Instance?.GetItem(saved.ItemId);
+        if (defaults == null || defaults.MagazineSize <= 0)
+            return;
+
+        Vector3 position = defaults.HeldModelPosition;
+        Vector3 rotation = defaults.HeldModelRotationDegrees;
+        saved.HeldPositionX = position.X;
+        saved.HeldPositionY = position.Y;
+        saved.HeldPositionZ = position.Z;
+        saved.HeldRotationX = rotation.X;
+        saved.HeldRotationY = rotation.Y;
+        saved.HeldRotationZ = rotation.Z;
+        saved.AmmoTypeId = defaults.AmmoTypeId;
+        saved.MagazineSize = defaults.MagazineSize;
+        saved.FireDamage = defaults.FireDamage;
+        saved.FireIntervalSeconds = defaults.FireIntervalSeconds;
+        saved.ReloadDurationSeconds = defaults.ReloadDurationSeconds;
+        saved.RecoilKickBack = defaults.RecoilKickBack;
+        saved.RecoilPitchDegrees = defaults.RecoilPitchDegrees;
+        saved.RecoilRollDegrees = defaults.RecoilRollDegrees;
     }
 
     private static WallBuyItemSnapshot CreateWallBuySnapshot(
