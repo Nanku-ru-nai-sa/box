@@ -11,7 +11,7 @@ public partial class CropManager : Node
     private readonly HashSet<string> _plantableSoils = new HashSet<string>();
     private static readonly string[] DefaultPlantableSoils =
     {
-        "dirt", "grass_block", "soil", "silt", "clay", "mud"
+        "dirt", "grass_block", "soil", "silt", "clay", "dust"
     };
 
     public override void _Ready()
