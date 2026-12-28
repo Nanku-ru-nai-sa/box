@@ -35,7 +35,7 @@ public partial class Player
             }
             DrawCircle(Center, 4, Colors.White);
             string mode = Mode == 1 ? "MOVE" : Mode == 2 ? "ROTATE" : "SCALE";
-            string tunerKey = KeybindsManager.Instance?.GetKeyLabel("toggle_model_tuner") ?? "J";
+            string tunerKey = KeybindsManager.Instance?.GetCombinedKeyLabel("toggle_model_tuner") ?? "J";
             DrawString(
                 ThemeDB.FallbackFont,
                 new Vector2(20, 36),
