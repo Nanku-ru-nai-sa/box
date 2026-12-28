@@ -239,6 +239,16 @@ private void CloseCrateOnly()
     _containerOpen = false;
     _inventoryOpen = false;
 
+    // The ST/IN skill-tree toggle lives on the equipment CanvasLayer, outside
+    // the container panel. Hide it explicitly and reset any in-flight mode
+    // transition so it cannot survive closing a chest or barrel.
+    if (_skillTreeTransitionTween != null && _skillTreeTransitionTween.IsRunning())
+        _skillTreeTransitionTween.Kill();
+    _skillTreeTransitioning = false;
+    _skillTreeMode = false;
+    if (_skillTreeModeButton != null)
+        _skillTreeModeButton.Visible = false;
+
     _activeContainerSlots = new List<InventorySlot>();
 
     if (_inventoryScreen != null)

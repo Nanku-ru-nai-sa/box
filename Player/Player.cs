@@ -43,7 +43,7 @@ public partial class Player : CharacterBody3D
     private Vector3 _upperBodyBaseRotation;
     private float _sneakBlend = 0f;
     private CylinderShape3D _playerCylinder;
-    private float _standingCylinderRadius = 0.4f;
+    private float _standingCylinderRadius = 0.43125f;
     private bool _barricadeEHandled;
     private float _standingCapsuleHeight = 1.8f;
     private Vector3 _standingCollisionPosition = Vector3.Zero;
@@ -2669,7 +2669,9 @@ public bool IsMounted =>
             // Sneak is 23px (one pixel below 1.5 blocks), slide is 14px,
             // and army crawl is 12px high. Crawl is slightly narrower so it
             // fits a one-block tunnel while keeping the feet planted.
-            float crouchRadius = _isCrawling ? 0.375f : _standingCylinderRadius;
+            // One extra source-art pixel across the full player footprint.
+            // Crawl remains narrower than standing so one-block tunnels still fit.
+            float crouchRadius = _isCrawling ? 0.40625f : _standingCylinderRadius;
             _playerCylinder.Radius = crouchRadius;
 
             float crouchHeight = _isCrawling

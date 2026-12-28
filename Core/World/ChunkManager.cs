@@ -1739,9 +1739,9 @@ public Vector2? LoadPlayerLook()
 
     private void ProcessChunkMeshRebuildQueue()
     {
-        // Player edits are rebuilt before background neighbor/streaming work.
-        // This bypasses the batching cooldown for the directly edited chunk,
-        // so a placed or broken block appears on the next render frame.
+        // Player edits and their touching boundary neighbors are all urgent.
+        // Rebuild the complete urgent batch in this frame so one chunk cannot
+        // expose a missing face while its neighbor waits for the next frame.
         while (_urgentChunkMeshRebuildQueue.Count > 0)
         {
             Chunk urgent = _urgentChunkMeshRebuildQueue.Dequeue();
@@ -1752,7 +1752,6 @@ public Vector2? LoadPlayerLook()
                 continue;
 
             urgent.BuildMesh();
-            return;
         }
 
         // Keep background neighbor rebuilds throttled to one per frame.

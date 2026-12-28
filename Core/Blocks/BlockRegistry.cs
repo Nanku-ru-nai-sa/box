@@ -942,6 +942,7 @@ Register(root);
         deathCross.BlockId = "death_cross";
         deathCross.DisplayName = "Cross";
         deathCross.IsSolid = false;
+        deathCross.IsTransparent = true;
         deathCross.CanChisel = false;
         deathCross.Hardness = 1.5f;
         deathCross.IsCustomShape = true;
