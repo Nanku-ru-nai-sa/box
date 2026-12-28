@@ -1796,7 +1796,9 @@ public Vector2? LoadPlayerLook()
             if (_chunks.TryGetValue(neighborPos, out Chunk neighbor) &&
                 neighbor != null && GodotObject.IsInstanceValid(neighbor))
             {
-                neighbor.RequestRebuild(rebuildCollision: true);
+                // Rebuild the exposed neighbor face before the edited chunk
+            // removes the border block from its own render mesh.
+            neighbor.RequestRebuild(rebuildCollision: true, urgent: true);
             }
         }
     }
