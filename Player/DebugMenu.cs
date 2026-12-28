@@ -13,6 +13,9 @@ public partial class DebugMenu : CanvasLayer
     private BitmapFontButton _pauseTimeButton;
     private BitmapFontButton _seasonLockButton;
     private BitmapFontButton _chunkBordersButton;
+    private BitmapFontButton _advanceDayButton;
+    private BitmapFontButton _advanceHourButton;
+    private BitmapFontButton _closeDebugMenuButton;
     private BitmapFontButton _copyDebugInfoButton;
     private string _lastDebugText = "";
     private Input.MouseModeEnum _previousMouseMode = Input.MouseModeEnum.Captured;
@@ -201,10 +204,10 @@ public partial class DebugMenu : CanvasLayer
 
         _copyDebugInfoButton = CreateTestButton("COPY DEBUG INFO", CopyDebugInfo);
         _pauseTimeButton = CreateTestButton("Pause Time", OnPauseTimePressed);
-        CreateTestButton(
+        _advanceDayButton = CreateTestButton(
             $"Advance One Day  [{DebugKeyLabel("debug_advance_day", Key.F7)}]",
             AdvanceDay);
-        CreateTestButton(
+        _advanceHourButton = CreateTestButton(
             $"Advance One Hour  [{DebugKeyLabel("debug_advance_hour", Key.F10)}]",
             AdvanceHour);
         CreateTestButton("High Sun (Midday)", JumpToHighSun);
@@ -215,7 +218,7 @@ public partial class DebugMenu : CanvasLayer
         _chunkBordersButton = CreateTestButton("Chunk Borders: OFF", ToggleChunkBorders);
         CreateTestButton("Clear Weather", OnClearWeatherPressed);
         CreateTestButton("KILL ALL MOBS", KillAllMobs);
-        CreateTestButton(
+        _closeDebugMenuButton = CreateTestButton(
             $"Close Debug Menu  [{DebugKeyLabel("open_debug_menu", Key.F6)}]",
             () => SetMenuVisible(false));
     }
@@ -465,6 +468,16 @@ public partial class DebugMenu : CanvasLayer
             _seasonLockButton.Text = seasons.SeasonLocked
                 ? $"Unlock Season  [{DebugKeyLabel("debug_toggle_season_lock", Key.F9)}]"
                 : $"Lock Season  [{DebugKeyLabel("debug_toggle_season_lock", Key.F9)}]";
+
+        if (_advanceDayButton != null)
+            _advanceDayButton.Text =
+                $"Advance One Day  [{DebugKeyLabel("debug_advance_day", Key.F7)}]";
+        if (_advanceHourButton != null)
+            _advanceHourButton.Text =
+                $"Advance One Hour  [{DebugKeyLabel("debug_advance_hour", Key.F10)}]";
+        if (_closeDebugMenuButton != null)
+            _closeDebugMenuButton.Text =
+                $"Close Debug Menu  [{DebugKeyLabel("open_debug_menu", Key.F6)}]";
 
         if (_chunkBordersButton != null)
             _chunkBordersButton.Text = player != null && player.AreChunkBordersVisible
