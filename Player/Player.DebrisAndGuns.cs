@@ -249,15 +249,71 @@ public partial class Player : CharacterBody3D
         ShowFeedback($"Debris cleared (-{cost} XP).");
         return true;
     }
+    private bool IsSmgSelected()
+    {
+        if (_inventory?.Slots == null)
+            return false;
+
+        int selectedIndex = MainInvSize + _selectedSlot;
+        return selectedIndex >= 0 &&
+               selectedIndex < _inventory.Slots.Length &&
+               !_inventory.Slots[selectedIndex].IsEmpty &&
+               string.Equals(
+                   _inventory.Slots[selectedIndex].ItemId,
+                   "smg",
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void UpdateSmgAutoFire(float delta)
+    {
+        if (!_isFiringSmg)
+            return;
+
+        bool canContinue = Input.IsMouseButtonPressed(MouseButton.Left) &&
+            IsSmgSelected() &&
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true &&
+            _stats?.IsDead != true && !IsMounted &&
+            !_isRestingByCampfire;
+
+        if (!canContinue)
+        {
+            _isFiringSmg = false;
+            _smgFireTimer = 0f;
+            return;
+        }
+
+        _smgFireTimer -= delta;
+        if (_smgFireTimer <= 0f)
+        {
+            _smgFireTimer = SmgFireInterval;
+            TryFireGameGun();
+        }
+    }
+
     private bool TryFireGameGun()
     {
-        var slot = _inventory?.Slots[MainInvSize + _selectedSlot];
-        if (slot == null || slot.IsEmpty || (slot.ItemId != "pistol" && slot.ItemId != "smg")) return false;
-        if (_rayCast == null || _playerCamera?.GetCamera() is not Camera3D camera) return true;
+        if (_inventory?.Slots == null)
+            return false;
+
+        int selectedIndex = MainInvSize + _selectedSlot;
+        if (selectedIndex < 0 || selectedIndex >= _inventory.Slots.Length)
+            return false;
+
+        InventorySlot slot = _inventory.Slots[selectedIndex];
+        if (slot == null || slot.IsEmpty ||
+            (slot.ItemId != "pistol" && slot.ItemId != "smg"))
+            return false;
+
+        if (_rayCast == null ||
+            _playerCamera?.GetCamera() is not Camera3D camera)
+            return true;
+
         Vector3 origin = camera.GlobalPosition;
         Vector3 direction = -camera.GlobalTransform.Basis.Z;
         Vector3 end = origin + direction * 48f;
-        var query = PhysicsRayQueryParameters3D.Create(origin, end, _rayCast.CollisionMask);
+        var query = PhysicsRayQueryParameters3D.Create(
+            origin, end, _rayCast.CollisionMask);
         query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
         if (hit.Count > 0)
@@ -266,23 +322,44 @@ public partial class Player : CharacterBody3D
             if (hit["collider"].AsGodotObject() is Mob mob && mob.Health > 0)
                 mob.TakeDamage(slot.ItemId == "pistol" ? 6f : 3f, GlobalPosition, this);
         }
-        var tracer = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.035f, 0.18f) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        tracer.MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors.Black, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+
+        var tracer = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.035f, 0.18f) },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        tracer.MaterialOverride = new StandardMaterial3D
+        {
+            AlbedoColor = Colors.Black,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+        };
         GetTree().CurrentScene.AddChild(tracer);
-        Vector3 muzzle = origin + direction * 0.7f + camera.GlobalTransform.Basis.X * 0.18f - Vector3.Up * 0.12f;
+
+        Vector3 muzzle = origin +
+            direction * 0.7f +
+            camera.GlobalTransform.Basis.X * 0.18f -
+            Vector3.Up * 0.12f;
         tracer.GlobalPosition = muzzle;
-        if (muzzle.DistanceSquaredTo(end) > 0.001f) tracer.LookAt(end, Vector3.Up);
+        if (muzzle.DistanceSquaredTo(end) > 0.001f)
+            tracer.LookAt(end, Vector3.Up);
+
         var tween = tracer.CreateTween();
-        tween.TweenProperty(tracer, "global_position", end, Math.Max(0.04, muzzle.DistanceTo(end) / 85.0));
+        tween.TweenProperty(
+            tracer, "global_position", end,
+            Math.Max(0.04, muzzle.DistanceTo(end) / 85.0));
         tween.TweenCallback(Callable.From(() => tracer.QueueFree()));
+
         if (_heldItemMesh != null)
         {
             var gun = _heldItemMesh;
             Vector3 rest = gun.Position;
             var kick = gun.CreateTween();
-            kick.TweenProperty(gun, "position", rest + new Vector3(0, 0.035f, 0.025f), 0.045f);
+            kick.TweenProperty(
+                gun, "position",
+                rest + new Vector3(0, 0.035f, 0.025f), 0.045f);
             kick.TweenProperty(gun, "position", rest, 0.12f);
         }
+
         return true;
     }
 }
