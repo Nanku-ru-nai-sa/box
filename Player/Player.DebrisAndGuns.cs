@@ -204,7 +204,7 @@ public partial class Player : CharacterBody3D
             SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
         _debrisPrompt.Text = "Press";
         _debrisKeyLabel.Text =
-            KeybindsManager.Instance?.GetKeyLabel("interact") ?? "E";
+            KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
         _debrisActionLabel.Text = "to clear debris";
         _debrisCostsLabel.Text = "[Costs:";
         _debrisPriceLabel.Text = cost.ToString();
