@@ -2008,7 +2008,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             // Never create blocks in unloaded chunks, replace existing blocks,
             // or place a block inside the player's immediate space.
             if (chunkManager.IsWorldPositionLoaded(destination) &&
-                chunkManager.GetBlockAtWorld(destination).IsAir())
+                chunkManager.GetBlockAtWorld(destination).IsAir() &&
+                !IsActorOccupyingBlockCell(destination))
             {
                 Vector3 destinationCenter = new(
                     destination.X + 0.5f,
@@ -2050,7 +2051,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         {
             // Recheck the destination in case another system changed it
             // during the operation.
-            if (!chunkManager.GetBlockAtWorld(placement.Position).IsAir())
+            if (!chunkManager.GetBlockAtWorld(placement.Position).IsAir() ||
+                IsActorOccupyingBlockCell(placement.Position))
                 continue;
 
             chunkManager.SetBlockAtWorld(placement.Position, placement.State);
