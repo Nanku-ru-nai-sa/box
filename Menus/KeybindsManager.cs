@@ -364,10 +364,34 @@ public partial class KeybindsManager : Node
         if (key == Key.None)
             return;
 
+        // Godot distinguishes left/right modifier keys by InputEventKey.Location.
+        // A single Shift binding should continue to accept both sides, matching
+        // the two separate Shift events that the project originally defined.
+        if (key == Key.Shift || key == Key.Ctrl ||
+            key == Key.Alt || key == Key.Meta)
+        {
+            AddKeyEvent(action, key, KeyLocation.Left);
+            AddKeyEvent(action, key, KeyLocation.Right);
+            return;
+        }
+
         InputMap.ActionAddEvent(action, new InputEventKey
         {
             Keycode = key,
             PhysicalKeycode = key
+        });
+    }
+
+    private static void AddKeyEvent(
+        string action,
+        Key key,
+        KeyLocation location)
+    {
+        InputMap.ActionAddEvent(action, new InputEventKey
+        {
+            Keycode = key,
+            PhysicalKeycode = key,
+            Location = location
         });
     }
 
