@@ -4,7 +4,16 @@ using System;
 public partial class Player : CharacterBody3D
 {
     private CanvasLayer _debrisPromptLayer;
+    private HBoxContainer _debrisPromptRow;
     private BitmapFontLabel _debrisPrompt;
+    private BitmapFontLabel _debrisKeyLabel;
+    private BitmapFontLabel _debrisActionLabel;
+    private BitmapFontLabel _debrisCostsLabel;
+    private BitmapFontLabel _debrisPriceLabel;
+    private BitmapFontLabel _debrisCurrencyLabel;
+    private bool _isFiringSmg;
+    private float _smgFireTimer;
+    private const float SmgFireInterval = 0.10f;
     // Search along the same camera-centre ray used by barricades, but look
     // specifically for the requested block instead of stopping at the first
     // solid voxel. This is important for tall/custom meshes and for debris
@@ -120,20 +129,50 @@ public partial class Player : CharacterBody3D
         };
         AddChild(_debrisPromptLayer);
 
-        _debrisPrompt = new BitmapFontLabel
+        _debrisPromptRow = new HBoxContainer
         {
-            Name = "DebrisPrompt",
-            Text = "Press E to clear debris",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            Name = "DebrisPromptRow",
+            Alignment = BoxContainer.AlignmentMode.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             Visible = false
         };
-        _debrisPrompt.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _debrisPrompt.Position = new Vector2(-250f, -158f);
-        _debrisPrompt.Size = new Vector2(500f, 34f);
-        _debrisPrompt.AddThemeFontSizeOverride("font_size", 18);
-        _debrisPromptLayer.AddChild(_debrisPrompt);
+        _debrisPromptRow.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _debrisPromptRow.Position = new Vector2(-420f, -158f);
+        _debrisPromptRow.Size = new Vector2(840f, 34f);
+        _debrisPromptRow.AddThemeConstantOverride("separation", 7);
+        _debrisPromptLayer.AddChild(_debrisPromptRow);
+
+        _debrisPrompt = CreateDebrisPromptLabel("DebrisPrompt", "Press");
+        _debrisPromptRow.AddChild(_debrisPrompt);
+
+        _debrisKeyLabel = CreateDebrisPromptLabel("DebrisPromptKey", "E");
+        _debrisPromptRow.AddChild(_debrisKeyLabel);
+
+        _debrisActionLabel = CreateDebrisPromptLabel("DebrisPromptAction", "to clear debris");
+        _debrisPromptRow.AddChild(_debrisActionLabel);
+
+        _debrisCostsLabel = CreateDebrisPromptLabel("DebrisPromptCosts", "[Costs:");
+        _debrisPromptRow.AddChild(_debrisCostsLabel);
+
+        _debrisPriceLabel = CreateDebrisPromptLabel("DebrisPromptPrice", "0");
+        _debrisPromptRow.AddChild(_debrisPriceLabel);
+
+        _debrisCurrencyLabel = CreateDebrisPromptLabel("DebrisPromptCurrency", "XP]");
+        _debrisPromptRow.AddChild(_debrisCurrencyLabel);
+    }
+
+    private static BitmapFontLabel CreateDebrisPromptLabel(string name, string text)
+    {
+        var label = new BitmapFontLabel
+        {
+            Name = name,
+            Text = text,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        label.AddThemeFontSizeOverride("font_size", 18);
+        return label;
     }
 
     private bool TryGetDebris(out Vector3I pos, out int cost)
@@ -161,12 +200,28 @@ public partial class Player : CharacterBody3D
 
         int cost = 0;
         bool hasDebris = uiAllowed && TryGetDebris(out _, out cost);
-        _debrisPrompt.FontColor =
+        Color hoverTextColor =
             SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-        if (hasDebris)
-            _debrisPrompt.Text = $"Press E to clear debris  ({cost} XP)";
+        _debrisPrompt.Text = "Press";
+        _debrisKeyLabel.Text =
+            KeybindsManager.Instance?.GetKeyLabel("interact") ?? "E";
+        _debrisActionLabel.Text = "to clear debris";
+        _debrisCostsLabel.Text = "[Costs:";
+        _debrisPriceLabel.Text = cost.ToString();
+        _debrisCurrencyLabel.Text = "XP]";
 
-        _debrisPrompt.Visible =
+        _debrisPrompt.FontColor = hoverTextColor;
+        _debrisKeyLabel.FontColor = new Color(1f, 0.8f, 0.3f);
+        _debrisActionLabel.FontColor = hoverTextColor;
+        _debrisCostsLabel.FontColor = hoverTextColor;
+        _debrisPriceLabel.FontColor =
+            _survivalProgression != null &&
+            _survivalProgression.ExperienceProgress >= cost
+                ? hoverTextColor
+                : new Color(1f, 0.16f, 0.16f);
+        _debrisCurrencyLabel.FontColor = hoverTextColor;
+
+        _debrisPromptRow.Visible =
             hasDebris && !_barricadeHoldPending &&
             !_perkMachineHoldPending && !_wallBuyHoldPending;
     }
