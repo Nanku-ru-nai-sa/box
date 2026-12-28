@@ -123,7 +123,7 @@ public partial class PauseMenu : Node
     if (@event is InputEventKey key &&
         key.Pressed &&
         !key.Echo &&
-        key.Keycode == Key.Escape)
+        (KeybindsManager.Instance?.IsBoundKey("pause_menu", key) ?? (key.Keycode == Key.Escape)))
     {
         if (_statsPanel != null && _statsPanel.Visible)
         {
