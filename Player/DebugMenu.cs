@@ -33,6 +33,19 @@ public partial class DebugMenu : CanvasLayer
         _buttonPanel.Visible = false;
     }
 
+    private static bool IsDebugActionPressed(string action, Key fallback)
+    {
+        if (KeybindsManager.Instance != null)
+            return Input.IsActionPressed(action);
+        return Input.IsKeyPressed(fallback);
+    }
+
+    private static string DebugKeyLabel(string action, Key fallback)
+    {
+        return KeybindsManager.Instance?.GetKeyLabel(action) ??
+               OS.GetKeycodeString(fallback);
+    }
+
     public override void _Process(double delta)
     {
         DayNightCycle dayNight = GetDayNightCycle();
@@ -49,7 +62,7 @@ public partial class DebugMenu : CanvasLayer
             return;
         }
 
-        if (Input.IsKeyPressed(Key.F6))
+        if (IsDebugActionPressed("open_debug_menu", Key.F6))
         {
             if (!_f6Held)
             {
@@ -65,19 +78,19 @@ public partial class DebugMenu : CanvasLayer
             return;
         }
 
-        if (Input.IsKeyPressed(Key.F7))
+        if (IsDebugActionPressed("debug_advance_day", Key.F7))
         {
             if (!_f7Held) { _f7Held = true; AdvanceDay(); }
         }
         else _f7Held = false;
 
-        if (Input.IsKeyPressed(Key.F9))
+        if (IsDebugActionPressed("debug_toggle_season_lock", Key.F9))
         {
             if (!_f9Held) { _f9Held = true; ToggleSeasonLock(); }
         }
         else _f9Held = false;
 
-        if (Input.IsKeyPressed(Key.F10))
+        if (IsDebugActionPressed("debug_advance_hour", Key.F10))
         {
             if (!_f10Held) { _f10Held = true; AdvanceHour(); }
         }
@@ -188,15 +201,23 @@ public partial class DebugMenu : CanvasLayer
 
         _copyDebugInfoButton = CreateTestButton("COPY DEBUG INFO", CopyDebugInfo);
         _pauseTimeButton = CreateTestButton("Pause Time", OnPauseTimePressed);
-        CreateTestButton("Advance One Day  [F7]", AdvanceDay);
-        CreateTestButton("Advance One Hour  [F10]", AdvanceHour);
+        CreateTestButton(
+            $"Advance One Day  [{DebugKeyLabel("debug_advance_day", Key.F7)}]",
+            AdvanceDay);
+        CreateTestButton(
+            $"Advance One Hour  [{DebugKeyLabel("debug_advance_hour", Key.F10)}]",
+            AdvanceHour);
         CreateTestButton("High Sun (Midday)", JumpToHighSun);
         CreateTestButton("High Moon (Midnight)", JumpToHighMoon);
-        _seasonLockButton = CreateTestButton("Toggle Season Lock  [F9]", ToggleSeasonLock);
+        _seasonLockButton = CreateTestButton(
+            $"Toggle Season Lock  [{DebugKeyLabel("debug_toggle_season_lock", Key.F9)}]",
+            ToggleSeasonLock);
         _chunkBordersButton = CreateTestButton("Chunk Borders: OFF", ToggleChunkBorders);
         CreateTestButton("Clear Weather", OnClearWeatherPressed);
         CreateTestButton("KILL ALL MOBS", KillAllMobs);
-        CreateTestButton("Close Debug Menu  [F6]", () => SetMenuVisible(false));
+        CreateTestButton(
+            $"Close Debug Menu  [{DebugKeyLabel("open_debug_menu", Key.F6)}]",
+            () => SetMenuVisible(false));
     }
 
     private void CopyDebugInfo()
@@ -433,15 +454,17 @@ public partial class DebugMenu : CanvasLayer
             $"Winter: {(seasons.WinterEnabled ? "ON" : "OFF")}",
             $"Season lock: {(seasons.SeasonLocked ? "ON" : "OFF")}",
             " ",
-            "KEYS: F6 menu | F7 day",
-            "F9 season lock | F10 hour"
+            $"KEYS: {DebugKeyLabel("open_debug_menu", Key.F6)} menu | {DebugKeyLabel("debug_advance_day", Key.F7)} day",
+            $"{DebugKeyLabel("debug_toggle_season_lock", Key.F9)} season lock | {DebugKeyLabel("debug_advance_hour", Key.F10)} hour"
         );
 
         if (_pauseTimeButton != null)
             _pauseTimeButton.Text = dayNight.IsTimePaused ? "Resume Time" : "Pause Time";
 
         if (_seasonLockButton != null)
-            _seasonLockButton.Text = seasons.SeasonLocked ? "Unlock Season  [F9]" : "Lock Season  [F9]";
+            _seasonLockButton.Text = seasons.SeasonLocked
+                ? $"Unlock Season  [{DebugKeyLabel("debug_toggle_season_lock", Key.F9)}]"
+                : $"Lock Season  [{DebugKeyLabel("debug_toggle_season_lock", Key.F9)}]";
 
         if (_chunkBordersButton != null)
             _chunkBordersButton.Text = player != null && player.AreChunkBordersVisible
