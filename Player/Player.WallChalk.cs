@@ -581,7 +581,7 @@ public partial class Player
                 Color keyColor = new Color(1f, 0.8f, 0.3f);
                 _wallBuyPromptLabel.Text = "Hold";
                 _wallBuyKeyLabel.Text =
-                    KeybindsManager.Instance?.GetKeyLabel("interact") ?? "E";
+                    KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
                 _wallBuyForLabel.Text = "for";
                 _wallBuyItemLabel.Text = displayName;
                 _wallBuyCostsLabel.Text = "[Costs:";
