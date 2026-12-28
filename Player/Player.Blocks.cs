@@ -2484,9 +2484,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 Mathf.FloorToInt(groundLocal.Z)
             );
 
-            bool validGround = isClover
-                ? groundBlock.BlockId == "dirt"
-                : groundBlock.BlockId is "dirt" or "grass_block" or "soil";
+            bool validGround =
+                CropManager.Instance?.IsPlantableGround(groundBlock.BlockId) == true;
             if (!validGround)
             {
                 ShowFeedback(isClover
