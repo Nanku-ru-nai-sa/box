@@ -405,7 +405,10 @@ public partial class Player : CharacterBody3D
                         : new Vector3(0f, 270f, 405f)
         };
         _heldItemRoot.AddChild(_heldItemMesh);
-        if (_tunerTransforms.TryGetValue(itemId, out Transform3D tunedTransform))
+        // Full-cube blocks use the shared authored hand pose consistently;
+        // a stale per-item tuner entry must not override this standard pose.
+        if (!isFullHeldBlock &&
+            _tunerTransforms.TryGetValue(itemId, out Transform3D tunedTransform))
             _heldItemMesh.Transform = tunedTransform;
         _gunRestTransform = _heldItemMesh.Transform;
     }
