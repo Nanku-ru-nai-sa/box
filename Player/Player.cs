@@ -1385,6 +1385,24 @@ public bool IsMounted =>
             roll = Mathf.Lerp(roll, 0f, idleBlend);
         }
 
+        // Raise the empty left hand to meet the gun during its reload roll.
+        // This rotates existing shoulder/elbow pivots only; joint positions stay put.
+        if (_isReloadingGun && _cameraMode == 0 && !_isCrawling && !IsMounted)
+        {
+            float reach = Mathf.Clamp(_gunReloadArmBlend, 0f, 1f);
+            if (ReferenceEquals(parts, _leftArmParts))
+            {
+                pitch += 0.72f * reach;
+                yaw -= 0.12f * reach;
+                roll -= 0.28f * reach;
+            }
+            else if (ReferenceEquals(parts, _leftForearmParts))
+            {
+                pitch += 0.95f * reach;
+                yaw -= 0.08f * reach;
+            }
+        }
+
         // When carrying an item, override the normal held pose while falling
         // so the right arm mirrors the left instead of twisting away from it.
         if (holdingHotbarItem && _fallDamageTracking && !IsOnFloor() &&
@@ -2545,6 +2563,9 @@ public bool IsMounted =>
     public override void _Process(double delta)
 {
     UpdateModelTuner();
+    UpdateGunReload((float)delta);
+    UpdateGunAmmoPrompt((float)delta);
+    UpdateGunRecoil((float)delta);
 
     _heldItemThrowTimer = Mathf.Max(0f, _heldItemThrowTimer - (float)delta);
     UpdateFirstPersonArms((float)delta);
@@ -4044,6 +4065,15 @@ public override void _UnhandledInput(InputEvent @event)
 {
     if (HandleModelTunerInput(@event)) return;
 
+    if (@event is InputEventKey gunReloadRelease && !gunReloadRelease.Pressed &&
+        (gunReloadRelease.Keycode == Key.R || gunReloadRelease.PhysicalKeycode == Key.R))
+    {
+        _gunReloadKeyHeld = false;
+        _gunReloadInputTimer = 0f;
+        GetViewport().SetInputAsHandled();
+        return;
+    }
+
     if (@event is InputEventKey wallBuyEUp &&
         !wallBuyEUp.Pressed &&
         IsGameActionKey("interact", wallBuyEUp, Key.E) &&
@@ -4179,7 +4209,7 @@ public override void _UnhandledInput(InputEvent @event)
 
                 if (mb.Pressed && TryFireGameGun())
                 {
-                    _isFiringSmg = IsSmgSelected();
+                    _isFiringSmg = IsSmgSelected() && HasSelectedGunAmmoForFire();
                     _smgFireTimer = SmgFireInterval;
                     _isBreaking = false;
                     ResetBreak();
@@ -4334,6 +4364,20 @@ public override void _UnhandledInput(InputEvent @event)
         // Prevent held keys from repeatedly toggling menus.
         if (key.Echo)
             return;
+
+        // Hold R briefly to reload the selected gun. The prompt appears after
+        // five seconds of holding an empty firearm, but reload is available sooner.
+        if ((key.Keycode == Key.R || key.PhysicalKeycode == Key.R) &&
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen && !_chatOpen &&
+            _pauseMenu?.IsOpen != true &&
+            GameModeManager.Instance?.IsCreate != true &&
+            TryGetSelectedFirearm(out _, out _))
+        {
+            _gunReloadKeyHeld = true;
+            _gunReloadInputTimer = 0f;
+            GetViewport().SetInputAsHandled();
+            return;
+        }
 
         
 // =====================================================
