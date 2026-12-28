@@ -275,7 +275,7 @@ public partial class WeatherManager : Node
 
         // Check straight up from the player. Any voxel-world collision
         // between the player and the rain source means they are sheltered.
-        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+        PhysicsDirectSpaceState3D space = _player.GetWorld3D()?.DirectSpaceState;
         if (space == null)
             return;
 
