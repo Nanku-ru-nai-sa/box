@@ -34,6 +34,10 @@ public partial class Player
     private CanvasLayer _perkMachinePromptLayer;
     private HBoxContainer _perkMachinePromptRow;
     private BitmapFontLabel _perkMachinePromptLabel;
+    private BitmapFontLabel _perkMachineKeyLabel;
+    private BitmapFontLabel _perkMachineForLabel;
+    private BitmapFontLabel _perkMachineItemLabel;
+    private BitmapFontLabel _perkMachineCostsLabel;
     private BitmapFontLabel _perkMachinePriceLabel;
     private BitmapFontLabel _perkMachineCurrencyLabel;
     private ProgressBar _perkMachineProgressBar;
@@ -71,37 +75,26 @@ public partial class Player
         _perkMachinePromptRow.AddThemeConstantOverride("separation", 8);
         _perkMachinePromptLayer.AddChild(_perkMachinePromptRow);
 
-        _perkMachinePromptLabel = new BitmapFontLabel
-        {
-            Name = "PerkMachinePrompt",
-            Text = "Hold E to buy Juggernog",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
-        _perkMachinePromptLabel.AddThemeFontSizeOverride("font_size", 18);
+        _perkMachinePromptLabel = CreatePerkPromptLabel(
+            "PerkMachinePrompt", "Hold");
         _perkMachinePromptRow.AddChild(_perkMachinePromptLabel);
 
-        _perkMachinePriceLabel = new BitmapFontLabel
-        {
-            Name = "PerkMachinePrice",
-            Text = "250",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
-        _perkMachinePriceLabel.AddThemeFontSizeOverride("font_size", 18);
+        _perkMachineKeyLabel = CreatePerkPromptLabel("PerkMachineKey", "E");
+        _perkMachinePromptRow.AddChild(_perkMachineKeyLabel);
+
+        _perkMachineForLabel = CreatePerkPromptLabel("PerkMachineFor", "for");
+        _perkMachinePromptRow.AddChild(_perkMachineForLabel);
+
+        _perkMachineItemLabel = CreatePerkPromptLabel("PerkMachineItem", "Juggernog");
+        _perkMachinePromptRow.AddChild(_perkMachineItemLabel);
+
+        _perkMachineCostsLabel = CreatePerkPromptLabel("PerkMachineCosts", "[Costs:");
+        _perkMachinePromptRow.AddChild(_perkMachineCostsLabel);
+
+        _perkMachinePriceLabel = CreatePerkPromptLabel("PerkMachinePrice", "250");
         _perkMachinePromptRow.AddChild(_perkMachinePriceLabel);
 
-        _perkMachineCurrencyLabel = new BitmapFontLabel
-        {
-            Name = "PerkMachineCurrency",
-            Text = "XP",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
-        _perkMachineCurrencyLabel.AddThemeFontSizeOverride("font_size", 18);
+        _perkMachineCurrencyLabel = CreatePerkPromptLabel("PerkMachineCurrency", "XP]");
         _perkMachinePromptRow.AddChild(_perkMachineCurrencyLabel);
 
         _perkMachineProgressBar = new ProgressBar
@@ -124,6 +117,22 @@ public partial class Player
             "fill",
             new StyleBoxFlat { BgColor = new Color(0.58f, 0.78f, 0.34f, 1f) });
         _perkMachinePromptLayer.AddChild(_perkMachineProgressBar);
+    }
+
+    private static BitmapFontLabel CreatePerkPromptLabel(
+        string name,
+        string text)
+    {
+        var label = new BitmapFontLabel
+        {
+            Name = name,
+            Text = text,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        label.AddThemeFontSizeOverride("font_size", 18);
+        return label;
     }
 
     private bool TryGetAimedPerkMachine(
@@ -189,17 +198,26 @@ public partial class Player
 
             if (canInteract && !_perkMachineHoldPending && offer != null)
             {
-                _perkMachinePromptLabel.Text = $"Hold E to buy {offer.DisplayName}";
-                _perkMachinePromptLabel.FontColor = hoverTextColor;
-
+                Color keyColor = new Color(1f, 0.8f, 0.3f);
+                _perkMachinePromptLabel.Text = "Hold";
+                _perkMachineKeyLabel.Text =
+                    KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
+                _perkMachineForLabel.Text = "for";
+                _perkMachineItemLabel.Text = offer.DisplayName;
+                _perkMachineCostsLabel.Text = "[Costs:";
                 _perkMachinePriceLabel.Text = offer.Price.ToString();
+                _perkMachineCurrencyLabel.Text = "XP]";
+
+                _perkMachinePromptLabel.FontColor = hoverTextColor;
+                _perkMachineKeyLabel.FontColor = keyColor;
+                _perkMachineForLabel.FontColor = hoverTextColor;
+                _perkMachineItemLabel.FontColor = hoverTextColor;
+                _perkMachineCostsLabel.FontColor = hoverTextColor;
                 _perkMachinePriceLabel.FontColor =
                     _survivalProgression != null &&
                     _survivalProgression.ExperienceProgress >= offer.Price
                         ? hoverTextColor
                         : new Color(1f, 0.16f, 0.16f);
-
-                _perkMachineCurrencyLabel.Text = "XP";
                 _perkMachineCurrencyLabel.FontColor = hoverTextColor;
                 _perkMachinePromptRow.Visible = true;
             }
@@ -215,7 +233,7 @@ public partial class Player
         if (!canInteract ||
             aimedPosition != _perkMachineHoldPosition ||
             !string.Equals(aimedBlockId, _perkMachineHoldBlockId, StringComparison.OrdinalIgnoreCase) ||
-            !Input.IsKeyPressed(Key.E))
+            !Input.IsActionPressed("interact"))
         {
             CancelPerkMachineHold();
             return;

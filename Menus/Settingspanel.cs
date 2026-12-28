@@ -23,7 +23,13 @@ public partial class SettingsPanel : Panel
     private BitmapFontButton _keybindsTabBtn;
 
     private string _listeningAction = null;
-    private readonly Dictionary<string, BitmapFontButton> _keybindButtons = new();
+    private bool _listeningSecondary;
+    private sealed class KeybindButtonPair
+    {
+        public BitmapFontButton Primary;
+        public BitmapFontButton Secondary;
+    }
+    private readonly Dictionary<string, KeybindButtonPair> _keybindButtons = new();
     private BitmapFontLabel _listenHint;
 
     public SettingsPanel(Action onClose, string closeBitmapFontLabel = "Close")
@@ -525,11 +531,9 @@ public partial class SettingsPanel : Panel
         _listenHint.PixelScale = 2;
         _listenHint.Text = "";
         _listenHint.HorizontalAlignment = HorizontalAlignment.Center;
-
         _listenHint.AddThemeColorOverride(
             "font_color",
             new Color(1f, 0.8f, 0.3f));
-
         vbox.AddChild(_listenHint);
 
         var scroll = new ScrollContainer();
@@ -539,61 +543,91 @@ public partial class SettingsPanel : Panel
         var list = new VBoxContainer();
         list.AddThemeConstantOverride("separation", 6);
         list.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-
         scroll.AddChild(list);
         vbox.AddChild(scroll);
+
+        // Two editable columns: both keys activate the same game action.
+        var header = new HBoxContainer();
+        header.AddThemeConstantOverride("separation", 8);
+        header.AddChild(new BitmapFontLabel
+        {
+            Text = "Action",
+            PixelScale = 2,
+            CustomMinimumSize = new Vector2(150f, 0f)
+        });
+        header.AddChild(new BitmapFontLabel
+        {
+            Text = "Primary",
+            PixelScale = 2,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            CustomMinimumSize = new Vector2(98f, 0f)
+        });
+        header.AddChild(new BitmapFontLabel
+        {
+            Text = "Bonus",
+            PixelScale = 2,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            CustomMinimumSize = new Vector2(98f, 0f)
+        });
+        header.AddChild(new Control { CustomMinimumSize = new Vector2(64f, 0f) });
+        list.AddChild(header);
 
         foreach (var (action, label) in KeybindsManager.Rebindable)
         {
             var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 10);
+            row.AddThemeConstantOverride("separation", 8);
 
-            var lbl = new BitmapFontLabel();
-            lbl.PixelScale = 2;
-            lbl.Text = label;
-            lbl.CustomMinimumSize = new Vector2(150f, 0f);
+            var actionLabel = new BitmapFontLabel();
+            actionLabel.PixelScale = 2;
+            actionLabel.Text = label;
+            actionLabel.CustomMinimumSize = new Vector2(150f, 0f);
+            row.AddChild(actionLabel);
 
-            row.AddChild(lbl);
-
-            var keyBtn = new BitmapFontButton();
-            keyBtn.PixelScale = 2;
-            keyBtn.CustomMinimumSize = new Vector2(120f, 0f);
-
-            keyBtn.Text =
+            var primaryButton = new BitmapFontButton();
+            primaryButton.PixelScale = 2;
+            primaryButton.CustomMinimumSize = new Vector2(98f, 0f);
+            primaryButton.Text =
                 KeybindsManager.Instance?.GetKeyLabel(action) ?? "—";
+            primaryButton.Pressed += () =>
+                BeginListening(action, false, primaryButton);
+            row.AddChild(primaryButton);
 
-            keyBtn.Pressed += () =>
-                BeginListening(action, keyBtn);
+            var secondaryButton = new BitmapFontButton();
+            secondaryButton.PixelScale = 2;
+            secondaryButton.CustomMinimumSize = new Vector2(98f, 0f);
+            secondaryButton.Text =
+                KeybindsManager.Instance?.GetSecondaryKeyLabel(action) ?? "—";
+            secondaryButton.Pressed += () =>
+                BeginListening(action, true, secondaryButton);
+            row.AddChild(secondaryButton);
 
-            row.AddChild(keyBtn);
+            _keybindButtons[action] = new KeybindButtonPair
+            {
+                Primary = primaryButton,
+                Secondary = secondaryButton
+            };
 
-            _keybindButtons[action] = keyBtn;
-
-            var resetBtn = new BitmapFontButton();
-            resetBtn.PixelScale = 2;
-            resetBtn.Text = "Reset";
-            resetBtn.CustomMinimumSize = new Vector2(64f, 0f);
-
-            resetBtn.Pressed += () =>
+            var resetButton = new BitmapFontButton();
+            resetButton.PixelScale = 2;
+            resetButton.Text = "Reset";
+            resetButton.CustomMinimumSize = new Vector2(64f, 0f);
+            resetButton.Pressed += () =>
             {
                 KeybindsManager.Instance?.ResetToDefault(action);
                 RefreshKeyButtons();
             };
-
-            row.AddChild(resetBtn);
+            row.AddChild(resetButton);
 
             list.AddChild(row);
         }
 
-        var resetAllBtn = MakeButton("Reset All to Default");
-
-        resetAllBtn.Pressed += () =>
+        var resetAllButton = MakeButton("Reset All to Default");
+        resetAllButton.Pressed += () =>
         {
             KeybindsManager.Instance?.ResetAllToDefault();
             RefreshKeyButtons();
         };
-
-        vbox.AddChild(resetAllBtn);
+        vbox.AddChild(resetAllButton);
 
         return vbox;
     }
@@ -602,14 +636,20 @@ public partial class SettingsPanel : Panel
     // KEY LISTENING
     // ================================================================
 
-    private void BeginListening(string action, BitmapFontButton button)
+    private void BeginListening(
+        string action,
+        bool secondary,
+        BitmapFontButton button)
     {
         CancelListening();
 
         _listeningAction = action;
+        _listeningSecondary = secondary;
 
         button.Text = "Press a key...";
-        _listenHint.Text = "Press any key to bind it — Esc to cancel.";
+        _listenHint.Text = secondary
+            ? "Press a key for the bonus binding — Esc to cancel."
+            : "Press a key for the primary binding — Esc to cancel.";
     }
 
     private void CancelListening()
@@ -618,6 +658,7 @@ public partial class SettingsPanel : Panel
             return;
 
         _listeningAction = null;
+        _listeningSecondary = false;
         _listenHint.Text = "";
 
         RefreshKeyButtons();
@@ -638,8 +679,10 @@ public partial class SettingsPanel : Panel
     {
         foreach (var kvp in _keybindButtons)
         {
-            kvp.Value.Text =
+            kvp.Value.Primary.Text =
                 KeybindsManager.Instance?.GetKeyLabel(kvp.Key) ?? "—";
+            kvp.Value.Secondary.Text =
+                KeybindsManager.Instance?.GetSecondaryKeyLabel(kvp.Key) ?? "—";
         }
     }
 
@@ -663,8 +706,10 @@ public partial class SettingsPanel : Panel
             }
 
             var action = _listeningAction;
+            bool secondary = _listeningSecondary;
 
             _listeningAction = null;
+            _listeningSecondary = false;
             _listenHint.Text = "";
 
             Key boundKey =
@@ -672,7 +717,7 @@ public partial class SettingsPanel : Panel
                     ? key.PhysicalKeycode
                     : key.Keycode;
 
-            KeybindsManager.Instance?.Rebind(action, boundKey);
+            KeybindsManager.Instance?.Rebind(action, boundKey, secondary);
 
             RefreshKeyButtons();
         }

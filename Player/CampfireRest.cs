@@ -4,7 +4,10 @@ using System;
 public partial class Player : CharacterBody3D
 {
     private CanvasLayer _campfirePromptLayer;
+    private HBoxContainer _campfirePromptRow;
     private BitmapFontLabel _campfirePromptLabel;
+    private BitmapFontLabel _campfireKeyLabel;
+    private BitmapFontLabel _campfireActionLabel;
     private bool _campfireRestHoldPending;
     private bool _campfireRestHoldCompleted;
     private float _campfireRestHoldTimer;
@@ -24,21 +27,51 @@ public partial class Player : CharacterBody3D
         _campfirePromptLayer = new CanvasLayer { Name = "CampfirePromptLayer", Layer = 45 };
         AddChild(_campfirePromptLayer);
 
-        _campfirePromptLabel = new BitmapFontLabel
+        _campfirePromptRow = new HBoxContainer
         {
-            Name = "CampfirePrompt",
-            Text = "E to Rest by the fire",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            Name = "CampfirePromptRow",
+            Alignment = BoxContainer.AlignmentMode.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             Visible = false
         };
-        _campfirePromptLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        // Keep action prompts aligned with the other centre-bottom interaction hints.
-        _campfirePromptLabel.Position = new Vector2(-250f, -158f);
-        _campfirePromptLabel.Size = new Vector2(500f, 34f);
+        _campfirePromptRow.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _campfirePromptRow.Position = new Vector2(-200f, -158f);
+        _campfirePromptRow.Size = new Vector2(400f, 34f);
+        _campfirePromptRow.AddThemeConstantOverride("separation", 7);
+        _campfirePromptLayer.AddChild(_campfirePromptRow);
+
+        _campfirePromptLabel = new BitmapFontLabel
+        {
+            Name = "CampfirePrompt",
+            Text = "Hold",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
         _campfirePromptLabel.AddThemeFontSizeOverride("font_size", 18);
-        _campfirePromptLayer.AddChild(_campfirePromptLabel);
+        _campfirePromptRow.AddChild(_campfirePromptLabel);
+
+        _campfireKeyLabel = new BitmapFontLabel
+        {
+            Name = "CampfirePromptKey",
+            Text = "E",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _campfireKeyLabel.AddThemeFontSizeOverride("font_size", 18);
+        _campfirePromptRow.AddChild(_campfireKeyLabel);
+
+        _campfireActionLabel = new BitmapFontLabel
+        {
+            Name = "CampfirePromptAction",
+            Text = "to rest",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _campfireActionLabel.AddThemeFontSizeOverride("font_size", 18);
+        _campfirePromptRow.AddChild(_campfireActionLabel);
     }
 
     private bool TryGetAimedLitCampfire(out Vector3I campfirePosition)
@@ -97,8 +130,8 @@ public partial class Player : CharacterBody3D
     {
         if (_stats == null || _stats.IsDead)
         {
-            if (_campfirePromptLabel != null)
-                _campfirePromptLabel.Visible = false;
+            if (_campfirePromptRow != null)
+                _campfirePromptRow.Visible = false;
             _campfireRestHoldPending = false;
             return;
         }
@@ -112,10 +145,18 @@ public partial class Player : CharacterBody3D
         }
 
         bool hasCampfire = TryGetAimedLitCampfire(out Vector3I aimedPosition);
-        if (_campfirePromptLabel != null)
+        if (_campfirePromptRow != null)
         {
-            _campfirePromptLabel.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-            _campfirePromptLabel.Visible = hasCampfire && !_isRestingByCampfire &&
+            Color hoverTextColor =
+                SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+            _campfirePromptLabel.Text = "Hold";
+            _campfirePromptLabel.FontColor = hoverTextColor;
+            _campfireKeyLabel.Text =
+                KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
+            _campfireKeyLabel.FontColor = new Color(1f, 0.8f, 0.3f);
+            _campfireActionLabel.Text = "to rest";
+            _campfireActionLabel.FontColor = hoverTextColor;
+            _campfirePromptRow.Visible = hasCampfire && !_isRestingByCampfire &&
                 !_inventoryOpen && !_containerOpen && !_creativeMenuOpen && !_chatOpen &&
                 _pauseMenu?.IsOpen != true;
         }
@@ -124,7 +165,7 @@ public partial class Player : CharacterBody3D
             return;
 
         if (!hasCampfire || aimedPosition != _campfireRestHoldPosition ||
-            !Input.IsKeyPressed(Key.E))
+            !Input.IsActionPressed("interact"))
         {
             _campfireRestHoldPending = false;
             return;

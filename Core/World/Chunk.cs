@@ -65,6 +65,8 @@ public partial class Chunk : Node3D
 
     private float _meshRebuildCooldown = 0f;
     private const float MeshRebuildMinInterval = 0.1f;
+    private int _emptyMeshBuildRetries;
+    private const int MaxEmptyMeshBuildRetries = 5;
 
     private enum FaceDirection
     {
@@ -526,12 +528,14 @@ public partial class Chunk : Node3D
         _isDirty = true;
     }
 
-    public void RequestRebuild(bool rebuildCollision = false)
+    public void RequestRebuild(
+        bool rebuildCollision = false,
+        bool urgent = false)
     {
         if (rebuildCollision)
             _collisionDirty = true;
         _isDirty = true;
-        _chunkManager?.QueueChunkMeshRebuild(this);
+        _chunkManager?.QueueChunkMeshRebuild(this, urgent);
     }
 
     public override void _Process(double delta)
@@ -1124,6 +1128,7 @@ void fragment() {
         }
 
         bool hasPlantTargets = false;
+        bool hasNonAirBlocks = false;
         var blockResourceCache = new Dictionary<string, BlockResource>();
         List<(Vector3 Position, int LightLevel)> lightSources =
             _lightsDirty ? new List<(Vector3 Position, int LightLevel)>() : null;
@@ -1139,6 +1144,8 @@ void fragment() {
 
                     if (block.IsAir() || string.IsNullOrEmpty(block.BlockId))
                         continue;
+
+                    hasNonAirBlocks = true;
 
                     if (!blockResourceCache.TryGetValue(
                             block.BlockId,
@@ -1512,9 +1519,29 @@ void fragment() {
                 );
         }
 
-        _meshInstance.Mesh = arrayMesh.GetSurfaceCount() > 0
-            ? arrayMesh
-            : null;
+        int renderSurfaceCount = arrayMesh.GetSurfaceCount();
+        bool retryEmptyRenderMesh =
+            renderSurfaceCount == 0 &&
+            hasNonAirBlocks &&
+            _emptyMeshBuildRetries < MaxEmptyMeshBuildRetries;
+
+        if (renderSurfaceCount > 0)
+        {
+            _meshInstance.Mesh = arrayMesh;
+            _emptyMeshBuildRetries = 0;
+        }
+        else if (retryEmptyRenderMesh)
+        {
+            // Keep the last good render mesh while textures/materials finish
+            // resolving. Retry a transient empty rebuild instead of exposing
+            // a temporary hole in the world during an edit.
+            _emptyMeshBuildRetries++;
+        }
+        else
+        {
+            _meshInstance.Mesh = null;
+            _emptyMeshBuildRetries = 0;
+        }
 
         if (rebuildCollision)
         {
@@ -1533,7 +1560,7 @@ void fragment() {
         }
 
         IsGenerated = true;
-        _isDirty = false;
+        _isDirty = retryEmptyRenderMesh;
         _meshRebuildCooldown = MeshRebuildMinInterval;
     }
 
@@ -4218,16 +4245,13 @@ private void AddQuadCropped(
         int y,
         int z)
     {
-        if (y < 0 || y >= HEIGHT)
-            return true;
+        if (IsInBounds(x, y, z))
+            return _blocks[x, y, z].IsAir();
 
-        if (x < 0 ||
-            x >= SIZE ||
-            z < 0 ||
-            z >= SIZE)
-            return false;
-
-        return _blocks[x, y, z].IsAir();
+        // A voxel outside this chunk belongs to the neighboring chunk. Read
+        // its actual state so an exposed boundary face is drawn when a block
+        // is broken across the chunk seam instead of being culled as solid.
+        return GetBlockCrossChunk(x, y, z).IsAir();
     }
 
     private SurfaceTool GetOrCreateSurface(

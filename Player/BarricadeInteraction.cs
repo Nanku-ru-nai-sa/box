@@ -4,7 +4,10 @@ using System.Collections.Generic;
 public partial class Player : CharacterBody3D
 {
     private CanvasLayer _barricadePromptLayer;
+    private HBoxContainer _barricadePromptRow;
     private BitmapFontLabel _barricadePromptLabel;
+    private BitmapFontLabel _barricadeKeyLabel;
+    private BitmapFontLabel _barricadeActionLabel;
     private ProgressBar _barricadeProgressBar;
     private bool _barricadeHoldPending;
     private float _barricadeHoldTimer;
@@ -30,20 +33,51 @@ public partial class Player : CharacterBody3D
         };
         AddChild(_barricadePromptLayer);
 
-        _barricadePromptLabel = new BitmapFontLabel
+        _barricadePromptRow = new HBoxContainer
         {
-            Name = "BarricadePrompt",
-            Text = "Hold E to Rebuild Barricade  (+1 XP / barricade)",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
+            Name = "BarricadePromptRow",
+            Alignment = BoxContainer.AlignmentMode.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             Visible = false
         };
-        _barricadePromptLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _barricadePromptLabel.Position = new Vector2(-250f, -158f);
-        _barricadePromptLabel.Size = new Vector2(500f, 34f);
+        _barricadePromptRow.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _barricadePromptRow.Position = new Vector2(-260f, -158f);
+        _barricadePromptRow.Size = new Vector2(520f, 34f);
+        _barricadePromptRow.AddThemeConstantOverride("separation", 7);
+        _barricadePromptLayer.AddChild(_barricadePromptRow);
+
+        _barricadePromptLabel = new BitmapFontLabel
+        {
+            Name = "BarricadePrompt",
+            Text = "Hold",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
         _barricadePromptLabel.AddThemeFontSizeOverride("font_size", 18);
-        _barricadePromptLayer.AddChild(_barricadePromptLabel);
+        _barricadePromptRow.AddChild(_barricadePromptLabel);
+
+        _barricadeKeyLabel = new BitmapFontLabel
+        {
+            Name = "BarricadePromptKey",
+            Text = "E",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _barricadeKeyLabel.AddThemeFontSizeOverride("font_size", 18);
+        _barricadePromptRow.AddChild(_barricadeKeyLabel);
+
+        _barricadeActionLabel = new BitmapFontLabel
+        {
+            Name = "BarricadePromptAction",
+            Text = "to repair",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _barricadeActionLabel.AddThemeFontSizeOverride("font_size", 18);
+        _barricadePromptRow.AddChild(_barricadeActionLabel);
 
         _barricadeProgressBar = new ProgressBar
         {
@@ -274,14 +308,18 @@ public partial class Player : CharacterBody3D
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             _stats?.IsDead != true;
 
-        if (_barricadePromptLabel != null)
+        if (_barricadePromptRow != null)
         {
-            // Match campfire, debris and perk-machine prompts: use the
-            // player's Hover Text color setting instead of the label's
-            // default white font.
-            _barricadePromptLabel.FontColor =
+            Color hoverTextColor =
                 SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-            _barricadePromptLabel.Visible =
+            _barricadePromptLabel.Text = "Hold";
+            _barricadePromptLabel.FontColor = hoverTextColor;
+            _barricadeKeyLabel.Text =
+                KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
+            _barricadeKeyLabel.FontColor = new Color(1f, 0.8f, 0.3f);
+            _barricadeActionLabel.Text = "to repair";
+            _barricadeActionLabel.FontColor = hoverTextColor;
+            _barricadePromptRow.Visible =
                 canRepair && !_barricadeHoldPending;
         }
 
@@ -290,7 +328,7 @@ public partial class Player : CharacterBody3D
 
         if (!canRepair ||
             aimedPosition != _barricadeHoldPosition ||
-            !Input.IsKeyPressed(Key.E))
+            !Input.IsActionPressed("interact"))
         {
             CancelBarricadeRepairHold();
             return;

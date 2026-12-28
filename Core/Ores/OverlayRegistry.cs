@@ -1,5 +1,7 @@
 using Godot;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 public partial class OverlayRegistry : Node
 {
@@ -195,6 +197,8 @@ public partial class OverlayRegistry : Node
             });
         }
 
+        RegisterWallChalkOverlays();
+
         GD.Print("Overlays registered.");
     }
 
@@ -291,6 +295,69 @@ public partial class OverlayRegistry : Node
         return count;
     }
 
+    private void RegisterWallChalkOverlays()
+    {
+        const string folder = "res://Assets/Textures/Items/tool/chalk/";
+        using var directory = DirAccess.Open(folder);
+        if (directory == null)
+        {
+            GD.PrintErr($"OverlayRegistry: could not open wall-chalk folder: {folder}");
+            return;
+        }
+
+        foreach (string fileName in directory.GetFiles())
+        {
+            if (!fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string fileId = fileName.Substring(0, fileName.Length - 4);
+            bool isAlreadyPrefixed = fileId.StartsWith("chalk_", StringComparison.OrdinalIgnoreCase);
+            bool hasPrefixedArtwork = !isAlreadyPrefixed &&
+                ResourceLoader.Exists(folder + "chalk_" + fileId + ".png");
+            string itemId = isAlreadyPrefixed
+                ? fileId
+                : "chalk_" + fileId + (hasPrefixedArtwork ? "_alt" : "");
+            string texturePath = folder + fileName;
+            Texture2D texture = ResourceLoader.Load<Texture2D>(texturePath);
+            if (texture == null)
+            {
+                GD.PrintErr($"OverlayRegistry: missing wall-chalk texture: {texturePath}");
+                continue;
+            }
+
+            string rawName = itemId.Substring("chalk_".Length);
+            bool isAlternateArtwork = rawName.EndsWith("_alt", StringComparison.OrdinalIgnoreCase);
+            if (isAlternateArtwork)
+                rawName = rawName.Substring(0, rawName.Length - 4);
+            string displaySuffix = string.Join(" ", rawName.Split('_')
+                .Where(part => !string.IsNullOrWhiteSpace(part))
+                .Select(part => char.ToUpperInvariant(part[0]) + part.Substring(1)));
+            string displayName = string.IsNullOrWhiteSpace(displaySuffix)
+                ? "Wall Chalk"
+                : "Chalk " + displaySuffix + (isAlternateArtwork ? " (Alt)" : "");
+
+            Register(new OverlayResource
+            {
+                OverlayId = "wallchalk:" + itemId,
+                DisplayName = displayName,
+                OverlayTexture = texture,
+                ItemId = itemId,
+                DropCount = 1
+            });
+        }
+    }
+
+    public bool TryGetWallChalkOverlayForItem(
+        string itemId,
+        out OverlayResource overlay)
+    {
+        overlay = null;
+        if (string.IsNullOrWhiteSpace(itemId))
+            return false;
+
+        return _overlays.TryGetValue("wallchalk:" + itemId, out overlay);
+    }
+
     private void Register(OverlayResource overlay)
     {
         _overlays[overlay.OverlayId] = overlay;
@@ -323,6 +390,16 @@ public partial class OverlayRegistry : Node
     {
         if (block.Features == null)
             return null;
+
+        // Wall chalk is the intentional visible marking and should render
+        // above earlier ore/root overlay metadata on the same block.
+        foreach (string feature in block.Features)
+        {
+            if (feature != null &&
+                feature.StartsWith("wallchalk:", StringComparison.OrdinalIgnoreCase) &&
+                _overlays.TryGetValue(feature, out OverlayResource wallChalk))
+                return wallChalk;
+        }
 
         foreach (var feature in block.Features)
         {

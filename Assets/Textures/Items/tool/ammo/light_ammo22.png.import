@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhy538j800tf8"
-path="res://.godot/imported/oak_stick4.png-6bb3c67065757cd135caec7633f7ce2e.ctex"
+uid="uid://cflbtncs3oino"
+path="res://.godot/imported/light_ammo22.png-f6a6200ae224243b50ca8c2c5bf6ea8b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Assets/Textures/Items/stick/oak_stick4.png"
-dest_files=["res://.godot/imported/oak_stick4.png-6bb3c67065757cd135caec7633f7ce2e.ctex"]
+source_file="res://Assets/Textures/Items/tool/ammo/light_ammo22.png"
+dest_files=["res://.godot/imported/light_ammo22.png-f6a6200ae224243b50ca8c2c5bf6ea8b.ctex"]
 
 [params]
 
