@@ -238,7 +238,7 @@ public partial class Player
         return false;
     }
 
-    private void UpgradeLegacyWallBuyFirearm(WallBuyItemSnapshot saved)
+    private static void UpgradeLegacyWallBuyFirearm(WallBuyItemSnapshot saved)
     {
         if (saved == null || saved.MagazineSize > 0 ||
             (!string.Equals(saved.ItemId, "pistol", StringComparison.OrdinalIgnoreCase) &&
