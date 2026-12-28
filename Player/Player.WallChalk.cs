@@ -28,6 +28,9 @@ public partial class Player
         public float HeldRotationX { get; set; }
         public float HeldRotationY { get; set; }
         public float HeldRotationZ { get; set; }
+        public float HeldPositionX { get; set; }
+        public float HeldPositionY { get; set; }
+        public float HeldPositionZ { get; set; }
         public string IconPath { get; set; } = "";
         public bool IsEquippable { get; set; }
         public string EquipSlot { get; set; } = "";
@@ -46,6 +49,14 @@ public partial class Player
         public float AttackDamage { get; set; }
         public float AttackSpeed { get; set; }
         public float AttackRange { get; set; }
+        public string AmmoTypeId { get; set; } = "";
+        public int MagazineSize { get; set; }
+        public float FireDamage { get; set; }
+        public float FireIntervalSeconds { get; set; } = 0.2f;
+        public float ReloadDurationSeconds { get; set; } = 1.2f;
+        public float RecoilKickBack { get; set; } = 0.025f;
+        public float RecoilPitchDegrees { get; set; } = 1f;
+        public float RecoilRollDegrees { get; set; } = 0.25f;
         public float BlockAmount { get; set; }
         public bool IsChisel { get; set; }
         public string ToolType { get; set; } = "";
@@ -234,6 +245,7 @@ public partial class Player
             return null;
 
         Vector3 rotation = item.HeldModelRotationDegrees;
+        Vector3 heldPosition = item.HeldModelPosition;
         return new WallBuyItemSnapshot
         {
             ItemId = item.ItemId,
@@ -249,6 +261,9 @@ public partial class Player
             HeldRotationX = rotation.X,
             HeldRotationY = rotation.Y,
             HeldRotationZ = rotation.Z,
+            HeldPositionX = heldPosition.X,
+            HeldPositionY = heldPosition.Y,
+            HeldPositionZ = heldPosition.Z,
             IconPath = item.Icon?.ResourcePath ?? "",
             IsEquippable = item.IsEquippable,
             EquipSlot = item.EquipSlot,
@@ -267,6 +282,14 @@ public partial class Player
             AttackDamage = item.AttackDamage,
             AttackSpeed = item.AttackSpeed,
             AttackRange = item.AttackRange,
+            AmmoTypeId = item.AmmoTypeId,
+            MagazineSize = item.MagazineSize,
+            FireDamage = item.FireDamage,
+            FireIntervalSeconds = item.FireIntervalSeconds,
+            ReloadDurationSeconds = item.ReloadDurationSeconds,
+            RecoilKickBack = item.RecoilKickBack,
+            RecoilPitchDegrees = item.RecoilPitchDegrees,
+            RecoilRollDegrees = item.RecoilRollDegrees,
             BlockAmount = item.BlockAmount,
             IsChisel = item.IsChisel,
             ToolType = item.ToolType,
@@ -318,6 +341,8 @@ public partial class Player
             Tags = saved.Tags == null ? Array.Empty<string>() : (string[])saved.Tags.Clone(),
             HeldModelRotationDegrees = new Vector3(
                 saved.HeldRotationX, saved.HeldRotationY, saved.HeldRotationZ),
+            HeldModelPosition = new Vector3(
+                saved.HeldPositionX, saved.HeldPositionY, saved.HeldPositionZ),
             Icon = icon,
             IsEquippable = saved.IsEquippable,
             EquipSlot = saved.EquipSlot,
@@ -336,6 +361,14 @@ public partial class Player
             AttackDamage = saved.AttackDamage,
             AttackSpeed = saved.AttackSpeed,
             AttackRange = saved.AttackRange,
+            AmmoTypeId = saved.AmmoTypeId,
+            MagazineSize = saved.MagazineSize,
+            FireDamage = saved.FireDamage,
+            FireIntervalSeconds = saved.FireIntervalSeconds,
+            ReloadDurationSeconds = saved.ReloadDurationSeconds,
+            RecoilKickBack = saved.RecoilKickBack,
+            RecoilPitchDegrees = saved.RecoilPitchDegrees,
+            RecoilRollDegrees = saved.RecoilRollDegrees,
             BlockAmount = saved.BlockAmount,
             IsChisel = saved.IsChisel,
             ToolType = saved.ToolType,
@@ -545,7 +578,7 @@ public partial class Player
         _wallBuyHoldTimer = 0f;
         _wallBuyHoldPosition = position;
         _wallBuyHoldItemId = record.Item.ItemId;
-        _wallBuyHoldPrice = record.Price;
+        _wallBuyHoldPrice = GetWallBuyPurchasePrice(record);
         if (_wallBuyProgressBar != null)
         {
             _wallBuyProgressBar.Value = 0f;
@@ -585,7 +618,8 @@ public partial class Player
                 _wallBuyForLabel.Text = "for";
                 _wallBuyItemLabel.Text = displayName;
                 _wallBuyCostsLabel.Text = "[Costs:";
-                _wallBuyPriceLabel.Text = record.Price.ToString();
+                int displayedPrice = GetWallBuyPurchasePrice(record);
+                _wallBuyPriceLabel.Text = displayedPrice.ToString();
                 _wallBuyCurrencyLabel.Text = "XP]";
 
                 _wallBuyPromptLabel.FontColor = hoverTextColor;
@@ -595,7 +629,7 @@ public partial class Player
                 _wallBuyCostsLabel.FontColor = hoverTextColor;
                 _wallBuyPriceLabel.FontColor =
                     _survivalProgression != null &&
-                    _survivalProgression.ExperienceProgress >= record.Price
+                    _survivalProgression.ExperienceProgress >= displayedPrice
                         ? hoverTextColor
                         : new Color(1f, 0.16f, 0.16f);
                 _wallBuyCurrencyLabel.FontColor = hoverTextColor;
@@ -614,7 +648,7 @@ public partial class Player
             aimedPosition != _wallBuyHoldPosition ||
             record?.Item == null ||
             !string.Equals(record.Item.ItemId, _wallBuyHoldItemId, StringComparison.OrdinalIgnoreCase) ||
-            record.Price != _wallBuyHoldPrice ||
+            GetWallBuyPurchasePrice(record) != _wallBuyHoldPrice ||
             !Input.IsActionPressed("interact"))
         {
             CancelWallBuyHold();
@@ -632,7 +666,7 @@ public partial class Player
         }
 
         if (_survivalProgression == null ||
-            _survivalProgression.ExperienceProgress < record.Price ||
+            _survivalProgression.ExperienceProgress < GetWallBuyPurchasePrice(record) ||
             !CanReceiveWallBuyItem(record.Item))
         {
             _wallBuyHoldTimer = 0f;
@@ -653,29 +687,70 @@ public partial class Player
         }
     }
 
+    private bool HasInventoryItem(string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId) || _inventory?.Slots == null)
+            return false;
+        foreach (InventorySlot slot in _inventory.Slots)
+            if (slot != null && !slot.IsEmpty &&
+                string.Equals(slot.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
+    private int GetWallBuyPurchasePrice(WallBuyRecord record)
+    {
+        if (record?.Item == null) return 0;
+        return record.Item.MagazineSize > 0 && HasInventoryItem(record.Item.ItemId)
+            ? Mathf.CeilToInt(record.Price * 0.5f)
+            : record.Price;
+    }
+
+    private bool CanAddInventoryCount(string itemId, int count, int reservedEmptySlots = 0)
+    {
+        if (string.IsNullOrWhiteSpace(itemId) || count <= 0 || _inventory?.Slots == null)
+            return false;
+        ItemResource definition = ItemRegistry.Instance?.GetItem(itemId);
+        bool stackable = definition == null || definition.IsStackable;
+        int stackLimit = stackable
+            ? Mathf.Max(1, Mathf.Min(_inventory.MaxStackSize,
+                definition?.MaxStackSize ?? _inventory.MaxStackSize))
+            : 1;
+        int remaining = count;
+        if (stackable)
+        {
+            foreach (InventorySlot slot in _inventory.Slots)
+            {
+                if (slot == null || slot.IsEmpty ||
+                    !string.Equals(slot.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                remaining -= Mathf.Max(0, stackLimit - slot.Count);
+                if (remaining <= 0) break;
+            }
+        }
+        int emptySlots = 0;
+        foreach (InventorySlot slot in _inventory.Slots)
+            if (slot == null || slot.IsEmpty) emptySlots++;
+        int neededSlots = remaining <= 0 ? 0 :
+            (stackable ? Mathf.CeilToInt((float)remaining / stackLimit) : remaining);
+        return neededSlots + reservedEmptySlots <= emptySlots;
+    }
+
     private bool CanReceiveWallBuyItem(WallBuyItemSnapshot item)
     {
         if (item == null || _inventory?.Slots == null)
             return false;
 
-        int maxStack = Mathf.Max(
-            1,
-            Mathf.Min(_inventory.MaxStackSize, Mathf.Max(1, item.MaxStackSize)));
-
-        foreach (InventorySlot slot in _inventory.Slots)
+        if (item.MagazineSize > 0 && !string.IsNullOrWhiteSpace(item.AmmoTypeId))
         {
-            if (slot == null)
-                continue;
-            if (slot.IsEmpty)
-                return true;
-
-            if (item.IsStackable &&
-                string.Equals(slot.ItemId, item.ItemId, StringComparison.OrdinalIgnoreCase) &&
-                slot.Count < maxStack)
-                return true;
+            bool ownsGun = HasInventoryItem(item.ItemId);
+            int ammoAward = item.MagazineSize * (ownsGun ? 1 : 2);
+            int gunSlotReservation = ownsGun ? 0 : 1;
+            return (ownsGun || CanAddInventoryCount(item.ItemId, 1)) &&
+                   CanAddInventoryCount(item.AmmoTypeId, ammoAward, gunSlotReservation);
         }
 
-        return false;
+        return CanAddInventoryCount(item.ItemId, 1);
     }
 
     private void CompleteWallBuyPurchase(WallBuyRecord record)
@@ -683,37 +758,80 @@ public partial class Player
         if (record?.Item == null || _survivalProgression == null)
             return;
 
-        if (!CanReceiveWallBuyItem(record.Item))
+        WallBuyItemSnapshot snapshot = record.Item;
+        bool isFirearm = snapshot.MagazineSize > 0 &&
+                         !string.IsNullOrWhiteSpace(snapshot.AmmoTypeId);
+        bool alreadyOwnsGun = isFirearm && HasInventoryItem(snapshot.ItemId);
+        int purchasePrice = GetWallBuyPurchasePrice(record);
+        int ammoAward = isFirearm
+            ? snapshot.MagazineSize * (alreadyOwnsGun ? 1 : 2)
+            : 0;
+
+        if (!CanReceiveWallBuyItem(snapshot))
         {
             ShowFeedback("Inventory Full");
             return;
         }
 
-        RestoreWallBuyItem(record.Item);
-
-        if (!_survivalProgression.TrySpendExperience(record.Price))
+        ItemResource restored = RestoreWallBuyItem(snapshot);
+        if (restored == null)
         {
-            ShowFeedback($"Need {record.Price} XP");
+            ShowFeedback("Wall-buy item could not be restored.");
+            return;
+        }
+        if (!_survivalProgression.TrySpendExperience(purchasePrice))
+        {
+            ShowFeedback($"Need {purchasePrice} XP");
+            return;
+        }
+
+        if (isFirearm)
+        {
+            // First purchase adds an empty gun and two magazines of reserve
+            // rounds. Repeat purchases are discounted reserve-ammo refills.
+            if (!alreadyOwnsGun)
+            {
+                int gunRemaining = AddItemToInventory(snapshot.ItemId, 1);
+                if (gunRemaining > 0)
+                {
+                    _survivalProgression.AddExperience(purchasePrice);
+                    RefreshExperienceBar();
+                    ShowFeedback("Could not add firearm — XP refunded");
+                    return;
+                }
+            }
+
+            int ammoRemaining = AddItemToInventory(snapshot.AmmoTypeId, ammoAward);
+            if (ammoRemaining > 0)
+            {
+                if (!alreadyOwnsGun) _inventory.RemoveItem(snapshot.ItemId, 1);
+                _survivalProgression.AddExperience(purchasePrice);
+                RefreshExperienceBar();
+                ShowFeedback("Could not add ammunition — purchase refunded");
+                return;
+            }
+
+            FireChanged();
+            ShowFeedback(alreadyOwnsGun
+                ? $"Purchased {ammoAward} {snapshot.AmmoTypeId.Replace('_', ' ')}."
+                : $"Purchased {snapshot.DisplayName} and {ammoAward} {snapshot.AmmoTypeId.Replace('_', ' ')}.");
             return;
         }
 
         int remaining = AddItemToInventory(
-            record.Item.ItemId,
-            1,
-            record.Item.CurrentDurability,
-            record.Item.CustomName);
+            snapshot.ItemId, 1, snapshot.CurrentDurability, snapshot.CustomName);
         if (remaining > 0)
         {
-            _survivalProgression.AddExperience(record.Price);
+            _survivalProgression.AddExperience(purchasePrice);
             RefreshExperienceBar();
             ShowFeedback("Could not add wall-buy item — XP refunded");
             return;
         }
 
         FireChanged();
-        string displayName = string.IsNullOrWhiteSpace(record.Item.CustomName)
-            ? record.Item.DisplayName
-            : record.Item.CustomName;
+        string displayName = string.IsNullOrWhiteSpace(snapshot.CustomName)
+            ? snapshot.DisplayName
+            : snapshot.CustomName;
         ShowFeedback($"Purchased {displayName}");
     }
 

@@ -2623,7 +2623,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 ItemId = slot.ItemId,
                 Count = slot.Count,
                 CurrentDurability = slot.CurrentDurability,
-                CustomName = slot.CustomName
+                CustomName = slot.CustomName,
+                AmmoInMagazine = slot.AmmoInMagazine
             });
         }
 
