@@ -201,7 +201,7 @@ public partial class Player
                 Color keyColor = new Color(1f, 0.8f, 0.3f);
                 _perkMachinePromptLabel.Text = "Hold";
                 _perkMachineKeyLabel.Text =
-                    KeybindsManager.Instance?.GetKeyLabel("interact") ?? "E";
+                    KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
                 _perkMachineForLabel.Text = "for";
                 _perkMachineItemLabel.Text = offer.DisplayName;
                 _perkMachineCostsLabel.Text = "[Costs:";
