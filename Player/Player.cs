@@ -891,55 +891,6 @@ public bool IsMounted =>
         }
     }
 
-    // Tests the actual first-person eye position produced by a proposed
-    // head pitch. This blocks the head/camera at the wall instead of allowing
-    // the view pivot to pass through voxel collision.
-    public bool CanPlaceFirstPersonCameraAtPitch(float pitch)
-    {
-        if (_cameraMode != 0 ||
-            _playerHeadPivot == null ||
-            !IsInstanceValid(_playerHeadPivot))
-            return true;
-
-        Node3D headParent = _playerHeadPivot.GetParent() as Node3D;
-        if (headParent == null)
-            return true;
-
-        Vector3 headRotation = _playerHeadPivot.Rotation;
-        float parentPitch = headParent.GlobalRotation.X;
-        headRotation.X = pitch - parentPitch;
-
-        Basis candidateBasis =
-            headParent.GlobalTransform.Basis *
-            Basis.FromEuler(headRotation);
-
-        Vector3 faceCameraOffset = new(
-            0f,
-            0.25f,
-            -(_playerHeadHalfDepth + 0.08f));
-        Vector3 candidatePosition =
-            _playerHeadPivot.GlobalPosition +
-            candidateBasis * faceCameraOffset;
-
-        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
-        if (space == null)
-            return true;
-
-        var probe = new SphereShape3D { Radius = 0.13f };
-        var query = new PhysicsShapeQueryParameters3D
-        {
-            Shape = probe,
-            Transform = new Transform3D(Basis.Identity, candidatePosition),
-            CollisionMask = 1, // voxel world collision
-            CollideWithBodies = true,
-            CollideWithAreas = false,
-            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
-            Margin = 0f
-        };
-
-        return space.IntersectShape(query, 8).Count == 0;
-    }
-
     private Vector3 GetFirstPersonCameraWorldPosition(float delta = 0f)
     {
         // Follow a point just in front of the actual face pivot. This carries
@@ -959,15 +910,79 @@ public bool IsMounted =>
         return ToGlobal(new Vector3(0f, feetOffset + eyeHeight, -0.33f));
     }
 
+    private const float FirstPersonCameraCollisionRadius = 0.12f;
+
+    private bool IsFirstPersonCameraPositionClear(Vector3 worldPosition)
+    {
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+        if (space == null)
+            return true;
+
+        var probe = new SphereShape3D
+        {
+            Radius = FirstPersonCameraCollisionRadius
+        };
+
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = probe,
+            Transform = new Transform3D(Basis.Identity, worldPosition),
+            CollisionMask = 1, // voxel world collision only
+            CollideWithBodies = true,
+            CollideWithAreas = false,
+            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+            Margin = 0f
+        };
+
+        return space.IntersectShape(query, 8).Count == 0;
+    }
+
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
     {
         if (_playerCamera == null || !IsInstanceValid(_playerCamera))
             return;
 
-        // Keep the first-person eye point fixed to the player's stance.
-        // Nearby blocks must not push/pull the camera, which caused visible
-        // zooming while brushing against walls and block corners.
-        _playerCamera.Position = ToLocal(desiredWorldPosition);
+        // Preserve unrestricted mouse pitch. If the animated head/eye point
+        // would enter a voxel, slide only the camera position back along the
+        // movement from its current safe position. The camera never changes
+        // the player's look angle to solve a collision.
+        Vector3 currentWorldPosition = _playerCamera.GlobalPosition;
+        Vector3 safeWorldPosition = desiredWorldPosition;
+
+        if (!IsFirstPersonCameraPositionClear(desiredWorldPosition))
+        {
+            if (!IsFirstPersonCameraPositionClear(currentWorldPosition))
+            {
+                // The player's body collision should normally prevent this
+                // starting condition. If already overlapping, do not move
+                // farther into the obstruction.
+                safeWorldPosition = currentWorldPosition;
+            }
+            else
+            {
+                float clearFraction = 0f;
+                float blockedFraction = 1f;
+
+                for (int i = 0; i < 12; i++)
+                {
+                    float testFraction = (clearFraction + blockedFraction) * 0.5f;
+                    Vector3 testPosition = currentWorldPosition.Lerp(
+                        desiredWorldPosition,
+                        testFraction);
+
+                    if (IsFirstPersonCameraPositionClear(testPosition))
+                        clearFraction = testFraction;
+                    else
+                        blockedFraction = testFraction;
+                }
+
+                safeWorldPosition = currentWorldPosition.Lerp(
+                    desiredWorldPosition,
+                    clearFraction);
+            }
+        }
+
+        _playerCamera.Position = ToLocal(safeWorldPosition);
     }
 
     private void UpdateFirstPersonArms(float delta)

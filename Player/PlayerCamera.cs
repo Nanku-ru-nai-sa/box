@@ -138,32 +138,12 @@ public partial class PlayerCamera : Node3D
             GetParent<CharacterBody3D>()?.RotateY(
                 -mouseMotion.Relative.X * sens);
 
-            float requestedPitch = Mathf.Clamp(
+            // Keep mouse look completely free. Camera/world collision is
+            // handled by camera-position correction, never by clamping pitch.
+            _pitch = Mathf.Clamp(
                 _pitch - mouseMotion.Relative.Y * sens,
                 MinPitch,
                 MaxPitch);
-
-            // Hard-stop the head/camera at the voxel collision boundary.
-            // Binary search keeps as much of the requested mouse movement as
-            // possible without allowing the eye position into a block.
-            if (GetParent() is Player player &&
-                !player.CanPlaceFirstPersonCameraAtPitch(requestedPitch))
-            {
-                float clearPitch = _pitch;
-                float blockedPitch = requestedPitch;
-                for (int i = 0; i < 10; i++)
-                {
-                    float testPitch = (clearPitch + blockedPitch) * 0.5f;
-                    if (player.CanPlaceFirstPersonCameraAtPitch(testPitch))
-                        clearPitch = testPitch;
-                    else
-                        blockedPitch = testPitch;
-                }
-
-                requestedPitch = clearPitch;
-            }
-
-            _pitch = requestedPitch;
             Rotation = new Vector3(_pitch, 0, _wallRunRoll);
         }
     }
