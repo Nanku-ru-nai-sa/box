@@ -143,51 +143,29 @@ public partial class PlayerCamera : Node3D
                 MinPitch,
                 MaxPitch);
 
-            // Stop the head from turning down through a nearby block. The
-            // small sphere follows the front of the head along the requested
-            // look direction; upward movement remains unrestricted.
-            if (requestedPitch < _pitch && !HasHeadClearance(requestedPitch))
-                requestedPitch = _pitch;
+            // Hard-stop the head/camera at the voxel collision boundary.
+            // Binary search keeps as much of the requested mouse movement as
+            // possible without allowing the eye position into a block.
+            if (GetParent() is Player player &&
+                !player.CanPlaceFirstPersonCameraAtPitch(requestedPitch))
+            {
+                float clearPitch = _pitch;
+                float blockedPitch = requestedPitch;
+                for (int i = 0; i < 10; i++)
+                {
+                    float testPitch = (clearPitch + blockedPitch) * 0.5f;
+                    if (player.CanPlaceFirstPersonCameraAtPitch(testPitch))
+                        clearPitch = testPitch;
+                    else
+                        blockedPitch = testPitch;
+                }
+
+                requestedPitch = clearPitch;
+            }
 
             _pitch = requestedPitch;
             Rotation = new Vector3(_pitch, 0, _wallRunRoll);
         }
-    }
-
-    private bool HasHeadClearance(float pitch)
-    {
-        World3D world = GetWorld3D();
-        if (world == null)
-            return true;
-
-        PhysicsDirectSpaceState3D space = world.DirectSpaceState;
-        if (space == null)
-            return true;
-
-        Vector3 lookDirection = new(
-            0f,
-            -Mathf.Sin(pitch),
-            -Mathf.Cos(pitch));
-
-        var probe = new SphereShape3D { Radius = 0.14f };
-        var exclude = new Godot.Collections.Array<Rid>();
-        if (GetParent() is CollisionObject3D parentBody)
-            exclude.Add(parentBody.GetRid());
-
-        var query = new PhysicsShapeQueryParameters3D
-        {
-            Shape = probe,
-            Transform = new Transform3D(
-                Basis.Identity,
-                GlobalPosition + lookDirection * 0.20f),
-            CollisionMask = 1,
-            CollideWithBodies = true,
-            CollideWithAreas = false,
-            Exclude = exclude,
-            Margin = 0f
-        };
-
-        return space.IntersectShape(query, 8).Count == 0;
     }
 
     // Called by SettingsManager when FOV changes at runtime
