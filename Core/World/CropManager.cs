@@ -11,7 +11,7 @@ public partial class CropManager : Node
     private readonly HashSet<string> _plantableSoils = new HashSet<string>();
     private static readonly string[] DefaultPlantableSoils =
     {
-        "dirt", "grass_block", "silt", "clay", "mud"
+        "dirt", "grass_block", "soil", "silt", "clay", "mud"
     };
 
     public override void _Ready()
@@ -73,13 +73,18 @@ public partial class CropManager : Node
     }
 
     private bool IsPlantableSoil(string blockId) =>
-        _plantableSoils.Contains(blockId);
+        !string.IsNullOrWhiteSpace(blockId) && _plantableSoils.Contains(blockId);
 
     private bool IsTilledSoil(string blockId) =>
-        blockId == TilledSoilId || blockId.StartsWith("farmland_");
+        blockId == TilledSoilId || blockId?.StartsWith("farmland_", StringComparison.OrdinalIgnoreCase) == true;
+
+    // Shared by crops and ground plants such as clover. Natural ground types
+    // come from plantable_soils.json; tilled farmland remains valid as well.
+    public bool IsPlantableGround(string blockId) =>
+        IsPlantableSoil(blockId) || IsTilledSoil(blockId);
 
     private bool CanSupportCrops(string blockId) =>
-        IsTilledSoil(blockId) || IsPlantableSoil(blockId);
+        IsPlantableGround(blockId);
 
     public bool TryUseScythe(Vector3I target)
     {
