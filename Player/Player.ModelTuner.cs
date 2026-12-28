@@ -52,7 +52,8 @@ public partial class Player
 
     private bool HandleModelTunerInput(InputEvent e)
     {
-        if (e is InputEventKey k && k.Pressed && !k.Echo && k.Keycode == Key.J &&
+        if (e is InputEventKey k && k.Pressed && !k.Echo &&
+            (KeybindsManager.Instance?.IsBoundKey("toggle_model_tuner", k) ?? (k.Keycode == Key.J)) &&
             !_chatOpen && !_inventoryOpen && !_creativeMenuOpen && !_containerOpen &&
             GameModeManager.Instance?.IsCreate == true)
         {
