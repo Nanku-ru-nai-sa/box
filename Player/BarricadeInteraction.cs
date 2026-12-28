@@ -315,7 +315,7 @@ public partial class Player : CharacterBody3D
             _barricadePromptLabel.Text = "Hold";
             _barricadePromptLabel.FontColor = hoverTextColor;
             _barricadeKeyLabel.Text =
-                KeybindsManager.Instance?.GetKeyLabel("interact") ?? "E";
+                KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
             _barricadeKeyLabel.FontColor = new Color(1f, 0.8f, 0.3f);
             _barricadeActionLabel.Text = "to repair";
             _barricadeActionLabel.FontColor = hoverTextColor;
