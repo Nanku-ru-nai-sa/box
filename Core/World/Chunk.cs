@@ -4243,16 +4243,13 @@ private void AddQuadCropped(
         int y,
         int z)
     {
-        if (y < 0 || y >= HEIGHT)
-            return true;
+        if (IsInBounds(x, y, z))
+            return _blocks[x, y, z].IsAir();
 
-        if (x < 0 ||
-            x >= SIZE ||
-            z < 0 ||
-            z >= SIZE)
-            return false;
-
-        return _blocks[x, y, z].IsAir();
+        // A voxel outside this chunk belongs to the neighboring chunk. Read
+        // its actual state so an exposed boundary face is drawn when a block
+        // is broken across the chunk seam instead of being culled as solid.
+        return GetBlockCrossChunk(x, y, z).IsAir();
     }
 
     private SurfaceTool GetOrCreateSurface(
