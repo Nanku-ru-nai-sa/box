@@ -152,7 +152,7 @@ public partial class Player : CharacterBody3D
             _campfirePromptLabel.Text = "Hold";
             _campfirePromptLabel.FontColor = hoverTextColor;
             _campfireKeyLabel.Text =
-                KeybindsManager.Instance?.GetKeyLabel("interact") ?? "E";
+                KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
             _campfireKeyLabel.FontColor = new Color(1f, 0.8f, 0.3f);
             _campfireActionLabel.Text = "to rest";
             _campfireActionLabel.FontColor = hoverTextColor;
