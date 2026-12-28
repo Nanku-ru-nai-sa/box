@@ -528,12 +528,14 @@ public partial class Chunk : Node3D
         _isDirty = true;
     }
 
-    public void RequestRebuild(bool rebuildCollision = false)
+    public void RequestRebuild(
+        bool rebuildCollision = false,
+        bool urgent = false)
     {
         if (rebuildCollision)
             _collisionDirty = true;
         _isDirty = true;
-        _chunkManager?.QueueChunkMeshRebuild(this);
+        _chunkManager?.QueueChunkMeshRebuild(this, urgent);
     }
 
     public override void _Process(double delta)
