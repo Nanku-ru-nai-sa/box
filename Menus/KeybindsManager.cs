@@ -159,6 +159,19 @@ public partial class KeybindsManager : Node
     public string GetKeyLabel(string action) => FormatKeyLabel(GetKey(action));
     public string GetSecondaryKeyLabel(string action) => FormatKeyLabel(GetSecondaryKey(action));
 
+    public string GetCombinedKeyLabel(string action)
+    {
+        string primary = GetKeyLabel(action);
+        string secondary = GetSecondaryKeyLabel(action);
+
+        if (primary == "—")
+            return secondary;
+        if (secondary == "—")
+            return primary;
+
+        return primary + " / " + secondary;
+    }
+
     public static string FormatKeyLabel(Key key) =>
         key == Key.None ? "—" : OS.GetKeycodeString(key);
 
