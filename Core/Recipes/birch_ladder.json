@@ -1,0 +1,13 @@
+{
+  "id": "birch_ladder",
+  "result": "birch_ladder",
+  "count": 4,
+  "shaped": true,
+  "pattern": [
+    "SS",
+    "SS"
+  ],
+  "key": {
+    "S": "birch_stick"
+  }
+}

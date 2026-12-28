@@ -1,0 +1,7 @@
+{
+  "id": "pine_planks_from_log",
+  "result": "pine_planks",
+  "count": 4,
+  "shaped": false,
+  "ingredients": ["pine_log"]
+}

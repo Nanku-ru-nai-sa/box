@@ -1,0 +1,14 @@
+{
+  "id": "oak_fence",
+  "result": "oak_fence",
+  "count": 3,
+  "shaped": true,
+  "pattern": [
+    "PSP",
+    "PSP"
+  ],
+  "key": {
+    "P": "oak_planks",
+    "S": "oak_stick"
+  }
+}

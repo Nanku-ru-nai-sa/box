@@ -1,0 +1,9 @@
+{
+  "id": "gravel_to_flint",
+  "result": "flint",
+  "count": 1,
+  "shaped": false,
+  "ingredients": [
+    "gravel"
+  ]
+}

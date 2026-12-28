@@ -1,0 +1,14 @@
+{
+  "id": "birch_fence",
+  "result": "birch_fence",
+  "count": 3,
+  "shaped": true,
+  "pattern": [
+    "PSP",
+    "PSP"
+  ],
+  "key": {
+    "P": "birch_planks",
+    "S": "birch_stick"
+  }
+}

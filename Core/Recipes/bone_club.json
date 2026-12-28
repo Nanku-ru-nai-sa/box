@@ -1,0 +1,13 @@
+{
+  "id": "bone_club",
+  "result": "bone_club",
+  "count": 1,
+  "shaped": true,
+  "pattern": [
+    "B",
+    "B"
+  ],
+  "key": {
+    "B": "bone"
+  }
+}

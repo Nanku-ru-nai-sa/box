@@ -1,0 +1,7 @@
+{
+  "id": "oak_planks_from_log",
+  "result": "oak_planks",
+  "count": 4,
+  "shaped": false,
+  "ingredients": ["oak_log"]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "pine_fence",
+  "result": "pine_fence",
+  "count": 3,
+  "shaped": true,
+  "pattern": [
+    "PSP",
+    "PSP"
+  ],
+  "key": {
+    "P": "pine_planks",
+    "S": "pine_stick"
+  }
+}
