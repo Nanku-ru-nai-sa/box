@@ -45,7 +45,7 @@ public partial class DebugMenu : CanvasLayer
 
     private static string DebugKeyLabel(string action, Key fallback)
     {
-        return KeybindsManager.Instance?.GetKeyLabel(action) ??
+        return KeybindsManager.Instance?.GetCombinedKeyLabel(action) ??
                OS.GetKeycodeString(fallback);
     }
 
