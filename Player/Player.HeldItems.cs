@@ -179,6 +179,7 @@ public partial class Player : CharacterBody3D
             heldBlock?.BlockId, "ladder", StringComparison.OrdinalIgnoreCase);
         bool shrinkHeldQuarter = isKindling || isLogBlock || isLadder;
         bool isBlock = heldBlock != null && !isPlantItem && !isInventorySpriteItem;
+        bool isFullHeldBlock = isBlock && heldBlock.IsSolid && !heldBlock.IsCustomShape;
 
         Texture2D texture = null;
         Mesh mesh = null;
@@ -370,11 +371,15 @@ public partial class Player : CharacterBody3D
             Name = isBlock ? "HeldBlockModel" : "HeldItemModel",
             Mesh = mesh,
             MaterialOverride = material,
-            Position = !isBlock && usesAuthoredModel &&
-                       (itemId == "pistol" || itemId == "smg")
-                ? item.HeldModelPosition
-                : new Vector3(0f, objectHeight * 0.5f, 0f),
-            Scale = Vector3.One * HeldItemScale * (shrinkHeldQuarter ? 0.25f : 1f),
+            Position = isFullHeldBlock
+                ? new Vector3(0f, 0.0625f, 0f)
+                : !isBlock && usesAuthoredModel &&
+                  (itemId == "pistol" || itemId == "smg")
+                    ? item.HeldModelPosition
+                    : new Vector3(0f, objectHeight * 0.5f, 0f),
+            Scale = isFullHeldBlock
+                ? new Vector3(1f, 1f, 1f)
+                : Vector3.One * HeldItemScale * (shrinkHeldQuarter ? 0.25f : 1f),
             // Turn the extruded pixel-art item inward by 90 degrees so its
             // narrow side faces the camera, like a held Minecraft tool,
             // rather than presenting the broad face like food.
@@ -383,9 +388,11 @@ public partial class Player : CharacterBody3D
             // Pitch the held object 45 degrees upward/back toward the player.
             // Keep the block's existing held angle. Restore only the ordinary
             // item PNG to its earlier upright, inward-facing orientation.
-            RotationDegrees = !isBlock && usesAuthoredModel
-                ? item.HeldModelRotationDegrees
-                : isTorch || isLogBlock
+            RotationDegrees = isFullHeldBlock
+                ? new Vector3(-5.0496f, 0f, 0f)
+                : !isBlock && usesAuthoredModel
+                    ? item.HeldModelRotationDegrees
+                    : isTorch || isLogBlock
                 ? new Vector3(90f, 90f, 270f)
                 : isKindling
                     ? new Vector3(-90f, 90f, 90f)

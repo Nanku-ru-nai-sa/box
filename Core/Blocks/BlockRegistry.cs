@@ -941,7 +941,7 @@ Register(root);
         var deathCross = new BlockResource();
         deathCross.BlockId = "death_cross";
         deathCross.DisplayName = "Cross";
-        deathCross.IsSolid = true;
+        deathCross.IsSolid = false;
         deathCross.CanChisel = false;
         deathCross.Hardness = 1.5f;
         deathCross.IsCustomShape = true;

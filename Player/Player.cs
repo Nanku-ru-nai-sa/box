@@ -915,91 +915,9 @@ public bool IsMounted =>
         if (_playerCamera == null || !IsInstanceValid(_playerCamera))
             return;
 
-        // Start from the physical body centre and stop the camera before a
-        // wall. A point ray alone can leave the camera's near plane clipping
-        // into a block, so a small sphere also checks the final camera volume.
-        Vector3 anchorWorld = _playerCollision != null && IsInstanceValid(_playerCollision)
-            ? _playerCollision.GlobalPosition
-            : GlobalPosition + Vector3.Up * (_isCrawling ? 0.55f : (_isCrouching ? 1.1f : 1.72f));
-
-        Vector3 segment = desiredWorldPosition - anchorWorld;
-        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
-        if (segment.LengthSquared() > 0.0004f && space != null)
-        {
-            var rayQuery = PhysicsRayQueryParameters3D.Create(
-                anchorWorld,
-                desiredWorldPosition,
-                CollisionMask);
-            rayQuery.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
-
-            var hit = space.IntersectRay(rayQuery);
-            if (hit.Count > 0)
-            {
-                Vector3 hitPosition = hit["position"].AsVector3();
-                Vector3 hitNormal = hit["normal"].AsVector3();
-                Camera3D camera = _playerCamera.GetCamera();
-                float nearPlaneClearance = camera != null
-                    ? camera.Near + 0.08f
-                    : 0.13f;
-                float clearance = Mathf.Max(0.13f, nearPlaneClearance);
-                if (Mathf.Abs(hitNormal.Y) < 0.5f)
-                {
-                    // A vertical wall may push the camera back, but must not
-                    // lower the eye line toward the player's body centre.
-                    desiredWorldPosition = new Vector3(
-                        hitPosition.X + hitNormal.X * clearance,
-                        desiredWorldPosition.Y,
-                        hitPosition.Z + hitNormal.Z * clearance);
-                }
-                else
-                {
-                    // Floors and ceilings may still adjust camera height to
-                    // keep the near plane out of solid geometry.
-                    desiredWorldPosition = hitPosition + hitNormal * clearance;
-                }
-            }
-
-            Camera3D activeCamera = _playerCamera.GetCamera();
-            float probeRadius = activeCamera != null
-                ? Mathf.Max(0.16f, activeCamera.Near + 0.12f)
-                : 0.17f;
-            var cameraProbe = new SphereShape3D { Radius = probeRadius };
-            Vector3 cameraPathDirection = new Vector3(segment.X, 0f, segment.Z);
-            if (cameraPathDirection.LengthSquared() > 0.0001f)
-                cameraPathDirection = cameraPathDirection.Normalized();
-            var probeQuery = new PhysicsShapeQueryParameters3D
-            {
-                Shape = cameraProbe,
-                Transform = new Transform3D(Basis.Identity, desiredWorldPosition),
-                CollisionMask = CollisionMask,
-                Exclude = new Godot.Collections.Array<Rid> { GetRid() },
-                CollideWithAreas = false,
-                CollideWithBodies = true,
-                Margin = 0f
-            };
-
-            // Move the camera back along its body-to-face path until its
-            // near-plane volume is clear of the solid world geometry.
-            for (int attempt = 0; attempt < 16; attempt++)
-            {
-                if (space.IntersectShape(probeQuery, 4).Count == 0)
-                    break;
-
-                if (cameraPathDirection.LengthSquared() > 0.0001f)
-                    desiredWorldPosition -= cameraPathDirection * 0.025f;
-                else
-                    break;
-                if (new Vector2(
-                        desiredWorldPosition.X - anchorWorld.X,
-                        desiredWorldPosition.Z - anchorWorld.Z).Length() <= 0.05f)
-                    break;
-
-                probeQuery.Transform = new Transform3D(
-                    Basis.Identity, desiredWorldPosition);
-            }
-        }
-
-        // The camera remains parented to PlayerCamera exactly as before.
+        // Keep the first-person eye point fixed to the player's stance.
+        // Nearby blocks must not push/pull the camera, which caused visible
+        // zooming while brushing against walls and block corners.
         _playerCamera.Position = ToLocal(desiredWorldPosition);
     }
 

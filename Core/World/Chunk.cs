@@ -162,13 +162,12 @@ public partial class Chunk : Node3D
         _isDirty = true;
         _modifiedBlocks[new Vector3I(x, y, z)] = block;
 
-        // Rebuild the edited chunk first. If a boundary neighbor were queued
-        // first, it could cull its shared face one frame before this chunk
-        // displays the new block, briefly exposing the void.
-        _chunkManager?.QueueChunkMeshRebuild(this, urgent: true);
-
-        // Once the edited chunk is queued, refresh the touching neighbor mesh.
+        // Rebuild touching neighbors before the edited chunk. On a chunk
+        // edge, the neighbor must first add its newly exposed face; only then
+        // may this chunk remove the broken border block from its own mesh.
+        // This avoids a one-frame void seam while urgent meshes are processed.
         NotifyBoundaryMeshChanged(x, y, z);
+        _chunkManager?.QueueChunkMeshRebuild(this, urgent: true);
 
         NotifyLiquidAt(x, y, z, block);
 
