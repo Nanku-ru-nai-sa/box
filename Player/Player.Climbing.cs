@@ -11,7 +11,10 @@ public partial class Player
     private bool _isOnLadder = false;
     private Vector3 _climbWallNormal = Vector3.Zero;
     private CanvasLayer _climbPromptLayer;
+    private HBoxContainer _climbPromptRow;
     private BitmapFontLabel _climbPromptLabel;
+    private BitmapFontLabel _climbKeyLabel;
+    private BitmapFontLabel _climbActionLabel;
 
     private const float ClimbGrabDistance = 1.05f;
     private const float ClimbSpeed = 2.15f;
@@ -374,20 +377,51 @@ public partial class Player
                 Layer = 46
             };
             AddChild(_climbPromptLayer);
-            _climbPromptLabel = new BitmapFontLabel
+            _climbPromptRow = new HBoxContainer
             {
-                Name = "ClimbPrompt",
-                Text = "Press E to climb!",
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+                Name = "ClimbPromptRow",
+                Alignment = BoxContainer.AlignmentMode.Center,
                 MouseFilter = Control.MouseFilterEnum.Ignore,
                 Visible = false
             };
-            _climbPromptLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-            _climbPromptLabel.Position = new Vector2(-150f, -158f);
-            _climbPromptLabel.Size = new Vector2(300f, 34f);
+            _climbPromptRow.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+            _climbPromptRow.Position = new Vector2(-200f, -158f);
+            _climbPromptRow.Size = new Vector2(400f, 34f);
+            _climbPromptRow.AddThemeConstantOverride("separation", 7);
+            _climbPromptLayer.AddChild(_climbPromptRow);
+
+            _climbPromptLabel = new BitmapFontLabel
+            {
+                Name = "ClimbPrompt",
+                Text = "Hold",
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
             _climbPromptLabel.AddThemeFontSizeOverride("font_size", 18);
-            _climbPromptLayer.AddChild(_climbPromptLabel);
+            _climbPromptRow.AddChild(_climbPromptLabel);
+
+            _climbKeyLabel = new BitmapFontLabel
+            {
+                Name = "ClimbPromptKey",
+                Text = "E",
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            _climbKeyLabel.AddThemeFontSizeOverride("font_size", 18);
+            _climbPromptRow.AddChild(_climbKeyLabel);
+
+            _climbActionLabel = new BitmapFontLabel
+            {
+                Name = "ClimbPromptAction",
+                Text = "to climb",
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore
+            };
+            _climbActionLabel.AddThemeFontSizeOverride("font_size", 18);
+            _climbPromptRow.AddChild(_climbActionLabel);
         }
 
         bool blockedByUi = _inventoryOpen || _containerOpen || _creativeMenuOpen ||
@@ -396,8 +430,15 @@ public partial class Player
                          !_isFlying && !IsMounted && !_isInWater &&
                          !TryGetLadderContact(out _) &&
                          TryGetClimbSurface(out _, out _);
-        _climbPromptLabel.FontColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-        _climbPromptLabel.Visible = canPrompt;
+        Color hoverTextColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+        _climbPromptLabel.Text = "Hold";
+        _climbPromptLabel.FontColor = hoverTextColor;
+        _climbKeyLabel.Text =
+            KeybindsManager.Instance?.GetKeyLabel("interact") ?? "E";
+        _climbKeyLabel.FontColor = new Color(1f, 0.8f, 0.3f);
+        _climbActionLabel.Text = "to climb";
+        _climbActionLabel.FontColor = hoverTextColor;
+        _climbPromptRow.Visible = canPrompt;
     }
 
     private void HandleClimbing(float delta)
