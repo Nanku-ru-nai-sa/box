@@ -109,7 +109,8 @@ public const int SlotsPerBarrel = 16;
                         ItemId = savedSlot.ItemId ?? "",
                         Count = savedSlot.Count,
                         CurrentDurability = savedSlot.CurrentDurability,
-                        CustomName = savedSlot.CustomName ?? ""
+                        CustomName = savedSlot.CustomName ?? "",
+                        AmmoInMagazine = savedSlot.AmmoInMagazine
                     });
                 }
             }
@@ -310,7 +311,8 @@ public const int SlotsPerBarrel = 16;
                     ItemId = slot.ItemId,
                     Count = slot.Count,
                     CurrentDurability = slot.CurrentDurability,
-                    CustomName = slot.CustomName
+                    CustomName = slot.CustomName,
+                    AmmoInMagazine = slot.AmmoInMagazine
                 });
             }
         }
@@ -336,7 +338,8 @@ public const int SlotsPerBarrel = 16;
                 ItemId = slot.ItemId,
                 Count = slot.Count,
                 CurrentDurability = slot.CurrentDurability,
-                CustomName = slot.CustomName
+                CustomName = slot.CustomName,
+                    AmmoInMagazine = slot.AmmoInMagazine
             });
         }
     }
@@ -396,6 +399,7 @@ public void SetContainerContents(
         destination[i].Count = source.Count;
         destination[i].CurrentDurability = source.CurrentDurability;
         destination[i].CustomName = source.CustomName;
+        destination[i].AmmoInMagazine = source.AmmoInMagazine;
     }
 
     SaveContainers();
@@ -436,7 +440,8 @@ public void SetContainerContents(
                     ItemId = slot?.ItemId ?? "",
                     Count = slot?.Count ?? 0,
                     CurrentDurability = slot?.CurrentDurability ?? 0,
-                    CustomName = slot?.CustomName ?? ""
+                    CustomName = slot?.CustomName ?? "",
+                    AmmoInMagazine = slot?.AmmoInMagazine ?? 0
                 });
             }
 

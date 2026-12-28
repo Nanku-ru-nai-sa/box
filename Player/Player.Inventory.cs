@@ -29,6 +29,7 @@ public partial class Player : CharacterBody3D
         to.Count = from.Count;
         to.CurrentDurability = from.CurrentDurability;
         to.CustomName = from.CustomName;
+        to.AmmoInMagazine = from.AmmoInMagazine;
     }
 
     private void OnHotbarInvSlotInput(InputEvent ev, int hotbarIndex)
@@ -140,6 +141,7 @@ public partial class Player : CharacterBody3D
                 int count = slot.Count;
                 int durability = slot.CurrentDurability;
                 string customName = slot.CustomName;
+                int ammoInMagazine = slot.AmmoInMagazine;
 
                 CopySlot(_heldSlot, slot);
 
@@ -147,6 +149,7 @@ public partial class Player : CharacterBody3D
                 _heldSlot.Count = count;
                 _heldSlot.CurrentDurability = durability;
                 _heldSlot.CustomName = customName;
+                _heldSlot.AmmoInMagazine = ammoInMagazine;
             }
 
             EndDrag();
@@ -175,6 +178,7 @@ public partial class Player : CharacterBody3D
             _heldSlot.Count = half;
             _heldSlot.CurrentDurability = slot.CurrentDurability;
             _heldSlot.CustomName = slot.CustomName;
+            _heldSlot.AmmoInMagazine = slot.AmmoInMagazine;
 
             _heldFromSlot = slotIndex;
 

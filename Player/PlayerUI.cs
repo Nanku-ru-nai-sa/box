@@ -713,10 +713,8 @@ private void RefreshContainerSlotVisuals()
             slot.IsEmpty ? null : GetItemIcon(slot.ItemId, slot.Count)
         );
 
-        _containerSlotLabels[i].Text =
-            !slot.IsEmpty && slot.Count > 1
-                ? slot.Count.ToString()
-                : "";
+        _containerSlotLabels[i].Text = GetSlotCounterText(slot, out Color slotCountColor);
+        _containerSlotLabels[i].FontColor = slotCountColor;
     }
 }
 
@@ -2042,6 +2040,20 @@ private Control GetSlotControl(int slotIndex)
 
     private void RefreshAllSlotVisuals()
     {
+    private string GetSlotCounterText(InventorySlot slot, out Color textColor)
+    {
+        textColor = Colors.White;
+        if (slot == null || slot.IsEmpty)
+            return "";
+        ItemResource item = ItemRegistry.Instance?.GetItem(slot.ItemId);
+        if (item != null && item.MagazineSize > 0)
+        {
+            textColor = new Color(0.62f, 0.62f, 0.62f, 1f);
+            return slot.AmmoInMagazine.ToString();
+        }
+        return slot.Count > 1 ? slot.Count.ToString() : "";
+    }
+
         for (int i = 0; i < MainInvSize; i++)
         {
             var s =
@@ -2052,10 +2064,8 @@ private Control GetSlotControl(int slotIndex)
                 s.IsEmpty ? null : GetItemIcon(s.ItemId, s.Count)
             );
 
-            _invSlotLabels[i].Text =
-                (!s.IsEmpty && s.Count > 1)
-                    ? s.Count.ToString()
-                    : "";
+            _invSlotLabels[i].Text = GetSlotCounterText(s, out Color slotCountColor);
+            _invSlotLabels[i].FontColor = slotCountColor;
         }
 
         for (int i = 0; i < HotbarSize; i++)
@@ -2073,16 +2083,11 @@ private Control GetSlotControl(int slotIndex)
             SetPixelIcon(_hotbarSlots[i].GetChild<TextureRect>(0), icon);
             SetPixelIcon(_invHotbarSlots[i].GetChild<TextureRect>(0), icon);
 
-            string t =
-                (!s.IsEmpty && s.Count > 1)
-                    ? s.Count.ToString()
-                    : "";
-
-            _hotbarLabels[i].Text =
-                t;
-
-            _invHotbarLabels[i].Text =
-                t;
+            string t = GetSlotCounterText(s, out Color slotCountColor);
+            _hotbarLabels[i].Text = t;
+            _invHotbarLabels[i].Text = t;
+            _hotbarLabels[i].FontColor = slotCountColor;
+            _invHotbarLabels[i].FontColor = slotCountColor;
         }
 
         var sel =
@@ -2163,10 +2168,8 @@ private Control GetSlotControl(int slotIndex)
             GetItemIcon(_heldSlot.ItemId, _heldSlot.Count)
         );
 
-        _cursorLabel.Text =
-            _heldSlot.Count > 1
-                ? _heldSlot.Count.ToString()
-                : "";
+        _cursorLabel.Text = GetSlotCounterText(_heldSlot, out Color cursorCountColor);
+        _cursorLabel.FontColor = cursorCountColor;
 
         _cursorPanel.Visible =
             _inventoryOpen;

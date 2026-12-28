@@ -753,6 +753,7 @@ public partial class ChunkManager : Node3D
             entry["count"] = slot.IsEmpty ? 0 : slot.Count;
             entry["durability"] = slot.IsEmpty ? 0 : slot.CurrentDurability;
             entry["custom_name"] = slot.IsEmpty ? "" : slot.CustomName;
+            entry["ammo_in_magazine"] = slot.IsEmpty ? 0 : slot.AmmoInMagazine;
             slots.Add(entry);
         }
 
@@ -801,6 +802,8 @@ public partial class ChunkManager : Node3D
                     entry.ContainsKey("durability") ? (int)entry["durability"] : 0;
                 inventory.Slots[i].CustomName =
                     entry.ContainsKey("custom_name") ? (string)entry["custom_name"] : "";
+                inventory.Slots[i].AmmoInMagazine =
+                    entry.ContainsKey("ammo_in_magazine") ? (int)entry["ammo_in_magazine"] : 0;
             }
         }
 
@@ -865,7 +868,8 @@ public partial class ChunkManager : Node3D
                             ["id"] = slot == null || slot.IsEmpty ? "" : slot.ItemId,
                             ["count"] = slot == null || slot.IsEmpty ? 0 : slot.Count,
                             ["durability"] = slot == null || slot.IsEmpty ? 0 : slot.CurrentDurability,
-                            ["custom_name"] = slot == null || slot.IsEmpty ? "" : slot.CustomName
+                            ["custom_name"] = slot == null || slot.IsEmpty ? "" : slot.CustomName,
+                            ["ammo_in_magazine"] = slot == null || slot.IsEmpty ? 0 : slot.AmmoInMagazine
                         };
                         savedSlots.Add(savedSlot);
                     }
@@ -988,6 +992,8 @@ public partial class ChunkManager : Node3D
                             savedSlot.ContainsKey("durability") ? (int)savedSlot["durability"] : 0;
                         restored.CustomName =
                             savedSlot.ContainsKey("custom_name") ? (string)savedSlot["custom_name"] : "";
+                        restored.AmmoInMagazine =
+                            savedSlot.ContainsKey("ammo_in_magazine") ? (int)savedSlot["ammo_in_magazine"] : 0;
                     }
                     contents.Add(restored);
                 }
