@@ -2473,7 +2473,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             if (groundChunk == null)
             {
                 if (isClover)
-                    ShowFeedback("Clover can only be planted on dirt.");
+                    ShowFeedback("Clover can only be planted on plantable ground.");
                 return;
             }
 
@@ -2489,8 +2489,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             if (!validGround)
             {
                 ShowFeedback(isClover
-                    ? "Clover can only be planted on dirt."
-                    : "Plants can only be placed on dirt, grass, or soil");
+                    ? "Clover can only be planted on plantable ground."
+                    : "Plants can only be placed on plantable ground.");
                 return;
             }
         }
