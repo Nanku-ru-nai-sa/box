@@ -434,7 +434,7 @@ public partial class Player
         _climbPromptLabel.Text = "Hold";
         _climbPromptLabel.FontColor = hoverTextColor;
         _climbKeyLabel.Text =
-            KeybindsManager.Instance?.GetKeyLabel("interact") ?? "E";
+            KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
         _climbKeyLabel.FontColor = new Color(1f, 0.8f, 0.3f);
         _climbActionLabel.Text = "to climb";
         _climbActionLabel.FontColor = hoverTextColor;
