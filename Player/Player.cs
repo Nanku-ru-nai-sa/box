@@ -765,10 +765,10 @@ public bool IsMounted =>
         if (_bonesModel != null)
             _bonesModel.Visible = false;
 
-        // Keep the complete head and face visible in first-person. The
-        // camera is moved beyond the front surface so it does not clip inside it.
+        // Hide only this player's head and attached face/ears in first-person.
+        // Other player instances keep their own visibility state unchanged.
         if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
-            _playerHeadPivot.Visible = true;
+            _playerHeadPivot.Visible = _cameraMode != 0;
 
         UpdateCameraModeTransform();
     }
@@ -900,10 +900,13 @@ public bool IsMounted =>
         // preventing the camera from slipping inside the skull when looking down.
         if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
         {
+            // Pull the eye point one 16x16 texture pixel backward
+            // into the head to reduce visible gaps at the face boundary.
+            const float oneTexturePixel = 1f / 16f;
             Vector3 faceCameraOffset = new(
                 0f,
                 0.25f,
-                -(_playerHeadHalfDepth + 0.08f));
+                -(_playerHeadHalfDepth + 0.08f - oneTexturePixel));
             return _playerHeadPivot.ToGlobal(faceCameraOffset);
         }
 
