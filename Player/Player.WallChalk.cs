@@ -832,6 +832,19 @@ public partial class Player
                     ShowFeedback("Could not add firearm — XP refunded");
                     return;
                 }
+
+                // A chalk-wall firearm is delivered ready to use, with a full
+                // magazine loaded and the awarded rounds kept as reserve ammo.
+                foreach (InventorySlot ownedSlot in _inventory.Slots)
+                {
+                    if (ownedSlot != null &&
+                        !ownedSlot.IsEmpty &&
+                        ownedSlot.ItemId == snapshot.ItemId)
+                    {
+                        ownedSlot.AmmoInMagazine = snapshot.MagazineSize;
+                        break;
+                    }
+                }
             }
 
             int ammoRemaining = AddItemToInventory(snapshot.AmmoTypeId, ammoAward);

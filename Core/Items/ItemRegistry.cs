@@ -85,9 +85,9 @@ public partial class ItemRegistry : Node
             item.FireDamage = isPistol ? 2f : 1f;
             item.FireIntervalSeconds = isPistol ? 0.24f : 0.10f;
             item.ReloadDurationSeconds = isPistol ? 0.95f : 1.25f;
-            item.RecoilKickBack = isPistol ? 0.052f : 0.026f;
-            item.RecoilPitchDegrees = isPistol ? 2.4f : 0.9f;
-            item.RecoilRollDegrees = isPistol ? 0.65f : 0.22f;
+            item.RecoilKickBack = isPistol ? 0.026f : 0.026f;
+            item.RecoilPitchDegrees = isPistol ? 1.2f : 0.9f;
+            item.RecoilRollDegrees = isPistol ? 0.325f : 0.22f;
             string path = $"res://Assets/Models/Custom/guns/{gun}.png";
             if (ResourceLoader.Exists(path)) item.Icon = ResourceLoader.Load<Texture2D>(path);
             _items[gun] = item;

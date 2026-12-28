@@ -1,7 +1,0 @@
-{
-  "id": "oak_sticks_from_planks",
-  "result": "oak_stick",
-  "count": 4,
-  "shaped": false,
-  "ingredients": ["oak_planks", "oak_planks"]
-}

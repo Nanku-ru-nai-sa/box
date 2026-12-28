@@ -1,6 +1,0 @@
-{
-  "block": "deep_stone",
-  "drops": [
-    { "item": "deep_rock", "chance": 1 }
-  ]
-}

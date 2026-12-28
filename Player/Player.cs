@@ -941,8 +941,22 @@ public bool IsMounted =>
                 float nearPlaneClearance = camera != null
                     ? camera.Near + 0.08f
                     : 0.13f;
-                desiredWorldPosition = hitPosition +
-                    hitNormal * Mathf.Max(0.13f, nearPlaneClearance);
+                float clearance = Mathf.Max(0.13f, nearPlaneClearance);
+                if (Mathf.Abs(hitNormal.Y) < 0.5f)
+                {
+                    // A vertical wall may push the camera back, but must not
+                    // lower the eye line toward the player's body centre.
+                    desiredWorldPosition = new Vector3(
+                        hitPosition.X + hitNormal.X * clearance,
+                        desiredWorldPosition.Y,
+                        hitPosition.Z + hitNormal.Z * clearance);
+                }
+                else
+                {
+                    // Floors and ceilings may still adjust camera height to
+                    // keep the near plane out of solid geometry.
+                    desiredWorldPosition = hitPosition + hitNormal * clearance;
+                }
             }
 
             Camera3D activeCamera = _playerCamera.GetCamera();
@@ -950,7 +964,9 @@ public bool IsMounted =>
                 ? Mathf.Max(0.16f, activeCamera.Near + 0.12f)
                 : 0.17f;
             var cameraProbe = new SphereShape3D { Radius = probeRadius };
-            Vector3 cameraPathDirection = segment.Normalized();
+            Vector3 cameraPathDirection = new Vector3(segment.X, 0f, segment.Z);
+            if (cameraPathDirection.LengthSquared() > 0.0001f)
+                cameraPathDirection = cameraPathDirection.Normalized();
             var probeQuery = new PhysicsShapeQueryParameters3D
             {
                 Shape = cameraProbe,
@@ -969,8 +985,13 @@ public bool IsMounted =>
                 if (space.IntersectShape(probeQuery, 4).Count == 0)
                     break;
 
-                desiredWorldPosition -= cameraPathDirection * 0.025f;
-                if (desiredWorldPosition.DistanceTo(anchorWorld) <= 0.05f)
+                if (cameraPathDirection.LengthSquared() > 0.0001f)
+                    desiredWorldPosition -= cameraPathDirection * 0.025f;
+                else
+                    break;
+                if (new Vector2(
+                        desiredWorldPosition.X - anchorWorld.X,
+                        desiredWorldPosition.Z - anchorWorld.Z).Length() <= 0.05f)
                     break;
 
                 probeQuery.Transform = new Transform3D(
@@ -4454,6 +4475,13 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
         // nearby accepts the interaction, E remains the bonus Inventory key.
         if (isInteractKey && !_creativeMenuOpen)
         {
+            if (_isClimbing)
+            {
+                ReleaseClimb(false);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (!_inventoryOpen && !_containerOpen && TryClearDebris())
             {
                 GetViewport().SetInputAsHandled();
@@ -4532,13 +4560,15 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
         // DROP ITEM
         // =====================================================
 
-        if (IsGameActionKey("drop_item", key, Key.Q) && !_isDropping)
+        if (IsGameActionKey("drop_item", key, Key.Q))
         {
             _isDropping = true;
             _dropTimer = 0f;
             bool dropStack = Input.IsKeyPressed(Key.Ctrl);
             if (DropOneItem(dropStack))
                 _heldItemThrowTimer = HeldItemThrowDuration;
+            GetViewport().SetInputAsHandled();
+            return;
         }
 
         // =====================================================

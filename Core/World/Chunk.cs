@@ -162,13 +162,13 @@ public partial class Chunk : Node3D
         _isDirty = true;
         _modifiedBlocks[new Vector3I(x, y, z)] = block;
 
-        // A boundary block also controls face visibility in the adjacent
-        // chunk. Queue only that neighbor for a mesh rebuild.
-        NotifyBoundaryMeshChanged(x, y, z);
-
-        // Player-facing edits should not wait behind background chunk mesh
-        // rebuilds or the normal 100ms batching cooldown.
+        // Rebuild the edited chunk first. If a boundary neighbor were queued
+        // first, it could cull its shared face one frame before this chunk
+        // displays the new block, briefly exposing the void.
         _chunkManager?.QueueChunkMeshRebuild(this, urgent: true);
+
+        // Once the edited chunk is queued, refresh the touching neighbor mesh.
+        NotifyBoundaryMeshChanged(x, y, z);
 
         NotifyLiquidAt(x, y, z, block);
 
