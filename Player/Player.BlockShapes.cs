@@ -12,7 +12,30 @@ public partial class Player
             return true;
 
         Vector3 normal = _rayCast.GetCollisionNormal();
-        Vector3 worldTarget = _rayCast.GetCollisionPoint() + normal * 0.5f;
+        Vector3 hitPoint = _rayCast.GetCollisionPoint();
+        if (blockId == "slab")
+        {
+            Vector3 insideHit = hitPoint - normal * 0.001f;
+            Vector3I hitCell = new(
+                Mathf.FloorToInt(insideHit.X),
+                Mathf.FloorToInt(insideHit.Y),
+                Mathf.FloorToInt(insideHit.Z));
+            BlockState existingSlab = chunks.GetBlockAtWorld(hitCell);
+            bool completesSlab = existingSlab.BlockId == "slab" &&
+                ((existingSlab.BitMask == 0x0F && normal.Y > 0.5f) ||
+                 (existingSlab.BitMask == 0xF0 && normal.Y < -0.5f));
+            if (completesSlab)
+            {
+                existingSlab.BitMask = 0xFF;
+                chunks.SetBlockAtWorld(hitCell, existingSlab);
+                _worldStats?.RecordBlockPlaced();
+                GrantExperience(1);
+                if (consume)
+                    _inventory.RemoveItem(_selectedBlockId, 1);
+                return true;
+            }
+        }
+        Vector3 worldTarget = hitPoint + normal * 0.5f;
         Vector3I cell = new(
             Mathf.FloorToInt(worldTarget.X),
             Mathf.FloorToInt(worldTarget.Y),
@@ -49,6 +72,7 @@ public partial class Player
                 ? (forward.X > 0f ? (byte)1 : (byte)3)
                 : (forward.Z > 0f ? (byte)2 : (byte)0);
 
+            rotation = (byte)((rotation + 2) % 4);
             bool upsideDown = localHit.Y >= 0.5f;
             byte baseMask = upsideDown ? (byte)0xFC : (byte)0xCF;
             mask = RotateStairMask(baseMask, rotation);
