@@ -5903,6 +5903,7 @@ private void RollAppearance()
             RemoveChild(_mobModel);
             corpse.AddChild(_mobModel);
             _mobModel.Transform = modelTransform;
+            corpse.AttachVisualModel(_mobModel);
             _mobModel = null;
         }
         else
