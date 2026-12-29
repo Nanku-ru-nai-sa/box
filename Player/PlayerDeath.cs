@@ -54,6 +54,7 @@ ApplyDeathPipPenalty();
 // Remember exactly where the player died.
 _deathPosition = GlobalPosition;
 SpawnDeathCross();
+DisablePlayerCollisionForDeath();
 CreatePlayerDeathRagdoll();
 
 // Stop movement immediately.
@@ -433,6 +434,7 @@ _campfireRestHoldPending = false;
 _campfireRestHoldCompleted = false;
 _campfireRestPoseBlend = 0f;
 RestorePlayerDeathModel();
+RestorePlayerCollisionAfterDeath();
 GlobalPosition = spawnPosition;
 
 // A death caused by fire should not carry the burning visual or burn timer
