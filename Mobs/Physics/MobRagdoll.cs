@@ -6,6 +6,9 @@ public partial class MobRagdoll : RigidBody3D
     private Mob _sourceMob;
     private bool _lootReleased;
     private float _lifetime = 120f;
+    private bool _persistent;
+
+    public void SetPersistent(bool persistent) => _persistent = persistent;
 
     public void Configure(Mob sourceMob, Vector3 collisionSize, Vector3 initialVelocity, Vector3 impactDirection)
     {
@@ -51,6 +54,8 @@ public partial class MobRagdoll : RigidBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        if (_persistent)
+            return;
         _lifetime -= (float)delta;
         if (_lifetime <= 0f)
         {
