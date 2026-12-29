@@ -2821,6 +2821,7 @@ public bool IsMounted =>
     UpdateWallChalkInteraction(dt);
     UpdateBarricadeInteraction(dt);
     UpdateSmgAutoFire(dt);
+    UpdateCorpseGrab(dt);
     UpdateClimbPrompt();
     UpdateDebrisPrompt();
     UpdateBlockOutline();
@@ -4223,6 +4224,16 @@ public override void _UnhandledInput(InputEvent @event)
             // Left mouse: break blocks.
             if (mb.ButtonIndex == MouseButton.Left)
             {
+                if (!mb.Pressed)
+                    TryHandleCorpseLeftClick(false);
+
+                if (mb.Pressed && TryHandleCorpseLeftClick(true))
+                {
+                    _isBreaking = false;
+                    ResetBreak();
+                    return;
+                }
+
                 if (!mb.Pressed)
                 {
                     _isFiringSmg = false;
