@@ -138,6 +138,7 @@ public partial class Player : CharacterBody3D
         _xpHudHoverArea.OffsetBottom = -66f;
         _xpHudHoverArea.MouseEntered += () => _xpHudLabel.Visible = true;
         _xpHudHoverArea.MouseExited += () => _xpHudLabel.Visible = false;
+        _xpHudHoverArea.GuiInput += OnExperienceBarGuiInput;
         _hotbarLayer.CallDeferred("add_child", _xpHudHoverArea);
 
         _xpHudLabel = new BitmapFontLabel
@@ -173,6 +174,19 @@ public partial class Player : CharacterBody3D
 
         // Added after the container so it renders above the slots.
         _hotbarLayer.CallDeferred("add_child", _hotbarTooltip);
+    }
+
+    private void OnExperienceBarGuiInput(InputEvent @event)
+    {
+        if (@event is not InputEventMouseButton mouse ||
+            !mouse.Pressed || mouse.ButtonIndex != MouseButton.Left)
+            return;
+
+        int progress = _survivalProgression?.ExperienceProgress ?? 0;
+        int required = _survivalProgression?.ExperienceToNextLevel ??
+                       SurvivalProgression.ExperiencePerBar;
+        ShowFeedback($"{progress}/{required} xp");
+        _xpHudHoverArea?.AcceptEvent();
     }
 
     private void RefreshExperienceBar()
