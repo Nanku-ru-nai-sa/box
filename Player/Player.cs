@@ -4237,7 +4237,7 @@ public override void _UnhandledInput(InputEvent @event)
                 // A death marker is a deliberate throw action only when the
                 // player is not trying to mine a block. Holding the mouse to
                 // break terrain must never consume or launch the marker.
-                if (mb.Pressed && (_rayCast == null || !_rayCast.IsColliding()) && TryThrowDeathCross())
+                if (mb.Pressed && (_rayCast == null || !_rayCast.IsColliding() || _rayCast.GetCollider() is Mob) && TryThrowDeathCross())
                 {
                     _isBreaking = false;
                     ResetBreak();
