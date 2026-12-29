@@ -5904,6 +5904,7 @@ private void RollAppearance()
             corpse.AddChild(_mobModel);
             _mobModel.Transform = modelTransform;
             corpse.AttachVisualModel(_mobModel);
+            corpse.AttachDeathAnimation(_animation);
             _mobModel = null;
         }
         else
