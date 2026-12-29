@@ -16,6 +16,8 @@ private bool _deathScreenOpen = false;
 private BitmapFontLabel _deathCauseLabel;
 private BitmapFontLabel _deathLocationLabel;
 private BitmapFontLabel _deathPenaltyLabel;
+private float _deathSettleTimer;
+private float _deathWaitTimer;
 
 // -------------------------------------------------------------------------
 // INITIALIZE
@@ -66,7 +68,8 @@ CloseDeathRelatedMenus();
 // Stop normal mouse/gameplay control.
 Input.MouseMode = Input.MouseModeEnum.Visible;
 
-ShowDeathPanel();
+_deathSettleTimer = 0f;
+_deathWaitTimer = 0f;
 
 GD.Print(
     $"Player died at {_deathPosition}"
@@ -318,6 +321,24 @@ center.AddChild(menuButton);
 _deathPanel.Visible = false;
 _deathLayer.Visible = false;
 
+}
+
+// Wait for the death body to finish tumbling before revealing the
+// respawn controls. The maximum wait prevents a body caught in motion from
+// hiding the menu forever.
+private void UpdateDeathRagdollPresentation(float delta)
+{
+    if (_deathScreenOpen)
+        return;
+
+    _deathWaitTimer += delta;
+    bool settled = _playerDeathRagdoll == null ||
+        !GodotObject.IsInstanceValid(_playerDeathRagdoll) ||
+        _playerDeathRagdoll.IsSettled;
+
+    _deathSettleTimer = settled ? _deathSettleTimer + delta : 0f;
+    if (_deathSettleTimer >= 0.8f || _deathWaitTimer >= 8f)
+        ShowDeathPanel();
 }
 
 // -------------------------------------------------------------------------
