@@ -300,18 +300,17 @@ public partial class RecipeManager : Node
     // recipes such as the Crafter recipe.
     private static bool IngredientMatches(string ingredient, string itemId)
     {
-        if (string.IsNullOrEmpty(ingredient))
-            return string.IsNullOrEmpty(itemId);
+        ingredient = (ingredient ?? "").Trim().ToLowerInvariant();
+        itemId = (itemId ?? "").Trim().ToLowerInvariant();
+
+        if (ingredient.Length == 0)
+            return itemId.Length == 0;
 
         if (ingredient == "wood_log")
-            return itemId == "log" || itemId == "oak_log" ||
-                   itemId == "birch_log" || itemId == "pine_log" ||
-                   itemId.EndsWith("_log", StringComparison.Ordinal);
+            return itemId == "log" || itemId.EndsWith("_log", StringComparison.Ordinal);
 
         if (ingredient == "wood_planks")
-            return itemId == "planks" || itemId == "oak_planks" ||
-                   itemId == "birch_planks" || itemId == "pine_planks" ||
-                   itemId.EndsWith("_planks", StringComparison.Ordinal);
+            return itemId == "planks" || itemId.EndsWith("_planks", StringComparison.Ordinal);
 
         if (ingredient == "any_bamboo")
             return itemId is "bamboo" or "small_bamboo" or "big_bamboo";
@@ -319,7 +318,7 @@ public partial class RecipeManager : Node
         if (ingredient == "wood_stick")
             return itemId is "stick" or "oak_stick" or "birch_stick" or "pine_stick";
 
-        return ingredient == itemId;
+        return string.Equals(ingredient, itemId, StringComparison.Ordinal);
     }
 
     public static bool MatchesIngredient(string ingredient, string itemId) => IngredientMatches(ingredient, itemId);
@@ -338,15 +337,23 @@ public partial class RecipeManager : Node
 
     public Recipe FindMatch(string[,] grid, int gridSize)
     {
+        if (grid == null || gridSize <= 0 ||
+            grid.GetLength(0) < gridSize || grid.GetLength(1) < gridSize)
+            return null;
+
         foreach (var recipe in _allRecipes)
         {
+            if (recipe == null)
+                continue;
+
             if (recipe.Shaped)
             {
-                if (MatchShaped(recipe, grid, gridSize)) return recipe;
+                if (recipe.Pattern != null && MatchShaped(recipe, grid, gridSize))
+                    return recipe;
             }
-            else
+            else if (recipe.Ingredients != null && MatchShapeless(recipe, grid, gridSize))
             {
-                if (MatchShapeless(recipe, grid, gridSize)) return recipe;
+                return recipe;
             }
         }
         return null;
@@ -354,8 +361,13 @@ public partial class RecipeManager : Node
 
     private bool MatchShaped(Recipe recipe, string[,] grid, int gridSize)
     {
+        if (recipe?.Pattern == null)
+            return false;
+
         int patRows = recipe.Pattern.GetLength(0);
         int patCols = recipe.Pattern.GetLength(1);
+        if (patRows <= 0 || patCols <= 0)
+            return false;
 
         if (patRows > gridSize || patCols > gridSize) return false;
 
@@ -455,11 +467,33 @@ public partial class RecipeManager : Node
 
     private void LoadLearned()
     {
-        if (!FileAccess.FileExists(SavePath)) return;
-        using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Read);
-        var parsed = Json.ParseString(file.GetAsText()).AsGodotArray();
-        foreach (var id in parsed)
-            _learnedIds.Add((string)id);
+        if (!FileAccess.FileExists(SavePath))
+            return;
+
+        try
+        {
+            using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Read);
+            if (file == null)
+                return;
+
+            Variant parsed = Json.ParseString(file.GetAsText());
+            if (parsed.VariantType != Variant.Type.Array)
+            {
+                GD.PrintErr("RecipeManager: learned recipe save is invalid; starting with an empty learned list.");
+                return;
+            }
+
+            foreach (Variant id in parsed.AsGodotArray())
+            {
+                string recipeId = id.AsString();
+                if (!string.IsNullOrWhiteSpace(recipeId))
+                    _learnedIds.Add(recipeId);
+            }
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"RecipeManager: could not load learned recipes: {e.Message}");
+        }
     }
 
     public List<string> GetIngredientDisplay(Recipe recipe)
