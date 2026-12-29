@@ -32,6 +32,42 @@ public partial class Player
         return true;
     }
 
+    private MobRagdoll _playerDeathRagdoll;
+    private Transform3D _playerDeathModelTransform;
+
+    private void CreatePlayerDeathRagdoll()
+    {
+        if (_playerModelRoot == null || !GodotObject.IsInstanceValid(_playerModelRoot) ||
+            _playerModelRoot.GetParent() != this)
+            return;
+
+        _playerDeathModelTransform = _playerModelRoot.Transform;
+        var ragdoll = new MobRagdoll { Name = "PlayerDeathRagdoll" };
+        GetParent()?.AddChild(ragdoll);
+        ragdoll.GlobalTransform = GlobalTransform;
+        ragdoll.Configure(null, new Vector3(0.62f, 1.8f, 0.62f), Velocity, -GlobalTransform.Basis.Z);
+        RemoveChild(_playerModelRoot);
+        ragdoll.AddChild(_playerModelRoot);
+        _playerModelRoot.Transform = _playerDeathModelTransform;
+        _playerDeathRagdoll = ragdoll;
+    }
+
+    private void RestorePlayerDeathModel()
+    {
+        if (_playerModelRoot == null || !GodotObject.IsInstanceValid(_playerModelRoot))
+            return;
+
+        if (_playerDeathRagdoll != null && GodotObject.IsInstanceValid(_playerDeathRagdoll) &&
+            _playerModelRoot.GetParent() == _playerDeathRagdoll)
+        {
+            _playerDeathRagdoll.RemoveChild(_playerModelRoot);
+            AddChild(_playerModelRoot);
+            _playerModelRoot.Transform = _playerDeathModelTransform;
+            _playerDeathRagdoll.QueueFree();
+        }
+        _playerDeathRagdoll = null;
+    }
+
     private bool TryThrowDeathCross()
     {
         if (_inventory?.Slots == null || _playerCamera?.GetCamera() is not Camera3D camera)
