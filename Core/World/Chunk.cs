@@ -4934,6 +4934,7 @@ private void AddQuadCropped(
             bool grassLowerTier = blockX >= 0 && blockX < SIZE &&
                 blockY >= 0 && blockY < HEIGHT && blockZ >= 0 && blockZ < SIZE &&
                 _blocks[blockX, blockY, blockZ].BlockId == "grass_block" &&
+                _blocks[blockX, blockY, blockZ].BitMask == 0x0F &&
                 ly <= 0.5001f &&
                 face is FaceDirection.North or FaceDirection.South or FaceDirection.West or FaceDirection.East;
 
