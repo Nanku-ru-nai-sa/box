@@ -21,9 +21,17 @@ public partial class Player
                 Mathf.FloorToInt(insideHit.Y),
                 Mathf.FloorToInt(insideHit.Z));
             BlockState existingSlab = chunks.GetBlockAtWorld(hitCell);
+            // Complete a matching half slab along whichever axis it occupies.
+            // The second slab must be placed against the exposed split face.
             bool completesSlab = existingSlab.BlockId == "slab" &&
-                ((existingSlab.BitMask == 0x0F && normal.Y > 0.5f) ||
-                 (existingSlab.BitMask == 0xF0 && normal.Y < -0.5f));
+                (
+                    (existingSlab.BitMask == 0x0F && normal.Y > 0.5f) ||
+                    (existingSlab.BitMask == 0xF0 && normal.Y < -0.5f) ||
+                    (existingSlab.BitMask == 0x55 && normal.X > 0.5f) ||
+                    (existingSlab.BitMask == 0xAA && normal.X < -0.5f) ||
+                    (existingSlab.BitMask == 0x33 && normal.Z > 0.5f) ||
+                    (existingSlab.BitMask == 0xCC && normal.Z < -0.5f)
+                );
             if (completesSlab)
             {
                 existingSlab.BitMask = 0xFF;
