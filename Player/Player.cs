@@ -4234,6 +4234,13 @@ public override void _UnhandledInput(InputEvent @event)
                     return;
                 }
 
+                if (mb.Pressed && TryThrowDeathCross())
+                {
+                    _isBreaking = false;
+                    ResetBreak();
+                    return;
+                }
+
                 if (!mb.Pressed)
                 {
                     _isFiringSmg = false;
