@@ -2250,6 +2250,9 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             return;
         }
 
+        if (TryPlaceChiseledShape(placementBlockId, cm, consume))
+            return;
+
         Vector3 worldTarget = _rayCast.GetCollisionPoint()
             + _rayCast.GetCollisionNormal() * 0.5f;
 
