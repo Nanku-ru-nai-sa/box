@@ -1,0 +1,14 @@
+{
+  "id": "stairs",
+  "result": "stairs",
+  "count": 4,
+  "shaped": true,
+  "pattern": [
+    "O  ",
+    "OO ",
+    "OOO"
+  ],
+  "key": {
+    "O": "wood_planks"
+  }
+}
