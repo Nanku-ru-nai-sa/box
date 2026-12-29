@@ -54,6 +54,7 @@ ApplyDeathPipPenalty();
 // Remember exactly where the player died.
 _deathPosition = GlobalPosition;
 SpawnDeathCross();
+CreatePlayerDeathRagdoll();
 
 // Stop movement immediately.
 Velocity = Vector3.Zero;
@@ -431,6 +432,7 @@ _isRestingByCampfire = false;
 _campfireRestHoldPending = false;
 _campfireRestHoldCompleted = false;
 _campfireRestPoseBlend = 0f;
+RestorePlayerDeathModel();
 GlobalPosition = spawnPosition;
 
 // A death caused by fire should not carry the burning visual or burn timer
