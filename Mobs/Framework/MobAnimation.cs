@@ -1155,6 +1155,68 @@ public class MobAnimation
         }
     }
 
+    // Reuse the same named pivots that drive walking. Voxel mob models
+    // generally use separate Node3D pivots rather than a Skeleton3D, so this
+    // keeps every limb attached while it flails with the corpse.
+    public void ApplyDeathFlop(float time, float intensity)
+    {
+        float left = Mathf.Sin(time * 4.7f + 0.4f) * intensity;
+        float right = Mathf.Sin(time * 5.3f + 2.1f) * intensity;
+
+        if (_humanoidModel != null)
+        {
+            SetDeathSwing(_humanoidLeftArm, 0.85f + left * 0.85f, left * 0.42f);
+            SetDeathSwing(_humanoidRightArm, 0.75f + right * 0.85f, right * 0.42f);
+            SetDeathSwing(_humanoidLeftForearm, 0.35f + right * 0.65f, -right * 0.35f);
+            SetDeathSwing(_humanoidRightForearm, 0.30f + left * 0.65f, -left * 0.35f);
+            SetDeathSwing(_humanoidLeftLeg, left * 0.9f, left * 0.28f);
+            SetDeathSwing(_humanoidRightLeg, right * 0.9f, right * 0.28f);
+            SetDeathSwing(_humanoidLeftLowerLeg, -Mathf.Max(0f, left) * 0.9f, right * 0.2f);
+            SetDeathSwing(_humanoidRightLowerLeg, -Mathf.Max(0f, right) * 0.9f, left * 0.2f);
+
+            if (_humanoidBodyPivot != null)
+                _humanoidBodyPivot.Rotation = _humanoidBodyRestRotation +
+                    new Vector3(0.08f + left * 0.10f, 0f, right * 0.10f);
+            if (_humanoidHeadPivot != null)
+                _humanoidHeadPivot.Rotation = _humanoidHeadRestRotation +
+                    new Vector3(-0.12f + right * 0.16f, left * 0.12f, 0f);
+            return;
+        }
+
+        SetDeathPart(_frontRightLeg, _frontRightStandingRotation,
+            new Vector3(left * 1.15f, 0f, right * 0.55f));
+        SetDeathPart(_frontLeftLeg, _frontLeftStandingRotation,
+            new Vector3(right * 1.15f, 0f, -left * 0.55f));
+        SetDeathPart(_backRightLeg, _backRightStandingRotation,
+            new Vector3(right * 1.15f, 0f, left * 0.55f));
+        SetDeathPart(_backLeftLeg, _backLeftStandingRotation,
+            new Vector3(left * 1.15f, 0f, -right * 0.55f));
+        SetDeathPart(_body, _bodyStandingRotation,
+            new Vector3(left * 0.08f, 0f, right * 0.08f));
+        SetDeathPart(_head, _headStandingRotation,
+            new Vector3(right * 0.12f, left * 0.08f, 0f));
+    }
+
+    private static void SetDeathSwing(
+        List<(Node3D Node, Vector3 RestRotation)> parts,
+        float xRotation,
+        float zRotation)
+    {
+        foreach (var part in parts)
+        {
+            if (part.Node == null || !GodotObject.IsInstanceValid(part.Node))
+                continue;
+            part.Node.Rotation = part.RestRotation +
+                new Vector3(xRotation, 0f, zRotation);
+        }
+    }
+
+    private static void SetDeathPart(Node3D node, Vector3 rest, Vector3 offset)
+    {
+        if (node != null && GodotObject.IsInstanceValid(node))
+            node.Rotation = rest + offset;
+    }
+
     private void SetHumanoidSwing(
         List<(Node3D Node, Vector3 RestRotation)> parts,
         float xRotation)
