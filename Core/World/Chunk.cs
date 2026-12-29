@@ -4941,10 +4941,10 @@ private void AddQuadCropped(
             {
                 FaceDirection.Top    => new Vector2(lx, 1f - lz),
                 FaceDirection.Bottom => new Vector2(lx, lz),
-                FaceDirection.North  => new Vector2(1f - lx, grassLowerTier ? ly : 1f - ly),
-                FaceDirection.South  => new Vector2(lx, grassLowerTier ? ly : 1f - ly),
-                FaceDirection.West   => new Vector2(lz, grassLowerTier ? ly : 1f - ly),
-                FaceDirection.East   => new Vector2(1f - lz, grassLowerTier ? ly : 1f - ly),
+                FaceDirection.North  => new Vector2(1f - lx, grassLowerTier ? 0.5f - ly : 1f - ly),
+                FaceDirection.South  => new Vector2(lx, grassLowerTier ? 0.5f - ly : 1f - ly),
+                FaceDirection.West   => new Vector2(lz, grassLowerTier ? 0.5f - ly : 1f - ly),
+                FaceDirection.East   => new Vector2(1f - lz, grassLowerTier ? 0.5f - ly : 1f - ly),
                 _ => Vector2.Zero
             };
         }
