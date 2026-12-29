@@ -111,6 +111,13 @@ public partial class MobRagdoll : RigidBody3D
         {
             _sourceMob.ReleaseCorpseDrops();
             _lootReleased = true;
+
+            // The loot is now in the world; remove both the hidden source mob
+            // and its visual corpse instead of leaving an empty body behind.
+            _sourceMob.QueueFree();
+            _sourceMob = null;
+            QueueFree();
+            return;
         }
         ApplyCentralImpulse(impulse);
         ApplyTorqueImpulse(new Vector3(impulse.Z, impulse.X, -impulse.Y) * 0.18f);
