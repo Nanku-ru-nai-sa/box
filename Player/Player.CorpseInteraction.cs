@@ -81,6 +81,7 @@ public partial class Player
         RemoveChild(_playerModelRoot);
         ragdoll.AddChild(_playerModelRoot);
         _playerModelRoot.Transform = _playerDeathModelTransform;
+        ragdoll.AttachVisualModel(_playerModelRoot);
         _playerDeathRagdoll = ragdoll;
     }
 
