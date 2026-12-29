@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 public partial class MobRagdoll : RigidBody3D
 {
@@ -7,8 +8,71 @@ public partial class MobRagdoll : RigidBody3D
     private bool _lootReleased;
     private float _lifetime = 120f;
     private bool _persistent;
+    private readonly List<(int Bone, Quaternion Rest, float Phase, float Strength)> _flopBones = new();
+    private float _flopTime;
 
     public void SetPersistent(bool persistent) => _persistent = persistent;
+
+    public bool IsSettled => LinearVelocity.LengthSquared() < 0.035f && AngularVelocity.LengthSquared() < 0.035f;
+
+    public void AttachVisualModel(Node3D visual)
+    {
+        if (visual == null || !GodotObject.IsInstanceValid(visual))
+            return;
+
+        foreach (Node node in visual.FindChildren("*", "AnimationPlayer", true, false))
+        {
+            if (node is AnimationPlayer animation)
+                animation.Stop();
+        }
+
+        Skeleton3D skeleton = visual.FindChild("*", true, false) as Skeleton3D;
+        if (skeleton == null)
+            return;
+
+        _flopBones.Clear();
+        for (int i = 0; i < skeleton.GetBoneCount(); i++)
+        {
+            string boneName = skeleton.GetBoneName(i).ToString().ToLowerInvariant();
+            if (!(boneName.Contains("arm") || boneName.Contains("hand") || boneName.Contains("leg") ||
+                  boneName.Contains("foot") || boneName.Contains("forearm") || boneName.Contains("thigh") ||
+                  boneName.Contains("shin") || boneName.Contains("calf")))
+                continue;
+
+            float phase = i * 1.713f;
+            _flopBones.Add((i, skeleton.GetBonePoseRotation(i), phase, 0.22f + (i % 3) * 0.08f));
+        }
+    }
+
+    private void UpdateAttachedLimbFlop(float delta)
+    {
+        if (_flopBones.Count == 0)
+            return;
+
+        Skeleton3D skeleton = FindSkeleton();
+        if (skeleton == null)
+            return;
+
+        _flopTime += delta;
+        float motion = Mathf.Clamp(AngularVelocity.Length() * 0.22f + LinearVelocity.Length() * 0.025f, 0f, 1f);
+        for (int i = 0; i < _flopBones.Count; i++)
+        {
+            var bone = _flopBones[i];
+            float wave = Mathf.Sin(_flopTime * (3.2f + i % 3) + bone.Phase) * bone.Strength * motion;
+            Vector3 axis = i % 3 == 0 ? Vector3.Right : i % 3 == 1 ? Vector3.Forward : Vector3.Up;
+            skeleton.SetBonePoseRotation(bone.Bone, bone.Rest * Quaternion.FromEuler(axis * wave));
+        }
+    }
+
+    private Skeleton3D FindSkeleton()
+    {
+        foreach (Node child in GetChildren())
+        {
+            if (child is Node3D model && model.FindChild("*", true, false) is Skeleton3D skeleton)
+                return skeleton;
+        }
+        return null;
+    }
 
     public void Configure(Mob sourceMob, Vector3 collisionSize, Vector3 initialVelocity, Vector3 impactDirection)
     {
@@ -54,6 +118,7 @@ public partial class MobRagdoll : RigidBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        UpdateAttachedLimbFlop((float)delta);
         if (_persistent)
             return;
         _lifetime -= (float)delta;
