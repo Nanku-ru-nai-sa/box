@@ -954,6 +954,27 @@ Register(root);
         deathCross.Drops = new[] { "death_cross" };
         Register(deathCross);
 
+        // Chiseled half-block family. Their 2x2x2 occupancy is stored in
+        // BlockState.BitMask, so these shapes remain saveable and editable
+        // with the ordinary chisel tool.
+        void RegisterChiseledShape(string id, string name, Texture2D texture)
+        {
+            var shape = new BlockResource();
+            shape.BlockId = id;
+            shape.DisplayName = name;
+            shape.IsSolid = true;
+            shape.CanChisel = true;
+            shape.Hardness = 1.0f;
+            shape.TextureTop = texture;
+            shape.TextureSide = texture;
+            shape.TextureBottom = texture;
+            shape.Drops = new[] { id };
+            Register(shape);
+        }
+
+        RegisterChiseledShape("stairs", "Wooden Stairs", planksTex);
+        RegisterChiseledShape("slab", "Wooden Slab", planksTex);
+
         // Perk machines use their existing 14x32x14 Blockbench models and
         // matching artwork from Assets/Textures/Items/vending. Registering
         // each as a block automatically gives it a placeable inventory item.
