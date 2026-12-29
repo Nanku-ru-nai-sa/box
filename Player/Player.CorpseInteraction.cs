@@ -46,6 +46,7 @@ public partial class Player
         GetParent()?.AddChild(ragdoll);
         ragdoll.GlobalTransform = GlobalTransform;
         ragdoll.Configure(null, new Vector3(0.62f, 1.8f, 0.62f), Velocity, -GlobalTransform.Basis.Z);
+        ragdoll.SetPersistent(true);
         RemoveChild(_playerModelRoot);
         ragdoll.AddChild(_playerModelRoot);
         _playerModelRoot.Transform = _playerDeathModelTransform;
