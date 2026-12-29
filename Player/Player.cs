@@ -2780,6 +2780,12 @@ public bool IsMounted =>
     public override void _PhysicsProcess(double delta)
 {
     float dt = (float)delta;
+    if (_deathHandled)
+    {
+        if (_playerDeathRagdoll != null && GodotObject.IsInstanceValid(_playerDeathRagdoll))
+            GlobalPosition = _playerDeathRagdoll.GlobalPosition;
+        return;
+    }
     ResolvePendingFirstPersonCameraPosition();
     Vector3 statsFrameStartPosition = GlobalPosition;
     if (Input.IsActionJustPressed("toggle_sneak"))
