@@ -373,13 +373,17 @@ public partial class Player : CharacterBody3D
             MaterialOverride = material,
             Position = isFullHeldBlock
                 ? new Vector3(0f, 0.0625f, 0f)
+                : itemId == "death_cross"
+                    ? item.HeldModelPosition
                 : !isBlock && usesAuthoredModel &&
                   (itemId == "pistol" || itemId == "smg")
                     ? item.HeldModelPosition
                     : new Vector3(0f, objectHeight * 0.5f, 0f),
             Scale = isFullHeldBlock
                 ? new Vector3(1f, 1f, 1f)
-                : Vector3.One * HeldItemScale * (shrinkHeldQuarter ? 0.25f : 1f),
+                : itemId == "death_cross"
+                    ? item.HeldModelScale
+                    : Vector3.One * HeldItemScale * (shrinkHeldQuarter ? 0.25f : 1f),
             // Turn the extruded pixel-art item inward by 90 degrees so its
             // narrow side faces the camera, like a held Minecraft tool,
             // rather than presenting the broad face like food.
@@ -390,6 +394,8 @@ public partial class Player : CharacterBody3D
             // item PNG to its earlier upright, inward-facing orientation.
             RotationDegrees = isFullHeldBlock
                 ? new Vector3(-5.0496f, 0f, 0f)
+                : itemId == "death_cross"
+                    ? item.HeldModelRotationDegrees
                 : !isBlock && usesAuthoredModel
                     ? item.HeldModelRotationDegrees
                     : isTorch || isLogBlock
