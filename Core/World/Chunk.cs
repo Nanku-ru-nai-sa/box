@@ -4927,14 +4927,24 @@ private void AddQuadCropped(
             float ly = vertices[i].Y - blockY;
             float lz = vertices[i].Z - blockZ;
 
+            // Grass side faces use the upper half of the 16x16 side
+            // texture for a lower chisel tier. This keeps the grass fringe
+            // at the top edge of the exposed miniature face instead of
+            // revealing the dirt-only bottom half of the source texture.
+            bool grassLowerTier = blockX >= 0 && blockX < SIZE &&
+                blockY >= 0 && blockY < HEIGHT && blockZ >= 0 && blockZ < SIZE &&
+                _blocks[blockX, blockY, blockZ].BlockId == "grass_block" &&
+                ly <= 0.5001f &&
+                face is FaceDirection.North or FaceDirection.South or FaceDirection.West or FaceDirection.East;
+
             uvs[i] = face switch
             {
                 FaceDirection.Top    => new Vector2(lx, 1f - lz),
                 FaceDirection.Bottom => new Vector2(lx, lz),
-                FaceDirection.North  => new Vector2(1f - lx, 1f - ly),
-                FaceDirection.South  => new Vector2(lx, 1f - ly),
-                FaceDirection.West   => new Vector2(lz, 1f - ly),
-                FaceDirection.East   => new Vector2(1f - lz, 1f - ly),
+                FaceDirection.North  => new Vector2(1f - lx, grassLowerTier ? ly : 1f - ly),
+                FaceDirection.South  => new Vector2(lx, grassLowerTier ? ly : 1f - ly),
+                FaceDirection.West   => new Vector2(lz, grassLowerTier ? ly : 1f - ly),
+                FaceDirection.East   => new Vector2(1f - lz, grassLowerTier ? ly : 1f - ly),
                 _ => Vector2.Zero
             };
         }
