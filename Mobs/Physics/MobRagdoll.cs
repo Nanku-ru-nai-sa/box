@@ -6,13 +6,17 @@ public partial class MobRagdoll : RigidBody3D
 {
     private Mob _sourceMob;
     private bool _lootReleased;
-    private float _lifetime = 120f;
+    private float _lifetime = 300f;
+    private Vector3 _lastObservedPosition;
+    private MobAnimation _deathAnimation;
     private bool _persistent;
     private readonly List<(int Bone, Quaternion RestRotation, float Phase, float Strength)> _flopBones = new();
     private float _flopTime;
     private float _flopEnvelope = 1f;
 
     public void SetPersistent(bool persistent) => _persistent = persistent;
+
+    public void AttachDeathAnimation(MobAnimation animation) => _deathAnimation = animation;
 
     public bool IsSettled => LinearVelocity.LengthSquared() < 0.035f && AngularVelocity.LengthSquared() < 0.035f;
 
@@ -53,17 +57,23 @@ public partial class MobRagdoll : RigidBody3D
 
     private void UpdateAttachedLimbFlop(float delta)
     {
+        _flopTime += delta;
+        _flopEnvelope = Mathf.Max(0f, 1f - _flopTime / 3.75f);
+        float motion = _flopEnvelope * Mathf.Clamp(
+            0.72f + AngularVelocity.Length() * 0.12f +
+            LinearVelocity.Length() * 0.025f, 0.65f, 1.5f);
+
+        // This drives the mob's actual named arm/leg pivots. Most voxel mobs
+        // are built from separate meshes, not a Skeleton3D, so bone-only
+        // animation made those corpses look rigid.
+        _deathAnimation?.ApplyDeathFlop(_flopTime, motion);
+
         if (_flopBones.Count == 0)
             return;
-
         Skeleton3D skeleton = FindSkeleton();
         if (skeleton == null)
             return;
 
-        _flopTime += delta;
-        // Keep limbs loose during the fall and early landing. Velocity alone previously locked the pose as the body settled.
-        _flopEnvelope = Mathf.Max(0f, 1f - _flopTime / 3.25f);
-        float motion = _flopEnvelope * Mathf.Clamp(0.42f + AngularVelocity.Length() * 0.16f + LinearVelocity.Length() * 0.018f, 0.35f, 1.35f);
         for (int i = 0; i < _flopBones.Count; i++)
         {
             var bone = _flopBones[i];
@@ -90,6 +100,8 @@ public partial class MobRagdoll : RigidBody3D
     public void Configure(Mob sourceMob, Vector3 collisionSize, Vector3 initialVelocity, Vector3 impactDirection)
     {
         _sourceMob = sourceMob;
+        _lastObservedPosition = GlobalPosition;
+        _lifetime = 300f;
         Mass = 35f;
         GravityScale = 1f;
         LinearDamp = 0.15f;
@@ -141,7 +153,16 @@ public partial class MobRagdoll : RigidBody3D
         UpdateAttachedLimbFlop((float)delta);
         if (_persistent)
             return;
-        _lifetime -= (float)delta;
+
+        Vector3 currentPosition = GlobalPosition;
+        bool moved = currentPosition.DistanceSquaredTo(_lastObservedPosition) > 0.0004f;
+        bool stillMoving = LinearVelocity.LengthSquared() > 0.01f ||
+                           AngularVelocity.LengthSquared() > 0.01f;
+        if (moved || stillMoving)
+            _lifetime = 300f;
+        else
+            _lifetime -= (float)delta;
+        _lastObservedPosition = currentPosition;
         if (_lifetime <= 0f)
         {
             if (!_lootReleased && _sourceMob != null && GodotObject.IsInstanceValid(_sourceMob))
