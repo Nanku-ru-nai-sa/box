@@ -189,6 +189,19 @@ public partial class Player : CharacterBody3D
         _xpHudHoverArea?.AcceptEvent();
     }
 
+    private void OnInventoryExperienceBarGuiInput(InputEvent @event)
+    {
+        if (@event is not InputEventMouseButton mouse ||
+            !mouse.Pressed || mouse.ButtonIndex != MouseButton.Left)
+            return;
+
+        int progress = _survivalProgression?.ExperienceProgress ?? 0;
+        int required = _survivalProgression?.ExperienceToNextLevel ??
+                       SurvivalProgression.ExperiencePerBar;
+        ShowFeedback($"{progress}/{required} xp");
+        _inventoryXpHoverArea?.AcceptEvent();
+    }
+
     private void RefreshExperienceBar()
     {
         int progress = _survivalProgression?.ExperienceProgress ?? 0;
@@ -399,6 +412,7 @@ public partial class Player : CharacterBody3D
             _inventoryXpLabel.Visible = true;
         _inventoryXpHoverArea.MouseExited += () =>
             _inventoryXpLabel.Visible = false;
+        _inventoryXpHoverArea.GuiInput += OnInventoryExperienceBarGuiInput;
         _inventoryScreen.AddChild(_inventoryXpHoverArea);
 
         _inventoryXpLabel = new BitmapFontLabel
