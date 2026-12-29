@@ -10,6 +10,9 @@ public class InventorySlot
     public string ItemId { get; set; } = "";
     public int Count { get; set; } = 0;
 
+    // Rounds currently loaded in this individual firearm.
+    public int AmmoInMagazine { get; set; } = 0;
+
     // Only meaningful when ItemRegistry.GetItem(ItemId).HasDurability is true.
     public int CurrentDurability { get; set; } = 0;
 
@@ -31,6 +34,7 @@ public class InventorySlot
     {
         ItemId = "";
         Count = 0;
+        AmmoInMagazine = 0;
         CurrentDurability = 0;
         CustomName = "";
     }

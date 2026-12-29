@@ -43,11 +43,13 @@ public partial class Player : CharacterBody3D
     private Vector3 _upperBodyBaseRotation;
     private float _sneakBlend = 0f;
     private CylinderShape3D _playerCylinder;
-    private float _standingCylinderRadius = 0.4f;
+    private float _standingCylinderRadius = 0.43125f;
     private bool _barricadeEHandled;
     private float _standingCapsuleHeight = 1.8f;
     private Vector3 _standingCollisionPosition = Vector3.Zero;
     private float _playerHeadHalfDepth = 0.25f;
+    private Vector3 _pendingFirstPersonCameraWorldPosition;
+    private bool _hasPendingFirstPersonCameraPosition = false;
     private Vector3 _defaultPlayerCameraPosition = new Vector3(0f, 0.6f, 0f);
     private Node3D _leftBicep;
     private Node3D _rightBicep;
@@ -763,10 +765,10 @@ public bool IsMounted =>
         if (_bonesModel != null)
             _bonesModel.Visible = false;
 
-        // Keep the complete head and face visible in first-person. The
-        // camera is moved beyond the front surface so it does not clip inside it.
+        // Hide only this player's head and attached face/ears in first-person.
+        // Other player instances keep their own visibility state unchanged.
         if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
-            _playerHeadPivot.Visible = true;
+            _playerHeadPivot.Visible = _cameraMode != 0;
 
         UpdateCameraModeTransform();
     }
@@ -898,10 +900,13 @@ public bool IsMounted =>
         // preventing the camera from slipping inside the skull when looking down.
         if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
         {
+            // Pull the eye point one 16x16 texture pixel backward
+            // into the head to reduce visible gaps at the face boundary.
+            const float oneTexturePixel = 1f / 16f;
             Vector3 faceCameraOffset = new(
                 0f,
                 0.25f,
-                -(_playerHeadHalfDepth + 0.08f));
+                -(_playerHeadHalfDepth + 0.08f - oneTexturePixel));
             return _playerHeadPivot.ToGlobal(faceCameraOffset);
         }
 
@@ -910,78 +915,92 @@ public bool IsMounted =>
         return ToGlobal(new Vector3(0f, feetOffset + eyeHeight, -0.33f));
     }
 
+    private const float FirstPersonCameraCollisionRadius = 0.12f;
+
+    private bool IsFirstPersonCameraPositionClear(Vector3 worldPosition)
+    {
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+        if (space == null)
+            return true;
+
+        var probe = new SphereShape3D
+        {
+            Radius = FirstPersonCameraCollisionRadius
+        };
+
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = probe,
+            Transform = new Transform3D(Basis.Identity, worldPosition),
+            CollisionMask = 1, // voxel world collision only
+            CollideWithBodies = true,
+            CollideWithAreas = false,
+            Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+            Margin = 0f
+        };
+
+        return space.IntersectShape(query, 8).Count == 0;
+    }
+
     private void SetFirstPersonCameraPosition(Vector3 desiredWorldPosition)
     {
         if (_playerCamera == null || !IsInstanceValid(_playerCamera))
             return;
 
-        // Start from the physical body centre and stop the camera before a
-        // wall. A point ray alone can leave the camera's near plane clipping
-        // into a block, so a small sphere also checks the final camera volume.
-        Vector3 anchorWorld = _playerCollision != null && IsInstanceValid(_playerCollision)
-            ? _playerCollision.GlobalPosition
-            : GlobalPosition + Vector3.Up * (_isCrawling ? 0.55f : (_isCrouching ? 1.1f : 1.72f));
+        // Head animation is updated in _Process, but physics-space queries
+        // must run during _PhysicsProcess. Queue the desired point and resolve
+        // its collision at the next physics tick without restricting mouse look.
+        _pendingFirstPersonCameraWorldPosition = desiredWorldPosition;
+        _hasPendingFirstPersonCameraPosition = true;
+    }
 
-        Vector3 segment = desiredWorldPosition - anchorWorld;
-        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
-        if (segment.LengthSquared() > 0.0004f && space != null)
+    private void ResolvePendingFirstPersonCameraPosition()
+    {
+        if (!_hasPendingFirstPersonCameraPosition ||
+            _playerCamera == null ||
+            !IsInstanceValid(_playerCamera))
+            return;
+
+        _hasPendingFirstPersonCameraPosition = false;
+        Vector3 desiredWorldPosition = _pendingFirstPersonCameraWorldPosition;
+        Vector3 currentWorldPosition = _playerCamera.GlobalPosition;
+        Vector3 safeWorldPosition = desiredWorldPosition;
+
+        if (!IsFirstPersonCameraPositionClear(desiredWorldPosition))
         {
-            var rayQuery = PhysicsRayQueryParameters3D.Create(
-                anchorWorld,
-                desiredWorldPosition,
-                CollisionMask);
-            rayQuery.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
-
-            var hit = space.IntersectRay(rayQuery);
-            if (hit.Count > 0)
+            if (!IsFirstPersonCameraPositionClear(currentWorldPosition))
             {
-                Vector3 hitPosition = hit["position"].AsVector3();
-                Vector3 hitNormal = hit["normal"].AsVector3();
-                Camera3D camera = _playerCamera.GetCamera();
-                float nearPlaneClearance = camera != null
-                    ? camera.Near + 0.08f
-                    : 0.13f;
-                desiredWorldPosition = hitPosition +
-                    hitNormal * Mathf.Max(0.13f, nearPlaneClearance);
+                // The player's body collision should normally prevent this
+                // starting condition. If already overlapping, do not move
+                // farther into the obstruction.
+                safeWorldPosition = currentWorldPosition;
             }
-
-            Camera3D activeCamera = _playerCamera.GetCamera();
-            float probeRadius = activeCamera != null
-                ? Mathf.Max(0.16f, activeCamera.Near + 0.12f)
-                : 0.17f;
-            var cameraProbe = new SphereShape3D { Radius = probeRadius };
-            Vector3 cameraPathDirection = segment.Normalized();
-            var probeQuery = new PhysicsShapeQueryParameters3D
+            else
             {
-                Shape = cameraProbe,
-                Transform = new Transform3D(Basis.Identity, desiredWorldPosition),
-                CollisionMask = CollisionMask,
-                Exclude = new Godot.Collections.Array<Rid> { GetRid() },
-                CollideWithAreas = false,
-                CollideWithBodies = true,
-                Margin = 0f
-            };
+                float clearFraction = 0f;
+                float blockedFraction = 1f;
 
-            // Move the camera back along its body-to-face path until its
-            // near-plane volume is clear of the solid world geometry.
-            for (int attempt = 0; attempt < 16; attempt++)
-            {
-                if (space.IntersectShape(probeQuery, 4).Count == 0)
-                    break;
+                for (int i = 0; i < 12; i++)
+                {
+                    float testFraction = (clearFraction + blockedFraction) * 0.5f;
+                    Vector3 testPosition = currentWorldPosition.Lerp(
+                        desiredWorldPosition,
+                        testFraction);
 
-                desiredWorldPosition -= cameraPathDirection * 0.025f;
-                if (desiredWorldPosition.DistanceTo(anchorWorld) <= 0.05f)
-                    break;
+                    if (IsFirstPersonCameraPositionClear(testPosition))
+                        clearFraction = testFraction;
+                    else
+                        blockedFraction = testFraction;
+                }
 
-                probeQuery.Transform = new Transform3D(
-                    Basis.Identity, desiredWorldPosition);
+                safeWorldPosition = currentWorldPosition.Lerp(
+                    desiredWorldPosition,
+                    clearFraction);
             }
         }
 
-        // The camera remains parented to PlayerCamera exactly as before.
-        _playerCamera.Position = ToLocal(desiredWorldPosition);
+        _playerCamera.Position = ToLocal(safeWorldPosition);
     }
-
     private void UpdateFirstPersonArms(float delta)
     {
         if (_playerModelParts == null || !IsInstanceValid(_playerModelParts))
@@ -1383,6 +1402,24 @@ public bool IsMounted =>
 
             yaw = Mathf.Lerp(yaw, 0f, idleBlend);
             roll = Mathf.Lerp(roll, 0f, idleBlend);
+        }
+
+        // Raise the empty left hand to meet the gun during its reload roll.
+        // This rotates existing shoulder/elbow pivots only; joint positions stay put.
+        if (_isReloadingGun && _cameraMode == 0 && !_isCrawling && !IsMounted)
+        {
+            float reach = Mathf.Clamp(_gunReloadArmBlend, 0f, 1f);
+            if (ReferenceEquals(parts, _leftArmParts))
+            {
+                pitch += 0.72f * reach;
+                yaw -= 0.12f * reach;
+                roll -= 0.28f * reach;
+            }
+            else if (ReferenceEquals(parts, _leftForearmParts))
+            {
+                pitch += 0.95f * reach;
+                yaw -= 0.08f * reach;
+            }
         }
 
         // When carrying an item, override the normal held pose while falling
@@ -2545,6 +2582,9 @@ public bool IsMounted =>
     public override void _Process(double delta)
 {
     UpdateModelTuner();
+    UpdateGunReload((float)delta);
+    UpdateGunAmmoPrompt((float)delta);
+    UpdateGunRecoil((float)delta);
 
     _heldItemThrowTimer = Mathf.Max(0f, _heldItemThrowTimer - (float)delta);
     UpdateFirstPersonArms((float)delta);
@@ -2709,7 +2749,9 @@ public bool IsMounted =>
             // Sneak is 23px (one pixel below 1.5 blocks), slide is 14px,
             // and army crawl is 12px high. Crawl is slightly narrower so it
             // fits a one-block tunnel while keeping the feet planted.
-            float crouchRadius = _isCrawling ? 0.375f : _standingCylinderRadius;
+            // One extra source-art pixel across the full player footprint.
+            // Crawl remains narrower than standing so one-block tunnels still fit.
+            float crouchRadius = _isCrawling ? 0.40625f : _standingCylinderRadius;
             _playerCylinder.Radius = crouchRadius;
 
             float crouchHeight = _isCrawling
@@ -2738,6 +2780,7 @@ public bool IsMounted =>
     public override void _PhysicsProcess(double delta)
 {
     float dt = (float)delta;
+    ResolvePendingFirstPersonCameraPosition();
     Vector3 statsFrameStartPosition = GlobalPosition;
     if (Input.IsActionJustPressed("toggle_sneak"))
         _toggleSneakActive = !_toggleSneakActive;
@@ -4044,6 +4087,15 @@ public override void _UnhandledInput(InputEvent @event)
 {
     if (HandleModelTunerInput(@event)) return;
 
+    if (@event is InputEventKey gunReloadRelease && !gunReloadRelease.Pressed &&
+        (gunReloadRelease.Keycode == Key.R || gunReloadRelease.PhysicalKeycode == Key.R))
+    {
+        _gunReloadKeyHeld = false;
+        _gunReloadInputTimer = 0f;
+        GetViewport().SetInputAsHandled();
+        return;
+    }
+
     if (@event is InputEventKey wallBuyEUp &&
         !wallBuyEUp.Pressed &&
         IsGameActionKey("interact", wallBuyEUp, Key.E) &&
@@ -4179,7 +4231,7 @@ public override void _UnhandledInput(InputEvent @event)
 
                 if (mb.Pressed && TryFireGameGun())
                 {
-                    _isFiringSmg = IsSmgSelected();
+                    _isFiringSmg = IsSmgSelected() && HasSelectedGunAmmoForFire();
                     _smgFireTimer = SmgFireInterval;
                     _isBreaking = false;
                     ResetBreak();
@@ -4335,6 +4387,20 @@ public override void _UnhandledInput(InputEvent @event)
         if (key.Echo)
             return;
 
+        // Hold R briefly to reload the selected gun. The prompt appears after
+        // five seconds of holding an empty firearm, but reload is available sooner.
+        if ((key.Keycode == Key.R || key.PhysicalKeycode == Key.R) &&
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen && !_chatOpen &&
+            _pauseMenu?.IsOpen != true &&
+            GameModeManager.Instance?.IsCreate != true &&
+            TryGetSelectedFirearm(out _, out _))
+        {
+            _gunReloadKeyHeld = true;
+            _gunReloadInputTimer = 0f;
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         
 // =====================================================
 // ESCAPE / PAUSE
@@ -4410,6 +4476,13 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
         // nearby accepts the interaction, E remains the bonus Inventory key.
         if (isInteractKey && !_creativeMenuOpen)
         {
+            if (_isClimbing)
+            {
+                ReleaseClimb(false);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
             if (!_inventoryOpen && !_containerOpen && TryClearDebris())
             {
                 GetViewport().SetInputAsHandled();
@@ -4488,13 +4561,15 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
         // DROP ITEM
         // =====================================================
 
-        if (IsGameActionKey("drop_item", key, Key.Q) && !_isDropping)
+        if (IsGameActionKey("drop_item", key, Key.Q))
         {
             _isDropping = true;
             _dropTimer = 0f;
             bool dropStack = Input.IsKeyPressed(Key.Ctrl);
             if (DropOneItem(dropStack))
                 _heldItemThrowTimer = HeldItemThrowDuration;
+            GetViewport().SetInputAsHandled();
+            return;
         }
 
         // =====================================================

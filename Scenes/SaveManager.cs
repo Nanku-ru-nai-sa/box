@@ -43,6 +43,7 @@ public class SavedContainerSlotData
     public int Count { get; set; } = 0;
     public int CurrentDurability { get; set; } = 0;
     public string CustomName { get; set; } = "";
+    public int AmmoInMagazine { get; set; } = 0;
 }
 
 [Serializable]

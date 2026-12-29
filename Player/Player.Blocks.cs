@@ -2008,7 +2008,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             // Never create blocks in unloaded chunks, replace existing blocks,
             // or place a block inside the player's immediate space.
             if (chunkManager.IsWorldPositionLoaded(destination) &&
-                chunkManager.GetBlockAtWorld(destination).IsAir())
+                chunkManager.GetBlockAtWorld(destination).IsAir() &&
+                !IsActorOccupyingBlockCell(destination))
             {
                 Vector3 destinationCenter = new(
                     destination.X + 0.5f,
@@ -2050,7 +2051,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         {
             // Recheck the destination in case another system changed it
             // during the operation.
-            if (!chunkManager.GetBlockAtWorld(placement.Position).IsAir())
+            if (!chunkManager.GetBlockAtWorld(placement.Position).IsAir() ||
+                IsActorOccupyingBlockCell(placement.Position))
                 continue;
 
             chunkManager.SetBlockAtWorld(placement.Position, placement.State);
@@ -2094,6 +2096,42 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
     // =========================================================================
     // PLACE BLOCK
     // =========================================================================
+
+    private bool IsActorOccupyingBlockCell(Vector3I cell)
+    {
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+        if (space == null)
+            return false;
+
+        var probe = new BoxShape3D
+        {
+            Size = new Vector3(0.98f, 0.98f, 0.98f)
+        };
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = probe,
+            Transform = new Transform3D(
+                Basis.Identity,
+                new Vector3(cell.X + 0.5f, cell.Y + 0.5f, cell.Z + 0.5f)),
+            CollisionMask = uint.MaxValue,
+            CollideWithBodies = true,
+            CollideWithAreas = false,
+            Margin = 0f
+        };
+
+        foreach (Godot.Collections.Dictionary hit in space.IntersectShape(query, 32))
+        {
+            Node collider = hit["collider"].AsGodotObject() as Node;
+            while (collider != null)
+            {
+                if (collider.IsInGroup("player") || collider.IsInGroup("mobs"))
+                    return true;
+                collider = collider.GetParent();
+            }
+        }
+
+        return false;
+    }
 
     private void TryPlaceBlock()
     {
@@ -2185,6 +2223,9 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         // Seeds: plant on the farmland block being targeted.
         if (_selectedBlockId is "wheat_seed" or "corn_seed" or "tomato_seed")
         {
+            if (IsActorOccupyingBlockCell(hitBlockPosition + Vector3I.Up))
+                return;
+
             if (CropManager.Instance != null &&
                 CropManager.Instance.TryPlant(_selectedBlockId, hitBlockPosition))
             {
@@ -2212,10 +2253,18 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         Vector3 worldTarget = _rayCast.GetCollisionPoint()
             + _rayCast.GetCollisionNormal() * 0.5f;
 
+        Vector3I placementCell = new(
+            Mathf.FloorToInt(worldTarget.X),
+            Mathf.FloorToInt(worldTarget.Y),
+            Mathf.FloorToInt(worldTarget.Z));
+
+        if (IsActorOccupyingBlockCell(placementCell))
+            return;
+
         Vector3 center = new(
-            Mathf.Floor(worldTarget.X) + 0.5f,
-            Mathf.Floor(worldTarget.Y) + 0.5f,
-            Mathf.Floor(worldTarget.Z) + 0.5f
+            placementCell.X + 0.5f,
+            placementCell.Y + 0.5f,
+            placementCell.Z + 0.5f
         );
 
         if (center.DistanceTo(GlobalPosition) < 0.9f)
@@ -2243,7 +2292,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             }
 
             Vector3I ladderPosition = hitBlockPosition + faceNormal;
-            if (!cm.GetBlockAtWorld(ladderPosition).IsAir())
+            if (!cm.GetBlockAtWorld(ladderPosition).IsAir() ||
+                IsActorOccupyingBlockCell(ladderPosition))
             {
                 ShowFeedback("That space is occupied");
                 return;
@@ -2289,7 +2339,9 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             Vector3I barricadeTop = barricadeBottom + Vector3I.Up;
 
             if (!cm.GetBlockAtWorld(barricadeBottom).IsAir() ||
-                !cm.GetBlockAtWorld(barricadeTop).IsAir())
+                !cm.GetBlockAtWorld(barricadeTop).IsAir() ||
+                IsActorOccupyingBlockCell(barricadeBottom) ||
+                IsActorOccupyingBlockCell(barricadeTop))
             {
                 ShowFeedback("Barricade needs two empty blocks");
                 return;
@@ -2351,7 +2403,9 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             Vector3I doorTop = doorBottom + Vector3I.Up;
 
             if (!cm.GetBlockAtWorld(doorBottom).IsAir() ||
-                !cm.GetBlockAtWorld(doorTop).IsAir())
+                !cm.GetBlockAtWorld(doorTop).IsAir() ||
+                IsActorOccupyingBlockCell(doorBottom) ||
+                IsActorOccupyingBlockCell(doorTop))
             {
                 ShowFeedback("Door needs two empty blocks");
                 return;
@@ -2623,7 +2677,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 ItemId = slot.ItemId,
                 Count = slot.Count,
                 CurrentDurability = slot.CurrentDurability,
-                CustomName = slot.CustomName
+                CustomName = slot.CustomName,
+                AmmoInMagazine = slot.AmmoInMagazine
             });
         }
 

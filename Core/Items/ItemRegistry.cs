@@ -71,10 +71,23 @@ public partial class ItemRegistry : Node
         foreach (string gun in new[] { "pistol", "smg" })
         {
             var item = new ItemResource { ItemId = gun, DisplayName = gun == "pistol" ? "Pistol" : "SMG", IsStackable = false, MaxStackSize = 1 };
-            // Rotate the gun 90 degrees counterclockwise in the view, then pitch it 90 degrees forward.
-            // Keep this per-item so future authored weapons can choose their own hand orientation.
-            // Correct held gun rotation confirmed in game.
-            item.HeldModelRotationDegrees = new Vector3(-90f, 0f, 0f);
+            // Keep model transform and firearm stats per item so future weapons
+            // can use the same data-driven ammunition/reload system.
+            bool isPistol = gun == "pistol";
+            item.HeldModelPosition = isPistol
+                ? new Vector3(0.0401f, 0.1719f, 0f)
+                : new Vector3(0f, 0.0428f, 0.1755f);
+            item.HeldModelRotationDegrees = isPistol
+                ? new Vector3(-85.7661f, 32.8162f, -32.8162f)
+                : new Vector3(-88.9284f, 88.9737f, -88.9486f);
+            item.AmmoTypeId = "light_ammo";
+            item.MagazineSize = isPistol ? 16 : 40;
+            item.FireDamage = isPistol ? 2f : 1f;
+            item.FireIntervalSeconds = isPistol ? 0.24f : 0.10f;
+            item.ReloadDurationSeconds = isPistol ? 0.95f : 1.25f;
+            item.RecoilKickBack = isPistol ? 0.026f : 0.026f;
+            item.RecoilPitchDegrees = isPistol ? 1.2f : 0.9f;
+            item.RecoilRollDegrees = isPistol ? 0.325f : 0.22f;
             string path = $"res://Assets/Models/Custom/guns/{gun}.png";
             if (ResourceLoader.Exists(path)) item.Icon = ResourceLoader.Load<Texture2D>(path);
             _items[gun] = item;

@@ -6,6 +6,8 @@ public partial class Player
     private int _tunerMode; // 0 off, 1 move, 2 rotate, 3 scale
     private int _tunerAxis = -1;
     private Vector2 _tunerLastMouse;
+    private Vector2 _tunerDragScreenDirection = Vector2.Zero;
+    private float _tunerMoveRemainder;
     private TunerOverlay _tunerOverlay;
     private readonly Dictionary<string, Transform3D> _tunerTransforms = new();
     private Vector3 _tunerBasePosition;
@@ -39,7 +41,7 @@ public partial class Player
             DrawString(
                 ThemeDB.FallbackFont,
                 new Vector2(20, 36),
-                "Model tuner: " + mode + " | Drag an axis | " + tunerKey + ": next / exit",
+                "Model tuner: " + mode + " | Drag / arrows: move 1px | Ctrl: fine | PgUp/PgDn: depth | " + tunerKey + ": next / exit",
                 HorizontalAlignment.Left, -1, 18, Colors.White);
         }
     }
@@ -73,6 +75,14 @@ public partial class Player
             {
                 _tunerWasCaptured = Input.MouseMode == Input.MouseModeEnum.Captured;
                 Input.MouseMode = Input.MouseModeEnum.Visible;
+                if (_heldVisualItemId == "pistol" || _heldVisualItemId == "smg")
+                {
+                    _heldItemMesh.Transform = _gunRestTransform;
+                    _gunRecoilActive = false;
+                    _gunEmptyShakeActive = false;
+                    _gunRecoilPositionOffset = Vector3.Zero;
+                    _gunRecoilRotationOffset = Vector3.Zero;
+                }
                 _tunerBasePosition = _heldItemMesh.Position;
                 _tunerBaseRotation = _heldItemMesh.RotationDegrees;
                 _tunerBaseScale = _heldItemMesh.Scale;
@@ -85,6 +95,35 @@ public partial class Player
             return true;
         }
         if (_tunerMode == 0) return false;
+
+        // In Move mode, arrows move one texture pixel in local model space.
+        // Ctrl provides a 1/16-pixel adjustment.
+        if (e is InputEventKey moveKey && moveKey.Pressed && !moveKey.Echo &&
+            _tunerMode == 1 && _heldItemMesh != null &&
+            GodotObject.IsInstanceValid(_heldItemMesh))
+        {
+            Vector3 direction = moveKey.Keycode switch
+            {
+                Key.Left => Vector3.Left,
+                Key.Right => Vector3.Right,
+                Key.Up => Vector3.Up,
+                Key.Down => Vector3.Down,
+                Key.Pageup => Vector3.Back,
+                Key.Pagedown => Vector3.Forward,
+                _ => Vector3.Zero
+            };
+            if (!direction.IsZeroApprox())
+            {
+                bool fine = moveKey.CtrlPressed || Input.IsKeyPressed(Key.Ctrl);
+                float step = PixelWorldSize * (fine ? 1f / 16f : 1f);
+                _heldItemMesh.Position += direction * step;
+                _tunerMoveRemainder = 0f;
+                _tunerTransforms[_heldVisualItemId] = _heldItemMesh.Transform;
+                GetViewport().SetInputAsHandled();
+                return true;
+            }
+        }
+
         if (e is InputEventKey esc && esc.Pressed && esc.Keycode == Key.Escape)
         {
             CloseModelTuner(true);
@@ -96,13 +135,22 @@ public partial class Player
             if (b.ButtonIndex == MouseButton.Left)
             {
                 _tunerAxis = -1;
+                _tunerMoveRemainder = 0f;
+                _tunerDragScreenDirection = Vector2.Zero;
                 if (b.Pressed && _tunerOverlay != null)
                 {
-                    float best = 15f;
+                    float best = 18f;
                     for (int i = 0; i < 3; i++)
                     {
-                        float d = Geometry2D.GetClosestPointToSegment(b.Position, _tunerOverlay.Center, _tunerOverlay.Ends[i]).DistanceTo(b.Position);
-                        if (d < best) { best = d; _tunerAxis = i; }
+                        float distance = Geometry2D.GetClosestPointToSegment(
+                            b.Position, _tunerOverlay.Center, _tunerOverlay.Ends[i]).DistanceTo(b.Position);
+                        if (distance < best)
+                        {
+                            best = distance;
+                            _tunerAxis = i;
+                            _tunerDragScreenDirection =
+                                (_tunerOverlay.Ends[i] - _tunerOverlay.Center).Normalized();
+                        }
                     }
                     _tunerLastMouse = b.Position;
                 }
@@ -115,12 +163,31 @@ public partial class Player
         {
             if (_tunerAxis >= 0 && _heldItemMesh != null && GodotObject.IsInstanceValid(_heldItemMesh))
             {
-                Vector2 dir = (_tunerOverlay.Ends[_tunerAxis] - _tunerOverlay.Center).Normalized();
+                Vector2 dir = _tunerDragScreenDirection;
+                if (dir.IsZeroApprox()) dir = Vector2.Right;
                 float amount = (motion.Position - _tunerLastMouse).Dot(dir);
                 _tunerLastMouse = motion.Position;
                 Vector3 axis = _tunerAxis == 0 ? Vector3.Right : _tunerAxis == 1 ? Vector3.Up : Vector3.Back;
                 if (_tunerMode == 1)
-                    _heldItemMesh.Position += axis * (amount / 100f);
+                {
+                    float worldDelta = amount / 100f;
+                    if (Input.IsKeyPressed(Key.Ctrl))
+                    {
+                        _heldItemMesh.Position += axis * worldDelta;
+                        _tunerMoveRemainder = 0f;
+                    }
+                    else
+                    {
+                        _tunerMoveRemainder += worldDelta;
+                        int pixels = Mathf.FloorToInt(Mathf.Abs(_tunerMoveRemainder) / PixelWorldSize);
+                        if (pixels > 0)
+                        {
+                            float snappedDelta = Mathf.Sign(_tunerMoveRemainder) * pixels * PixelWorldSize;
+                            _heldItemMesh.Position += axis * snappedDelta;
+                            _tunerMoveRemainder -= snappedDelta;
+                        }
+                    }
+                }
                 else if (_tunerMode == 2)
                     _heldItemMesh.RotationDegrees += axis * (amount * .75f);
                 else if (_tunerMode == 3)
@@ -147,16 +214,35 @@ public partial class Player
         var cam = GetViewport().GetCamera3D();
         if (cam == null || _tunerOverlay == null) return;
         Vector3 origin = _heldItemMesh.GlobalPosition;
-        if (cam.IsPositionBehind(origin)) { _tunerOverlay.Visible = false; return; }
+        Vector2 viewport = GetViewport().GetVisibleRect().Size;
+        Vector2 projected = cam.UnprojectPosition(origin);
+        const float margin = 105f;
+        bool outside = cam.IsPositionBehind(origin) ||
+            projected.X < margin || projected.X > viewport.X - margin ||
+            projected.Y < margin || projected.Y > viewport.Y - margin;
+
+        // Keep the gizmo reachable when first-person gun mesh origin sits
+        // outside the camera frame. Drag direction is frozen separately.
         _tunerOverlay.Visible = true;
-        _tunerOverlay.Center = cam.UnprojectPosition(origin);
+        _tunerOverlay.Center = outside
+            ? new Vector2(viewport.X * 0.5f, viewport.Y * 0.55f)
+            : projected;
+
         var basis = _heldItemMesh.GetParent<Node3D>().GlobalBasis.Orthonormalized();
         Vector3[] axes = { Vector3.Right, Vector3.Up, Vector3.Back };
+        Vector2[] fallbacks =
+        {
+            Vector2.Right,
+            Vector2.Down,
+            new Vector2(-0.72f, -0.72f).Normalized()
+        };
         for (int i = 0; i < 3; i++)
         {
-            Vector2 dir = cam.UnprojectPosition(origin + basis * axes[i] * .2f) - _tunerOverlay.Center;
-            if (dir.Length() < 3) dir = i == 2 ? new Vector2(-.5f, -.5f) : Vector2.Right;
-            _tunerOverlay.Ends[i] = _tunerOverlay.Center + dir.Normalized() * 85;
+            Vector2 dir = outside
+                ? fallbacks[i]
+                : cam.UnprojectPosition(origin + basis * axes[i] * 0.2f) - projected;
+            if (dir.Length() < 4f) dir = fallbacks[i];
+            _tunerOverlay.Ends[i] = _tunerOverlay.Center + dir.Normalized() * 78f;
         }
         _tunerOverlay.QueueRedraw();
     }
@@ -168,6 +254,12 @@ public partial class Player
         _tunerAxis = -1;
         if (_tunerOverlay != null) { _tunerOverlay.Mode = 0; _tunerOverlay.Visible = false; }
         if (_tunerWasCaptured) Input.MouseMode = Input.MouseModeEnum.Captured;
+        if (_heldItemMesh != null && GodotObject.IsInstanceValid(_heldItemMesh))
+        {
+            _tunerTransforms[_heldVisualItemId] = _heldItemMesh.Transform;
+            if (_heldVisualItemId == "pistol" || _heldVisualItemId == "smg")
+                _gunRestTransform = _heldItemMesh.Transform;
+        }
         if (copy && _heldItemMesh != null && GodotObject.IsInstanceValid(_heldItemMesh))
         {
             var p = _heldItemMesh.Position;

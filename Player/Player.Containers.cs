@@ -34,22 +34,13 @@ private void CloseCrateOnly()
     if (!_containerOpen)
         return;
 
-    // Return any item currently being held by the cursor.
-    ReturnHeldItemSafely();
-
-    // Remove only the crate's separate UI panel.
-    RemoveContainerWindowFromInventory();
-
-    _containerOpen = false;
-    _activeContainerSlots = new List<InventorySlot>();
-
-    // Leave the normal inventory and side panels open.
-    EndDrag();
-    RefreshAllSlotVisuals();
-
+    // Leaving the container's interaction range closes the complete container
+    // session. This also hides the station-tab strip instead of leaving its
+    // floating ST button behind after the storage window disappears.
+    CloseContainerWindow();
     ContainerManager.Instance?.SaveContainers();
 
-    GD.Print("Closed crate: moved out of range.");
+    GD.Print("Closed container: moved out of range.");
 }
 
     private int GetUiSlotCount()
@@ -247,6 +238,16 @@ private void CloseCrateOnly()
 
     _containerOpen = false;
     _inventoryOpen = false;
+
+    // The ST/IN skill-tree toggle lives on the equipment CanvasLayer, outside
+    // the container panel. Hide it explicitly and reset any in-flight mode
+    // transition so it cannot survive closing a chest or barrel.
+    if (_skillTreeTransitionTween != null && _skillTreeTransitionTween.IsRunning())
+        _skillTreeTransitionTween.Kill();
+    _skillTreeTransitioning = false;
+    _skillTreeMode = false;
+    if (_skillTreeModeButton != null)
+        _skillTreeModeButton.Visible = false;
 
     _activeContainerSlots = new List<InventorySlot>();
 

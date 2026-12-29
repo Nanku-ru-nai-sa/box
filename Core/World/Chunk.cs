@@ -162,12 +162,11 @@ public partial class Chunk : Node3D
         _isDirty = true;
         _modifiedBlocks[new Vector3I(x, y, z)] = block;
 
-        // A boundary block also controls face visibility in the adjacent
-        // chunk. Queue only that neighbor for a mesh rebuild.
+        // Rebuild touching neighbors before the edited chunk. On a chunk
+        // edge, the neighbor must first add its newly exposed face; only then
+        // may this chunk remove the broken border block from its own mesh.
+        // This avoids a one-frame void seam while urgent meshes are processed.
         NotifyBoundaryMeshChanged(x, y, z);
-
-        // Player-facing edits should not wait behind background chunk mesh
-        // rebuilds or the normal 100ms batching cooldown.
         _chunkManager?.QueueChunkMeshRebuild(this, urgent: true);
 
         NotifyLiquidAt(x, y, z, block);
@@ -1176,8 +1175,11 @@ void fragment() {
                         ));
                     }
 
-                    var surfaces =
-                        resource.IsTransparent
+                    // Death markers are opaque decorations, not transparent
+                    // geometry and not part of the solid collision mesh.
+                    var surfaces = block.BlockId == "death_cross"
+                        ? visualOnlySurfaces
+                        : resource.IsTransparent
                             ? transparentSurfaces
                             : solidSurfaces;
 

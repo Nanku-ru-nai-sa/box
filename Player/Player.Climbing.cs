@@ -46,7 +46,7 @@ public partial class Player
         _climbWallNormal = normal;
         _stats.SetStaminaActivity(true);
 
-        LookAt(GlobalPosition - normal, Vector3.Up);
+        // Keep the current facing so mouse-look remains independent while climbing.
         Velocity = Vector3.Zero;
         return true;
     }
@@ -498,7 +498,8 @@ public partial class Player
         _climbWallNormal = currentNormal;
         _isOnLadder = currentIsLadder;
         _stats?.SetStaminaActivity(!_isOnLadder);
-        LookAt(GlobalPosition - _climbWallNormal, Vector3.Up);
+        // Do not force the player root to face the wall each physics frame;
+        // PlayerCamera remains free to follow mouse-look while attached.
 
         float vertical = -input.Y;
 

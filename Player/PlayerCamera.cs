@@ -14,6 +14,10 @@ public partial class PlayerCamera : Node3D
     private float _firstPersonFovOffset = 0f;
     private float _damageBounceTimer = 0f;
     private float _damageRollDirection = 1f;
+    private float _gunRecoilPitch;
+    private float _gunRecoilRoll;
+    private float _gunRecoilTimer;
+    private float _gunRecoilDuration;
     private Vector3 _cameraViewPosition = Vector3.Zero;
     private Vector3 _cameraViewRotation = Vector3.Zero;
     private const float DamageBounceDuration = 0.18f;
@@ -42,6 +46,15 @@ public partial class PlayerCamera : Node3D
         }
     }
 
+    public void PlayGunRecoil(float pitchRadians, float rollRadians = 0f)
+    {
+        // Each shot replaces the previous camera kick instead of stacking it.
+        _gunRecoilPitch = pitchRadians;
+        _gunRecoilRoll = rollRadians;
+        _gunRecoilTimer = 0f;
+        _gunRecoilDuration = 0.13f;
+    }
+
     public void PlayDamageBounce()
     {
         _damageBounceTimer = DamageBounceDuration;
@@ -53,10 +66,6 @@ public partial class PlayerCamera : Node3D
         float dt = (float)delta;
         float blend = Mathf.Clamp(dt * 9f, 0f, 1f);
         _wallRunRoll = Mathf.Lerp(_wallRunRoll, _wallRunRollTarget, blend);
-        Vector3 rotation = Rotation;
-        rotation.Z = _wallRunRoll;
-        Rotation = rotation;
-
         if (_damageBounceTimer > 0f)
             _damageBounceTimer = Mathf.Max(0f, _damageBounceTimer - dt);
 
@@ -67,6 +76,25 @@ public partial class PlayerCamera : Node3D
         float damageRoll = _damageBounceTimer > 0f
             ? Mathf.Sin(progress * Mathf.Pi) * DamageRollAmount * _damageRollDirection
             : 0f;
+
+        float recoilBlend = 0f;
+        if (_gunRecoilDuration > 0f && _gunRecoilTimer < _gunRecoilDuration)
+        {
+            _gunRecoilTimer = Mathf.Min(_gunRecoilDuration, _gunRecoilTimer + dt);
+            float recoilProgress = Mathf.Clamp(_gunRecoilTimer / _gunRecoilDuration, 0f, 1f);
+            recoilBlend = 1f - recoilProgress;
+            recoilBlend *= recoilBlend;
+        }
+        else
+        {
+            _gunRecoilPitch = 0f;
+            _gunRecoilRoll = 0f;
+        }
+
+        Rotation = new Vector3(
+            _pitch + _gunRecoilPitch * recoilBlend,
+            0f,
+            _wallRunRoll + _gunRecoilRoll * recoilBlend);
 
         if (_camera != null && IsInstanceValid(_camera))
         {
@@ -110,8 +138,12 @@ public partial class PlayerCamera : Node3D
             GetParent<CharacterBody3D>()?.RotateY(
                 -mouseMotion.Relative.X * sens);
 
-            _pitch -= mouseMotion.Relative.Y * sens;
-            _pitch = Mathf.Clamp(_pitch, MinPitch, MaxPitch);
+            // Keep mouse look completely free. Camera/world collision is
+            // handled by camera-position correction, never by clamping pitch.
+            _pitch = Mathf.Clamp(
+                _pitch - mouseMotion.Relative.Y * sens,
+                MinPitch,
+                MaxPitch);
             Rotation = new Vector3(_pitch, 0, _wallRunRoll);
         }
     }

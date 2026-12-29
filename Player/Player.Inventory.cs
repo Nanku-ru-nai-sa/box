@@ -29,6 +29,7 @@ public partial class Player : CharacterBody3D
         to.Count = from.Count;
         to.CurrentDurability = from.CurrentDurability;
         to.CustomName = from.CustomName;
+        to.AmmoInMagazine = from.AmmoInMagazine;
     }
 
     private void OnHotbarInvSlotInput(InputEvent ev, int hotbarIndex)
@@ -140,6 +141,7 @@ public partial class Player : CharacterBody3D
                 int count = slot.Count;
                 int durability = slot.CurrentDurability;
                 string customName = slot.CustomName;
+                int ammoInMagazine = slot.AmmoInMagazine;
 
                 CopySlot(_heldSlot, slot);
 
@@ -147,6 +149,7 @@ public partial class Player : CharacterBody3D
                 _heldSlot.Count = count;
                 _heldSlot.CurrentDurability = durability;
                 _heldSlot.CustomName = customName;
+                _heldSlot.AmmoInMagazine = ammoInMagazine;
             }
 
             EndDrag();
@@ -175,6 +178,7 @@ public partial class Player : CharacterBody3D
             _heldSlot.Count = half;
             _heldSlot.CurrentDurability = slot.CurrentDurability;
             _heldSlot.CustomName = slot.CustomName;
+            _heldSlot.AmmoInMagazine = slot.AmmoInMagazine;
 
             _heldFromSlot = slotIndex;
 
@@ -794,7 +798,8 @@ public partial class Player : CharacterBody3D
         string itemId,
         int count,
         int? durability = null,
-        string customName = "")
+        string customName = "",
+        int ammoInMagazine = 0)
     {
         if (string.IsNullOrEmpty(itemId) || count <= 0)
             return count;
@@ -851,6 +856,8 @@ public partial class Player : CharacterBody3D
                             durability ?? item?.MaxDurability ?? 0;
 
                         slot.CustomName = customName;
+                        slot.AmmoInMagazine = Mathf.Clamp(
+                            ammoInMagazine, 0, item?.MagazineSize ?? 0);
                     }
                 }
             }
@@ -877,9 +884,10 @@ public partial class Player : CharacterBody3D
         string itemId,
         int count,
         int? durability = null,
-        string customName = "")
+        string customName = "",
+        int ammoInMagazine = 0)
     {
-        return AddItemToInventory(itemId, count, durability, customName);
+        return AddItemToInventory(itemId, count, durability, customName, ammoInMagazine);
     }
 
     // =========================================================================
@@ -893,7 +901,8 @@ public partial class Player : CharacterBody3D
         Vector3? tossVelocity = null,
         bool armBomb = false,
         bool useFullItemTexture = false,
-        string customName = "")
+        string customName = "",
+        int ammoInMagazine = 0)
     {
         if (string.IsNullOrEmpty(itemId) || count <= 0)
             return;
@@ -907,6 +916,7 @@ public partial class Player : CharacterBody3D
         pickup.ArmAsBomb = armBomb;
         pickup.UseFullItemTexture = useFullItemTexture;
         pickup.CustomName = customName;
+        pickup.AmmoInMagazine = ammoInMagazine;
 
         GetTree().Root.AddChild(pickup);
         pickup.GlobalPosition = worldPosition;
@@ -967,6 +977,7 @@ public partial class Player : CharacterBody3D
 
         string itemId = slot.ItemId;
         string customName = slot.CustomName;
+        int ammoInMagazine = slot.AmmoInMagazine;
         int dropCount = dropWholeStack ? slot.Count : 1;
 
         slot.Count -= dropCount;
@@ -987,7 +998,7 @@ public partial class Player : CharacterBody3D
             forward * DropForwardSpeed +
             Vector3.Up * DropUpSpeed;
 
-        SpawnItemDrop(itemId, dropCount, spawnPos, tossVel, customName: customName);
+        SpawnItemDrop(itemId, dropCount, spawnPos, tossVel, customName: customName, ammoInMagazine: ammoInMagazine);
         return true;
     }
 
@@ -1003,6 +1014,7 @@ public partial class Player : CharacterBody3D
         string itemId = _heldSlot.ItemId;
         int count = _heldSlot.Count;
         string customName = _heldSlot.CustomName;
+        int ammoInMagazine = _heldSlot.AmmoInMagazine;
         _heldSlot.Clear();
 
         Vector3 forward = -_rayCast.GlobalTransform.Basis.Z;
@@ -1015,7 +1027,7 @@ public partial class Player : CharacterBody3D
             forward * DropForwardSpeed +
             Vector3.Up * DropUpSpeed;
 
-        SpawnItemDrop(itemId, count, spawnPos, tossVelocity, customName: customName);
+        SpawnItemDrop(itemId, count, spawnPos, tossVelocity, customName: customName, ammoInMagazine: ammoInMagazine);
 
         FireChanged();
         UpdateCursorVisual();
@@ -1032,6 +1044,7 @@ public partial class Player : CharacterBody3D
 
         string itemId = _heldSlot.ItemId;
         string customName = _heldSlot.CustomName;
+        int ammoInMagazine = _heldSlot.AmmoInMagazine;
         _heldSlot.Count--;
 
         if (_heldSlot.Count <= 0)
@@ -1047,7 +1060,7 @@ public partial class Player : CharacterBody3D
             forward * DropForwardSpeed +
             Vector3.Up * DropUpSpeed;
 
-        SpawnItemDrop(itemId, 1, spawnPos, tossVelocity, customName: customName);
+        SpawnItemDrop(itemId, 1, spawnPos, tossVelocity, customName: customName, ammoInMagazine: ammoInMagazine);
 
         FireChanged();
         UpdateCursorVisual();

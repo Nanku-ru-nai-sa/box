@@ -255,6 +255,53 @@ public partial class WeatherManager : Node
     }
 
     // ============================================================
+    // PHYSICS
+    // ============================================================
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (!IsInstanceValid(_rainParticles))
+            return;
+
+        if (!_worldActive ||
+            CurrentWeather != WeatherType.Rain ||
+            !IsInstanceValid(_player) ||
+            !_player.IsInsideTree())
+        {
+            if (_rainParticles.Emitting && CurrentWeather != WeatherType.Rain)
+                _rainParticles.Emitting = false;
+            return;
+        }
+
+        // Check straight up from the player. Any voxel-world collision
+        // between the player and the rain source means they are sheltered.
+        PhysicsDirectSpaceState3D space = _player.GetWorld3D()?.DirectSpaceState;
+        if (space == null)
+            return;
+
+        Vector3 rayStart = _player.GlobalPosition + new Vector3(0f, 0.15f, 0f);
+        Vector3 rayEnd = rayStart + Vector3.Up * (RainHeightAbovePlayer + 10f);
+        var exclude = new Godot.Collections.Array<Rid>();
+        if (_player is CollisionObject3D playerBody)
+            exclude.Add(playerBody.GetRid());
+
+        var query = new PhysicsRayQueryParameters3D
+        {
+            From = rayStart,
+            To = rayEnd,
+            CollisionMask = 1, // voxel world collision
+            CollideWithBodies = true,
+            CollideWithAreas = false,
+            Exclude = exclude
+        };
+
+        bool sheltered = space.IntersectRay(query).Count > 0;
+        bool shouldEmitRain = !sheltered;
+        if (_rainParticles.Emitting != shouldEmitRain)
+            _rainParticles.Emitting = shouldEmitRain;
+    }
+
+    // ============================================================
     // PROCESS
     // ============================================================
 

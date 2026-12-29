@@ -22,6 +22,7 @@ public partial class ItemResource : Resource
     [Export] public float FuelBurnSeconds { get; set; } = 0f;
     [Export] public string[] Tags { get; set; } = new string[0];
     [Export] public Vector3 HeldModelRotationDegrees { get; set; } = Vector3.Zero;
+    [Export] public Vector3 HeldModelPosition { get; set; } = Vector3.Zero;
     [Export] public Texture2D Icon { get; set; }
     [Export] public bool IsEquippable { get; set; } = false;
     [Export] public string EquipSlot { get; set; } = "";
@@ -40,6 +41,15 @@ public partial class ItemResource : Resource
     [Export] public float AttackDamage { get; set; } = 0f;
     [Export] public float AttackSpeed { get; set; } = 0f;
     [Export] public float AttackRange { get; set; } = 0f;
+    // General firearm data; a zero magazine size means this is not a gun.
+    [Export] public string AmmoTypeId { get; set; } = "";
+    [Export] public int MagazineSize { get; set; } = 0;
+    [Export] public float FireDamage { get; set; } = 0f;
+    [Export] public float FireIntervalSeconds { get; set; } = 0.2f;
+    [Export] public float ReloadDurationSeconds { get; set; } = 1.2f;
+    [Export] public float RecoilKickBack { get; set; } = 0.025f;
+    [Export] public float RecoilPitchDegrees { get; set; } = 1f;
+    [Export] public float RecoilRollDegrees { get; set; } = 0.25f;
     [Export] public float BlockAmount { get; set; } = 0f;
     [Export] public bool IsChisel { get; set; } = false;
     [Export] public string ToolType { get; set; } = "";

@@ -14,6 +14,20 @@ public partial class Player : CharacterBody3D
     private bool _isFiringSmg;
     private float _smgFireTimer;
     private const float SmgFireInterval = 0.10f;
+    private bool _isReloadingGun;
+    private string _gunReloadItemId = "";
+    private float _gunReloadElapsed;
+    private float _gunReloadDuration;
+    private float _gunReloadArmBlend;
+    private Vector3 _gunRecoilPositionKick = Vector3.Zero;
+    private Vector3 _gunRecoilRotationKick = Vector3.Zero;
+    private Vector3 _gunRecoilPositionOffset = Vector3.Zero;
+    private Vector3 _gunRecoilRotationOffset = Vector3.Zero;
+    private float _gunRecoilElapsed;
+    private float _gunRecoilDuration;
+    private bool _gunRecoilActive;
+    private float _gunEmptyShakeElapsed;
+    private bool _gunEmptyShakeActive;
     // Search along the same camera-centre ray used by barricades, but look
     // specifically for the requested block instead of stopping at the first
     // solid voxel. This is important for tall/custom meshes and for debris
@@ -142,7 +156,7 @@ public partial class Player : CharacterBody3D
         _debrisPromptRow.AddThemeConstantOverride("separation", 7);
         _debrisPromptLayer.AddChild(_debrisPromptRow);
 
-        _debrisPrompt = CreateDebrisPromptLabel("DebrisPrompt", "Press");
+        _debrisPrompt = CreateDebrisPromptLabel("DebrisPrompt", "Hold");
         _debrisPromptRow.AddChild(_debrisPrompt);
 
         _debrisKeyLabel = CreateDebrisPromptLabel("DebrisPromptKey", "E");
@@ -202,7 +216,7 @@ public partial class Player : CharacterBody3D
         bool hasDebris = uiAllowed && TryGetDebris(out _, out cost);
         Color hoverTextColor =
             SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-        _debrisPrompt.Text = "Press";
+        _debrisPrompt.Text = "Hold";
         _debrisKeyLabel.Text =
             KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
         _debrisActionLabel.Text = "to clear debris";
@@ -249,78 +263,104 @@ public partial class Player : CharacterBody3D
         ShowFeedback($"Debris cleared (-{cost} XP).");
         return true;
     }
+    private bool TryGetSelectedFirearm(out InventorySlot slot, out ItemResource weapon)
+    {
+        slot = null; weapon = null;
+        if (_inventory?.Slots == null) return false;
+        int index = MainInvSize + _selectedSlot;
+        if (index < 0 || index >= _inventory.Slots.Length) return false;
+        slot = _inventory.Slots[index];
+        if (slot == null || slot.IsEmpty) return false;
+        weapon = ItemRegistry.Instance?.GetItem(slot.ItemId);
+        return weapon != null && weapon.MagazineSize > 0 &&
+               !string.IsNullOrWhiteSpace(weapon.AmmoTypeId);
+    }
+
     private bool IsSmgSelected()
     {
-        if (_inventory?.Slots == null)
-            return false;
+        return TryGetSelectedFirearm(out _, out ItemResource weapon) &&
+               string.Equals(weapon.ItemId, "smg", StringComparison.OrdinalIgnoreCase);
+    }
 
-        int selectedIndex = MainInvSize + _selectedSlot;
-        return selectedIndex >= 0 &&
-               selectedIndex < _inventory.Slots.Length &&
-               !_inventory.Slots[selectedIndex].IsEmpty &&
-               string.Equals(
-                   _inventory.Slots[selectedIndex].ItemId,
-                   "smg",
-                   StringComparison.OrdinalIgnoreCase);
+    private bool HasSelectedGunAmmoForFire()
+    {
+        if (GameModeManager.Instance?.IsCreate == true) return true;
+        return TryGetSelectedFirearm(out InventorySlot slot, out _) &&
+               slot.AmmoInMagazine > 0 && !_isReloadingGun;
+    }
+
+    private int GetAmmoReserveCount(string ammoTypeId)
+    {
+        if (string.IsNullOrWhiteSpace(ammoTypeId) || _inventory?.Slots == null) return 0;
+        int total = 0;
+        foreach (InventorySlot slot in _inventory.Slots)
+            if (slot != null && !slot.IsEmpty &&
+                string.Equals(slot.ItemId, ammoTypeId, StringComparison.OrdinalIgnoreCase))
+                total += slot.Count;
+        return total;
     }
 
     private void UpdateSmgAutoFire(float delta)
     {
-        if (!_isFiringSmg)
-            return;
-
+        if (!_isFiringSmg) return;
         bool canContinue = Input.IsMouseButtonPressed(MouseButton.Left) &&
-            IsSmgSelected() &&
+            IsSmgSelected() && HasSelectedGunAmmoForFire() &&
             !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             _stats?.IsDead != true && !IsMounted &&
-            !_isRestingByCampfire;
-
+            !_isRestingByCampfire && !_isReloadingGun;
         if (!canContinue)
         {
-            _isFiringSmg = false;
-            _smgFireTimer = 0f;
-            return;
+            _isFiringSmg = false; _smgFireTimer = 0f; return;
         }
 
+        float interval = TryGetSelectedFirearm(out _, out ItemResource weapon)
+            ? Mathf.Max(0.04f, weapon.FireIntervalSeconds) : SmgFireInterval;
         _smgFireTimer -= delta;
         if (_smgFireTimer <= 0f)
         {
-            _smgFireTimer = SmgFireInterval;
+            _smgFireTimer = interval;
             TryFireGameGun();
+            if (!HasSelectedGunAmmoForFire())
+            {
+                _isFiringSmg = false; _smgFireTimer = 0f;
+            }
         }
     }
 
     private bool TryFireGameGun()
     {
-        if (_inventory?.Slots == null)
+        if (!TryGetSelectedFirearm(out InventorySlot slot, out ItemResource weapon))
             return false;
+        if (_isReloadingGun) return true;
 
-        int selectedIndex = MainInvSize + _selectedSlot;
-        if (selectedIndex < 0 || selectedIndex >= _inventory.Slots.Length)
-            return false;
+        bool unlimitedAmmo = GameModeManager.Instance?.IsCreate == true;
+        if (!unlimitedAmmo)
+        {
+            if (slot.AmmoInMagazine <= 0)
+            {
+                TriggerGunEmptyShake();
+                _isFiringSmg = false; _smgFireTimer = 0f;
+                return true;
+            }
+            slot.AmmoInMagazine = Mathf.Max(0, slot.AmmoInMagazine - 1);
+            FireChanged();
+        }
 
-        InventorySlot slot = _inventory.Slots[selectedIndex];
-        if (slot == null || slot.IsEmpty ||
-            (slot.ItemId != "pistol" && slot.ItemId != "smg"))
-            return false;
-
-        if (_rayCast == null ||
-            _playerCamera?.GetCamera() is not Camera3D camera)
+        TriggerGunRecoil(weapon);
+        if (_rayCast == null || _playerCamera?.GetCamera() is not Camera3D camera)
             return true;
-
         Vector3 origin = camera.GlobalPosition;
         Vector3 direction = -camera.GlobalTransform.Basis.Z;
         Vector3 end = origin + direction * 48f;
-        var query = PhysicsRayQueryParameters3D.Create(
-            origin, end, _rayCast.CollisionMask);
+        var query = PhysicsRayQueryParameters3D.Create(origin, end, _rayCast.CollisionMask);
         query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
         if (hit.Count > 0)
         {
             end = hit["position"].AsVector3();
             if (hit["collider"].AsGodotObject() is Mob mob && mob.Health > 0)
-                mob.TakeDamage(slot.ItemId == "pistol" ? 6f : 3f, GlobalPosition, this);
+                mob.TakeDamage(weapon.FireDamage, GlobalPosition, this);
         }
 
         var tracer = new MeshInstance3D
@@ -334,32 +374,197 @@ public partial class Player : CharacterBody3D
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
         };
         GetTree().CurrentScene.AddChild(tracer);
-
-        Vector3 muzzle = origin +
-            direction * 0.7f +
-            camera.GlobalTransform.Basis.X * 0.18f -
-            Vector3.Up * 0.12f;
+        Vector3 muzzle = origin + direction * 0.7f +
+            camera.GlobalTransform.Basis.X * 0.18f - Vector3.Up * 0.12f;
         tracer.GlobalPosition = muzzle;
-        if (muzzle.DistanceSquaredTo(end) > 0.001f)
-            tracer.LookAt(end, Vector3.Up);
-
+        if (muzzle.DistanceSquaredTo(end) > 0.001f) tracer.LookAt(end, Vector3.Up);
         var tween = tracer.CreateTween();
-        tween.TweenProperty(
-            tracer, "global_position", end,
+        tween.TweenProperty(tracer, "global_position", end,
             Math.Max(0.04, muzzle.DistanceTo(end) / 85.0));
         tween.TweenCallback(Callable.From(() => tracer.QueueFree()));
-
-        if (_heldItemMesh != null)
-        {
-            var gun = _heldItemMesh;
-            Vector3 rest = gun.Position;
-            var kick = gun.CreateTween();
-            kick.TweenProperty(
-                gun, "position",
-                rest + new Vector3(0, 0.035f, 0.025f), 0.045f);
-            kick.TweenProperty(gun, "position", rest, 0.12f);
-        }
-
         return true;
     }
+
+    private void TriggerGunRecoil(ItemResource weapon)
+    {
+        if (weapon == null) return;
+        _gunRecoilElapsed = 0f;
+        _gunRecoilDuration = Mathf.Max(0.075f, weapon.FireIntervalSeconds * 1.45f);
+        _gunRecoilActive = true; _gunEmptyShakeActive = false;
+        _gunRecoilPositionKick = new Vector3(
+            0f, weapon.RecoilKickBack * 0.35f, weapon.RecoilKickBack);
+        _gunRecoilRotationKick = new Vector3(
+            -weapon.RecoilPitchDegrees, 0f, weapon.RecoilRollDegrees);
+        _playerCamera?.PlayGunRecoil(
+            Mathf.DegToRad(weapon.RecoilPitchDegrees * 0.65f),
+            Mathf.DegToRad(weapon.RecoilRollDegrees * 0.45f));
+    }
+
+    private void TriggerGunEmptyShake()
+    {
+        _gunEmptyShakeElapsed = 0f; _gunEmptyShakeActive = true;
+        _gunRecoilActive = false;
+        _gunRecoilPositionOffset = new Vector3(0.009f, 0.002f, 0f);
+        _gunRecoilRotationOffset = new Vector3(0f, 0f, 2.2f);
+    }
+
+    private void UpdateGunRecoil(float delta)
+    {
+        if (_gunRecoilActive)
+        {
+            _gunRecoilElapsed += delta;
+            float progress = _gunRecoilDuration <= 0f ? 1f :
+                Mathf.Clamp(_gunRecoilElapsed / _gunRecoilDuration, 0f, 1f);
+            float decay = 1f - progress; decay *= decay;
+            _gunRecoilPositionOffset = _gunRecoilPositionKick * decay;
+            _gunRecoilRotationOffset = _gunRecoilRotationKick * decay;
+            if (progress >= 1f)
+            {
+                _gunRecoilActive = false;
+                _gunRecoilPositionOffset = Vector3.Zero;
+                _gunRecoilRotationOffset = Vector3.Zero;
+            }
+        }
+        if (_gunEmptyShakeActive)
+        {
+            _gunEmptyShakeElapsed += delta;
+            float progress = Mathf.Clamp(_gunEmptyShakeElapsed / 0.13f, 0f, 1f);
+            float shake = Mathf.Sin(progress * Mathf.Pi * 4f) * (1f - progress);
+            _gunRecoilPositionOffset = new Vector3(
+                shake * 0.009f, 0.002f * (1f - progress), 0f);
+            _gunRecoilRotationOffset = new Vector3(0f, 0f, shake * 2.2f);
+            if (progress >= 1f)
+            {
+                _gunEmptyShakeActive = false;
+                _gunRecoilPositionOffset = Vector3.Zero;
+                _gunRecoilRotationOffset = Vector3.Zero;
+            }
+        }
+    }
+
+    private bool StartGunReload()
+    {
+        if (!TryGetSelectedFirearm(out InventorySlot slot, out ItemResource weapon)) return false;
+        if (GameModeManager.Instance?.IsCreate == true) return true;
+        if (_isReloadingGun) return true;
+        if (slot.AmmoInMagazine >= weapon.MagazineSize)
+        {
+            ShowFeedback("Magazine is full."); return true;
+        }
+        if (GetAmmoReserveCount(weapon.AmmoTypeId) <= 0)
+        {
+            TriggerGunEmptyShake();
+            ShowFeedback("No " + weapon.AmmoTypeId.Replace('_', ' ') + ".");
+            return true;
+        }
+        _isReloadingGun = true; _gunReloadItemId = weapon.ItemId;
+        _gunReloadElapsed = 0f;
+        _gunReloadDuration = Mathf.Max(0.25f, weapon.ReloadDurationSeconds);
+        _gunReloadArmBlend = 0f;
+        _isFiringSmg = false; _smgFireTimer = 0f;
+        return true;
+    }
+
+    private void CancelGunReload()
+    {
+        _isReloadingGun = false; _gunReloadItemId = "";
+        _gunReloadElapsed = 0f; _gunReloadDuration = 0f; _gunReloadArmBlend = 0f;
+    }
+
+    private void UpdateGunReload(float delta)
+    {
+        if (!_isReloadingGun) return;
+        if (!TryGetSelectedFirearm(out InventorySlot slot, out ItemResource weapon) ||
+            !string.Equals(weapon.ItemId, _gunReloadItemId, StringComparison.OrdinalIgnoreCase) ||
+            _inventoryOpen || _containerOpen || _creativeMenuOpen || _chatOpen ||
+            _pauseMenu?.IsOpen == true || _stats?.IsDead == true)
+        {
+            CancelGunReload(); return;
+        }
+        _gunReloadElapsed += delta;
+        float progress = Mathf.Clamp(_gunReloadElapsed / _gunReloadDuration, 0f, 1f);
+        _gunReloadArmBlend = Mathf.Sin(progress * Mathf.Pi);
+        if (progress < 1f) return;
+        int missing = Mathf.Max(0, weapon.MagazineSize - slot.AmmoInMagazine);
+        int requested = Mathf.Min(missing, GetAmmoReserveCount(weapon.AmmoTypeId));
+        int loaded = requested > 0 ? _inventory.RemoveItem(weapon.AmmoTypeId, requested) : 0;
+        slot.AmmoInMagazine = Mathf.Clamp(slot.AmmoInMagazine + loaded, 0, weapon.MagazineSize);
+        CancelGunReload(); FireChanged();
+        if (loaded > 0) ShowFeedback("Reloaded " + loaded + ".");
+    }
+
+    private CanvasLayer _gunReloadPromptLayer;
+    private HBoxContainer _gunReloadPromptRow;
+    private BitmapFontLabel _gunReloadPromptText;
+    private BitmapFontLabel _gunReloadPromptKey;
+    private BitmapFontLabel _gunReloadPromptAction;
+    private float _emptyGunHoldTimer;
+    private bool _gunReloadKeyHeld;
+    private float _gunReloadInputTimer;
+
+    private void BuildGunReloadPrompt()
+    {
+        if (_gunReloadPromptLayer != null) return;
+        _gunReloadPromptLayer = new CanvasLayer { Name = "GunReloadPromptLayer", Layer = 48 };
+        AddChild(_gunReloadPromptLayer);
+        _gunReloadPromptRow = new HBoxContainer
+        {
+            Name = "GunReloadPromptRow",
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _gunReloadPromptRow.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _gunReloadPromptRow.Position = new Vector2(-220f, -132f);
+        _gunReloadPromptRow.Size = new Vector2(440f, 30f);
+        _gunReloadPromptRow.AddThemeConstantOverride("separation", 7);
+        _gunReloadPromptLayer.AddChild(_gunReloadPromptRow);
+        _gunReloadPromptText = CreateDebrisPromptLabel("GunReloadPromptText", "Hold");
+        _gunReloadPromptRow.AddChild(_gunReloadPromptText);
+        _gunReloadPromptKey = CreateDebrisPromptLabel("GunReloadPromptKey", "R");
+        _gunReloadPromptKey.FontColor = new Color(1f, 0.8f, 0.3f);
+        _gunReloadPromptRow.AddChild(_gunReloadPromptKey);
+        _gunReloadPromptAction = CreateDebrisPromptLabel("GunReloadPromptAction", "to reload");
+        _gunReloadPromptRow.AddChild(_gunReloadPromptAction);
+    }
+
+    private void UpdateGunAmmoPrompt(float delta)
+    {
+        if (_gunReloadPromptLayer == null) BuildGunReloadPrompt();
+        bool uiAllowed = !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true && _stats?.IsDead != true &&
+            !IsMounted && !_isRestingByCampfire;
+        bool hasGun = TryGetSelectedFirearm(out InventorySlot slot, out ItemResource weapon);
+        bool survival = GameModeManager.Instance?.IsCreate != true;
+        int reserve = hasGun ? GetAmmoReserveCount(weapon.AmmoTypeId) : 0;
+        bool empty = hasGun && slot.AmmoInMagazine <= 0;
+        bool canReload = hasGun && survival && slot.AmmoInMagazine < weapon.MagazineSize &&
+            reserve > 0 && uiAllowed && !_isReloadingGun;
+        if (uiAllowed && survival && empty && reserve > 0 && !_isReloadingGun)
+            _emptyGunHoldTimer += delta;
+        else
+            _emptyGunHoldTimer = 0f;
+        _gunReloadPromptRow.Visible = canReload && empty && _emptyGunHoldTimer >= 5f;
+        Color hoverColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+        _gunReloadPromptText.FontColor = hoverColor;
+        _gunReloadPromptKey.FontColor = new Color(1f, 0.8f, 0.3f);
+        _gunReloadPromptAction.FontColor = hoverColor;
+        if (_gunReloadKeyHeld)
+        {
+            if (!canReload)
+            {
+                _gunReloadKeyHeld = false; _gunReloadInputTimer = 0f;
+            }
+            else
+            {
+                _gunReloadInputTimer += delta;
+                if (_gunReloadInputTimer >= 0.22f)
+                {
+                    StartGunReload();
+                    _gunReloadKeyHeld = false; _gunReloadInputTimer = 0f;
+                }
+            }
+        }
+    }
+
 }
