@@ -32,6 +32,37 @@ public partial class Player
         return true;
     }
 
+
+    private uint _deathSavedCollisionLayer;
+    private uint _deathSavedCollisionMask;
+    private bool _deathCollisionSaved;
+
+    private void DisablePlayerCollisionForDeath()
+    {
+        if (!_deathCollisionSaved)
+        {
+            _deathSavedCollisionLayer = CollisionLayer;
+            _deathSavedCollisionMask = CollisionMask;
+            _deathCollisionSaved = true;
+        }
+        if (_playerCollision != null)
+            _playerCollision.Disabled = true;
+        CollisionLayer = 0;
+        CollisionMask = 0;
+    }
+
+    private void RestorePlayerCollisionAfterDeath()
+    {
+        if (_deathCollisionSaved)
+        {
+            CollisionLayer = _deathSavedCollisionLayer;
+            CollisionMask = _deathSavedCollisionMask;
+            _deathCollisionSaved = false;
+        }
+        if (_playerCollision != null)
+            _playerCollision.Disabled = false;
+    }
+
     private MobRagdoll _playerDeathRagdoll;
     private Transform3D _playerDeathModelTransform;
 
