@@ -172,9 +172,9 @@ public partial class ItemTooltip : Control
             _damageRow.Text = $"{ "Damage".PadRight(8)}: {item.FireDamage:0.0}";
             _reloadRow.Text = $"{ "Reload".PadRight(8)}: {Mathf.Max(0.01f, item.ReloadDurationSeconds):0.00}s";
             string ammoName = string.IsNullOrWhiteSpace(item.AmmoTypeId)
-                ? \"Unknown\"
-                : item.AmmoTypeId.Replace(\"_\", \" \");
-            descriptionText = \"Ammo: \" + ammoName;
+                ? "Unknown"
+                : item.AmmoTypeId.Replace("_", " ");
+            descriptionText = "Ammo: " + ammoName;
             SetDescriptionText(descriptionText);
         }
         else if (isTool)
