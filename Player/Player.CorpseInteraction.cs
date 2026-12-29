@@ -32,6 +32,30 @@ public partial class Player
         return true;
     }
 
+    private bool TryThrowDeathCross()
+    {
+        if (_inventory?.Slots == null || _playerCamera?.GetCamera() is not Camera3D camera)
+            return false;
+
+        InventorySlot slot = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (slot == null || slot.IsEmpty || slot.ItemId != "death_cross")
+            return false;
+
+        string markerData = slot.CustomName ?? "";
+        slot.Count--;
+        if (slot.Count <= 0)
+            slot.Clear();
+        FireChanged();
+
+        Vector3 direction = -camera.GlobalTransform.Basis.Z;
+        var projectile = new DeathMarkerProjectile();
+        Node parent = GetTree().CurrentScene ?? (Node)GetTree().Root;
+        parent.AddChild(projectile);
+        projectile.Configure(this, camera.GlobalPosition + direction * 0.55f, direction, markerData);
+        _heldItemThrowTimer = HeldItemThrowDuration;
+        return true;
+    }
+
     private void UpdateCorpseGrab(float delta)
     {
         if (_grabbedCorpse == null)
