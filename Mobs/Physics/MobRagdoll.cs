@@ -26,7 +26,13 @@ public partial class MobRagdoll : RigidBody3D
                 animation.Stop();
         }
 
-        Skeleton3D skeleton = visual.FindChild("*", true, false) as Skeleton3D;
+        Skeleton3D skeleton = null;
+        foreach (Node node in visual.FindChildren("*", "Skeleton3D", true, false))
+        {
+            skeleton = node as Skeleton3D;
+            if (skeleton != null)
+                break;
+        }
         if (skeleton == null)
             return;
 
@@ -68,8 +74,12 @@ public partial class MobRagdoll : RigidBody3D
     {
         foreach (Node child in GetChildren())
         {
-            if (child is Node3D model && model.FindChild("*", true, false) is Skeleton3D skeleton)
-                return skeleton;
+            if (child is not Node3D model)
+                continue;
+
+            foreach (Node node in model.FindChildren("*", "Skeleton3D", true, false))
+                if (node is Skeleton3D skeleton)
+                    return skeleton;
         }
         return null;
     }
