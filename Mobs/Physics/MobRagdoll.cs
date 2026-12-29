@@ -8,7 +8,7 @@ public partial class MobRagdoll : RigidBody3D
     private bool _lootReleased;
     private float _lifetime = 120f;
     private bool _persistent;
-    private readonly List<(int Bone, Quaternion Rest, float Phase, float Strength)> _flopBones = new();
+    private readonly List<(int Bone, Quaternion RestRotation, float Phase, float Strength)> _flopBones = new();
     private float _flopTime;
 
     public void SetPersistent(bool persistent) => _persistent = persistent;
@@ -66,7 +66,7 @@ public partial class MobRagdoll : RigidBody3D
             var bone = _flopBones[i];
             float wave = Mathf.Sin(_flopTime * (3.2f + i % 3) + bone.Phase) * bone.Strength * motion;
             Vector3 axis = i % 3 == 0 ? Vector3.Right : i % 3 == 1 ? Vector3.Forward : Vector3.Up;
-            skeleton.SetBonePoseRotation(bone.Bone, bone.Rest * Quaternion.FromEuler(axis * wave));
+            skeleton.SetBonePoseRotation(bone.Bone, bone.RestRotation * Quaternion.FromEuler(axis * wave));
         }
     }
 
