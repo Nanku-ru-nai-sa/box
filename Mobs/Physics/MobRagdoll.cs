@@ -10,6 +10,7 @@ public partial class MobRagdoll : RigidBody3D
     private bool _persistent;
     private readonly List<(int Bone, Quaternion RestRotation, float Phase, float Strength)> _flopBones = new();
     private float _flopTime;
+    private float _flopEnvelope = 1f;
 
     public void SetPersistent(bool persistent) => _persistent = persistent;
 
@@ -46,7 +47,7 @@ public partial class MobRagdoll : RigidBody3D
                 continue;
 
             float phase = i * 1.713f;
-            _flopBones.Add((i, skeleton.GetBonePoseRotation(i), phase, 0.22f + (i % 3) * 0.08f));
+            _flopBones.Add((i, skeleton.GetBonePoseRotation(i), phase, 0.42f + (i % 3) * 0.10f));
         }
     }
 
@@ -60,11 +61,13 @@ public partial class MobRagdoll : RigidBody3D
             return;
 
         _flopTime += delta;
-        float motion = Mathf.Clamp(AngularVelocity.Length() * 0.22f + LinearVelocity.Length() * 0.025f, 0f, 1f);
+        // Keep limbs loose during the fall and early landing. Velocity alone previously locked the pose as the body settled.
+        _flopEnvelope = Mathf.Max(0f, 1f - _flopTime / 3.25f);
+        float motion = _flopEnvelope * Mathf.Clamp(0.42f + AngularVelocity.Length() * 0.16f + LinearVelocity.Length() * 0.018f, 0.35f, 1.35f);
         for (int i = 0; i < _flopBones.Count; i++)
         {
             var bone = _flopBones[i];
-            float wave = Mathf.Sin(_flopTime * (3.2f + i % 3) + bone.Phase) * bone.Strength * motion;
+            float wave = Mathf.Sin(_flopTime * (4.1f + i % 3) + bone.Phase) * bone.Strength * motion;
             Vector3 axis = i % 3 == 0 ? Vector3.Right : i % 3 == 1 ? Vector3.Forward : Vector3.Up;
             skeleton.SetBonePoseRotation(bone.Bone, bone.RestRotation * Quaternion.FromEuler(axis * wave));
         }
