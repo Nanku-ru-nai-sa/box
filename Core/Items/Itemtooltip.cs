@@ -167,10 +167,10 @@ public partial class ItemTooltip : Control
         _reloadRow.Visible   = isGun;
         if (isGun)
         {
-            _miningRow.Text = $\"{ \"Magazine\".PadRight(8)}: {item.MagazineSize}\";
-            _cooldownRow.Text = $\"{ \"Fire rate\".PadRight(8)}: {Mathf.Max(0.01f, item.FireIntervalSeconds):0.00}s\";
-            _damageRow.Text = $\"{ \"Damage\".PadRight(8)}: {item.FireDamage:0.0}\";
-            _reloadRow.Text = $\"{ \"Reload\".PadRight(8)}: {Mathf.Max(0.01f, item.ReloadDurationSeconds):0.00}s\";
+            _miningRow.Text = $"{ "Magazine".PadRight(8)}: {item.MagazineSize}";
+            _cooldownRow.Text = $"{ "Fire rate".PadRight(8)}: {Mathf.Max(0.01f, item.FireIntervalSeconds):0.00}s";
+            _damageRow.Text = $"{ "Damage".PadRight(8)}: {item.FireDamage:0.0}";
+            _reloadRow.Text = $"{ "Reload".PadRight(8)}: {Mathf.Max(0.01f, item.ReloadDurationSeconds):0.00}s";
             string ammoName = string.IsNullOrWhiteSpace(item.AmmoTypeId)
                 ? \"Unknown\"
                 : item.AmmoTypeId.Replace(\"_\", \" \");
