@@ -100,6 +100,9 @@ public partial class ItemRegistry : Node
             deathCrossItem.IsStackable = false;
             deathCrossItem.MaxStackSize = 1;
             deathCrossItem.Description = "A marker recording a character's name, cause of death, and coordinates.";
+            deathCrossItem.HeldModelPosition = new Vector3(-0.0625f, 0.25f, -0.1875f);
+            deathCrossItem.HeldModelRotationDegrees = new Vector3(-18.0127f, -92.8219f, 78.5161f);
+            deathCrossItem.HeldModelScale = new Vector3(0.38f, 0.554f, 0.6107f);
         }
 
         // The door has a dedicated inventory artwork separate from its
