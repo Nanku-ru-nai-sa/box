@@ -26,6 +26,7 @@ public partial class ItemTooltip : Control
     private BitmapFontLabel _cooldownRow;
     private BitmapFontLabel _damageRow;
     private BitmapFontLabel _durabilityRow;
+    private BitmapFontLabel _reloadRow;
     private BitmapFontLabel _descriptionRow;
     private readonly List<BitmapFontLabel> _extraDescriptionRows = new();
 
@@ -73,6 +74,7 @@ public partial class ItemTooltip : Control
         _cooldownRow   = MakeRow(_vbox);
         _damageRow     = MakeRow(_vbox);
         _durabilityRow = MakeRow(_vbox);
+        _reloadRow = MakeRow(_vbox);
         _descriptionRow = MakeRow(_vbox);
         _descriptionRow.Visible = false;
     }
@@ -127,9 +129,11 @@ public partial class ItemTooltip : Control
         _cooldownRow.FontColor = displayInfoColor;
         _damageRow.FontColor = displayInfoColor;
         _durabilityRow.FontColor = displayInfoColor;
+        _reloadRow.FontColor = displayInfoColor;
         _descriptionRow.FontColor = displayInfoColor;
         // Tools show ability names only beneath their title, not descriptions.
         bool isTool = ToolDefinition.IsTool(item.ItemId);
+        bool isGun = item.MagazineSize > 0;
         string descriptionText = isSpecial
             ? (!string.IsNullOrWhiteSpace(specialInfo) ? specialInfo : item.Description)
             : "";
@@ -157,10 +161,23 @@ public partial class ItemTooltip : Control
         // Only tools show mining/cooldown/damage rows - a raw material
         // (like flint sitting in a socket) just shows its name.
 
-        _miningRow.Visible   = isTool;
-        _cooldownRow.Visible = isTool;
-        _damageRow.Visible   = isTool;
-        if (isTool)
+        _miningRow.Visible   = isTool || isGun;
+        _cooldownRow.Visible = isTool || isGun;
+        _damageRow.Visible   = isTool || isGun;
+        _reloadRow.Visible   = isGun;
+        if (isGun)
+        {
+            _miningRow.Text = $\"{ \"Magazine\".PadRight(8)}: {item.MagazineSize}\";
+            _cooldownRow.Text = $\"{ \"Fire rate\".PadRight(8)}: {Mathf.Max(0.01f, item.FireIntervalSeconds):0.00}s\";
+            _damageRow.Text = $\"{ \"Damage\".PadRight(8)}: {item.FireDamage:0.0}\";
+            _reloadRow.Text = $\"{ \"Reload\".PadRight(8)}: {Mathf.Max(0.01f, item.ReloadDurationSeconds):0.00}s\";
+            string ammoName = string.IsNullOrWhiteSpace(item.AmmoTypeId)
+                ? \"Unknown\"
+                : item.AmmoTypeId.Replace(\"_\", \" \");
+            descriptionText = \"Ammo: \" + ammoName;
+            SetDescriptionText(descriptionText);
+        }
+        else if (isTool)
         {
             // Show the same values the gameplay systems actually use.
             // MiningPower is pixels advanced per swing with the correct tool;
@@ -366,6 +383,7 @@ public partial class ItemTooltip : Control
         _cooldownRow.Visible = false;
         _damageRow.Visible = false;
         _durabilityRow.Visible = false;
+        _reloadRow.Visible = false;
         SetDescriptionText(description);
         Visible = true;
         _bg.Visible = true;
