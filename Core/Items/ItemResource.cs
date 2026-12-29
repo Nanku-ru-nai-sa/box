@@ -23,6 +23,7 @@ public partial class ItemResource : Resource
     [Export] public string[] Tags { get; set; } = new string[0];
     [Export] public Vector3 HeldModelRotationDegrees { get; set; } = Vector3.Zero;
     [Export] public Vector3 HeldModelPosition { get; set; } = Vector3.Zero;
+    [Export] public Vector3 HeldModelScale { get; set; } = Vector3.One;
     [Export] public Texture2D Icon { get; set; }
     [Export] public bool IsEquippable { get; set; } = false;
     [Export] public string EquipSlot { get; set; } = "";
