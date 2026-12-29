@@ -2784,6 +2784,7 @@ public bool IsMounted =>
     {
         if (_playerDeathRagdoll != null && GodotObject.IsInstanceValid(_playerDeathRagdoll))
             GlobalPosition = _playerDeathRagdoll.GlobalPosition;
+        UpdateDeathRagdollPresentation(dt);
         return;
     }
     ResolvePendingFirstPersonCameraPosition();
