@@ -8,6 +8,7 @@ public partial class DeathMarkerProjectile : Area3D
     private string _markerData;
     private float _life = 5f;
     private bool _landed;
+    private Node3D _spinVisual;
 
     public void Configure(Player owner, Vector3 start, Vector3 direction, string markerData)
     {
@@ -26,7 +27,7 @@ public partial class DeathMarkerProjectile : Area3D
         };
         AddChild(collision);
 
-        var star = new Node3D();
+        _spinVisual = new Node3D();
         var material = new StandardMaterial3D
         {
             AlbedoColor = new Color(0.72f, 0.76f, 0.82f),
@@ -44,9 +45,9 @@ public partial class DeathMarkerProjectile : Area3D
             MaterialOverride = material,
             Rotation = new Vector3(0f, Mathf.Pi * 0.5f, 0f)
         };
-        star.AddChild(bladeA);
-        star.AddChild(bladeB);
-        AddChild(star);
+        _spinVisual.AddChild(bladeA);
+        _spinVisual.AddChild(bladeB);
+        AddChild(_spinVisual);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -82,7 +83,8 @@ public partial class DeathMarkerProjectile : Area3D
 
         GlobalPosition = next;
         LookAt(GlobalPosition + _velocity, Vector3.Up);
-        RotateZ((float)delta * 28f);
+        if (_spinVisual != null)
+            _spinVisual.RotateZ((float)delta * 38f);
     }
 
     private void LandMarker()
