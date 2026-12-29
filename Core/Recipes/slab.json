@@ -1,0 +1,12 @@
+{
+  "id": "slab",
+  "result": "slab",
+  "count": 6,
+  "shaped": true,
+  "pattern": [
+    "OOO"
+  ],
+  "key": {
+    "O": "wood_planks"
+  }
+}
