@@ -1185,7 +1185,16 @@ void fragment() {
                             ? transparentSurfaces
                             : solidSurfaces;
 
-                    if (resource.IsLiquid)
+                    if (block.BlockId == "item_display")
+                    {
+                        AddPlacedItemDisplayFaces(cutoutSurfaces, block, x, y, z);
+                        if (rebuildCollision)
+                        {
+                            AddPlantTargetCube(plantTargetSurface, x, y, z);
+                            hasPlantTargets = true;
+                        }
+                    }
+                    else if (resource.IsLiquid)
                     {
                         AddLiquidFaces(
                             transparentSurfaces,
@@ -4459,6 +4468,96 @@ private void AddQuadCropped(
         // End-grain stays upright. Bark is turned so its grain follows
         // the length of a horizontal log on every visible side.
         return axis != 0 && !isEndFace ? 1 : 0;
+    }
+
+    private static string GetPlacedDisplayItemId(BlockState block)
+    {
+        if (block.Features == null)
+            return "";
+        foreach (string feature in block.Features)
+        {
+            const string prefix = "display:item:";
+            if (!string.IsNullOrEmpty(feature) &&
+                feature.StartsWith(prefix, StringComparison.Ordinal))
+                return feature.Substring(prefix.Length);
+        }
+        return "";
+    }
+
+    private void AddPlacedItemDisplayFaces(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        BlockState block,
+        int x, int y, int z)
+    {
+        string itemId = GetPlacedDisplayItemId(block);
+        Texture2D texture = ItemRegistry.Instance?.GetItem(itemId)?.Icon;
+        if (texture == null)
+            return;
+
+        const float inset = 0.125f;
+        const float planeOffset = 1f / 16f;
+        Vector3[] vertices;
+        switch (block.Rotation)
+        {
+            // Ground: lay the item flat, one texture pixel above the block below.
+            case 0:
+                vertices = new[]
+                {
+                    new Vector3(x + inset, y + planeOffset, z + inset),
+                    new Vector3(x + 1f - inset, y + planeOffset, z + inset),
+                    new Vector3(x + 1f - inset, y + planeOffset, z + 1f - inset),
+                    new Vector3(x + inset, y + planeOffset, z + 1f - inset)
+                };
+                break;
+            case 1:
+                vertices = new[]
+                {
+                    new Vector3(x + inset, y + 1f - planeOffset, z + 1f - inset),
+                    new Vector3(x + 1f - inset, y + 1f - planeOffset, z + 1f - inset),
+                    new Vector3(x + 1f - inset, y + 1f - planeOffset, z + inset),
+                    new Vector3(x + inset, y + 1f - planeOffset, z + inset)
+                };
+                break;
+            // Side-mounted item displays sit one pixel off the support face.
+            case 2: // south face
+                vertices = new[]
+                {
+                    new Vector3(x + inset, y + inset, z + 1f - planeOffset),
+                    new Vector3(x + 1f - inset, y + inset, z + 1f - planeOffset),
+                    new Vector3(x + 1f - inset, y + 1f - inset, z + 1f - planeOffset),
+                    new Vector3(x + inset, y + 1f - inset, z + 1f - planeOffset)
+                };
+                break;
+            case 3: // north face
+                vertices = new[]
+                {
+                    new Vector3(x + 1f - inset, y + inset, z + planeOffset),
+                    new Vector3(x + inset, y + inset, z + planeOffset),
+                    new Vector3(x + inset, y + 1f - inset, z + planeOffset),
+                    new Vector3(x + 1f - inset, y + 1f - inset, z + planeOffset)
+                };
+                break;
+            case 4: // west face
+                vertices = new[]
+                {
+                    new Vector3(x + planeOffset, y + inset, z + inset),
+                    new Vector3(x + planeOffset, y + inset, z + 1f - inset),
+                    new Vector3(x + planeOffset, y + 1f - inset, z + 1f - inset),
+                    new Vector3(x + planeOffset, y + 1f - inset, z + inset)
+                };
+                break;
+            default: // east face
+                vertices = new[]
+                {
+                    new Vector3(x + 1f - planeOffset, y + inset, z + 1f - inset),
+                    new Vector3(x + 1f - planeOffset, y + inset, z + inset),
+                    new Vector3(x + 1f - planeOffset, y + 1f - inset, z + inset),
+                    new Vector3(x + 1f - planeOffset, y + 1f - inset, z + 1f - inset)
+                };
+                break;
+        }
+
+        AddQuad(GetOrCreateSurface(surfaces, texture), vertices);
     }
 
     private static bool IsLayeredGroundBlock(BlockState block)
