@@ -1903,7 +1903,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             return false;
 
         int selectedIndex = MainInvSize + _selectedSlot;
-        if (selectedIndex < 0 || selectedIndex >= _inventory.Slots.Count)
+        if (selectedIndex < 0 || selectedIndex >= _inventory.Slots.Length)
             return false;
         InventorySlot selected = _inventory.Slots[selectedIndex];
         if (selected == null || selected.IsEmpty)
