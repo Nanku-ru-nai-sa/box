@@ -56,7 +56,7 @@ public static class ToolDefinition
         { "denser_rock", ToolType.Pickaxe },
         { "deep_rock",   ToolType.Pickaxe },
         { "obsidian",    ToolType.Pickaxe },
-        { "gravel",      ToolType.Pickaxe },
+        { "gravel",      ToolType.Shovel },
         { "clay",        ToolType.Pickaxe },
         { "bedrock",     ToolType.Pickaxe },
         { "snow",        ToolType.Pickaxe },
