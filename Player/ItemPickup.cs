@@ -23,6 +23,7 @@ public partial class ItemPickup : Node3D
     public int Count = 1;
     public string CustomName = "";
     public int AmmoInMagazine = 0;
+    public int CurrentDurability = 0;
 
     // If set, used as the initial velocity instead of the random
     // "popped out of a broken block" toss.
@@ -1328,7 +1329,7 @@ public partial class ItemPickup : Node3D
             _player.CollectPickup(
                 ItemId,
                 Count,
-                null,
+                CurrentDurability > 0 ? (int?)CurrentDurability : null,
                 CustomName,
                 AmmoInMagazine
             );
