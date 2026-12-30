@@ -4517,60 +4517,58 @@ private void AddQuadCropped(
         Vector3[] vertices;
         switch (block.Rotation)
         {
-            // Ground: lay the item flat, one texture pixel above the block below.
-            case 0:
+            case 0: // top
                 vertices = new[]
                 {
                     new Vector3(x + inset, y + plane, z + inset),
-                    new Vector3(x + 1f - inset, y + planeOffset, z + inset),
-                    new Vector3(x + 1f - inset, y + planeOffset, z + 1f - inset),
-                    new Vector3(x + inset, y + planeOffset, z + 1f - inset)
+                    new Vector3(x + 1f - inset, y + plane, z + inset),
+                    new Vector3(x + 1f - inset, y + plane, z + 1f - inset),
+                    new Vector3(x + inset, y + plane, z + 1f - inset)
                 };
                 break;
-            case 1:
+            case 1: // bottom
                 vertices = new[]
                 {
                     new Vector3(x + inset, y + plane, z + 1f - inset),
-                    new Vector3(x + 1f - inset, y + 1f - planeOffset, z + 1f - inset),
-                    new Vector3(x + 1f - inset, y + 1f - planeOffset, z + inset),
-                    new Vector3(x + inset, y + 1f - planeOffset, z + inset)
+                    new Vector3(x + 1f - inset, y + plane, z + 1f - inset),
+                    new Vector3(x + 1f - inset, y + plane, z + inset),
+                    new Vector3(x + inset, y + plane, z + inset)
                 };
                 break;
-            // Side-mounted item displays sit one pixel off the support face.
-            case 2: // south face
+            case 2: // south-facing plane
                 vertices = new[]
                 {
                     new Vector3(x + inset, y + inset, z + plane),
-                    new Vector3(x + 1f - inset, y + inset, z + 1f - planeOffset),
-                    new Vector3(x + 1f - inset, y + 1f - inset, z + 1f - planeOffset),
-                    new Vector3(x + inset, y + 1f - inset, z + 1f - planeOffset)
+                    new Vector3(x + 1f - inset, y + inset, z + plane),
+                    new Vector3(x + 1f - inset, y + 1f - inset, z + plane),
+                    new Vector3(x + inset, y + 1f - inset, z + plane)
                 };
                 break;
-            case 3: // north face
+            case 3: // north-facing plane
                 vertices = new[]
                 {
                     new Vector3(x + 1f - inset, y + inset, z + plane),
-                    new Vector3(x + inset, y + inset, z + planeOffset),
-                    new Vector3(x + inset, y + 1f - inset, z + planeOffset),
-                    new Vector3(x + 1f - inset, y + 1f - inset, z + planeOffset)
+                    new Vector3(x + inset, y + inset, z + plane),
+                    new Vector3(x + inset, y + 1f - inset, z + plane),
+                    new Vector3(x + 1f - inset, y + 1f - inset, z + plane)
                 };
                 break;
-            case 4: // west face
+            case 4: // west-facing plane
                 vertices = new[]
                 {
                     new Vector3(x + plane, y + inset, z + inset),
-                    new Vector3(x + planeOffset, y + inset, z + 1f - inset),
-                    new Vector3(x + planeOffset, y + 1f - inset, z + 1f - inset),
-                    new Vector3(x + planeOffset, y + 1f - inset, z + inset)
+                    new Vector3(x + plane, y + inset, z + 1f - inset),
+                    new Vector3(x + plane, y + 1f - inset, z + 1f - inset),
+                    new Vector3(x + plane, y + 1f - inset, z + inset)
                 };
                 break;
-            default: // east face
+            default: // east-facing plane
                 vertices = new[]
                 {
                     new Vector3(x + plane, y + inset, z + 1f - inset),
-                    new Vector3(x + 1f - planeOffset, y + inset, z + inset),
-                    new Vector3(x + 1f - planeOffset, y + 1f - inset, z + inset),
-                    new Vector3(x + 1f - planeOffset, y + 1f - inset, z + 1f - inset)
+                    new Vector3(x + plane, y + inset, z + inset),
+                    new Vector3(x + plane, y + 1f - inset, z + inset),
+                    new Vector3(x + plane, y + 1f - inset, z + 1f - inset)
                 };
                 break;
         }
