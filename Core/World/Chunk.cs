@@ -4491,6 +4491,9 @@ private void AddQuadCropped(
     {
         string itemId = GetPlacedDisplayItemId(block);
         Texture2D texture = ItemRegistry.Instance?.GetItem(itemId)?.Icon;
+        if (itemId == "flint" &&
+            ResourceLoader.Exists("res://Assets/Textures/Items/ore/flint.png"))
+            texture = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Items/ore/flint.png");
         if (texture == null)
             return;
 
