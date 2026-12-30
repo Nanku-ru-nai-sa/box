@@ -3695,9 +3695,9 @@ public Vector3 GetWorldSpawnPosition()
         int chunkMinY = chunkPos.Y * Chunk.HEIGHT;
         int chunkMaxY = chunkMinY + Chunk.HEIGHT - 1;
 
-        for (int worldX = chunkMinX - 4; worldX < chunkMinX + Chunk.SIZE + 4; worldX++)
+        for (int worldX = chunkMinX - 6; worldX < chunkMinX + Chunk.SIZE + 6; worldX++)
         {
-            for (int worldZ = chunkMinZ - 4; worldZ < chunkMinZ + Chunk.SIZE + 4; worldZ++)
+            for (int worldZ = chunkMinZ - 6; worldZ < chunkMinZ + Chunk.SIZE + 6; worldZ++)
             {
                 int surfaceY = GetSurfaceHeight(worldX, worldZ);
                 if (surfaceY <= WaterLevel)
@@ -3826,7 +3826,7 @@ public Vector3 GetWorldSpawnPosition()
                         int branchLength = rng.RandiRange(2, 3);
                         int offsetX = Mathf.RoundToInt(Mathf.Cos(angle) * branchLength);
                         int offsetZ = Mathf.RoundToInt(Mathf.Sin(angle) * branchLength);
-                        int puffY = trunkHeight + rng.RandiRange(-1, 2);
+                        int puffY = trunkHeight + rng.RandiRange(0, 2);
                         Vector3I offset = new(offsetX, 0, offsetZ);
                         AddGeneratedBranch(chunk, chunkPos, basePosition, offset, branchY, logId);
                         AddGeneratedLeafPuff(
