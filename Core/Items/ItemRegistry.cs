@@ -239,8 +239,9 @@ public partial class ItemRegistry : Node
         string eightBallIcon = FindItemTexturePath("res://Assets/Textures/Items", "magic_8_ball");
         if (string.IsNullOrEmpty(eightBallIcon))
             eightBallIcon = FindItemTexturePath("res://Assets/Textures/Items", "magic8ball");
-        if (!string.IsNullOrEmpty(eightBallIcon))
-            eightBall.Icon = ResourceLoader.Load<Texture2D>(eightBallIcon);
+        eightBall.Icon = !string.IsNullOrEmpty(eightBallIcon)
+            ? ResourceLoader.Load<Texture2D>(eightBallIcon)
+            : CreateNoveltyFallbackIcon("magic_8_ball");
         _items[eightBall.ItemId] = eightBall;
 
         var boomerang = new ItemResource
@@ -252,9 +253,71 @@ public partial class ItemRegistry : Node
             MaxStackSize = 1
         };
         string boomerangIcon = FindItemTexturePath("res://Assets/Textures/Items", "boomerang");
-        if (!string.IsNullOrEmpty(boomerangIcon))
-            boomerang.Icon = ResourceLoader.Load<Texture2D>(boomerangIcon);
+        boomerang.Icon = !string.IsNullOrEmpty(boomerangIcon)
+            ? ResourceLoader.Load<Texture2D>(boomerangIcon)
+            : CreateNoveltyFallbackIcon("boomerang");
         _items[boomerang.ItemId] = boomerang;
+    }
+
+    private static Texture2D CreateNoveltyFallbackIcon(string itemId)
+    {
+        Image image = Image.Create(16, 16, false, Image.Format.Rgba8);
+        image.Fill(Colors.Transparent);
+
+        if (itemId == "magic_8_ball")
+        {
+            Color black = new(0.025f, 0.025f, 0.03f);
+            Color shine = new(0.18f, 0.2f, 0.24f);
+            Color window = new(0.12f, 0.32f, 0.55f);
+            for (int y = 1; y < 15; y++)
+            for (int x = 1; x < 15; x++)
+            {
+                int dx = x - 8;
+                int dy = y - 8;
+                if (dx * dx + dy * dy <= 49)
+                    image.SetPixel(x, y, black);
+            }
+            for (int y = 3; y < 6; y++)
+            for (int x = 4; x < 7; x++)
+                image.SetPixel(x, y, shine);
+            for (int y = 5; y < 12; y++)
+            for (int x = 4; x < 12; x++)
+            {
+                int dx = x - 8;
+                int dy = y - 8;
+                if (dx * dx + dy * dy <= 13)
+                    image.SetPixel(x, y, window);
+            }
+            string[] eight =
+            {
+                "01110", "10001", "10001", "01110",
+                "10001", "10001", "01110"
+            };
+            for (int y = 0; y < eight.Length; y++)
+            for (int x = 0; x < eight[y].Length; x++)
+                if (eight[y][x] == '1')
+                    image.SetPixel(x + 5, y + 5, Colors.White);
+        }
+        else if (itemId == "boomerang")
+        {
+            Color wood = new(0.48f, 0.27f, 0.12f);
+            Color highlight = new(0.78f, 0.53f, 0.25f);
+            for (int x = 2; x <= 13; x++)
+            {
+                float t = (x - 2) / 11f;
+                int centerY = 3 + Mathf.RoundToInt(Mathf.Sin(t * Mathf.Pi) * 9f);
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    int y = centerY + dy;
+                    if (y >= 0 && y < 16)
+                        image.SetPixel(x, y, dy == -1 ? highlight : wood);
+                }
+            }
+            image.SetPixel(7, 11, highlight);
+            image.SetPixel(8, 11, highlight);
+        }
+
+        return ImageTexture.CreateFromImage(image);
     }
 
     // Make the basic flint-and-oak-stick versions available to the normal
