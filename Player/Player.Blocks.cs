@@ -171,7 +171,30 @@ public partial class Player : CharacterBody3D
         Vector3 min = Vector3.Zero;
         Vector3 max = Vector3.One;
 
-        if (resource != null && resource.IsCustomShape)
+        // Thin ground layers occupy only the bottom N/16 of their cell.
+        if ((block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow") &&
+            block.LayerHeight > 0 && block.LayerHeight < 16)
+        {
+            max.Y = block.LayerHeight / 16f;
+        }
+        // Slabs use a two-by-two-by-two occupancy mask. Match the outline
+        // to the exact half-space occupied by the slab on its selected axis.
+        else if (block.BlockId == "slab")
+        {
+            switch (block.BitMask)
+            {
+                case 0x0F: max.Y = 0.5f; break;
+                case 0xF0: min.Y = 0.5f; break;
+                case 0x55: max.X = 0.5f; break;
+                case 0xAA: min.X = 0.5f; break;
+                case 0x33: max.Z = 0.5f; break;
+                case 0xCC: min.Z = 0.5f; break;
+            }
+        }
+
+        if (resource != null && resource.IsCustomShape && block.BlockId != "slab" &&
+            !(block.LayerHeight > 0 && block.LayerHeight < 16 &&
+              (block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow")))
         {
             Vector3 size = resource.CustomShapeSize;
             float width = Mathf.Clamp(size.X, 0.001f, 1f);
@@ -260,7 +283,7 @@ public partial class Player : CharacterBody3D
             max = min + new Vector3(width, height, depth);
         }
 
-        string shapeKey = $"{block.BlockId}:{min}:{max}:{block.Rotation}:{string.Join(",", block.Features ?? Array.Empty<string>())}";
+        string shapeKey = $"{block.BlockId}:{min}:{max}:{block.BitMask}:{block.LayerHeight}:{block.Rotation}:{string.Join(",", block.Features ?? Array.Empty<string>())}";
         if (_blockOutlineShapeKey != shapeKey)
         {
             _blockOutlineShapeKey = shapeKey;
