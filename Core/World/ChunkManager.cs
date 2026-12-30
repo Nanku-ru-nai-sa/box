@@ -3288,8 +3288,8 @@ public Vector3 GetWorldSpawnPosition()
         return layer.BlockOptions[count - 1]; // float rounding safety net
     }
 
-    private RandomNumberGenerator _treeRng = new RandomNumberGenerator();
     private RandomNumberGenerator _decorRng = new RandomNumberGenerator();
+    private RandomNumberGenerator _flintRng = new RandomNumberGenerator();
 
     private void SpawnDecorations(Chunk chunk, Vector3I chunkPos)
     {
@@ -3398,12 +3398,15 @@ public Vector3 GetWorldSpawnPosition()
 
     private void SpawnFlintOnSand(Chunk chunk, Vector3I chunkPos)
     {
+        // Use a separate deterministic stream so adding flint does not alter
+        // existing flower and forage patch locations.
+        _flintRng.Seed = (ulong)(chunkPos.X * 91815541 ^ chunkPos.Z * 68359313 ^ chunkPos.Y * 19283717);
         // Half the common lone-flower roll: a small chance per sandy surface
         // tile, limited to beaches and deserts.
         for (int x = 0; x < Chunk.SIZE; x++)
         for (int z = 0; z < Chunk.SIZE; z++)
         {
-            if (_decorRng.Randf() > 0.006f)
+            if (_flintRng.Randf() > 0.006f)
                 continue;
 
             int worldX = chunkPos.X * Chunk.SIZE + x;
@@ -3649,7 +3652,6 @@ public Vector3 GetWorldSpawnPosition()
         for (int layer = 0; layer < layerRadii.Length; layer++)
         {
             int r = layerRadii[layer];
-            int y = center.Y + layer - 1;
             for (int x = -r; x <= r; x++)
             for (int z = -r; z <= r; z++)
             {
