@@ -3404,9 +3404,11 @@ public Vector3 GetWorldSpawnPosition()
 
         // Use a separate deterministic stream so adding flint does not alter
         // existing flower and forage patch locations.
-        _flintRng.Seed = unchecked((ulong)(chunkPos.X * 91815541 ^ chunkPos.Z * 68359313 ^ chunkPos.Y * 19283717));
-        // Half the common lone-flower roll: a small chance per sandy surface
-        // tile, limited to beaches and deserts.
+        _flintRng.Seed = unchecked((ulong)(
+            chunkPos.X * 91815541 ^ chunkPos.Z * 68359313 ^ chunkPos.Y * 19283717));
+
+        // Half the common lone-flower roll. Prefilter before sampling surface
+        // noise so most columns cost only one inexpensive random check.
         for (int x = 0; x < Chunk.SIZE; x++)
         for (int z = 0; z < Chunk.SIZE; z++)
         {
@@ -3417,7 +3419,8 @@ public Vector3 GetWorldSpawnPosition()
             int worldZ = chunkPos.Z * Chunk.SIZE + z;
             int surfaceY = GetSurfaceHeight(worldX, worldZ);
             int localY = surfaceY - chunkPos.Y * Chunk.HEIGHT;
-            if (localY < 0 || localY >= Chunk.HEIGHT - 1 || surfaceY <= WaterLevel)
+            int displayLocalY = localY + 1;
+            if (displayLocalY < 0 || displayLocalY >= Chunk.HEIGHT || surfaceY <= WaterLevel)
                 continue;
 
             float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
@@ -3426,13 +3429,16 @@ public Vector3 GetWorldSpawnPosition()
             if (biome != Biome.Beach && biome != Biome.Desert)
                 continue;
 
-            string surfaceId = chunk.GetBlock(x, localY, z).BlockId;
+            BlockState surfaceBlock = localY >= 0 && localY < Chunk.HEIGHT
+                ? chunk.GetBlock(x, localY, z)
+                : GetBlockAtWorld(new Vector3I(worldX, surfaceY, worldZ));
+            string surfaceId = surfaceBlock.BlockId;
             if (surfaceId != "sand" && surfaceId != "wet_sand1" && surfaceId != "wet_sand2")
                 continue;
-            if (!chunk.GetBlock(x, localY + 1, z).IsAir())
+            if (!chunk.GetBlock(x, displayLocalY, z).IsAir())
                 continue;
 
-            chunk.SetBlockInternal(x, slabLocalY, z, new BlockState
+            chunk.SetBlockInternal(x, displayLocalY, z, new BlockState
             {
                 BlockId = "item_display",
                 BitMask = 0xFF,
