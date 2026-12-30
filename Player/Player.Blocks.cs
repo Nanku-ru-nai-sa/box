@@ -171,15 +171,42 @@ public partial class Player : CharacterBody3D
         Vector3 min = Vector3.Zero;
         Vector3 max = Vector3.One;
 
-        // Thin ground layers occupy only the bottom N/16 of their cell.
-        if ((block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow") &&
+        if (block.BlockId == "item_display")
+        {
+            int planePixels = 1;
+            if (block.Features != null)
+            {
+                foreach (string feature in block.Features)
+                {
+                    const string prefix = "display:plane_pixels:";
+                    if (!string.IsNullOrEmpty(feature) &&
+                        feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                        int.TryParse(feature.Substring(prefix.Length), out int parsedPixels))
+                    {
+                        planePixels = parsedPixels;
+                        break;
+                    }
+                }
+            }
+
+            const float inset = 0.125f;
+            float plane = planePixels / 16f;
+            switch (block.Rotation)
+            {
+                case 0: min = new Vector3(inset, plane, inset); max = new Vector3(1f - inset, plane + 0.001f, 1f - inset); break;
+                case 1: min = new Vector3(inset, plane - 0.001f, inset); max = new Vector3(1f - inset, plane, 1f - inset); break;
+                case 2: min = new Vector3(inset, inset, plane - 0.001f); max = new Vector3(1f - inset, 1f - inset, plane); break;
+                case 3: min = new Vector3(inset, inset, plane); max = new Vector3(1f - inset, 1f - inset, plane + 0.001f); break;
+                case 4: min = new Vector3(plane - 0.001f, inset, inset); max = new Vector3(plane, 1f - inset, 1f - inset); break;
+                default: min = new Vector3(plane, inset, inset); max = new Vector3(plane + 0.001f, 1f - inset, 1f - inset); break;
+            }
+        }
+        else if ((block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow") &&
             block.LayerHeight > 0 && block.LayerHeight < 16)
         {
             max.Y = block.LayerHeight / 16f;
         }
-        // Slabs use a two-by-two-by-two occupancy mask. Match the outline
-        // to the exact half-space occupied by the slab on its selected axis.
-        else if (block.BlockId == "slab")
+        else if (block.BlockId == "slab" || block.BlockId == "grass_slab")
         {
             switch (block.BitMask)
             {
@@ -192,7 +219,7 @@ public partial class Player : CharacterBody3D
             }
         }
 
-        if (resource != null && resource.IsCustomShape && block.BlockId != "slab" &&
+        if (resource != null && resource.IsCustomShape && block.BlockId != "slab" && block.BlockId != "grass_slab" &&
             !(block.LayerHeight > 0 && block.LayerHeight < 16 &&
               (block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow")))
         {
@@ -284,35 +311,116 @@ public partial class Player : CharacterBody3D
         }
 
         string shapeKey = $"{block.BlockId}:{min}:{max}:{block.BitMask}:{block.LayerHeight}:{block.Rotation}:{string.Join(",", block.Features ?? Array.Empty<string>())}";
+        bool useVoxelMaskOutline = block.BitMask != 0xFF &&
+            (resource == null || !resource.IsCustomShape);
         if (_blockOutlineShapeKey != shapeKey)
         {
             _blockOutlineShapeKey = shapeKey;
-            var st = new SurfaceTool();
-            st.Begin(Mesh.PrimitiveType.Lines);
-            Vector3[] corners =
+            if (useVoxelMaskOutline)
             {
-                new(min.X,min.Y,min.Z), new(max.X,min.Y,min.Z),
-                new(max.X,min.Y,max.Z), new(min.X,min.Y,max.Z),
-                new(min.X,max.Y,min.Z), new(max.X,max.Y,min.Z),
-                new(max.X,max.Y,max.Z), new(min.X,max.Y,max.Z)
-            };
-            int[][] edges =
-            {
-                new[]{0,1}, new[]{1,2}, new[]{2,3}, new[]{3,0},
-                new[]{4,5}, new[]{5,6}, new[]{6,7}, new[]{7,4},
-                new[]{0,4}, new[]{1,5}, new[]{2,6}, new[]{3,7}
-            };
-            foreach (int[] edge in edges)
-            {
-                st.AddVertex(corners[edge[0]]);
-                st.AddVertex(corners[edge[1]]);
+                _blockOutline.Mesh = BuildVoxelMaskOutline(block.BitMask);
             }
-            _blockOutline.Mesh = st.Commit();
+            else
+            {
+                var st = new SurfaceTool();
+                st.Begin(Mesh.PrimitiveType.Lines);
+                Vector3[] corners =
+                {
+                    new(min.X,min.Y,min.Z), new(max.X,min.Y,min.Z),
+                    new(max.X,min.Y,max.Z), new(min.X,min.Y,max.Z),
+                    new(min.X,max.Y,min.Z), new(max.X,max.Y,min.Z),
+                    new(max.X,max.Y,max.Z), new(min.X,max.Y,max.Z)
+                };
+                int[][] edges =
+                {
+                    new[]{0,1}, new[]{1,2}, new[]{2,3}, new[]{3,0},
+                    new[]{4,5}, new[]{5,6}, new[]{6,7}, new[]{7,4},
+                    new[]{0,4}, new[]{1,5}, new[]{2,6}, new[]{3,7}
+                };
+                foreach (int[] edge in edges)
+                {
+                    st.AddVertex(corners[edge[0]]);
+                    st.AddVertex(corners[edge[1]]);
+                }
+                _blockOutline.Mesh = st.Commit();
+            }
         }
 
         _blockOutline.GlobalPosition = chunk.GlobalPosition +
             new Vector3(cell.X, cell.Y, cell.Z);
         _blockOutline.Visible = true;
+    }
+
+    private Mesh BuildVoxelMaskOutline(byte mask)
+    {
+        var faceEdges = new Dictionary<string, (Vector3I A, Vector3I B, int Count)>();
+
+        bool Occupied(int x, int y, int z)
+        {
+            if (x < 0 || x > 1 || y < 0 || y > 1 || z < 0 || z > 1)
+                return false;
+            int bit = x + z * 2 + y * 4;
+            return (mask & (1 << bit)) != 0;
+        }
+
+        void AddFace(int axis, int plane, Vector3I[] corners)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3I a = corners[i];
+                Vector3I b = corners[(i + 1) % 4];
+                string pa = $"{a.X},{a.Y},{a.Z}";
+                string pb = $"{b.X},{b.Y},{b.Z}";
+                string edge = string.CompareOrdinal(pa, pb) < 0
+                    ? $"{axis}:{plane}:{pa}:{pb}"
+                    : $"{axis}:{plane}:{pb}:{pa}";
+                if (faceEdges.TryGetValue(edge, out var existing))
+                    faceEdges[edge] = (existing.A, existing.B, existing.Count + 1);
+                else
+                    faceEdges[edge] = (a, b, 1);
+            }
+        }
+
+        for (int bit = 0; bit < 8; bit++)
+        {
+            if ((mask & (1 << bit)) == 0)
+                continue;
+            int x = bit & 1;
+            int z = (bit >> 1) & 1;
+            int y = (bit >> 2) & 1;
+
+            if (!Occupied(x - 1, y, z))
+                AddFace(0, x, new[] { new Vector3I(x,y,z), new Vector3I(x,y+1,z), new Vector3I(x,y+1,z+1), new Vector3I(x,y,z+1) });
+            if (!Occupied(x + 1, y, z))
+                AddFace(0, x + 1, new[] { new Vector3I(x+1,y,z+1), new Vector3I(x+1,y+1,z+1), new Vector3I(x+1,y+1,z), new Vector3I(x+1,y,z) });
+            if (!Occupied(x, y - 1, z))
+                AddFace(1, y, new[] { new Vector3I(x,y,z), new Vector3I(x+1,y,z), new Vector3I(x+1,y,z+1), new Vector3I(x,y,z+1) });
+            if (!Occupied(x, y + 1, z))
+                AddFace(1, y + 1, new[] { new Vector3I(x,y+1,z+1), new Vector3I(x+1,y+1,z+1), new Vector3I(x+1,y+1,z), new Vector3I(x,y+1,z) });
+            if (!Occupied(x, y, z - 1))
+                AddFace(2, z, new[] { new Vector3I(x+1,y,z), new Vector3I(x,y,z), new Vector3I(x,y+1,z), new Vector3I(x+1,y+1,z) });
+            if (!Occupied(x, y, z + 1))
+                AddFace(2, z + 1, new[] { new Vector3I(x,y,z+1), new Vector3I(x+1,y,z+1), new Vector3I(x+1,y+1,z+1), new Vector3I(x,y+1,z+1) });
+        }
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Lines);
+        var emittedEdges = new HashSet<string>();
+        foreach (var entry in faceEdges.Values)
+        {
+            if (entry.Count != 1)
+                continue;
+            Vector3I a = entry.A;
+            Vector3I b = entry.B;
+            string pa = $"{a.X},{a.Y},{a.Z}";
+            string pb = $"{b.X},{b.Y},{b.Z}";
+            string key = string.CompareOrdinal(pa, pb) < 0 ? $"{pa}:{pb}" : $"{pb}:{pa}";
+            if (!emittedEdges.Add(key))
+                continue;
+            st.AddVertex(new Vector3(a.X * 0.5f, a.Y * 0.5f, a.Z * 0.5f));
+            st.AddVertex(new Vector3(b.X * 0.5f, b.Y * 0.5f, b.Z * 0.5f));
+        }
+        return st.Commit();
     }
 
     private bool IsPlayerTouchingWeb()
