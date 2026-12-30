@@ -4289,6 +4289,13 @@ public override void _UnhandledInput(InputEvent @event)
             // Right mouse: harvest special mature crops, mount, interact, or place.
             if (mb.ButtonIndex == MouseButton.Right && mb.Pressed)
             {
+                if (TryUseMagicEightBall() || TryThrowBoomerang())
+                {
+                    _isPlacing = false;
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+
                 // Right-clicking a placed bomb detonates it immediately.
                 if (TryDetonateBombAtCrosshair())
                 {
@@ -4414,6 +4421,16 @@ public override void _UnhandledInput(InputEvent @event)
         // Prevent held keys from repeatedly toggling menus.
         if (key.Echo)
             return;
+
+        // Shift+P places one copy of the held item as a persistent display.
+        if (key.Keycode == Key.P && key.ShiftPressed &&
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true &&
+            TryPlaceHeldItemDisplay())
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
 
         // Hold R briefly to reload the selected gun. The prompt appears after
         // five seconds of holding an empty firearm, but reload is available sooner.
