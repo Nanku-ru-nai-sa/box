@@ -1902,7 +1902,10 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             _inventory?.Slots == null || IsMounted)
             return false;
 
-        InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+        int selectedIndex = MainInvSize + _selectedSlot;
+        if (selectedIndex < 0 || selectedIndex >= _inventory.Slots.Count)
+            return false;
+        InventorySlot selected = _inventory.Slots[selectedIndex];
         if (selected == null || selected.IsEmpty)
             return false;
 
