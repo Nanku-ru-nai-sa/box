@@ -696,9 +696,20 @@ public partial class TreeGrowth
                 else if (GD.Randf() < 0.55f)
                 {
                     int trunkHeight = GD.RandiRange(6, 9);
-                    if (!HasRoomForStage(basePosition, nextStage, species, trunkHeight + 5))
+                    if (HasRoomForStage(basePosition, nextStage, species, trunkHeight + 5))
+                    {
+                        GrowToLargeOakTree(basePosition, trunkHeight);
+                    }
+                    else if (HasRoomForStage(basePosition, nextStage, species, 8))
+                    {
+                        // Keep the compact mature oak available when a large
+                        // canopy would collide with nearby terrain or trees.
+                        GrowToMatureTree(basePosition, species);
+                    }
+                    else
+                    {
                         return false;
-                    GrowToLargeOakTree(basePosition, trunkHeight);
+                    }
                 }
                 else
                 {
