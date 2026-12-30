@@ -4495,7 +4495,22 @@ private void AddQuadCropped(
             return;
 
         const float inset = 0.125f;
-        const float planeOffset = 1f / 16f;
+        int planePixels = 1;
+        if (block.Features != null)
+        {
+            foreach (string feature in block.Features)
+            {
+                const string prefix = "display:plane_pixels:";
+                if (!string.IsNullOrEmpty(feature) &&
+                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                    int.TryParse(feature.Substring(prefix.Length), out int parsedPixels))
+                {
+                    planePixels = parsedPixels;
+                    break;
+                }
+            }
+        }
+        float plane = planePixels / 16f;
         Vector3[] vertices;
         switch (block.Rotation)
         {
@@ -4503,7 +4518,7 @@ private void AddQuadCropped(
             case 0:
                 vertices = new[]
                 {
-                    new Vector3(x + inset, y + planeOffset, z + inset),
+                    new Vector3(x + inset, y + plane, z + inset),
                     new Vector3(x + 1f - inset, y + planeOffset, z + inset),
                     new Vector3(x + 1f - inset, y + planeOffset, z + 1f - inset),
                     new Vector3(x + inset, y + planeOffset, z + 1f - inset)
@@ -4512,7 +4527,7 @@ private void AddQuadCropped(
             case 1:
                 vertices = new[]
                 {
-                    new Vector3(x + inset, y + 1f - planeOffset, z + 1f - inset),
+                    new Vector3(x + inset, y + plane, z + 1f - inset),
                     new Vector3(x + 1f - inset, y + 1f - planeOffset, z + 1f - inset),
                     new Vector3(x + 1f - inset, y + 1f - planeOffset, z + inset),
                     new Vector3(x + inset, y + 1f - planeOffset, z + inset)
@@ -4522,7 +4537,7 @@ private void AddQuadCropped(
             case 2: // south face
                 vertices = new[]
                 {
-                    new Vector3(x + inset, y + inset, z + 1f - planeOffset),
+                    new Vector3(x + inset, y + inset, z + plane),
                     new Vector3(x + 1f - inset, y + inset, z + 1f - planeOffset),
                     new Vector3(x + 1f - inset, y + 1f - inset, z + 1f - planeOffset),
                     new Vector3(x + inset, y + 1f - inset, z + 1f - planeOffset)
@@ -4531,7 +4546,7 @@ private void AddQuadCropped(
             case 3: // north face
                 vertices = new[]
                 {
-                    new Vector3(x + 1f - inset, y + inset, z + planeOffset),
+                    new Vector3(x + 1f - inset, y + inset, z + plane),
                     new Vector3(x + inset, y + inset, z + planeOffset),
                     new Vector3(x + inset, y + 1f - inset, z + planeOffset),
                     new Vector3(x + 1f - inset, y + 1f - inset, z + planeOffset)
@@ -4540,7 +4555,7 @@ private void AddQuadCropped(
             case 4: // west face
                 vertices = new[]
                 {
-                    new Vector3(x + planeOffset, y + inset, z + inset),
+                    new Vector3(x + plane, y + inset, z + inset),
                     new Vector3(x + planeOffset, y + inset, z + 1f - inset),
                     new Vector3(x + planeOffset, y + 1f - inset, z + 1f - inset),
                     new Vector3(x + planeOffset, y + 1f - inset, z + inset)
@@ -4549,7 +4564,7 @@ private void AddQuadCropped(
             default: // east face
                 vertices = new[]
                 {
-                    new Vector3(x + 1f - planeOffset, y + inset, z + 1f - inset),
+                    new Vector3(x + plane, y + inset, z + 1f - inset),
                     new Vector3(x + 1f - planeOffset, y + inset, z + inset),
                     new Vector3(x + 1f - planeOffset, y + 1f - inset, z + inset),
                     new Vector3(x + 1f - planeOffset, y + 1f - inset, z + 1f - inset)
