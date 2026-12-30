@@ -878,7 +878,8 @@ public partial class Chunk : Node3D
 
         if (previous.BlockId == next.BlockId &&
             previous.BitMask == next.BitMask &&
-            previous.Rotation == next.Rotation)
+            previous.Rotation == next.Rotation &&
+            previous.LayerHeight == next.LayerHeight)
             return false;
 
         BlockResource previousResource = GetCollisionResource(previous);
@@ -901,7 +902,8 @@ public partial class Chunk : Node3D
 
         return previous.BlockId != next.BlockId ||
                previous.BitMask != next.BitMask ||
-               previous.Rotation != next.Rotation;
+               previous.Rotation != next.Rotation ||
+               previous.LayerHeight != next.LayerHeight;
     }
 
     private static int GetOakLogPileCollisionCount(BlockState state)
