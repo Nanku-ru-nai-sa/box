@@ -922,7 +922,7 @@ public partial class TreeGrowth
         int puffCount = GD.RandRange(3, 7);
         // The upper crown puff always exists; the remaining puffs branch
         // outward to create the broken-up, fluffy big-oak silhouette.
-        AddOakLeafPuff(basePosition + Vector3I.Up * (trunkHeight + 1), GD.RandRange(2, 3));
+        AddOakLeafPuff(basePosition + Vector3I.Up * (trunkHeight + 1), 2);
 
         int branchY = trunkHeight - 2;
         for (int puff = 1; puff < puffCount; puff++)
@@ -943,7 +943,7 @@ public partial class TreeGrowth
 
             AddOakLeafPuff(
                 basePosition + new Vector3I(ox, trunkHeight + GD.RandRange(0, 2), oz),
-                GD.RandRange(2, 3));
+                2);
         }
 
         SetMatureRoot(basePosition, "oak");
@@ -1168,8 +1168,9 @@ public partial class TreeGrowth
         int requiredHeight = requiredHeightOverride > 0
             ? requiredHeightOverride
             : GetRequiredHeight(targetStage, species);
-        int radius = targetStage >= 5 && species == "oak" && requiredHeight >= 11 ? 4
-            : targetStage >= 5 && (species == "birch" || species == "pine") ? 3
+        int radius = targetStage >= 5 && species == "oak" && requiredHeight >= 11 ? 5
+            : targetStage >= 5 && species == "birch" ? 5
+            : targetStage >= 5 && species == "pine" ? 3
             : species == "pine" && targetStage >= 4 ? 2 : 1;
 
         if (requiredHeight <= 0)
