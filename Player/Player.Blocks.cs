@@ -1703,13 +1703,34 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             : (byte)5;
 
         string itemId = selected.ItemId;
+        float supportPlane = face switch
+        {
+            0 => hitPoint.Y + 1f / 16f,
+            1 => hitPoint.Y - 1f / 16f,
+            2 => hitPoint.Z - 1f / 16f,
+            3 => hitPoint.Z + 1f / 16f,
+            4 => hitPoint.X + 1f / 16f,
+            _ => hitPoint.X - 1f / 16f
+        };
+        int targetAxis = face switch
+        {
+            0 or 1 => targetCell.Y,
+            2 or 3 => targetCell.Z,
+            _ => targetCell.X
+        };
+        int planePixels = Mathf.RoundToInt((supportPlane - targetAxis) * 16f);
+
         manager.SetBlockAtWorld(targetCell, new BlockState
         {
             BlockId = "item_display",
             BitMask = 0xFF,
             Rotation = face,
             LayerHeight = 16,
-            Features = new[] { "display:item:" + itemId }
+            Features = new[]
+            {
+                "display:item:" + itemId,
+                "display:plane_pixels:" + planePixels.ToString()
+            }
         });
 
         selected.Count--;
