@@ -2965,12 +2965,13 @@ public Vector3 GetWorldSpawnPosition()
             }
         }
 
-        // Ease one-block grassy transitions with real half-height terrain slabs.
-        GenerateTerrainSlabs(chunk, chunkPos);
+        // Natural forests now use the tall, large tree silhouettes.
+        // Generate trees first so a smoothing slab never occupies a trunk cell.
+        GenerateTrees(chunk, chunkPos);
         yield return true;
 
-        // Natural forests now use the tall, large tree silhouettes.
-        GenerateTrees(chunk, chunkPos);
+        // Ease one-block grassy transitions with real half-height terrain slabs.
+        GenerateTerrainSlabs(chunk, chunkPos);
         yield return true;
 
         if (WorldType != WorldGenType.Flat && WorldType != WorldGenType.OneBlock)
@@ -3572,7 +3573,7 @@ public Vector3 GetWorldSpawnPosition()
                 int worldZ = chunkPos.Z * Chunk.SIZE + z;
                 int surfaceY = GetSurfaceHeight(worldX, worldZ);
                 int localY = surfaceY - chunkBaseY;
-                if (localY < 1 || localY >= Chunk.HEIGHT - 1 ||
+                if (localY < 0 || localY >= Chunk.HEIGHT - 1 ||
                     surfaceY <= WaterLevel || surfaceY > WaterLevel + 42)
                     continue;
 
