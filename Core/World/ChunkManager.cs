@@ -3760,7 +3760,7 @@ public Vector3 GetWorldSpawnPosition()
                     : rng.RandiRange(6, 9);
                 int treeTop = isPine ? surfaceY + trunkHeight + 6
                     : isBirch ? surfaceY + trunkHeight + 2
-                    : surfaceY + trunkHeight + 3;
+                    : surfaceY + trunkHeight + 4;
                 if (treeTop < chunkMinY || surfaceY + 1 > chunkMaxY)
                     continue;
 
@@ -3835,6 +3835,10 @@ public Vector3 GetWorldSpawnPosition()
                     // A top puff plus several branch-end puffs gives the
                     // broad, fluffy silhouette of a mature large oak.
                     int puffCount = rng.RandiRange(3, 7);
+                    SetGeneratedTreeBlock(
+                        chunk, chunkPos,
+                        basePosition + Vector3I.Up * trunkHeight,
+                        logId, 0xFF);
                     AddGeneratedLeafPuff(
                         chunk, chunkPos,
                         basePosition + Vector3I.Up * (trunkHeight + 1),
@@ -3850,6 +3854,11 @@ public Vector3 GetWorldSpawnPosition()
                         int puffY = trunkHeight + rng.RandiRange(0, 2);
                         Vector3I offset = new(offsetX, 0, offsetZ);
                         AddGeneratedBranch(chunk, chunkPos, basePosition, offset, branchY, logId);
+                        for (int branchStepY = branchY; branchStepY <= puffY; branchStepY++)
+                            SetGeneratedTreeBlock(
+                                chunk, chunkPos,
+                                basePosition + new Vector3I(offsetX, branchStepY, offsetZ),
+                                logId, 0xFF);
                         AddGeneratedLeafPuff(
                             chunk, chunkPos,
                             basePosition + new Vector3I(offsetX, puffY, offsetZ),
