@@ -918,6 +918,7 @@ public partial class TreeGrowth
 
         for (int y = 0; y < trunkHeight; y++)
             SetTreeBlock(basePosition + Vector3I.Up * y, logId);
+        SetTreeBlock(basePosition + Vector3I.Up * trunkHeight, logId);
 
         int puffCount = GD.RandiRange(3, 7);
         // The upper crown puff always exists; the remaining puffs branch
@@ -941,8 +942,12 @@ public partial class TreeGrowth
                 SetTreeBlock(basePosition + new Vector3I(bx, branchY, bz), logId);
             }
 
+            int puffY = trunkHeight + GD.RandiRange(0, 2);
+            for (int branchStepY = branchY; branchStepY <= puffY; branchStepY++)
+                SetTreeBlock(basePosition + new Vector3I(ox, branchStepY, oz), logId);
+
             AddOakLeafPuff(
-                basePosition + new Vector3I(ox, trunkHeight + GD.RandiRange(0, 2), oz),
+                basePosition + new Vector3I(ox, puffY, oz),
                 2);
         }
 
