@@ -221,6 +221,38 @@ public partial class ItemRegistry : Node
         RegisterEarthStaff();
         RegisterLightSpeedShoes();
         RegisterFireStarterItems();
+        RegisterNoveltyItems();
+    }
+
+    private void RegisterNoveltyItems()
+    {
+        var eightBall = new ItemResource
+        {
+            ItemId = "magic_8_ball",
+            DisplayName = "Magic 8 Ball",
+            Description = "Ask a question and shake for an answer.",
+            IsStackable = false,
+            MaxStackSize = 1
+        };
+        string eightBallIcon = FindItemTexturePath("res://Assets/Textures/Items", "magic_8_ball");
+        if (string.IsNullOrEmpty(eightBallIcon))
+            eightBallIcon = FindItemTexturePath("res://Assets/Textures/Items", "magic8ball");
+        if (!string.IsNullOrEmpty(eightBallIcon))
+            eightBall.Icon = ResourceLoader.Load<Texture2D>(eightBallIcon);
+        _items[eightBall.ItemId] = eightBall;
+
+        var boomerang = new ItemResource
+        {
+            ItemId = "boomerang",
+            DisplayName = "Boomerang",
+            Description = "A spinning throwing weapon that flies out and returns to its owner.",
+            IsStackable = false,
+            MaxStackSize = 1
+        };
+        string boomerangIcon = FindItemTexturePath("res://Assets/Textures/Items", "boomerang");
+        if (!string.IsNullOrEmpty(boomerangIcon))
+            boomerang.Icon = ResourceLoader.Load<Texture2D>(boomerangIcon);
+        _items[boomerang.ItemId] = boomerang;
     }
 
     // Make the basic flint-and-oak-stick versions available to the normal
