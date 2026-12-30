@@ -3432,7 +3432,7 @@ public Vector3 GetWorldSpawnPosition()
             if (!chunk.GetBlock(x, localY + 1, z).IsAir())
                 continue;
 
-            chunk.SetBlockInternal(x, localY + 1, z, new BlockState
+            chunk.SetBlockInternal(x, slabLocalY, z, new BlockState
             {
                 BlockId = "item_display",
                 BitMask = 0xFF,
@@ -3599,12 +3599,16 @@ public Vector3 GetWorldSpawnPosition()
         {
             int surfaceY = heights[x + 1, z + 1];
             int localY = surfaceY - chunkBaseY;
-            if (localY < 0 || localY >= Chunk.HEIGHT - 1 ||
+            int slabLocalY = localY + 1;
+            if (slabLocalY < 0 || slabLocalY >= Chunk.HEIGHT ||
                 surfaceY <= WaterLevel || surfaceY > WaterLevel + 42)
                 continue;
 
-            if (chunk.GetBlock(x, localY, z).BlockId != "grass_block" ||
-                !chunk.GetBlock(x, localY + 1, z).IsAir())
+            BlockState surfaceBlock = localY >= 0 && localY < Chunk.HEIGHT
+                ? chunk.GetBlock(x, localY, z)
+                : GetBlockAtWorld(new Vector3I(chunkBaseX + x, surfaceY, chunkBaseZ + z));
+            if (surfaceBlock.BlockId != "grass_block" ||
+                !chunk.GetBlock(x, slabLocalY, z).IsAir())
                 continue;
 
             int worldX = chunkBaseX + x;
