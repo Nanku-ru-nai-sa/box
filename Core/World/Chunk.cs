@@ -1190,7 +1190,7 @@ void fragment() {
                         AddPlacedItemDisplayFaces(cutoutSurfaces, block, x, y, z);
                         if (rebuildCollision)
                         {
-                            AddPlantTargetCube(plantTargetSurface, x, y, z);
+                            AddItemDisplayTargetBox(plantTargetSurface, block, x, y, z);
                             hasPlantTargets = true;
                         }
                     }
@@ -4484,6 +4484,83 @@ private void AddQuadCropped(
         return "";
     }
 
+    private static int GetItemDisplayPlanePixels(BlockState block)
+    {
+        if (block.Features != null)
+        {
+            foreach (string feature in block.Features)
+            {
+                const string prefix = "display:plane_pixels:";
+                if (!string.IsNullOrEmpty(feature) &&
+                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                    int.TryParse(feature.Substring(prefix.Length), out int parsedPixels))
+                    return parsedPixels;
+            }
+        }
+        return 1;
+    }
+
+    private void AddItemDisplayTargetBox(
+        SurfaceTool surface,
+        BlockState block,
+        int x, int y, int z)
+    {
+        const float inset = 0.125f;
+        const float halfThickness = 0.015f;
+        float plane = GetItemDisplayPlanePixels(block) / 16f;
+        Vector3 min;
+        Vector3 max;
+
+        switch (block.Rotation)
+        {
+            case 0:
+            case 1:
+                min = new Vector3(x + inset, y + plane - halfThickness, z + inset);
+                max = new Vector3(x + 1f - inset, y + plane + halfThickness, z + 1f - inset);
+                break;
+            case 2:
+            case 3:
+                min = new Vector3(x + inset, y + inset, z + plane - halfThickness);
+                max = new Vector3(x + 1f - inset, y + 1f - inset, z + plane + halfThickness);
+                break;
+            default:
+                min = new Vector3(x + plane - halfThickness, y + inset, z + inset);
+                max = new Vector3(x + plane + halfThickness, y + 1f - inset, z + 1f - inset);
+                break;
+        }
+
+        AddQuad(surface, new[]
+        {
+            new Vector3(min.X, max.Y, min.Z), new Vector3(max.X, max.Y, min.Z),
+            new Vector3(max.X, max.Y, max.Z), new Vector3(min.X, max.Y, max.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(min.X, min.Y, max.Z), new Vector3(max.X, min.Y, max.Z),
+            new Vector3(max.X, min.Y, min.Z), new Vector3(min.X, min.Y, min.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(min.X, min.Y, min.Z), new Vector3(max.X, min.Y, min.Z),
+            new Vector3(max.X, max.Y, min.Z), new Vector3(min.X, max.Y, min.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(max.X, min.Y, max.Z), new Vector3(min.X, min.Y, max.Z),
+            new Vector3(min.X, max.Y, max.Z), new Vector3(max.X, max.Y, max.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(max.X, min.Y, min.Z), new Vector3(max.X, min.Y, max.Z),
+            new Vector3(max.X, max.Y, max.Z), new Vector3(max.X, max.Y, min.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(min.X, min.Y, max.Z), new Vector3(min.X, min.Y, min.Z),
+            new Vector3(min.X, max.Y, min.Z), new Vector3(min.X, max.Y, max.Z)
+        });
+    }
+
     private void AddPlacedItemDisplayFaces(
         Dictionary<Texture2D, SurfaceTool> surfaces,
         BlockState block,
@@ -4498,22 +4575,7 @@ private void AddQuadCropped(
             return;
 
         const float inset = 0.125f;
-        int planePixels = 1;
-        if (block.Features != null)
-        {
-            foreach (string feature in block.Features)
-            {
-                const string prefix = "display:plane_pixels:";
-                if (!string.IsNullOrEmpty(feature) &&
-                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
-                    int.TryParse(feature.Substring(prefix.Length), out int parsedPixels))
-                {
-                    planePixels = parsedPixels;
-                    break;
-                }
-            }
-        }
-        float plane = planePixels / 16f;
+        float plane = GetItemDisplayPlanePixels(block) / 16f;
         Vector3[] vertices;
         switch (block.Rotation)
         {
