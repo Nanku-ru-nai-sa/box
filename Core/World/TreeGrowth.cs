@@ -689,7 +689,7 @@ public partial class TreeGrowth
                 else if (species == "pine")
                 {
                     int extraHeight = GD.RandiRange(0, 4);
-                    if (!HasRoomForStage(basePosition, nextStage, species, 14 + extraHeight))
+                    if (!HasRoomForStage(basePosition, nextStage, species, 15 + extraHeight))
                         return false;
                     GrowToPineMatureTree(basePosition, extraHeight);
                 }
@@ -1190,6 +1190,7 @@ public partial class TreeGrowth
             ? requiredHeightOverride
             : GetRequiredHeight(targetStage, species);
         int radius = targetStage >= 5 && species == "oak" && requiredHeight >= 11 ? 5
+            : targetStage >= 5 && species == "oak" ? 2
             : targetStage >= 5 && species == "birch" ? 5
             : targetStage >= 5 && species == "pine" ? 3
             : species == "pine" && targetStage >= 4 ? 2 : 1;
@@ -1248,8 +1249,8 @@ public partial class TreeGrowth
             return species switch
             {
                 "birch" => 11,
-                "pine" => 14,
-                _ => 8
+                "pine" => 15,
+                _ => 9
             };
         }
 
