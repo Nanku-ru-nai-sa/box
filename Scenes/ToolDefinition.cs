@@ -72,6 +72,7 @@ public static class ToolDefinition
         // Shovel blocks
         { "dirt",        ToolType.Shovel },
         { "grass_block", ToolType.Shovel },
+        { "grass_slab",  ToolType.Shovel },
         { "sand",        ToolType.Shovel },
         { "path",        ToolType.Shovel },
         { "dust",        ToolType.Shovel },
