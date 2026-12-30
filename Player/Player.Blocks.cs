@@ -951,7 +951,9 @@ public partial class Player : CharacterBody3D
             BlockResource targetResource =
                 BlockRegistry.Instance?.GetBlock(b.BlockId);
 
-            if (targetResource != null && targetResource.CanChisel)
+            if (targetResource != null && targetResource.CanChisel &&
+                !( (b.BlockId == "sand" || b.BlockId == "gravel" || b.BlockId == "snow") &&
+                   b.LayerHeight > 0 && b.LayerHeight < 16))
             {
                 Vector3 hitInsideBlock =
                     _rayCast.GetCollisionPoint()
@@ -1571,6 +1573,36 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             manager.SaveCampfireBlockState(world);
             DamageHeldToolDurability(1);
             ShowFeedback("Campfire extinguished");
+            return true;
+        }
+
+        // Sand, gravel and snow are true 16-pixel ground layers. A shovel
+        // removes exactly one pixel per right-click; the final pixel drops
+        // the original block item. Chiseled shapes are deliberately excluded.
+        bool layerable = target.BlockId == "sand" ||
+                         target.BlockId == "gravel" ||
+                         target.BlockId == "snow";
+        if (layerable)
+        {
+            if (target.BitMask != 0xFF)
+                return false;
+
+            int currentHeight = target.LayerHeight == 0 ? 16 : target.LayerHeight;
+            if (currentHeight <= 1)
+            {
+                var (dropId, dropCount) = GetDrop(target.BlockId);
+                manager.SetBlockAtWorld(world, BlockState.Air);
+                if (!string.IsNullOrEmpty(dropId) && dropCount > 0)
+                    SpawnItemDrop(dropId, dropCount,
+                        new Vector3(world.X + 0.5f, world.Y + 0.1f, world.Z + 0.5f));
+            }
+            else
+            {
+                target.LayerHeight = (byte)(currentHeight - 1);
+                manager.SetBlockAtWorld(world, target);
+            }
+
+            DamageHeldToolDurability(1);
             return true;
         }
 
