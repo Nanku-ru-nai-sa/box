@@ -661,7 +661,7 @@ public partial class TreeGrowth
             return false;
 
         int nextStage = currentStage + 1;
-        if (!(nextStage == 5 && (species == "birch" || species == "pine")) &&
+        if (nextStage != 5 &&
             !HasRoomForStage(basePosition, nextStage, species))
             return false;
         if (!HasGrowthLight(basePosition))
@@ -702,6 +702,8 @@ public partial class TreeGrowth
                 }
                 else
                 {
+                    if (!HasRoomForStage(basePosition, nextStage, species, 8))
+                        return false;
                     GrowToMatureTree(basePosition, species);
                 }
                 return true;
@@ -1166,7 +1168,7 @@ public partial class TreeGrowth
         int requiredHeight = requiredHeightOverride > 0
             ? requiredHeightOverride
             : GetRequiredHeight(targetStage, species);
-        int radius = targetStage >= 5 && species == "oak" ? 4
+        int radius = targetStage >= 5 && species == "oak" && requiredHeight >= 11 ? 4
             : targetStage >= 5 && (species == "birch" || species == "pine") ? 3
             : species == "pine" && targetStage >= 4 ? 2 : 1;
 
@@ -1225,7 +1227,7 @@ public partial class TreeGrowth
             {
                 "birch" => 11,
                 "pine" => 14,
-                _ => 14
+                _ => 8
             };
         }
 
