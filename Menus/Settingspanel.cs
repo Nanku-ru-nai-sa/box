@@ -203,6 +203,31 @@ public partial class SettingsPanel : Panel
                 1f);
 
         // ------------------------------------------------------------
+        // Classic Alpha/Beta Distance Fog
+        // ------------------------------------------------------------
+
+        var fogRow = new HBoxContainer();
+        fogRow.AddThemeConstantOverride("separation", 12);
+        var fogLabel = new BitmapFontLabel
+        {
+            PixelScale = 2,
+            Text = "Classic Fog",
+            CustomMinimumSize = new Vector2(180f, 0f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        var fogToggle = new CheckButton();
+        UiAtlasTextures.ApplySwitch(fogToggle);
+        fogToggle.ButtonPressed = sm.FogEnabled;
+        fogToggle.TooltipText = "Fade distant terrain like early Alpha/Beta worlds.";
+        fogRow.AddChild(fogLabel);
+        fogRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        fogRow.AddChild(fogToggle);
+        vbox.AddChild(fogRow);
+
+        var (fogDistanceSlider, fogDistanceValue) =
+            AddSlider(vbox, "Fog Distance (Chunks)", sm.FogDistance, 2f, 20f, 1f);
+
+        // ------------------------------------------------------------
         // Master Volume
         // ------------------------------------------------------------
 
@@ -371,6 +396,17 @@ public partial class SettingsPanel : Panel
         {
             SettingsManager.Instance?.SetRenderDistance((int)v);
             chunkDistanceValue.Text = ((int)v).ToString();
+        };
+
+        fogToggle.Toggled += value =>
+        {
+            SettingsManager.Instance?.SetFogEnabled(value);
+        };
+
+        fogDistanceSlider.ValueChanged += value =>
+        {
+            SettingsManager.Instance?.SetFogDistance((int)value);
+            fogDistanceValue.Text = ((int)value).ToString();
         };
 
         volSlider.ValueChanged += v =>
