@@ -179,6 +179,20 @@ public partial class BlockRegistry : Node
         grassBlock.TextureTop = grassTopTex; grassBlock.TextureSide = grassSideTex; grassBlock.TextureBottom = dirtTex;
         Register(grassBlock);
 
+        // Natural terrain transition piece. The lower four occupancy bits
+        // make a real half-height grass slab with the same grass/dirt faces.
+        var grassSlab = new BlockResource();
+        grassSlab.BlockId = "grass_slab";
+        grassSlab.DisplayName = "Grass Slab";
+        grassSlab.IsSolid = true;
+        grassSlab.CanChisel = true;
+        grassSlab.Hardness = 0.5f;
+        grassSlab.TextureTop = grassTopTex;
+        grassSlab.TextureSide = grassSideTex;
+        grassSlab.TextureBottom = dirtTex;
+        grassSlab.Drops = new[] { "grass_block" };
+        Register(grassSlab);
+
         var stone = new BlockResource();
         stone.BlockId = "stone"; stone.DisplayName = "Stone";
         stone.IsSolid = true; stone.CanChisel = true; stone.Hardness = 1.5f;
@@ -196,6 +210,20 @@ public partial class BlockRegistry : Node
         sand.IsSolid = true; sand.CanChisel = true; sand.Hardness = 0.5f;
         sand.TextureTop = sandTex; sand.TextureSide = sandTex; sand.TextureBottom = sandTex;
         Register(sand);
+
+        // A persistent, ray-targetable display plane for items placed with
+        // Shift+P. Its actual icon is resolved from the item's own texture.
+        var itemDisplay = new BlockResource();
+        itemDisplay.BlockId = "item_display";
+        itemDisplay.DisplayName = "Placed Item";
+        itemDisplay.IsSolid = false;
+        itemDisplay.IsTransparent = true;
+        itemDisplay.CanChisel = false;
+        itemDisplay.Hardness = 0.2f;
+        itemDisplay.TextureTop = sandTex;
+        itemDisplay.TextureSide = sandTex;
+        itemDisplay.TextureBottom = sandTex;
+        Register(itemDisplay);
 
         // New utility blocks. Temporary visuals reuse the closest existing
         // textures until dedicated path/dust artwork is added.
