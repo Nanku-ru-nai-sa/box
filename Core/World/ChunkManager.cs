@@ -3700,8 +3700,8 @@ public Vector3 GetWorldSpawnPosition()
         // and high empty sky chunks while still allowing cross-chunk crowns.
         int minSurface = int.MaxValue;
         int maxSurface = int.MinValue;
-        for (int sx = -6; sx <= Chunk.SIZE + 6; sx += 11)
-        for (int sz = -6; sz <= Chunk.SIZE + 6; sz += 11)
+        for (int sx = -6; sx <= Chunk.SIZE + 6; sx += 14)
+        for (int sz = -6; sz <= Chunk.SIZE + 6; sz += 14)
         {
             int sampled = GetSurfaceHeight(chunkMinX + sx, chunkMinZ + sz);
             minSurface = Mathf.Min(minSurface, sampled);
