@@ -161,6 +161,15 @@ public partial class Player : CharacterBody3D
             Mathf.FloorToInt(local.Y),
             Mathf.FloorToInt(local.Z));
         BlockState block = chunk.GetBlock(cell.X, cell.Y, cell.Z);
+        if (TryFindItemDisplayAtPoint(
+                chunk,
+                _rayCast.GetCollisionPoint() - chunk.GlobalPosition,
+                out Vector3I displayCell,
+                out BlockState displayBlock))
+        {
+            cell = displayCell;
+            block = displayBlock;
+        }
         if (block.IsAir())
         {
             _blockOutline.Visible = false;
@@ -1729,15 +1738,8 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         if (chunk == null)
             return false;
 
-        Vector3 inside = _rayCast.GetCollisionPoint() -
-            _rayCast.GetCollisionNormal() * 0.001f;
-        Vector3 local = inside - chunk.GlobalPosition;
-        Vector3I cell = new(
-            Mathf.FloorToInt(local.X),
-            Mathf.FloorToInt(local.Y),
-            Mathf.FloorToInt(local.Z));
-        BlockState block = chunk.GetBlock(cell.X, cell.Y, cell.Z);
-        if (block.BlockId != "item_display")
+        Vector3 local = _rayCast.GetCollisionPoint() - chunk.GlobalPosition;
+        if (!TryFindItemDisplayAtPoint(chunk, local, out Vector3I cell, out BlockState block))
             return false;
 
         Vector3I world = new(
@@ -1774,6 +1776,77 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         ShowFeedback("Picked up " +
             (ItemRegistry.Instance?.GetItem(itemId)?.DisplayName ?? itemId));
         return true;
+    }
+
+    private bool TryFindItemDisplayAtPoint(
+        Chunk chunk,
+        Vector3 localPoint,
+        out Vector3I foundCell,
+        out BlockState foundBlock)
+    {
+        foundCell = default;
+        foundBlock = BlockState.Air;
+        Vector3I baseCell = new(
+            Mathf.FloorToInt(localPoint.X),
+            Mathf.FloorToInt(localPoint.Y),
+            Mathf.FloorToInt(localPoint.Z));
+
+        const float inset = 0.125f;
+        const float tolerance = 0.05f;
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            Vector3I candidate = baseCell + new Vector3I(dx, dy, dz);
+            if (candidate.X < 0 || candidate.X >= Chunk.SIZE ||
+                candidate.Y < 0 || candidate.Y >= Chunk.HEIGHT ||
+                candidate.Z < 0 || candidate.Z >= Chunk.SIZE)
+                continue;
+
+            BlockState block = chunk.GetBlock(candidate.X, candidate.Y, candidate.Z);
+            if (block.BlockId != "item_display")
+                continue;
+
+            int planePixels = TryGetPlacedDisplayInt(block, "display:plane_pixels:", out int parsed)
+                ? parsed : 1;
+            float plane = candidate.Y + planePixels / 16f;
+            bool onPlane;
+            switch (block.Rotation)
+            {
+                case 0:
+                case 1:
+                    onPlane = Mathf.Abs(localPoint.Y - plane) <= tolerance &&
+                        localPoint.X >= candidate.X + inset - tolerance &&
+                        localPoint.X <= candidate.X + 1f - inset + tolerance &&
+                        localPoint.Z >= candidate.Z + inset - tolerance &&
+                        localPoint.Z <= candidate.Z + 1f - inset + tolerance;
+                    break;
+                case 2:
+                case 3:
+                    plane = candidate.Z + planePixels / 16f;
+                    onPlane = Mathf.Abs(localPoint.Z - plane) <= tolerance &&
+                        localPoint.X >= candidate.X + inset - tolerance &&
+                        localPoint.X <= candidate.X + 1f - inset + tolerance &&
+                        localPoint.Y >= candidate.Y + inset - tolerance &&
+                        localPoint.Y <= candidate.Y + 1f - inset + tolerance;
+                    break;
+                default:
+                    plane = candidate.X + planePixels / 16f;
+                    onPlane = Mathf.Abs(localPoint.X - plane) <= tolerance &&
+                        localPoint.Y >= candidate.Y + inset - tolerance &&
+                        localPoint.Y <= candidate.Y + 1f - inset + tolerance &&
+                        localPoint.Z >= candidate.Z + inset - tolerance &&
+                        localPoint.Z <= candidate.Z + 1f - inset + tolerance;
+                    break;
+            }
+
+            if (!onPlane)
+                continue;
+            foundCell = candidate;
+            foundBlock = block;
+            return true;
+        }
+        return false;
     }
 
     private static bool TryGetPlacedDisplayInt(BlockState block, string prefix, out int value)
