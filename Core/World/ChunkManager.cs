@@ -3732,8 +3732,8 @@ public Vector3 GetWorldSpawnPosition()
                     (long)worldZ * 22695477L));
                 var rng = new RandomNumberGenerator { Seed = seed };
 
-                float treeChance = biome == Biome.Jungle ? 0.045f
-                    : biome == Biome.Forest ? 0.03f : 0.012f;
+                float treeChance = biome == Biome.Jungle ? 0.025f
+                    : biome == Biome.Forest ? 0.015f : 0.008f;
                 if (rng.Randf() > treeChance)
                     continue;
 
