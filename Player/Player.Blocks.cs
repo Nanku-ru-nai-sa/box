@@ -1745,18 +1745,63 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
             chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
         string itemId = GetPlacedDisplayItemId(block);
+        int? durability = TryGetPlacedDisplayInt(block, "display:durability:", out int storedDurability)
+            ? storedDurability : null;
+        int ammo = TryGetPlacedDisplayInt(block, "display:ammo:", out int storedAmmo)
+            ? storedAmmo : 0;
+        string customName = GetPlacedDisplayString(block, "display:name:");
         ChunkManager.Instance?.SetBlockAtWorld(world, BlockState.Air);
         if (!string.IsNullOrEmpty(itemId))
         {
-            int remaining = AddItemToInventory(itemId, 1);
+            int remaining = AddItemToInventory(itemId, 1, durability, customName, ammo);
             if (remaining > 0)
-                SpawnItemDrop(itemId, remaining,
-                    new Vector3(world.X + 0.5f, world.Y + 0.1f, world.Z + 0.5f));
+            {
+                var pickup = new ItemPickup
+                {
+                    ItemId = itemId,
+                    Count = remaining,
+                    CurrentDurability = durability ?? 0,
+                    CustomName = customName,
+                    AmmoInMagazine = ammo,
+                    TossVelocity = Vector3.Up * 1.2f
+                };
+                Node parent = GetTree().CurrentScene ?? GetTree().Root;
+                parent.AddChild(pickup);
+                pickup.GlobalPosition = new Vector3(world.X + 0.5f, world.Y + 0.1f, world.Z + 0.5f);
+            }
         }
         _worldStats?.RecordBlockBroken();
         ShowFeedback("Picked up " +
             (ItemRegistry.Instance?.GetItem(itemId)?.DisplayName ?? itemId));
         return true;
+    }
+
+    private static bool TryGetPlacedDisplayInt(BlockState block, string prefix, out int value)
+    {
+        value = 0;
+        if (block.Features == null)
+            return false;
+        foreach (string feature in block.Features)
+        {
+            if (!string.IsNullOrEmpty(feature) &&
+                feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(feature.Substring(prefix.Length), out value))
+                return true;
+        }
+        return false;
+    }
+
+    private static string GetPlacedDisplayString(BlockState block, string prefix)
+    {
+        if (block.Features == null)
+            return "";
+        foreach (string feature in block.Features)
+        {
+            if (!string.IsNullOrEmpty(feature) &&
+                feature.StartsWith(prefix, StringComparison.Ordinal))
+                return Uri.UnescapeDataString(feature.Substring(prefix.Length));
+        }
+        return "";
     }
 
     private static string GetPlacedDisplayItemId(BlockState block)
@@ -1828,17 +1873,25 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
         };
         int planePixels = Mathf.RoundToInt((supportPlane - targetAxis) * 16f);
 
+        var displayFeatures = new List<string>
+        {
+            "display:item:" + itemId,
+            "display:plane_pixels:" + planePixels.ToString()
+        };
+        if (selected.CurrentDurability > 0)
+            displayFeatures.Add("display:durability:" + selected.CurrentDurability);
+        if (selected.AmmoInMagazine > 0)
+            displayFeatures.Add("display:ammo:" + selected.AmmoInMagazine);
+        if (!string.IsNullOrEmpty(selected.CustomName))
+            displayFeatures.Add("display:name:" + Uri.EscapeDataString(selected.CustomName));
+
         manager.SetBlockAtWorld(targetCell, new BlockState
         {
             BlockId = "item_display",
             BitMask = 0xFF,
             Rotation = face,
             LayerHeight = 16,
-            Features = new[]
-            {
-                "display:item:" + itemId,
-                "display:plane_pixels:" + planePixels.ToString()
-            }
+            Features = displayFeatures.ToArray()
         });
 
         selected.Count--;
