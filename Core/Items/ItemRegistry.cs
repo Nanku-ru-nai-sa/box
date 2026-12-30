@@ -47,7 +47,7 @@ public partial class ItemRegistry : Node
             foreach (var block in BlockRegistry.Instance.GetAllBlocks())
             {
                 // Internal world states are not inventory items.
-                if (block.BlockId == "item_display" ||
+                if (block.BlockId == "item_display" || block.BlockId == "grass_slab" ||
                     block.BlockId.StartsWith("farmland_") ||
                     block.BlockId.StartsWith("crop_")) continue;
                 if (_items.ContainsKey(block.BlockId)) continue;
