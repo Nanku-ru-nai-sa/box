@@ -71,6 +71,7 @@ public partial class SettingsManager : Node
     {
         RenderDistance = Mathf.Clamp(value, 4, 20);
         ApplyRenderDistance();
+        ApplyFog();
         Save();
         OnSettingsChanged?.Invoke();
     }
