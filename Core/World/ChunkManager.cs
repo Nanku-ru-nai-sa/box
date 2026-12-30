@@ -2965,9 +2965,11 @@ public Vector3 GetWorldSpawnPosition()
             }
         }
 
-        // Keep the existing tree and surface-plant passes. Underground
-        // ores, extra rock pockets, ore hints, and melon spawning are disabled
-        // while the new terrain foundation is being established.
+        // Ease one-block grassy transitions with real half-height terrain slabs.
+        GenerateTerrainSlabs(chunk, chunkPos);
+        yield return true;
+
+        // Natural forests now use the tall, large tree silhouettes.
         GenerateTrees(chunk, chunkPos);
         yield return true;
 
@@ -3292,6 +3294,7 @@ public Vector3 GetWorldSpawnPosition()
     private void SpawnDecorations(Chunk chunk, Vector3I chunkPos)
     {
         _decorRng.Seed = (ulong)(chunkPos.X * 11111111 ^ chunkPos.Z * 77777777 ^ chunkPos.Y * 33333333);
+        SpawnFlintOnSand(chunk, chunkPos);
 
         // Flowers now spawn as small patches instead of one independent
         // roll per block. Each patch picks ONE flower type and only places
@@ -3390,6 +3393,45 @@ public Vector3 GetWorldSpawnPosition()
                 chunk.SetBlockInternal(x, localSurfaceY + 1, z,
                     new BlockState { BlockId = decorId, BitMask = 0xFF });
             }
+        }
+    }
+
+    private void SpawnFlintOnSand(Chunk chunk, Vector3I chunkPos)
+    {
+        // Half the common lone-flower roll: a small chance per sandy surface
+        // tile, limited to beaches and deserts.
+        for (int x = 0; x < Chunk.SIZE; x++)
+        for (int z = 0; z < Chunk.SIZE; z++)
+        {
+            if (_decorRng.Randf() > 0.006f)
+                continue;
+
+            int worldX = chunkPos.X * Chunk.SIZE + x;
+            int worldZ = chunkPos.Z * Chunk.SIZE + z;
+            int surfaceY = GetSurfaceHeight(worldX, worldZ);
+            int localY = surfaceY - chunkPos.Y * Chunk.HEIGHT;
+            if (localY < 0 || localY >= Chunk.HEIGHT - 1 || surfaceY <= WaterLevel)
+                continue;
+
+            float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
+            float humidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
+            Biome biome = GetBiome(temp, humidity, surfaceY, worldX, worldZ);
+            if (biome != Biome.Beach && biome != Biome.Desert)
+                continue;
+
+            string surfaceId = chunk.GetBlock(x, localY, z).BlockId;
+            if (surfaceId != "sand" && surfaceId != "wet_sand1" && surfaceId != "wet_sand2")
+                continue;
+            if (!chunk.GetBlock(x, localY + 1, z).IsAir())
+                continue;
+
+            chunk.SetBlockInternal(x, localY + 1, z, new BlockState
+            {
+                BlockId = "item_display",
+                BitMask = 0xFF,
+                Rotation = 0,
+                Features = new[] { "display:item:flint" }
+            });
         }
     }
 
@@ -3513,169 +3555,284 @@ public Vector3 GetWorldSpawnPosition()
         }
     }
 
-    private void GenerateTrees(Chunk chunk, Vector3I chunkPos)
+    private void GenerateTerrainSlabs(Chunk chunk, Vector3I chunkPos)
     {
-        _treeRng.Seed = (ulong)(chunkPos.X * 73856093 ^ chunkPos.Z * 19349663 ^ chunkPos.Y * 83492791);
+        if (!IsNormalTerrainWorld)
+            return;
 
-        for (int x = 2; x < Chunk.SIZE - 2; x++)
+        int chunkBaseY = chunkPos.Y * Chunk.HEIGHT;
+        for (int x = 0; x < Chunk.SIZE; x++)
         {
-            for (int z = 2; z < Chunk.SIZE - 2; z++)
+            for (int z = 0; z < Chunk.SIZE; z++)
             {
                 int worldX = chunkPos.X * Chunk.SIZE + x;
                 int worldZ = chunkPos.Z * Chunk.SIZE + z;
-                Biome biome = GetBaseBiome(worldX, worldZ);
-                float treeChance = biome == Biome.Jungle ? 0.08f : biome == Biome.Forest ? 0.04f : 0.02f;
-                if (_treeRng.Randf() > treeChance) continue;
-
                 int surfaceY = GetSurfaceHeight(worldX, worldZ);
-                float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
-                float humid = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
-                biome = GetBiome(temp, humid, surfaceY, worldX, worldZ);
-
-                if (biome == Biome.Desert || biome == Biome.Beach) continue;
-                if (surfaceY <= WaterLevel) continue;
-
-                int localSurfaceY = surfaceY - (chunkPos.Y * Chunk.HEIGHT);
-                if (localSurfaceY < 1 || localSurfaceY >= Chunk.HEIGHT - 8) continue;
-
-                BlockState surface = chunk.GetBlock(x, localSurfaceY, z);
-                if (surface.BlockId != "grass_block") continue;
-
-                // Jungle floors occasionally carry a loose oak-leaf pile,
-                // similar to the small ground plants generated elsewhere.
-                if (biome == Biome.Jungle && _treeRng.Randf() < 0.35f &&
-                    chunk.GetBlock(x, localSurfaceY + 1, z).IsAir())
-                {
-                    chunk.SetBlockInternal(x, localSurfaceY + 1, z,
-                        new BlockState { BlockId = "oak_leaves", BitMask = 0xFF });
+                int localY = surfaceY - chunkBaseY;
+                if (localY < 1 || localY >= Chunk.HEIGHT - 1 ||
+                    surfaceY <= WaterLevel || surfaceY > WaterLevel + 42)
                     continue;
+
+                if (chunk.GetBlock(x, localY, z).BlockId != "grass_block" ||
+                    !chunk.GetBlock(x, localY + 1, z).IsAir())
+                    continue;
+
+                float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
+                float humidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
+                Biome biome = GetBiome(temp, humidity, surfaceY, worldX, worldZ);
+                if (biome == Biome.Desert || biome == Biome.Beach)
+                    continue;
+
+                bool needsTransition = false;
+                for (int ox = -1; ox <= 1 && !needsTransition; ox++)
+                for (int oz = -1; oz <= 1 && !needsTransition; oz++)
+                {
+                    if (ox == 0 && oz == 0)
+                        continue;
+                    int neighborY = GetSurfaceHeight(worldX + ox, worldZ + oz);
+                    if (neighborY == surfaceY + 1)
+                        needsTransition = true;
                 }
 
-                // Species are selected deterministically from the chunk seed.
-                // Cold regions favor Pine; forests contain a varied mix of
-                // Pine, Birch, and Oak; ordinary plains remain mostly Oak.
-                float speciesRoll = _treeRng.Randf();
-                string logId;
-                string leavesId;
+                if (needsTransition)
+                {
+                    chunk.SetBlockInternal(x, localY + 1, z, new BlockState
+                    {
+                        BlockId = "grass_slab",
+                        BitMask = 0x0F
+                    });
+                }
+            }
+        }
+    }
+
+    private static bool IsGeneratedTreeFoliage(string blockId)
+    {
+        return blockId is "oak_leaves" or "birch_leaves" or "pine_leaves" or "leaves";
+    }
+
+    private void SetGeneratedTreeBlock(
+        Chunk chunk,
+        Vector3I chunkPos,
+        Vector3I worldPosition,
+        string blockId,
+        byte mask)
+    {
+        int localX = worldPosition.X - chunkPos.X * Chunk.SIZE;
+        int localY = worldPosition.Y - chunkPos.Y * Chunk.HEIGHT;
+        int localZ = worldPosition.Z - chunkPos.Z * Chunk.SIZE;
+        if (localX < 0 || localX >= Chunk.SIZE ||
+            localY < 0 || localY >= Chunk.HEIGHT ||
+            localZ < 0 || localZ >= Chunk.SIZE)
+            return;
+
+        BlockState existing = chunk.GetBlock(localX, localY, localZ);
+        if (!existing.IsAir() && !IsGeneratedTreeFoliage(existing.BlockId))
+            return;
+
+        chunk.SetBlockInternal(localX, localY, localZ, new BlockState
+        {
+            BlockId = blockId,
+            BitMask = mask
+        });
+    }
+
+    private void AddGeneratedLeafPuff(
+        Chunk chunk,
+        Vector3I chunkPos,
+        Vector3I center,
+        string leavesId,
+        byte leafMask,
+        int radius)
+    {
+        int[] layerRadii = { radius, radius, Mathf.Max(1, radius - 1) };
+        for (int layer = 0; layer < layerRadii.Length; layer++)
+        {
+            int r = layerRadii[layer];
+            int y = center.Y + layer - 1;
+            for (int x = -r; x <= r; x++)
+            for (int z = -r; z <= r; z++)
+            {
+                if (r > 1 && Mathf.Abs(x) == r && Mathf.Abs(z) == r)
+                    continue;
+                SetGeneratedTreeBlock(
+                    chunk, chunkPos,
+                    center + new Vector3I(x, layer - 1, z),
+                    leavesId, leafMask);
+            }
+        }
+    }
+
+    private void AddGeneratedBranch(
+        Chunk chunk,
+        Vector3I chunkPos,
+        Vector3I basePosition,
+        Vector3I offset,
+        int branchY,
+        string logId)
+    {
+        int steps = Mathf.Max(Mathf.Abs(offset.X), Mathf.Abs(offset.Z));
+        if (steps <= 0)
+            return;
+        for (int i = 1; i <= steps; i++)
+        {
+            int x = Mathf.RoundToInt(offset.X * (float)i / steps);
+            int z = Mathf.RoundToInt(offset.Z * (float)i / steps);
+            SetGeneratedTreeBlock(
+                chunk, chunkPos,
+                basePosition + new Vector3I(x, branchY, z),
+                logId, 0xFF);
+        }
+    }
+
+    private void GenerateTrees(Chunk chunk, Vector3I chunkPos)
+    {
+        // Trees may cross horizontal and vertical chunk boundaries. Every
+        // chunk independently reconstructs the same tree from a per-column
+        // seed, then writes only the pieces belonging to itself.
+        int chunkMinX = chunkPos.X * Chunk.SIZE;
+        int chunkMinZ = chunkPos.Z * Chunk.SIZE;
+        int chunkMinY = chunkPos.Y * Chunk.HEIGHT;
+        int chunkMaxY = chunkMinY + Chunk.HEIGHT - 1;
+
+        for (int worldX = chunkMinX - 4; worldX < chunkMinX + Chunk.SIZE + 4; worldX++)
+        {
+            for (int worldZ = chunkMinZ - 4; worldZ < chunkMinZ + Chunk.SIZE + 4; worldZ++)
+            {
+                int surfaceY = GetSurfaceHeight(worldX, worldZ);
+                if (surfaceY <= WaterLevel)
+                    continue;
+
+                float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
+                float humidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
+                Biome biome = GetBiome(temp, humidity, surfaceY, worldX, worldZ);
+                if (biome == Biome.Desert || biome == Biome.Beach)
+                    continue;
+
+                // Stable per-column random stream: all chunks that intersect
+                // this tree agree on its species, height, branches and canopy.
+                ulong seed = unchecked((ulong)(
+                    (long)Seed * 6364136223846793005L ^
+                    (long)worldX * 1442695040888963407L ^
+                    (long)worldZ * 22695477L));
+                var rng = new RandomNumberGenerator { Seed = seed };
+
+                float treeChance = biome == Biome.Jungle ? 0.085f
+                    : biome == Biome.Forest ? 0.075f : 0.045f;
+                if (rng.Randf() > treeChance)
+                    continue;
+
+                float speciesRoll = rng.Randf();
                 bool isPine = temp < -0.28f ||
                     (biome == Biome.Forest && speciesRoll < 0.25f);
                 bool isBirch = !isPine &&
-                    biome == Biome.Forest && speciesRoll < 0.60f;
+                    biome == Biome.Forest && speciesRoll < 0.62f;
+
+                string logId = isPine ? "pine_small_log"
+                    : isBirch ? "birch_small_log" : "oak_log";
+                string leavesId = isPine ? "pine_leaves"
+                    : isBirch ? "birch_leaves" : "oak_leaves";
+                byte leafMask = (isPine || isBirch) ? (byte)0x0F : (byte)0xFF;
+
+                int trunkHeight = isPine ? rng.RandiRange(9, 13)
+                    : isBirch ? rng.RandiRange(8, 12)
+                    : rng.RandiRange(6, 9);
+                int treeTop = isPine ? surfaceY + trunkHeight + 5
+                    : isBirch ? surfaceY + trunkHeight + 2
+                    : surfaceY + trunkHeight + 3;
+                if (treeTop < chunkMinY || surfaceY + 1 > chunkMaxY)
+                    continue;
+
+                Vector3I basePosition = new(worldX, surfaceY + 1, worldZ);
+
+                // Trunk: the first leaves are never below the fifth full
+                // trunk block for any of the three mature natural variants.
+                for (int y = 0; y < trunkHeight; y++)
+                    SetGeneratedTreeBlock(
+                        chunk, chunkPos,
+                        basePosition + Vector3I.Up * y,
+                        logId, 0xFF);
 
                 if (isPine)
                 {
-                    // Mature tree trunks use the dedicated 8x16x8 tree log.
-                    // The normal pine_log block remains a full 16x16x16 cube.
-                    logId = "pine_small_log";
-                    leavesId = "pine_leaves";
+                    int[] radii = { 3, 3, 2, 2, 2, 1, 1, 0 };
+                    int firstLayerY = trunkHeight - 3;
+                    for (int layer = 0; layer < radii.Length; layer++)
+                    {
+                        int radius = radii[layer];
+                        int y = firstLayerY + layer;
+                        for (int ox = -radius; ox <= radius; ox++)
+                        for (int oz = -radius; oz <= radius; oz++)
+                        {
+                            if (radius > 1 && Mathf.Abs(ox) == radius && Mathf.Abs(oz) == radius)
+                                continue;
+                            Vector3I position = basePosition + new Vector3I(ox, y, oz);
+                            if (ox == 0 && oz == 0)
+                                SetGeneratedTreeBlock(chunk, chunkPos, position, logId, 0xFF);
+                            else
+                                SetGeneratedTreeBlock(chunk, chunkPos, position, leavesId, leafMask);
+                        }
+                    }
+                    SetGeneratedTreeBlock(
+                        chunk, chunkPos,
+                        basePosition + Vector3I.Up * (firstLayerY + radii.Length),
+                        leavesId, leafMask);
                 }
                 else if (isBirch)
                 {
-                    // Mature tree trunks use the dedicated 8x16x8 tree log.
-                    // The normal birch_log block remains a full 16x16x16 cube.
-                    logId = "birch_small_log";
-                    leavesId = "birch_leaves";
+                    // Korean-inspired birch: tall pale trunk, layered umbrella
+                    // crown, and graceful outward/downward branch fans.
+                    int branchY = trunkHeight - 2;
+                    Vector2I[] directions =
+                    {
+                        new(1, 0), new(-1, 0), new(0, 1), new(0, -1),
+                        new(1, 1), new(-1, 1), new(1, -1), new(-1, -1)
+                    };
+                    int branchCount = rng.RandiRange(5, 8);
+                    for (int i = 0; i < branchCount; i++)
+                    {
+                        Vector2I direction = directions[i];
+                        int length = rng.RandiRange(2, 3);
+                        Vector3I offset = new(direction.X * length, 0, direction.Y * length);
+                        AddGeneratedBranch(chunk, chunkPos, basePosition, offset, branchY, logId);
+                        Vector3I tip = basePosition + new Vector3I(offset.X, branchY, offset.Z);
+                        AddGeneratedLeafPuff(chunk, chunkPos, tip, leavesId, leafMask, rng.RandiRange(1, 2));
+                    }
+
+                    AddGeneratedLeafPuff(
+                        chunk, chunkPos,
+                        basePosition + Vector3I.Up * (trunkHeight - 1),
+                        leavesId, leafMask, 2);
+                    AddGeneratedLeafPuff(
+                        chunk, chunkPos,
+                        basePosition + Vector3I.Up * trunkHeight,
+                        leavesId, leafMask, 2);
                 }
                 else
                 {
-                    logId = "oak_log";
-                    leavesId = "oak_leaves";
-                }
+                    // Big oak: one crown split into 3-7 rounded leaf "poofs".
+                    // A top puff plus several branch-end puffs gives the
+                    // broad, fluffy silhouette of a mature large oak.
+                    int puffCount = rng.RandiRange(3, 7);
+                    AddGeneratedLeafPuff(
+                        chunk, chunkPos,
+                        basePosition + Vector3I.Up * (trunkHeight + 1),
+                        leavesId, leafMask, rng.RandiRange(2, 3));
 
-                // Birch and pine foliage uses the lower four bits of the
-                // 2x2x2 chisel mask (a half-height slab). Oak keeps full cubes.
-                byte leafMask = (isBirch || isPine) ? (byte)0x0F : (byte)0xFF;
-
-                int requestedTrunkHeight = isPine
-                    ? 5 + _treeRng.RandiRange(0, 2)
-                    : 4 + _treeRng.RandiRange(0, 2);
-
-                // The whole crown is generated inside this vertical chunk.
-                // Shorten only trees near its ceiling so the terminal leaf
-                // (especially the pine's single top leaf) is never clipped.
-                int topLeafOffset = isPine ? 4 : isBirch ? 2 : 3;
-                int maxTrunkHeight = Chunk.HEIGHT - 1 - localSurfaceY - topLeafOffset;
-                if (maxTrunkHeight < 1) continue;
-                int trunkHeight = Mathf.Min(requestedTrunkHeight, maxTrunkHeight);
-
-                for (int ty = 1; ty <= trunkHeight; ty++)
-                {
-                    int y = localSurfaceY + ty;
-                    if (y >= Chunk.HEIGHT) break;
-                    chunk.SetBlockInternal(x, y, z, new BlockState { BlockId = logId, BitMask = 0xFF });
-                }
-
-                // Pine uses a narrower, tapered crown; Oak and Birch retain
-                // the established rounded canopy profile.
-                int[] layerRadius = isPine
-                    ? new[] { 2, 2, 1, 1, 0 }
-                    : isBirch
-                        ? new[] { 1, 1, 0 }
-                        : new[] { 2, 2, 1, 1 };
-                int canopyBaseY = localSurfaceY + trunkHeight - 1;
-
-                for (int layer = 0; layer < layerRadius.Length; layer++)
-                {
-                    int radius = layerRadius[layer];
-                    int ly = canopyBaseY + layer;
-                    if (ly < 0 || ly >= Chunk.HEIGHT) continue;
-
-                    for (int lx = -radius; lx <= radius; lx++)
+                    int branchY = trunkHeight - 2;
+                    for (int puff = 1; puff < puffCount; puff++)
                     {
-                        for (int lz = -radius; lz <= radius; lz++)
-                        {
-                            int bx = x + lx;
-                            int bz = z + lz;
-                            if (bx < 0 || bx >= Chunk.SIZE || bz < 0 || bz >= Chunk.SIZE) continue;
-                            if (Mathf.Abs(lx) == radius && Mathf.Abs(lz) == radius && radius > 1) continue;
-
-                            if (lx == 0 && lz == 0)
-                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = logId, BitMask = 0xFF });
-                            else
-                                chunk.SetBlockInternal(bx, ly, bz, new BlockState { BlockId = leavesId, BitMask = leafMask });
-                        }
-                    }
-                }
-
-                // Keep the centre trunk continuous. Pine's second-to-top
-                // position is a log, not an extra leaf; birch's plus crown is
-                // one level lower and wraps around its centre log.
-                int trunkTopY = isBirch
-                    ? canopyBaseY + 2
-                    : localSurfaceY + trunkHeight + 2;
-                if (trunkTopY < Chunk.HEIGHT)
-                    chunk.SetBlockInternal(x, trunkTopY, z, new BlockState
-                    {
-                        BlockId = (isPine || isBirch) ? logId : leavesId,
-                        BitMask = 0xFF
-                    });
-
-                int topY = isBirch
-                    ? canopyBaseY + 2
-                    : canopyBaseY + layerRadius.Length;
-                if (topY < Chunk.HEIGHT)
-                {
-                    if (isBirch)
-                    {
-                        // Lower the plus by one block and retain the log in
-                        // its centre; only the four cardinal positions are leaves.
-                        foreach (Vector2I offset in new[]
-                        {
-                            new Vector2I(1, 0),
-                            new Vector2I(-1, 0),
-                            new Vector2I(0, 1),
-                            new Vector2I(0, -1)
-                        })
-                        {
-                            int bx = x + offset.X;
-                            int bz = z + offset.Y;
-                            if (bx >= 0 && bx < Chunk.SIZE && bz >= 0 && bz < Chunk.SIZE)
-                                chunk.SetBlockInternal(bx, topY, bz, new BlockState { BlockId = leavesId, BitMask = leafMask });
-                        }
-                    }
-                    else
-                    {
-                        chunk.SetBlockInternal(x, topY, z, new BlockState { BlockId = leavesId, BitMask = leafMask });
+                        float angle = rng.Randf() * Mathf.Tau;
+                        int branchLength = rng.RandiRange(2, 3);
+                        int offsetX = Mathf.RoundToInt(Mathf.Cos(angle) * branchLength);
+                        int offsetZ = Mathf.RoundToInt(Mathf.Sin(angle) * branchLength);
+                        int puffY = trunkHeight + rng.RandiRange(-1, 2);
+                        Vector3I offset = new(offsetX, 0, offsetZ);
+                        AddGeneratedBranch(chunk, chunkPos, basePosition, offset, branchY, logId);
+                        AddGeneratedLeafPuff(
+                            chunk, chunkPos,
+                            basePosition + new Vector3I(offsetX, puffY, offsetZ),
+                            leavesId, leafMask, rng.RandiRange(2, 3));
                     }
                 }
             }
