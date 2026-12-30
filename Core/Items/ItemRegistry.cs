@@ -263,7 +263,7 @@ public partial class ItemRegistry : Node
 
     private static Texture2D CreateNoveltyFallbackIcon(string itemId)
     {
-        Image image = Image.Create(16, 16, false, Image.Format.Rgba8);
+        Image image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
         image.Fill(Colors.Transparent);
 
         if (itemId == "magic_8_ball")
