@@ -241,7 +241,8 @@ public partial class ItemRegistry : Node
             eightBallIcon = FindItemTexturePath("res://Assets/Textures/Items", "magic8ball");
         eightBall.Icon = !string.IsNullOrEmpty(eightBallIcon)
             ? ResourceLoader.Load<Texture2D>(eightBallIcon)
-            : CreateNoveltyFallbackIcon("magic_8_ball");
+            : null;
+        eightBall.Icon ??= CreateNoveltyFallbackIcon("magic_8_ball");
         _items[eightBall.ItemId] = eightBall;
 
         var boomerang = new ItemResource
@@ -255,7 +256,8 @@ public partial class ItemRegistry : Node
         string boomerangIcon = FindItemTexturePath("res://Assets/Textures/Items", "boomerang");
         boomerang.Icon = !string.IsNullOrEmpty(boomerangIcon)
             ? ResourceLoader.Load<Texture2D>(boomerangIcon)
-            : CreateNoveltyFallbackIcon("boomerang");
+            : null;
+        boomerang.Icon ??= CreateNoveltyFallbackIcon("boomerang");
         _items[boomerang.ItemId] = boomerang;
     }
 
