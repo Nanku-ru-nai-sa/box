@@ -1608,7 +1608,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
         Vector3 normal = _rayCast.GetCollisionNormal();
         Vector3 hitPoint = _rayCast.GetCollisionPoint();
-        Vector3 targetPoint = hitPoint + normal * 0.51f;
+        Vector3 targetPoint = hitPoint + normal * 0.95f;
         Vector3I targetCell = new(
             Mathf.FloorToInt(targetPoint.X),
             Mathf.FloorToInt(targetPoint.Y),
