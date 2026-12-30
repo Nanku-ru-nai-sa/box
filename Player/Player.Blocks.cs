@@ -160,7 +160,12 @@ public partial class Player : CharacterBody3D
             Mathf.FloorToInt(local.X),
             Mathf.FloorToInt(local.Y),
             Mathf.FloorToInt(local.Z));
-        BlockState block = chunk.GetBlock(cell.X, cell.Y, cell.Z);
+        BlockState block =
+            cell.X >= 0 && cell.X < Chunk.SIZE &&
+            cell.Y >= 0 && cell.Y < Chunk.HEIGHT &&
+            cell.Z >= 0 && cell.Z < Chunk.SIZE
+                ? chunk.GetBlock(cell.X, cell.Y, cell.Z)
+                : BlockState.Air;
         if (TryFindItemDisplayAtPoint(
                 chunk,
                 _rayCast.GetCollisionPoint() - chunk.GlobalPosition,
