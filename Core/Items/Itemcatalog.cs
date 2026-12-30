@@ -60,7 +60,7 @@ public static List<string> GetAllItemIds()
 
 
     // Core farming items remain available in Creative even before their PNGs exist.
-    foreach (string id in new[] { "scythe", "wheat_seed", "corn_seed", "tomato_seed", "wheat", "corn", "tomato", "pilot_helmet", "copper" })
+    foreach (string id in new[] { "scythe", "wheat_seed", "corn_seed", "tomato_seed", "wheat", "corn", "tomato", "pilot_helmet", "copper", "magic_8_ball", "boomerang" })
         if (!_allItemIds.Exists(existing => string.Equals(existing, id, StringComparison.OrdinalIgnoreCase)))
             _allItemIds.Add(id);
 
