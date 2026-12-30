@@ -681,21 +681,21 @@ public partial class TreeGrowth
             case 5:
                 if (species == "birch")
                 {
-                    int extraHeight = GD.RandRange(0, 5);
+                    int extraHeight = GD.RandiRange(0, 5);
                     if (!HasRoomForStage(basePosition, nextStage, species, 11 + extraHeight))
                         return false;
                     GrowToBirchMatureTree(basePosition, extraHeight);
                 }
                 else if (species == "pine")
                 {
-                    int extraHeight = GD.RandRange(0, 4);
+                    int extraHeight = GD.RandiRange(0, 4);
                     if (!HasRoomForStage(basePosition, nextStage, species, 14 + extraHeight))
                         return false;
                     GrowToPineMatureTree(basePosition, extraHeight);
                 }
                 else if (GD.Randf() < 0.55f)
                 {
-                    int trunkHeight = GD.RandRange(6, 9);
+                    int trunkHeight = GD.RandiRange(6, 9);
                     if (!HasRoomForStage(basePosition, nextStage, species, trunkHeight + 5))
                         return false;
                     GrowToLargeOakTree(basePosition, trunkHeight);
@@ -870,7 +870,7 @@ public partial class TreeGrowth
             }
         }
 
-        int trunkHeight = GD.RandRange(3, 5);
+        int trunkHeight = GD.RandiRange(3, 5);
         for (int y = 0; y < trunkHeight; y++)
             SetTreeBlock(basePosition + Vector3I.Up * y, logId);
 
@@ -919,7 +919,7 @@ public partial class TreeGrowth
         for (int y = 0; y < trunkHeight; y++)
             SetTreeBlock(basePosition + Vector3I.Up * y, logId);
 
-        int puffCount = GD.RandRange(3, 7);
+        int puffCount = GD.RandiRange(3, 7);
         // The upper crown puff always exists; the remaining puffs branch
         // outward to create the broken-up, fluffy big-oak silhouette.
         AddOakLeafPuff(basePosition + Vector3I.Up * (trunkHeight + 1), 2);
@@ -928,7 +928,7 @@ public partial class TreeGrowth
         for (int puff = 1; puff < puffCount; puff++)
         {
             float angle = GD.Randf() * Mathf.Tau;
-            int length = GD.RandRange(2, 3);
+            int length = GD.RandiRange(2, 3);
             int ox = Mathf.RoundToInt(Mathf.Cos(angle) * length);
             int oz = Mathf.RoundToInt(Mathf.Sin(angle) * length);
             Vector3I offset = new(ox, 0, oz);
@@ -942,7 +942,7 @@ public partial class TreeGrowth
             }
 
             AddOakLeafPuff(
-                basePosition + new Vector3I(ox, trunkHeight + GD.RandRange(0, 2), oz),
+                basePosition + new Vector3I(ox, trunkHeight + GD.RandiRange(0, 2), oz),
                 2);
         }
 
@@ -992,11 +992,11 @@ public partial class TreeGrowth
             new(1, 0), new(-1, 0), new(0, 1), new(0, -1),
             new(1, 1), new(-1, 1), new(1, -1), new(-1, -1)
         };
-        int branchCount = GD.RandRange(5, 8);
+        int branchCount = GD.RandiRange(5, 8);
         for (int i = 0; i < branchCount; i++)
         {
             Vector2I direction = directions[i];
-            int length = GD.RandRange(2, 3);
+            int length = GD.RandiRange(2, 3);
             int ox = direction.X * length;
             int oz = direction.Y * length;
             int steps = Mathf.Max(Mathf.Abs(ox), Mathf.Abs(oz));
@@ -1008,7 +1008,7 @@ public partial class TreeGrowth
             }
 
             Vector3I tip = basePosition + new Vector3I(ox, branchY, oz);
-            AddBirchLeafPuff(tip, GD.RandRange(1, 2));
+            AddBirchLeafPuff(tip, GD.RandiRange(1, 2));
         }
 
         AddBirchLeafPuff(basePosition + Vector3I.Up * (trunkHeight - 1), 2);
