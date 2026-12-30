@@ -3,6 +3,7 @@ using System;
 
 public partial class DayNightCycle : Node3D
 {
+    public static DayNightCycle Instance { get; private set; }
     [Export]
     public DirectionalLight3D Sun { get; set; }
 
@@ -194,6 +195,7 @@ private bool _moonBroken = false;
 
     public override void _Ready()
     {
+        Instance = this;
         AddToGroup("day_night_cycle");
 
         LoadSavedWorldState();
@@ -201,6 +203,9 @@ private bool _moonBroken = false;
         CreateSun();
         CreateMoon();
         CreateEnvironment();
+        ApplyFogSettings(
+            SettingsManager.Instance?.FogEnabled ?? false,
+            SettingsManager.Instance?.FogDistance ?? 8);
 
         SeasonManager seasonManager =
             GetNodeOrNull<SeasonManager>(
@@ -1047,6 +1052,23 @@ public void ResetCelestialHarvest()
             _env;
 
         AddChild(worldEnv);
+    }
+
+    public void ApplyFogSettings(bool enabled, int distanceChunks)
+    {
+        if (_env == null)
+            return;
+
+        int chunks = Mathf.Clamp(distanceChunks, 2, 20);
+        float fogEnd = chunks * Chunk.SIZE;
+        _env.FogEnabled = enabled;
+        _env.FogDepthBegin = fogEnd * 0.55f;
+        _env.FogDepthEnd = Mathf.Max(_env.FogDepthBegin + 1f, fogEnd);
+        _env.FogDepthCurve = 1.0f;
+        _env.FogSkyAffect = 1.0f;
+        _env.FogLightEnergy = 1.0f;
+        if (_skyMaterial != null)
+            _env.FogLightColor = _skyMaterial.SkyHorizonColor;
     }
 
     // ============================================================
@@ -2053,6 +2075,9 @@ _moonCube.Visible =
 
         _skyMaterial.GroundHorizonColor =
             skyColor;
+
+        if (_env != null)
+            _env.FogLightColor = skyColor;
     }
 }
     // ============================================================
