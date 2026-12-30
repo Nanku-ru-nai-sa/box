@@ -3404,7 +3404,7 @@ public Vector3 GetWorldSpawnPosition()
 
         // Use a separate deterministic stream so adding flint does not alter
         // existing flower and forage patch locations.
-        _flintRng.Seed = (ulong)(chunkPos.X * 91815541 ^ chunkPos.Z * 68359313 ^ chunkPos.Y * 19283717);
+        _flintRng.Seed = unchecked((ulong)(chunkPos.X * 91815541 ^ chunkPos.Z * 68359313 ^ chunkPos.Y * 19283717));
         // Half the common lone-flower roll: a small chance per sandy surface
         // tile, limited to beaches and deserts.
         for (int x = 0; x < Chunk.SIZE; x++)
@@ -3567,48 +3567,71 @@ public Vector3 GetWorldSpawnPosition()
         if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
             return;
 
+        int chunkBaseX = chunkPos.X * Chunk.SIZE;
         int chunkBaseY = chunkPos.Y * Chunk.HEIGHT;
-        for (int x = 0; x < Chunk.SIZE; x++)
+        int chunkBaseZ = chunkPos.Z * Chunk.SIZE;
+        int chunkMaxY = chunkBaseY + Chunk.HEIGHT - 1;
+
+        // Fast vertical rejection: only surface-adjacent chunks can contain
+        // the half-height transition blocks.
+        int minSurface = int.MaxValue;
+        int maxSurface = int.MinValue;
+        int[] sample = { 0, Chunk.SIZE / 2, Chunk.SIZE + 1 };
+        foreach (int sx in sample)
+        foreach (int sz in sample)
         {
-            for (int z = 0; z < Chunk.SIZE; z++)
+            int height = GetSurfaceHeight(chunkBaseX + sx - 1, chunkBaseZ + sz - 1);
+            minSurface = Mathf.Min(minSurface, height);
+            maxSurface = Mathf.Max(maxSurface, height);
+        }
+        if (chunkMaxY < minSurface + 1 || chunkBaseY > maxSurface + 1)
+            return;
+
+        // Cache a one-column border so each neighboring surface height is
+        // sampled once instead of repeatedly for every candidate tile.
+        int[,] heights = new int[Chunk.SIZE + 2, Chunk.SIZE + 2];
+        for (int x = -1; x <= Chunk.SIZE; x++)
+        for (int z = -1; z <= Chunk.SIZE; z++)
+            heights[x + 1, z + 1] = GetSurfaceHeight(chunkBaseX + x, chunkBaseZ + z);
+
+        for (int x = 0; x < Chunk.SIZE; x++)
+        for (int z = 0; z < Chunk.SIZE; z++)
+        {
+            int surfaceY = heights[x + 1, z + 1];
+            int localY = surfaceY - chunkBaseY;
+            if (localY < 0 || localY >= Chunk.HEIGHT - 1 ||
+                surfaceY <= WaterLevel || surfaceY > WaterLevel + 42)
+                continue;
+
+            if (chunk.GetBlock(x, localY, z).BlockId != "grass_block" ||
+                !chunk.GetBlock(x, localY + 1, z).IsAir())
+                continue;
+
+            int worldX = chunkBaseX + x;
+            int worldZ = chunkBaseZ + z;
+            float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
+            float humidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
+            Biome biome = GetBiome(temp, humidity, surfaceY, worldX, worldZ);
+            if (biome == Biome.Desert || biome == Biome.Beach)
+                continue;
+
+            bool needsTransition = false;
+            for (int ox = -1; ox <= 1 && !needsTransition; ox++)
+            for (int oz = -1; oz <= 1 && !needsTransition; oz++)
             {
-                int worldX = chunkPos.X * Chunk.SIZE + x;
-                int worldZ = chunkPos.Z * Chunk.SIZE + z;
-                int surfaceY = GetSurfaceHeight(worldX, worldZ);
-                int localY = surfaceY - chunkBaseY;
-                if (localY < 0 || localY >= Chunk.HEIGHT - 1 ||
-                    surfaceY <= WaterLevel || surfaceY > WaterLevel + 42)
+                if (ox == 0 && oz == 0)
                     continue;
+                if (heights[x + 1 + ox, z + 1 + oz] == surfaceY + 1)
+                    needsTransition = true;
+            }
 
-                if (chunk.GetBlock(x, localY, z).BlockId != "grass_block" ||
-                    !chunk.GetBlock(x, localY + 1, z).IsAir())
-                    continue;
-
-                float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
-                float humidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
-                Biome biome = GetBiome(temp, humidity, surfaceY, worldX, worldZ);
-                if (biome == Biome.Desert || biome == Biome.Beach)
-                    continue;
-
-                bool needsTransition = false;
-                for (int ox = -1; ox <= 1 && !needsTransition; ox++)
-                for (int oz = -1; oz <= 1 && !needsTransition; oz++)
+            if (needsTransition)
+            {
+                chunk.SetBlockInternal(x, localY + 1, z, new BlockState
                 {
-                    if (ox == 0 && oz == 0)
-                        continue;
-                    int neighborY = GetSurfaceHeight(worldX + ox, worldZ + oz);
-                    if (neighborY == surfaceY + 1)
-                        needsTransition = true;
-                }
-
-                if (needsTransition)
-                {
-                    chunk.SetBlockInternal(x, localY + 1, z, new BlockState
-                    {
-                        BlockId = "grass_slab",
-                        BitMask = 0x0F
-                    });
-                }
+                    BlockId = "grass_slab",
+                    BitMask = 0x0F
+                });
             }
         }
     }
