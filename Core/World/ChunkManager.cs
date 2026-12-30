@@ -3720,6 +3720,17 @@ public Vector3 GetWorldSpawnPosition()
         {
             for (int worldZ = chunkMinZ - 6; worldZ < chunkMinZ + Chunk.SIZE + 6; worldZ++)
             {
+                // Stable per-column random stream: pre-filter with the
+                // maximum biome chance before doing expensive surface-noise work.
+                ulong seed = unchecked((ulong)(
+                    (long)Seed * 6364136223846793005L ^
+                    (long)worldX * 1442695040888963407L ^
+                    (long)worldZ * 22695477L));
+                var rng = new RandomNumberGenerator { Seed = seed };
+                float treeRoll = rng.Randf();
+                if (treeRoll > 0.025f)
+                    continue;
+
                 int surfaceY = GetSurfaceHeight(worldX, worldZ);
                 if (surfaceY <= WaterLevel)
                     continue;
@@ -3730,17 +3741,9 @@ public Vector3 GetWorldSpawnPosition()
                 if (biome == Biome.Desert || biome == Biome.Beach)
                     continue;
 
-                // Stable per-column random stream: all chunks that intersect
-                // this tree agree on its species, height, branches and canopy.
-                ulong seed = unchecked((ulong)(
-                    (long)Seed * 6364136223846793005L ^
-                    (long)worldX * 1442695040888963407L ^
-                    (long)worldZ * 22695477L));
-                var rng = new RandomNumberGenerator { Seed = seed };
-
                 float treeChance = biome == Biome.Jungle ? 0.025f
                     : biome == Biome.Forest ? 0.015f : 0.008f;
-                if (rng.Randf() > treeChance)
+                if (treeRoll > treeChance)
                     continue;
 
                 float speciesRoll = rng.Randf();
