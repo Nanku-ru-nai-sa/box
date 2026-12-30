@@ -4535,16 +4535,7 @@ private void AddQuadCropped(
                     new Vector3(x + inset, y + plane, z + inset)
                 };
                 break;
-            case 2: // south-facing plane
-                vertices = new[]
-                {
-                    new Vector3(x + inset, y + inset, z + plane),
-                    new Vector3(x + 1f - inset, y + inset, z + plane),
-                    new Vector3(x + 1f - inset, y + 1f - inset, z + plane),
-                    new Vector3(x + inset, y + 1f - inset, z + plane)
-                };
-                break;
-            case 3: // north-facing plane
+            case 2: // south face of the target cell (normal toward -Z)
                 vertices = new[]
                 {
                     new Vector3(x + 1f - inset, y + inset, z + plane),
@@ -4553,22 +4544,31 @@ private void AddQuadCropped(
                     new Vector3(x + 1f - inset, y + 1f - inset, z + plane)
                 };
                 break;
-            case 4: // west-facing plane
+            case 3: // north face of the target cell (normal toward +Z)
                 vertices = new[]
                 {
-                    new Vector3(x + plane, y + inset, z + inset),
-                    new Vector3(x + plane, y + inset, z + 1f - inset),
-                    new Vector3(x + plane, y + 1f - inset, z + 1f - inset),
-                    new Vector3(x + plane, y + 1f - inset, z + inset)
+                    new Vector3(x + inset, y + inset, z + plane),
+                    new Vector3(x + 1f - inset, y + inset, z + plane),
+                    new Vector3(x + 1f - inset, y + 1f - inset, z + plane),
+                    new Vector3(x + inset, y + 1f - inset, z + plane)
                 };
                 break;
-            default: // east-facing plane
+            case 4: // west face of the target cell (normal toward -X)
                 vertices = new[]
                 {
                     new Vector3(x + plane, y + inset, z + 1f - inset),
                     new Vector3(x + plane, y + inset, z + inset),
                     new Vector3(x + plane, y + 1f - inset, z + inset),
                     new Vector3(x + plane, y + 1f - inset, z + 1f - inset)
+                };
+                break;
+            default: // east face of the target cell (normal toward +X)
+                vertices = new[]
+                {
+                    new Vector3(x + plane, y + inset, z + inset),
+                    new Vector3(x + plane, y + inset, z + 1f - inset),
+                    new Vector3(x + plane, y + 1f - inset, z + 1f - inset),
+                    new Vector3(x + plane, y + 1f - inset, z + inset)
                 };
                 break;
         }
