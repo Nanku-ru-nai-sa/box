@@ -40,6 +40,7 @@ public struct BlockState
         BlockId = blockId;
         BitMask = 0b11111111;
         Rotation = 0;
+        LayerHeight = 16;
         Features = features;
         LiquidLevel = 0;
         LiquidFalling = false;
