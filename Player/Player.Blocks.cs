@@ -692,14 +692,23 @@ public partial class Player : CharacterBody3D
         }
 
         var gm = GameModeManager.Instance;
+        var col = _rayCast.GetCollider() as Node;
 
-        if (gm != null && gm.IsStory)
+        // Item displays are simple item frames: one hit returns the exact
+        // displayed item immediately, even in locked Story mode.
+        if (TryBreakPlacedItemDisplayAtCrosshair())
         {
             ResetBreak();
             return;
         }
 
-        var col = _rayCast.GetCollider() as Node;
+        // Story mode keeps ordinary block damage locked, but permits gravel
+        // to be mined with a shovel as requested.
+        if (gm != null && gm.IsStory && !IsStoryShovelGravelTarget())
+        {
+            ResetBreak();
+            return;
+        }
 
         // ---------------------------------------------------------
         // MELON
@@ -1573,6 +1582,73 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 Mathf.FloorToInt(tPos.Z)
             )
         );
+    }
+
+    private bool IsStoryShovelGravelTarget()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding() || _inventory?.Slots == null)
+            return false;
+        InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (selected == null || selected.IsEmpty ||
+            ToolDefinition.GetToolType(selected.ItemId) != ToolDefinition.ToolType.Shovel)
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+            return false;
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        return chunk.GetBlock(cell.X, cell.Y, cell.Z).BlockId == "gravel";
+    }
+
+    private bool TryBreakPlacedItemDisplayAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return false;
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+            return false;
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        BlockState block = chunk.GetBlock(cell.X, cell.Y, cell.Z);
+        if (block.BlockId != "item_display")
+            return false;
+
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+        string itemId = GetPlacedDisplayItemId(block);
+        ChunkManager.Instance?.SetBlockAtWorld(world, BlockState.Air);
+        if (!string.IsNullOrEmpty(itemId))
+        {
+            int remaining = AddItemToInventory(itemId, 1);
+            if (remaining > 0)
+                SpawnItemDrop(itemId, remaining,
+                    new Vector3(world.X + 0.5f, world.Y + 0.1f, world.Z + 0.5f));
+        }
+        _worldStats?.RecordBlockBroken();
+        ShowFeedback("Picked up " +
+            (ItemRegistry.Instance?.GetItem(itemId)?.DisplayName ?? itemId));
+        return true;
     }
 
     private static string GetPlacedDisplayItemId(BlockState block)
