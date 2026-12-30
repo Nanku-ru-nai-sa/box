@@ -1915,7 +1915,9 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
 
         Vector3 normal = _rayCast.GetCollisionNormal();
         Vector3 hitPoint = _rayCast.GetCollisionPoint();
-        Vector3 targetPoint = hitPoint + normal * 0.95f;
+        // Nudge into the neighboring cell so custom shapes whose face lies
+        // inside a block still place on the correct side at exact boundaries.
+        Vector3 targetPoint = hitPoint + normal * 0.951f;
         Vector3I targetCell = new(
             Mathf.FloorToInt(targetPoint.X),
             Mathf.FloorToInt(targetPoint.Y),
