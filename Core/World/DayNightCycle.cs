@@ -1060,6 +1060,8 @@ public void ResetCelestialHarvest()
             return;
 
         int chunks = Mathf.Clamp(distanceChunks, 2, 20);
+        if (SettingsManager.Instance != null)
+            chunks = Mathf.Min(chunks, SettingsManager.Instance.RenderDistance);
         float fogEnd = chunks * Chunk.SIZE;
         _env.FogEnabled = enabled;
         _env.FogDepthBegin = fogEnd * 0.55f;
