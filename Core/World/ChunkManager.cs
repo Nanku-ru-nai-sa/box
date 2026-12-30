@@ -3637,7 +3637,7 @@ public Vector3 GetWorldSpawnPosition()
 
             if (needsTransition)
             {
-                chunk.SetBlockInternal(x, localY + 1, z, new BlockState
+                chunk.SetBlockInternal(x, slabLocalY, z, new BlockState
                 {
                     BlockId = "grass_slab",
                     BitMask = 0x0F
