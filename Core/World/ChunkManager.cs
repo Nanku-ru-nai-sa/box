@@ -3812,6 +3812,11 @@ public Vector3 GetWorldSpawnPosition()
                         new(1, 0), new(-1, 0), new(0, 1), new(0, -1),
                         new(1, 1), new(-1, 1), new(1, -1), new(-1, -1)
                     };
+                    for (int i = directions.Length - 1; i > 0; i--)
+                    {
+                        int swapIndex = rng.RandiRange(0, i);
+                        (directions[i], directions[swapIndex]) = (directions[swapIndex], directions[i]);
+                    }
                     int branchCount = rng.RandiRange(5, 8);
                     for (int i = 0; i < branchCount; i++)
                     {
