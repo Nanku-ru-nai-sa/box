@@ -718,6 +718,7 @@ public partial class ChunkManager : Node3D
                 ["id"] = mod.Value.BlockId,
                 ["mask"] = (int)mod.Value.BitMask,
                 ["rotation"] = (int)mod.Value.Rotation,
+                ["layer_height"] = (int)mod.Value.LayerHeight,
                 ["liquid_level"] = (int)mod.Value.LiquidLevel,
                 ["liquid_falling"] = mod.Value.LiquidFalling,
                 ["liquid_source"] = mod.Value.LiquidSource,
@@ -1263,6 +1264,7 @@ public Vector2? LoadPlayerLook()
                         BlockId = savedBlockId,
                         BitMask = blockData.ContainsKey("mask") ? (byte)(int)blockData["mask"] : (byte)0xFF,
                         Rotation = blockData.ContainsKey("rotation") ? (byte)(int)blockData["rotation"] : (byte)0,
+                        LayerHeight = blockData.ContainsKey("layer_height") ? (byte)(int)blockData["layer_height"] : (byte)0,
                         LiquidLevel = hasLiquidLevel
                             ? (byte)(int)blockData["liquid_level"]
                             : (savedBlockId == "water" ? (byte)16 : (byte)0),

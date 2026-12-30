@@ -494,6 +494,8 @@ private float _stepTargetY = 0f;
     // =========================================================
 
     private Node3D _mobModel;
+    private bool _corpseDropsReleased;
+    private Vector3? _lastDamageSourcePosition;
 
     private MobAnimation _animation;
 
@@ -5504,6 +5506,8 @@ private void RollAppearance()
         if (sourceEntity is Player attacker)
             _lastLootingBonus = attacker.GetHeldToolTraitMagnitude("looting");
 
+        _lastDamageSourcePosition = sourcePosition ?? sourceEntity?.GlobalPosition;
+
         _health -= amount;
 
         _health =
@@ -5881,10 +5885,50 @@ private void RollAppearance()
 
         _hostileTarget = null;
 
-        SpawnDrops();
+        // Keep the visual model alive as a physics-driven corpse instead
+        // of deleting it immediately. Loot is released when the corpse is
+        // struck, matching the intended corpse-interaction loop.
+        if (_mobModel != null && GodotObject.IsInstanceValid(_mobModel) && GetParent() is Node parent)
+        {
+            Vector3 impactDirection = _lastDamageSourcePosition.HasValue
+                ? GlobalPosition - _lastDamageSourcePosition.Value
+                : -GlobalTransform.Basis.Z;
+            var corpse = new MobRagdoll();
+            corpse.Name = "MobCorpse";
+            parent.AddChild(corpse);
+            corpse.GlobalTransform = GlobalTransform;
+            corpse.Configure(this, _adultCollisionSize, Velocity, impactDirection);
 
+            Transform3D modelTransform = _mobModel.Transform;
+            RemoveChild(_mobModel);
+            corpse.AddChild(_mobModel);
+            _mobModel.Transform = modelTransform;
+            corpse.AttachVisualModel(_mobModel);
+            corpse.AttachDeathAnimation(_animation);
+            _mobModel = null;
+        }
+        else
+        {
+            SpawnDrops();
+            QueueFree();
+            return;
+        }
+
+        foreach (Node node in FindChildren("*", "CollisionShape3D", true, false))
+            if (node is CollisionShape3D collisionShape)
+                collisionShape.Disabled = true;
+        CollisionLayer = 0;
+        CollisionMask = 0;
         SetPhysicsProcess(false);
+        SetProcess(false);
+        Visible = false;
+    }
 
-        QueueFree();
+    public void ReleaseCorpseDrops()
+    {
+        if (_corpseDropsReleased)
+            return;
+        _corpseDropsReleased = true;
+        SpawnDrops();
     }
 }

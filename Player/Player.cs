@@ -2780,6 +2780,13 @@ public bool IsMounted =>
     public override void _PhysicsProcess(double delta)
 {
     float dt = (float)delta;
+    if (_deathHandled)
+    {
+        if (_playerDeathRagdoll != null && GodotObject.IsInstanceValid(_playerDeathRagdoll))
+            GlobalPosition = _playerDeathRagdoll.GlobalPosition;
+        UpdateDeathRagdollPresentation(dt);
+        return;
+    }
     ResolvePendingFirstPersonCameraPosition();
     Vector3 statsFrameStartPosition = GlobalPosition;
     if (Input.IsActionJustPressed("toggle_sneak"))
@@ -2821,6 +2828,7 @@ public bool IsMounted =>
     UpdateWallChalkInteraction(dt);
     UpdateBarricadeInteraction(dt);
     UpdateSmgAutoFire(dt);
+    UpdateCorpseGrab(dt);
     UpdateClimbPrompt();
     UpdateDebrisPrompt();
     UpdateBlockOutline();
@@ -4223,6 +4231,26 @@ public override void _UnhandledInput(InputEvent @event)
             // Left mouse: break blocks.
             if (mb.ButtonIndex == MouseButton.Left)
             {
+                if (!mb.Pressed)
+                    TryHandleCorpseLeftClick(false);
+
+                // A death marker is a deliberate throw action only when the
+                // player is not trying to mine a block. Holding the mouse to
+                // break terrain must never consume or launch the marker.
+                if (mb.Pressed && (_rayCast == null || !_rayCast.IsColliding() || _rayCast.GetCollider() is Mob) && TryThrowDeathCross())
+                {
+                    _isBreaking = false;
+                    ResetBreak();
+                    return;
+                }
+
+                if (mb.Pressed && TryHandleCorpseLeftClick(true))
+                {
+                    _isBreaking = false;
+                    ResetBreak();
+                    return;
+                }
+
                 if (!mb.Pressed)
                 {
                     _isFiringSmg = false;

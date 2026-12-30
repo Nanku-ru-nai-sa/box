@@ -171,7 +171,30 @@ public partial class Player : CharacterBody3D
         Vector3 min = Vector3.Zero;
         Vector3 max = Vector3.One;
 
-        if (resource != null && resource.IsCustomShape)
+        // Thin ground layers occupy only the bottom N/16 of their cell.
+        if ((block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow") &&
+            block.LayerHeight > 0 && block.LayerHeight < 16)
+        {
+            max.Y = block.LayerHeight / 16f;
+        }
+        // Slabs use a two-by-two-by-two occupancy mask. Match the outline
+        // to the exact half-space occupied by the slab on its selected axis.
+        else if (block.BlockId == "slab")
+        {
+            switch (block.BitMask)
+            {
+                case 0x0F: max.Y = 0.5f; break;
+                case 0xF0: min.Y = 0.5f; break;
+                case 0x55: max.X = 0.5f; break;
+                case 0xAA: min.X = 0.5f; break;
+                case 0x33: max.Z = 0.5f; break;
+                case 0xCC: min.Z = 0.5f; break;
+            }
+        }
+
+        if (resource != null && resource.IsCustomShape && block.BlockId != "slab" &&
+            !(block.LayerHeight > 0 && block.LayerHeight < 16 &&
+              (block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow")))
         {
             Vector3 size = resource.CustomShapeSize;
             float width = Mathf.Clamp(size.X, 0.001f, 1f);
@@ -260,7 +283,7 @@ public partial class Player : CharacterBody3D
             max = min + new Vector3(width, height, depth);
         }
 
-        string shapeKey = $"{block.BlockId}:{min}:{max}:{block.Rotation}:{string.Join(",", block.Features ?? Array.Empty<string>())}";
+        string shapeKey = $"{block.BlockId}:{min}:{max}:{block.BitMask}:{block.LayerHeight}:{block.Rotation}:{string.Join(",", block.Features ?? Array.Empty<string>())}";
         if (_blockOutlineShapeKey != shapeKey)
         {
             _blockOutlineShapeKey = shapeKey;
@@ -951,7 +974,9 @@ public partial class Player : CharacterBody3D
             BlockResource targetResource =
                 BlockRegistry.Instance?.GetBlock(b.BlockId);
 
-            if (targetResource != null && targetResource.CanChisel)
+            if (targetResource != null && targetResource.CanChisel &&
+                !( (b.BlockId == "sand" || b.BlockId == "gravel" || b.BlockId == "snow") &&
+                   b.LayerHeight > 0 && b.LayerHeight < 16))
             {
                 Vector3 hitInsideBlock =
                     _rayCast.GetCollisionPoint()
@@ -1571,6 +1596,36 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             manager.SaveCampfireBlockState(world);
             DamageHeldToolDurability(1);
             ShowFeedback("Campfire extinguished");
+            return true;
+        }
+
+        // Sand, gravel and snow are true 16-pixel ground layers. A shovel
+        // removes exactly one pixel per right-click; the final pixel drops
+        // the original block item. Chiseled shapes are deliberately excluded.
+        bool layerable = target.BlockId == "sand" ||
+                         target.BlockId == "gravel" ||
+                         target.BlockId == "snow";
+        if (layerable)
+        {
+            if (target.BitMask != 0xFF)
+                return false;
+
+            int currentHeight = target.LayerHeight == 0 ? 16 : target.LayerHeight;
+            if (currentHeight <= 1)
+            {
+                var (dropId, dropCount) = GetDrop(target.BlockId);
+                manager.SetBlockAtWorld(world, BlockState.Air);
+                if (!string.IsNullOrEmpty(dropId) && dropCount > 0)
+                    SpawnItemDrop(dropId, dropCount,
+                        new Vector3(world.X + 0.5f, world.Y + 0.1f, world.Z + 0.5f));
+            }
+            else
+            {
+                target.LayerHeight = (byte)(currentHeight - 1);
+                manager.SetBlockAtWorld(world, target);
+            }
+
+            DamageHeldToolDurability(1);
             return true;
         }
 
@@ -2249,6 +2304,9 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             ShowFeedback($"{_selectedBlockId} can't be placed");
             return;
         }
+
+        if (TryPlaceChiseledShape(placementBlockId, cm, consume))
+            return;
 
         Vector3 worldTarget = _rayCast.GetCollisionPoint()
             + _rayCast.GetCollisionNormal() * 0.5f;

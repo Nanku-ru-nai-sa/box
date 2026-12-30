@@ -878,7 +878,8 @@ public partial class Chunk : Node3D
 
         if (previous.BlockId == next.BlockId &&
             previous.BitMask == next.BitMask &&
-            previous.Rotation == next.Rotation)
+            previous.Rotation == next.Rotation &&
+            previous.LayerHeight == next.LayerHeight)
             return false;
 
         BlockResource previousResource = GetCollisionResource(previous);
@@ -901,7 +902,8 @@ public partial class Chunk : Node3D
 
         return previous.BlockId != next.BlockId ||
                previous.BitMask != next.BitMask ||
-               previous.Rotation != next.Rotation;
+               previous.Rotation != next.Rotation ||
+               previous.LayerHeight != next.LayerHeight;
     }
 
     private static int GetOakLogPileCollisionCount(BlockState state)
@@ -1404,6 +1406,10 @@ void fragment() {
                                 );
                             }
                         }
+                    }
+                    else if (IsLayeredGroundBlock(block) && block.LayerHeight > 0 && block.LayerHeight < 16)
+                    {
+                        AddLayeredGroundFaces(surfaces, block, resource, x, y, z);
                     }
                     else if (block.IsFullBlock())
                     {
@@ -4455,6 +4461,34 @@ private void AddQuadCropped(
         return axis != 0 && !isEndFace ? 1 : 0;
     }
 
+    private static bool IsLayeredGroundBlock(BlockState block)
+    {
+        return block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow";
+    }
+
+    private void AddLayeredGroundFaces(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        BlockState block,
+        BlockResource resource,
+        int x, int y, int z)
+    {
+        float height = Mathf.Clamp(block.LayerHeight, 1, 15) / 16f;
+        Texture2D top = GetBlockFaceTexture(resource, block, FaceDirection.Top, x, y, z);
+        Texture2D side = GetBlockFaceTexture(resource, block, FaceDirection.North, x, y, z);
+        AddQuad(GetOrCreateSurface(surfaces, top),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.Top));
+        AddQuad(GetOrCreateSurface(surfaces, side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.North), 0, true);
+        AddQuad(GetOrCreateSurface(surfaces, side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.South));
+        AddQuad(GetOrCreateSurface(surfaces, side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.East));
+        AddQuad(GetOrCreateSurface(surfaces, side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.West), 0, true);
+        AddQuad(GetOrCreateSurface(surfaces, resource.TextureBottom ?? side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.Bottom));
+    }
+
     private void AddFullBlockFaces(
         Dictionary<Texture2D, SurfaceTool> surfaces,
         BlockState block,
@@ -4927,14 +4961,25 @@ private void AddQuadCropped(
             float ly = vertices[i].Y - blockY;
             float lz = vertices[i].Z - blockZ;
 
+            // Grass side faces use the upper half of the 16x16 side
+            // texture for a lower chisel tier. This keeps the grass fringe
+            // at the top edge of the exposed miniature face instead of
+            // revealing the dirt-only bottom half of the source texture.
+            bool grassLowerTier = blockX >= 0 && blockX < SIZE &&
+                blockY >= 0 && blockY < HEIGHT && blockZ >= 0 && blockZ < SIZE &&
+                _blocks[blockX, blockY, blockZ].BlockId == "grass_block" &&
+                _blocks[blockX, blockY, blockZ].BitMask == 0x0F &&
+                ly <= 0.5001f &&
+                face is FaceDirection.North or FaceDirection.South or FaceDirection.West or FaceDirection.East;
+
             uvs[i] = face switch
             {
                 FaceDirection.Top    => new Vector2(lx, 1f - lz),
                 FaceDirection.Bottom => new Vector2(lx, lz),
-                FaceDirection.North  => new Vector2(1f - lx, 1f - ly),
-                FaceDirection.South  => new Vector2(lx, 1f - ly),
-                FaceDirection.West   => new Vector2(lz, 1f - ly),
-                FaceDirection.East   => new Vector2(1f - lz, 1f - ly),
+                FaceDirection.North  => new Vector2(1f - lx, grassLowerTier ? 0.5f - ly : 1f - ly),
+                FaceDirection.South  => new Vector2(lx, grassLowerTier ? 0.5f - ly : 1f - ly),
+                FaceDirection.West   => new Vector2(lz, grassLowerTier ? 0.5f - ly : 1f - ly),
+                FaceDirection.East   => new Vector2(1f - lz, grassLowerTier ? 0.5f - ly : 1f - ly),
                 _ => Vector2.Zero
             };
         }
@@ -5236,6 +5281,13 @@ private void AddQuadCropped(
 
     if (neighborResource.IsTransparent &&
         !currentIsTransparent)
+        return true;
+
+    // A thin sand/gravel/snow layer cannot occlude the full face of
+    // the neighboring cube. Keep that face so the wall behind the layer
+    // remains sealed instead of exposing the world through the height gap.
+    if (IsLayeredGroundBlock(neighbor) &&
+        neighbor.LayerHeight > 0 && neighbor.LayerHeight < 16)
         return true;
 
     // Custom shapes such as Twig, Tiny Log,
