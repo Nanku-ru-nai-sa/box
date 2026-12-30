@@ -3399,7 +3399,7 @@ public Vector3 GetWorldSpawnPosition()
 
     private void SpawnFlintOnSand(Chunk chunk, Vector3I chunkPos)
     {
-        if (!IsNormalTerrainWorld)
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
             return;
 
         // Use a separate deterministic stream so adding flint does not alter
@@ -3564,7 +3564,7 @@ public Vector3 GetWorldSpawnPosition()
 
     private void GenerateTerrainSlabs(Chunk chunk, Vector3I chunkPos)
     {
-        if (!IsNormalTerrainWorld)
+        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
             return;
 
         int chunkBaseY = chunkPos.Y * Chunk.HEIGHT;
@@ -3693,9 +3693,6 @@ public Vector3 GetWorldSpawnPosition()
 
     private void GenerateTrees(Chunk chunk, Vector3I chunkPos)
     {
-        if (!IsNormalTerrainWorld)
-            return;
-
         // Trees may cross horizontal and vertical chunk boundaries. Every
         // chunk independently reconstructs the same tree from a per-column
         // seed, then writes only the pieces belonging to itself.
