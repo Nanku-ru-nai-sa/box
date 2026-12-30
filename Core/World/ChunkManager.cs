@@ -3695,6 +3695,21 @@ public Vector3 GetWorldSpawnPosition()
         int chunkMinY = chunkPos.Y * Chunk.HEIGHT;
         int chunkMaxY = chunkMinY + Chunk.HEIGHT - 1;
 
+        // Most vertical chunks are nowhere near the terrain surface. A quick
+        // 3x3 surface sample avoids re-scanning tree candidates in deep caves
+        // and high empty sky chunks while still allowing cross-chunk crowns.
+        int minSurface = int.MaxValue;
+        int maxSurface = int.MinValue;
+        for (int sx = -6; sx <= Chunk.SIZE + 6; sx += 11)
+        for (int sz = -6; sz <= Chunk.SIZE + 6; sz += 11)
+        {
+            int sampled = GetSurfaceHeight(chunkMinX + sx, chunkMinZ + sz);
+            minSurface = Mathf.Min(minSurface, sampled);
+            maxSurface = Mathf.Max(maxSurface, sampled);
+        }
+        if (chunkMinY > maxSurface + 24 || chunkMaxY < minSurface + 1)
+            return;
+
         for (int worldX = chunkMinX - 6; worldX < chunkMinX + Chunk.SIZE + 6; worldX++)
         {
             for (int worldZ = chunkMinZ - 6; worldZ < chunkMinZ + Chunk.SIZE + 6; worldZ++)
