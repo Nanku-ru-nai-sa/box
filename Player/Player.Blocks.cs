@@ -1325,6 +1325,16 @@ else if (b.BlockId is "crate" or "barrel")
                 if (remainingCrosses > 0)
                     SpawnItemDrop("death_cross", remainingCrosses, dropWorldPos, customName: crossName);
             }
+            else if (b.BlockId == "item_display")
+            {
+                string displayedItemId = GetPlacedDisplayItemId(b);
+                if (!string.IsNullOrEmpty(displayedItemId))
+                {
+                    int remaining = AddItemToInventory(displayedItemId, 1);
+                    if (remaining > 0)
+                        SpawnItemDrop(displayedItemId, remaining, dropWorldPos);
+                }
+            }
             else if (silkTouchCanCollect)
             {
                 if (!string.IsNullOrEmpty(drop) && dropCount > 0)
@@ -1563,6 +1573,77 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 Mathf.FloorToInt(tPos.Z)
             )
         );
+    }
+
+    private static string GetPlacedDisplayItemId(BlockState block)
+    {
+        if (block.Features == null)
+            return "";
+        foreach (string feature in block.Features)
+        {
+            const string prefix = "display:item:";
+            if (!string.IsNullOrEmpty(feature) &&
+                feature.StartsWith(prefix, StringComparison.Ordinal))
+                return feature.Substring(prefix.Length);
+        }
+        return "";
+    }
+
+    private bool TryPlaceHeldItemDisplay()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding() ||
+            _inventory?.Slots == null || IsMounted)
+            return false;
+
+        InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (selected == null || selected.IsEmpty)
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+            return false;
+
+        Vector3 normal = _rayCast.GetCollisionNormal();
+        Vector3 hitPoint = _rayCast.GetCollisionPoint();
+        Vector3 targetPoint = hitPoint + normal * 0.51f;
+        Vector3I targetCell = new(
+            Mathf.FloorToInt(targetPoint.X),
+            Mathf.FloorToInt(targetPoint.Y),
+            Mathf.FloorToInt(targetPoint.Z));
+
+        ChunkManager manager = ChunkManager.Instance;
+        if (manager == null || !manager.GetBlockAtWorld(targetCell).IsAir() ||
+            IsActorOccupyingBlockCell(targetCell))
+            return false;
+
+        byte face = normal.Y > 0.5f ? (byte)0
+            : normal.Y < -0.5f ? (byte)1
+            : normal.Z < -0.5f ? (byte)2
+            : normal.Z > 0.5f ? (byte)3
+            : normal.X > 0.5f ? (byte)4
+            : (byte)5;
+
+        string itemId = selected.ItemId;
+        manager.SetBlockAtWorld(targetCell, new BlockState
+        {
+            BlockId = "item_display",
+            BitMask = 0xFF,
+            Rotation = face,
+            LayerHeight = 16,
+            Features = new[] { "display:item:" + itemId }
+        });
+
+        selected.Count--;
+        if (selected.Count <= 0)
+            selected.Clear();
+        FireChanged();
+
+        string displayName = ItemRegistry.Instance?.GetItem(itemId)?.DisplayName ?? itemId;
+        ShowFeedback("Placed " + displayName);
+        return true;
     }
 
     // Shovel right-click converts grass or dirt into a path surface.
