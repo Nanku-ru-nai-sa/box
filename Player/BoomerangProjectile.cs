@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 public partial class BoomerangProjectile : Node3D
 {
@@ -7,6 +8,7 @@ public partial class BoomerangProjectile : Node3D
     private Vector3 _direction = Vector3.Forward;
     private Texture2D _texture;
     private MeshInstance3D _visual;
+    private readonly HashSet<ulong> _hitMobs = new();
     private bool _returning;
     private float _outboundDistance;
     private float _age;
@@ -135,7 +137,8 @@ public partial class BoomerangProjectile : Node3D
         Mob mob = collider as Mob ?? collider?.GetParent() as Mob;
         if (mob != null && GodotObject.IsInstanceValid(mob))
         {
-            mob.TakeDamage(4f, GlobalPosition, _owner);
+            if (_hitMobs.Add(mob.GetInstanceId()))
+                mob.TakeDamage(4f, GlobalPosition, _owner);
             return;
         }
 
