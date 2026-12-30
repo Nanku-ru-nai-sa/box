@@ -5283,6 +5283,13 @@ private void AddQuadCropped(
         !currentIsTransparent)
         return true;
 
+    // A thin sand/gravel/snow layer cannot occlude the full face of
+    // the neighboring cube. Keep that face so the wall behind the layer
+    // remains sealed instead of exposing the world through the height gap.
+    if (IsLayeredGroundBlock(neighbor) &&
+        neighbor.LayerHeight > 0 && neighbor.LayerHeight < 16)
+        return true;
+
     // Custom shapes such as Twig, Tiny Log,
     // and Small Log are solid for gameplay,
     // but they are NOT full 16x16x16 cubes.
