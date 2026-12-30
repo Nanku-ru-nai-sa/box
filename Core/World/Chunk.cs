@@ -1405,6 +1405,10 @@ void fragment() {
                             }
                         }
                     }
+                    else if (IsLayeredGroundBlock(block) && block.LayerHeight > 0 && block.LayerHeight < 16)
+                    {
+                        AddLayeredGroundFaces(surfaces, block, resource, x, y, z);
+                    }
                     else if (block.IsFullBlock())
                     {
                         AddFullBlockFaces(
@@ -4453,6 +4457,34 @@ private void AddQuadCropped(
         // End-grain stays upright. Bark is turned so its grain follows
         // the length of a horizontal log on every visible side.
         return axis != 0 && !isEndFace ? 1 : 0;
+    }
+
+    private static bool IsLayeredGroundBlock(BlockState block)
+    {
+        return block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow";
+    }
+
+    private void AddLayeredGroundFaces(
+        Dictionary<Texture2D, SurfaceTool> surfaces,
+        BlockState block,
+        BlockResource resource,
+        int x, int y, int z)
+    {
+        float height = Mathf.Clamp(block.LayerHeight, 1, 15) / 16f;
+        Texture2D top = GetBlockFaceTexture(resource, block, FaceDirection.Top, x, y, z);
+        Texture2D side = GetBlockFaceTexture(resource, block, FaceDirection.North, x, y, z);
+        AddQuad(GetOrCreateSurface(surfaces, top),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.Top));
+        AddQuad(GetOrCreateSurface(surfaces, side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.North), 0, true);
+        AddQuad(GetOrCreateSurface(surfaces, side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.South));
+        AddQuad(GetOrCreateSurface(surfaces, side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.East));
+        AddQuad(GetOrCreateSurface(surfaces, side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.West), 0, true);
+        AddQuad(GetOrCreateSurface(surfaces, resource.TextureBottom ?? side),
+            GetCustomShapeFaceVertices(x, y, z, 1f, height, 1f, FaceDirection.Bottom));
     }
 
     private void AddFullBlockFaces(
