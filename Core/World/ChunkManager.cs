@@ -3399,6 +3399,9 @@ public Vector3 GetWorldSpawnPosition()
 
     private void SpawnFlintOnSand(Chunk chunk, Vector3I chunkPos)
     {
+        if (!IsNormalTerrainWorld)
+            return;
+
         // Use a separate deterministic stream so adding flint does not alter
         // existing flower and forage patch locations.
         _flintRng.Seed = (ulong)(chunkPos.X * 91815541 ^ chunkPos.Z * 68359313 ^ chunkPos.Y * 19283717);
@@ -3690,6 +3693,9 @@ public Vector3 GetWorldSpawnPosition()
 
     private void GenerateTrees(Chunk chunk, Vector3I chunkPos)
     {
+        if (!IsNormalTerrainWorld)
+            return;
+
         // Trees may cross horizontal and vertical chunk boundaries. Every
         // chunk independently reconstructs the same tree from a per-column
         // seed, then writes only the pieces belonging to itself.
@@ -3755,7 +3761,7 @@ public Vector3 GetWorldSpawnPosition()
                 int trunkHeight = isPine ? rng.RandiRange(9, 13)
                     : isBirch ? rng.RandiRange(8, 12)
                     : rng.RandiRange(6, 9);
-                int treeTop = isPine ? surfaceY + trunkHeight + 5
+                int treeTop = isPine ? surfaceY + trunkHeight + 6
                     : isBirch ? surfaceY + trunkHeight + 2
                     : surfaceY + trunkHeight + 3;
                 if (treeTop < chunkMinY || surfaceY + 1 > chunkMaxY)
