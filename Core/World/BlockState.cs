@@ -6,6 +6,8 @@ public struct BlockState
     public string BlockId;
     public byte BitMask;
     public byte Rotation;
+    // Height of a thin natural layer in 1/16-block pixels; zero means a normal full block.
+    public byte LayerHeight;
     public string[] Features;
 
     // Liquid simulation data. Sources use 16; horizontal flow uses strengths 1-7.
@@ -26,6 +28,7 @@ public struct BlockState
         BlockId = blockId;
         BitMask = 0b11111111;
         Rotation = 0;
+        LayerHeight = 16;
         Features = new string[0];
         LiquidLevel = 0;
         LiquidFalling = false;
