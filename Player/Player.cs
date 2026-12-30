@@ -4423,7 +4423,7 @@ public override void _UnhandledInput(InputEvent @event)
             return;
 
         // Shift+P places one copy of the held item as a persistent display.
-        if (key.Keycode == Key.P && key.ShiftPressed &&
+        if ((key.Keycode == Key.P || key.PhysicalKeycode == Key.P) && key.ShiftPressed &&
             !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             TryPlaceHeldItemDisplay())
