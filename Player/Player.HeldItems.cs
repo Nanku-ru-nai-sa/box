@@ -752,19 +752,7 @@ public partial class Player : CharacterBody3D
 
     private Texture2D FindHeldItemTexture(string itemId)
     {
-        string bambooPath = $"{HeldItemTextureRoot}/stick/{itemId}.png";
-        if ((itemId == "bamboo" || itemId == "bamboo_stick" || itemId == "big_bamboo") &&
-            ResourceLoader.Exists(bambooPath))
-            return ResourceLoader.Load<Texture2D>(bambooPath);
-
-        string found = FindHeldItemTextureRecursive(HeldItemTextureRoot, itemId);
-        if (!string.IsNullOrEmpty(found))
-            return ResourceLoader.Load<Texture2D>(found);
-
-        string celestial = $"res://Assets/Textures/Celestial/{itemId}.png";
-        return ResourceLoader.Exists(celestial)
-            ? ResourceLoader.Load<Texture2D>(celestial)
-            : null;
+        return HeldItemModelBuilder.FindItemTexture(itemId);
     }
 
     private string FindHeldItemTextureRecursive(string folder, string itemId)
@@ -1032,25 +1020,7 @@ public partial class Player : CharacterBody3D
 
     private Mesh BuildHeldBlockMesh(Vector3 size)
     {
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-
-        Vector3 half = size * 0.5f;
-
-        AddHeldFace(st, new Vector3(half.X, 0, 0), Vector3.Right,
-            Vector3.Back, Vector3.Up, size.Z, size.Y);
-        AddHeldFace(st, new Vector3(-half.X, 0, 0), Vector3.Left,
-            Vector3.Forward, Vector3.Up, size.Z, size.Y);
-        AddHeldFace(st, new Vector3(0, half.Y, 0), Vector3.Up,
-            Vector3.Right, Vector3.Back, size.X, size.Z);
-        AddHeldFace(st, new Vector3(0, -half.Y, 0), Vector3.Down,
-            Vector3.Right, Vector3.Forward, size.X, size.Z);
-        AddHeldFace(st, new Vector3(0, 0, half.Z), Vector3.Back,
-            Vector3.Right, Vector3.Up, size.X, size.Y);
-        AddHeldFace(st, new Vector3(0, 0, -half.Z), Vector3.Forward,
-            Vector3.Left, Vector3.Up, size.X, size.Y);
-
-        return st.Commit();
+        return HeldItemModelBuilder.BuildBlockCube(size);
     }
 
     // Build the item as an actual extruded pixel-art model. Every opaque
@@ -1059,83 +1029,7 @@ public partial class Player : CharacterBody3D
     // one centre colour across the entire edge of a flat rectangle.
     private Mesh BuildHeldVoxelSprite(Texture2D texture, float width, float height, float depth)
     {
-        if (texture == null)
-            return null;
-
-        Image image = texture.GetImage();
-        if (image == null || image.IsEmpty())
-            return null;
-        image.Convert(Image.Format.Rgba8);
-
-        int imageWidth = image.GetWidth();
-        int imageHeight = image.GetHeight();
-        float pixelWidth = width / imageWidth;
-        float pixelHeight = height / imageHeight;
-        float pixelDepth = Mathf.Max(depth, Mathf.Min(pixelWidth, pixelHeight));
-        float leftEdge = -width * 0.5f;
-        float topEdge = height * 0.5f;
-        float frontZ = -pixelDepth * 0.5f;
-        float backZ = pixelDepth * 0.5f;
-
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-
-        for (int py = 0; py < imageHeight; py++)
-        {
-            for (int px = 0; px < imageWidth; px++)
-            {
-                Color pixel = image.GetPixel(px, py);
-                if (pixel.A < 0.5f)
-                    continue;
-
-                float x0 = leftEdge + px * pixelWidth;
-                float x1 = x0 + pixelWidth;
-                float y1 = topEdge - py * pixelHeight;
-                float y0 = y1 - pixelHeight;
-                Vector2 uv = new Vector2(
-                    (px + 0.5f) / imageWidth,
-                    (py + 0.5f) / imageHeight);
-
-                // Front and back faces are emitted for every opaque pixel.
-                AddHeldPixelQuad(st,
-                    new Vector3(x0, y0, frontZ),
-                    new Vector3(x1, y0, frontZ),
-                    new Vector3(x1, y1, frontZ),
-                    new Vector3(x0, y1, frontZ),
-                    Vector3.Forward, uv);
-                AddHeldPixelQuad(st,
-                    new Vector3(x1, y0, backZ),
-                    new Vector3(x0, y0, backZ),
-                    new Vector3(x0, y1, backZ),
-                    new Vector3(x1, y1, backZ),
-                    Vector3.Back, uv);
-
-                // Emit side faces only where this pixel borders transparency
-                // or the edge of the source image.
-                if (px == 0 || image.GetPixel(px - 1, py).A < 0.5f)
-                    AddHeldPixelQuad(st,
-                        new Vector3(x0, y0, backZ), new Vector3(x0, y0, frontZ),
-                        new Vector3(x0, y1, frontZ), new Vector3(x0, y1, backZ),
-                        Vector3.Left, uv);
-                if (px == imageWidth - 1 || image.GetPixel(px + 1, py).A < 0.5f)
-                    AddHeldPixelQuad(st,
-                        new Vector3(x1, y0, frontZ), new Vector3(x1, y0, backZ),
-                        new Vector3(x1, y1, backZ), new Vector3(x1, y1, frontZ),
-                        Vector3.Right, uv);
-                if (py == 0 || image.GetPixel(px, py - 1).A < 0.5f)
-                    AddHeldPixelQuad(st,
-                        new Vector3(x0, y1, frontZ), new Vector3(x1, y1, frontZ),
-                        new Vector3(x1, y1, backZ), new Vector3(x0, y1, backZ),
-                        Vector3.Up, uv);
-                if (py == imageHeight - 1 || image.GetPixel(px, py + 1).A < 0.5f)
-                    AddHeldPixelQuad(st,
-                        new Vector3(x0, y0, backZ), new Vector3(x1, y0, backZ),
-                        new Vector3(x1, y0, frontZ), new Vector3(x0, y0, frontZ),
-                        Vector3.Down, uv);
-            }
-        }
-
-        return st.Commit();
+        return HeldItemModelBuilder.BuildVoxelSprite(texture, width, height, depth);
     }
 
     private void AddHeldPixelQuad(
