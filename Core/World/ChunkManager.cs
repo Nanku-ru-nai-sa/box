@@ -2318,7 +2318,7 @@ public Vector2? LoadPlayerLook()
         if (verticalDistance < 0f)
             verticalDistance *= 4f;
         float verticalFalloff = verticalDistance * (1.5f / Mathf.Max(0.45f, continentalness));
-        float density = terrainShape * 85f - verticalFalloff;
+        float density = terrainShape * 100f - verticalFalloff;
 
         // The ocean floor remains sealed at the configured depth. Cave
         // carving happens in GetNormalDensity after interpolation.
