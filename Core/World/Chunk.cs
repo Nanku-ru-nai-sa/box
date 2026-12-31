@@ -4616,62 +4616,160 @@ private void AddQuadCropped(
 
             bool isInventorySpriteItem =
                 string.Equals(itemId, "oak_door", StringComparison.OrdinalIgnoreCase);
-            Texture2D texture = isInventorySpriteItem
-                ? item.Icon ?? HeldItemModelBuilder.FindItemTexture(itemId)
-                : HeldItemModelBuilder.FindItemTexture(itemId) ?? item.Icon;
-            if (texture == null)
-                continue;
+            bool isBeefaloGrass = string.Equals(
+                itemId, "beefalo_grass", StringComparison.OrdinalIgnoreCase);
 
-            Mesh mesh = null;
-            float depth = 1f / 16f;
-
-            // Ordinary full block items use the same tiny block silhouette
-            // as the first-person held block. Tools, weapons and other
-            // inventory items use the same one-pixel-extruded art mesh as
-            // the hand-held sprite.
             BlockResource heldBlock = !string.IsNullOrEmpty(item.PlacesBlockId)
                 ? BlockRegistry.Instance?.GetBlock(item.PlacesBlockId)
                 : null;
-            bool ordinaryHeldBlock = !isInventorySpriteItem && heldBlock != null &&
-                heldBlock.IsSolid && !heldBlock.IsCustomShape &&
-                !heldBlock.IsCross && !heldBlock.IsFlatGround &&
-                !heldBlock.IsThinItem && !heldBlock.IsFence &&
-                !heldBlock.IsLiquid;
 
-            string authoredModelPath = !isInventorySpriteItem &&
-                (itemId is "pistol" or "smg")
-                    ? $"res://Assets/Models/Custom/guns/{itemId}.json"
-                    : !isInventorySpriteItem && heldBlock != null &&
-                      heldBlock.BlockId != "ladder" &&
-                      !string.IsNullOrWhiteSpace(heldBlock.CustomModelPath)
-                        ? heldBlock.CustomModelPath
-                        : "";
+            bool isPlantItem = isBeefaloGrass || (heldBlock != null &&
+                (heldBlock.IsCross || heldBlock.IsFlatGround || heldBlock.IsThinItem));
+            bool isBlock = heldBlock != null && !isPlantItem && !isInventorySpriteItem;
+            bool isKindling = CampfireUtils.IsKindlingBlockId(
+                !string.IsNullOrEmpty(item.PlacesBlockId) ? item.PlacesBlockId : itemId);
 
-            bool reverseAuthoredSides =
-                itemId == "juggernog" ||
-                (heldBlock != null && heldBlock.BlockId.EndsWith("_machine", StringComparison.OrdinalIgnoreCase));
+            Texture2D texture = null;
+            Mesh mesh = null;
+            const float spriteDepth = 1f / 16f;
 
-            if (!string.IsNullOrWhiteSpace(authoredModelPath) &&
-                Godot.FileAccess.FileExists(authoredModelPath))
+            // Mirror the exact held-item branch order. Special hand models
+            // (guns, fences, kindling, ladders and authored cuboids) share
+            // their mesh builders rather than falling back to a flat icon.
+            if (itemId is "pistol" or "smg")
             {
-                texture = item.Icon ?? heldBlock?.TextureSide ?? texture;
-                mesh = HeldItemModelBuilder.BuildCustomModelMesh(
-                    authoredModelPath, out _, reverseAuthoredSides);
+                texture = item.Icon;
+                string gunModel = $"res://Assets/Models/Custom/guns/{itemId}.json";
+                if (Godot.FileAccess.FileExists(gunModel))
+                    mesh = HeldItemModelBuilder.BuildCustomModelMesh(gunModel, out _);
             }
-            else if (ordinaryHeldBlock)
+            else if (heldBlock?.IsFence == true)
             {
-                Texture2D blockTexture = heldBlock.TextureSide ?? heldBlock.TextureTop ?? texture;
-                texture = HeldItemModelBuilder.CropTextureCenter(blockTexture, 2, 2) ?? texture;
-                mesh = HeldItemModelBuilder.BuildBlockCube(
-                    new Vector3(2f, 2f, 2f) / 16f);
+                texture = heldBlock.TextureSide ?? heldBlock.TextureTop;
+                mesh = HeldItemModelBuilder.BuildFenceModel();
+            }
+            else if (isBlock)
+            {
+                BlockResource block = heldBlock;
+                Texture2D source = block.TextureSide ?? block.TextureTop ?? item.Icon;
+                bool useCustomShape = block.IsCustomShape;
+
+                if (isKindling)
+                {
+                    texture = HeldItemModelBuilder.BuildKindlingTexture(block);
+                    mesh = HeldItemModelBuilder.BuildKindlingModel();
+                }
+                else if (useCustomShape)
+                {
+                    if (!string.IsNullOrWhiteSpace(block.CustomModelPath))
+                    {
+                        texture = source;
+                        if (string.Equals(block.BlockId, "ladder", StringComparison.OrdinalIgnoreCase))
+                        {
+                            mesh = HeldItemModelBuilder.BuildLadderModel(source);
+                        }
+                        else
+                        {
+                            bool isPerkMachine =
+                                string.Equals(block.BlockId, "juggernog", StringComparison.OrdinalIgnoreCase) ||
+                                block.BlockId.EndsWith("_machine", StringComparison.OrdinalIgnoreCase);
+                            mesh = HeldItemModelBuilder.BuildCustomModelMesh(
+                                block.CustomModelPath, out _, isPerkMachine);
+                        }
+                    }
+                    else if (block.CustomShapeUseExplicitUVs)
+                    {
+                        Vector4 sideUv = block.CustomShapeSideUV;
+                        texture = HeldItemModelBuilder.CropTextureRegion(
+                            source, sideUv.X, sideUv.Y, sideUv.Z, sideUv.W);
+                    }
+                    else
+                    {
+                        int cropWidth = block.CustomShapeUseFullSideTexture
+                            ? (source?.GetWidth() ?? 16)
+                            : Mathf.Clamp(
+                                Mathf.RoundToInt(Mathf.Min(block.CustomShapeSize.X, block.CustomShapeSize.Z) * 16f),
+                                1, 16);
+                        int cropHeight = Mathf.Clamp(
+                            Mathf.RoundToInt(block.CustomShapeSize.Y * 16f),
+                            1, 16);
+                        texture = HeldItemModelBuilder.CropTextureRegion(
+                            source,
+                            0.5f - cropWidth / 32f, 0f,
+                            0.5f + cropWidth / 32f, cropHeight / 16f);
+                    }
+                }
+                else
+                {
+                    texture = HeldItemModelBuilder.CropTextureCenter(source, 2, 2);
+                }
+
+                if (!isKindling && mesh == null)
+                {
+                    Vector3 heldSize = useCustomShape
+                        ? block.CustomShapeSize
+                        : new Vector3(2f, 2f, 2f) / 16f;
+                    mesh = HeldItemModelBuilder.BuildBlockCube(heldSize);
+                }
             }
             else
             {
-                float width = texture.GetWidth() / 16f;
-                float height = texture.GetHeight() / 16f;
-                mesh = HeldItemModelBuilder.BuildVoxelSprite(texture, width, height, depth);
+                texture = isInventorySpriteItem
+                    ? item.Icon ?? HeldItemModelBuilder.FindItemTexture(itemId)
+                    : HeldItemModelBuilder.FindItemTexture(itemId) ?? item.Icon;
+                if (texture != null)
+                {
+                    float width = texture.GetWidth() / 16f;
+                    float height = texture.GetHeight() / 16f;
+                    mesh = HeldItemModelBuilder.BuildVoxelSprite(
+                        texture, width, height, spriteDepth);
+                }
             }
 
+            if (texture == null || mesh == null)
+                continue;
+
+            var material = new StandardMaterial3D
+            {
+                AlbedoTexture = texture,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                Roughness = 1f,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            };
+
+            byte face = state.Rotation;
+            Vector3 normal = face switch
+            {
+                0 => Vector3.Up,
+                1 => Vector3.Down,
+                2 => Vector3.Forward,
+                3 => Vector3.Back,
+                4 => Vector3.Right,
+                _ => Vector3.Left
+            };
+            Vector3 localUp = Mathf.Abs(normal.Y) > 0.5f
+                ? (normal.Y > 0f ? Vector3.Back : Vector3.Forward)
+                : Vector3.Up;
+            Vector3 localZ = -normal;
+            Vector3 localX = localUp.Cross(localZ).Normalized();
+            var basis = new Basis(localX, localUp, localZ);
+
+            float plane = Mathf.Clamp(GetItemDisplayPlanePixels(state), 0, 16) / 16f;
+            Vector3 localPosition = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
+            // Match the held model geometry exactly: align the mesh's
+            // frontmost local-Z surface with the one-pixel display offset.
+            float frontZ = mesh.GetAabb().Position.Z;
+            switch (face)
+            {
+                case 0: localPosition.Y = y + plane + frontZ; break;
+                case 1: localPosition.Y = y + plane - frontZ; break;
+                case 2: localPosition.Z = z + plane - frontZ; break;
+                case 3: localPosition.Z = z + plane + frontZ; break;
+                case 4: localPosition.X = x + plane + frontZ; break;
+                default: localPosition.X = x + plane - frontZ; break;
+            }
             if (mesh == null)
                 continue;
 
