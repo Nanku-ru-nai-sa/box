@@ -14,6 +14,10 @@ public static class HeldItemModelBuilder
     private static readonly Dictionary<string, Mesh> SpriteMeshes = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Mesh> CubeMeshes = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, (Mesh Mesh, float Height)> CustomModelMeshes = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Mesh> LadderMeshes = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Texture2D> KindlingTextures = new(StringComparer.Ordinal);
+    private static Mesh _fenceMesh;
+    private static Mesh _kindlingMesh;
 
     public static Mesh BuildBlockCube(Vector3 size)
     {
@@ -411,6 +415,9 @@ public static class HeldItemModelBuilder
 
     public static Mesh BuildFenceModel()
     {
+        if (_fenceMesh != null && GodotObject.IsInstanceValid(_fenceMesh))
+            return _fenceMesh;
+
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         void Box(float x0, float y0, float z0, float x1, float y1, float z1)
@@ -444,6 +451,12 @@ public static class HeldItemModelBuilder
     {
         if (texture == null)
             return null;
+
+        string textureKey = texture.ResourcePath ?? "";
+        if (!string.IsNullOrEmpty(textureKey) &&
+            LadderMeshes.TryGetValue(textureKey, out Mesh cachedLadder) &&
+            cachedLadder != null && GodotObject.IsInstanceValid(cachedLadder))
+            return cachedLadder;
 
         Image image = texture.GetImage();
         if (image == null || image.IsEmpty())
@@ -503,7 +516,10 @@ public static class HeldItemModelBuilder
         }
 
         st.GenerateNormals();
-        return st.Commit();
+        Mesh mesh = st.Commit();
+        if (mesh != null && !string.IsNullOrEmpty(textureKey))
+            LadderMeshes[textureKey] = mesh;
+        return mesh;
     }
 
 
@@ -532,6 +548,11 @@ public static class HeldItemModelBuilder
         Texture2D endTexture = block?.TextureTop ?? sideTexture;
         if (sideTexture == null)
             return null;
+
+        string cacheKey = $"{block?.BlockId}|{sideTexture.ResourcePath}|{endTexture?.ResourcePath}";
+        if (KindlingTextures.TryGetValue(cacheKey, out Texture2D cachedTexture) &&
+            cachedTexture != null && GodotObject.IsInstanceValid(cachedTexture))
+            return cachedTexture;
 
         Image combined = sideTexture.GetImage();
         if (combined == null || combined.IsEmpty())
@@ -574,12 +595,18 @@ public static class HeldItemModelBuilder
             }
         }
 
-        return ImageTexture.CreateFromImage(combined);
+        Texture2D resultTexture = ImageTexture.CreateFromImage(combined);
+        if (resultTexture != null)
+            KindlingTextures[cacheKey] = resultTexture;
+        return resultTexture;
     }
 
 
     public static Mesh BuildKindlingModel()
     {
+        if (_kindlingMesh != null && GodotObject.IsInstanceValid(_kindlingMesh))
+            return _kindlingMesh;
+
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
@@ -588,7 +615,8 @@ public static class HeldItemModelBuilder
         AddHeldKindlingLog(st, 0.1875f, -0.25f, -0.5f, 0.4375f, 0f, 0.5f);
         AddHeldKindlingLog(st, -0.5f, 0f, -0.4375f, 0.5f, 0.25f, -0.1875f);
         AddHeldKindlingLog(st, -0.5f, 0f, 0.1875f, 0.5f, 0.25f, 0.4375f);
-        return st.Commit();
+        _kindlingMesh = st.Commit();
+        return _kindlingMesh;
     }
 
 
