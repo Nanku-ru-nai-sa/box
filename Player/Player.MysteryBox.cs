@@ -16,7 +16,7 @@ public partial class Player
     private const float MysteryBoxRollDuration = 7.4f;
     private const float MysteryBoxPrizeHoldDuration = 0.45f;
     private const float MysteryBoxPrizeWindow = 5.8f;
-    private const float MysteryBoxLowerDuration = 1.0f;
+    private const float MysteryBoxLowerDuration = 1.8f;
     private const float MysteryBoxCloseDuration = 0.9f;
 
     private MysteryBoxPhase _mysteryBoxPhase = MysteryBoxPhase.Idle;
