@@ -5188,7 +5188,8 @@ private void AddQuadCropped(
                     ? _blocks[blockX, blockY, blockZ].BlockId
                     : "";
             bool isGrassMaterial = faceBlockId == "grass_block" ||
-                faceBlockId.StartsWith("grass_block_", StringComparison.Ordinal);
+                (!string.IsNullOrEmpty(faceBlockId) &&
+                 faceBlockId.StartsWith("grass_block_", StringComparison.Ordinal));
             bool grassLowerTier = isGrassMaterial && blockX >= 0 && blockX < SIZE &&
                 blockY >= 0 && blockY < HEIGHT && blockZ >= 0 && blockZ < SIZE &&
                 _blocks[blockX, blockY, blockZ].BitMask != 0xFF &&
