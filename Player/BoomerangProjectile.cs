@@ -7,6 +7,7 @@ public partial class BoomerangProjectile : Node3D
     private Player _owner;
     private Vector3 _direction = Vector3.Forward;
     private Texture2D _texture;
+    private Vector3 _startPosition;
     private MeshInstance3D _visual;
     private readonly HashSet<ulong> _hitMobs = new();
     private bool _returning;
@@ -23,11 +24,12 @@ public partial class BoomerangProjectile : Node3D
         _owner = owner;
         _texture = texture;
         _direction = direction.LengthSquared() > 0.001f ? direction.Normalized() : Vector3.Forward;
-        GlobalPosition = start;
+        _startPosition = start;
     }
 
     public override void _Ready()
     {
+        GlobalPosition = _startPosition;
         BuildVisual();
         SetPhysicsProcess(true);
     }
@@ -98,6 +100,7 @@ public partial class BoomerangProjectile : Node3D
                 return;
             }
             GlobalPosition += toOwner.Normalized() * FlightSpeed * 1.25f * dt;
+            CollectNearbyPickups();
             return;
         }
 
@@ -108,6 +111,7 @@ public partial class BoomerangProjectile : Node3D
             return;
 
         GlobalPosition = nextPosition;
+        CollectNearbyPickups();
         _outboundDistance += step.Length();
         if (_outboundDistance >= MaximumOutboundDistance)
             _returning = true;
@@ -137,12 +141,26 @@ public partial class BoomerangProjectile : Node3D
         Mob mob = collider as Mob ?? collider?.GetParent() as Mob;
         if (mob != null && GodotObject.IsInstanceValid(mob))
         {
-            if (_hitMobs.Add(mob.GetInstanceId()))
-                mob.TakeDamage(4f, GlobalPosition, _owner);
+            mob.TakeDamage(4f, GlobalPosition, _owner);
             return;
         }
 
+        // Pickups are non-physics Node3D objects, so they are collected by
+        // checking their distance to the swept projectile path instead.
         _returning = true;
+    }
+
+    private void CollectNearbyPickups()
+    {
+        if (GetTree() == null)
+            return;
+        foreach (Node node in GetTree().GetNodesInGroup("world_item_pickups"))
+        {
+            if (node is not ItemPickup pickup || !GodotObject.IsInstanceValid(pickup))
+                continue;
+            if (pickup.GlobalPosition.DistanceTo(GlobalPosition) <= 0.85f)
+                pickup.StartBoomerangReturn(_owner);
+        }
     }
 
     private void ReturnToOwner()
