@@ -177,7 +177,7 @@ public partial class Player
                 continue;
 
             Vector3 center = new(x + 0.5f, y + 0.28f, z + 0.5f);
-            float distanceSquared = worldHitPoint.DistanceSquared(chunkOrigin + center);
+            float distanceSquared = worldHitPoint.DistanceSquaredTo(chunkOrigin + center);
             if (distanceSquared >= bestDistanceSquared)
                 continue;
 
