@@ -354,6 +354,293 @@ public static class HeldItemModelBuilder
         surface.SetUV(uvs[3]); surface.AddVertex(vertices[3]);
     }
 
+    private static void AddHeldFaceUv(
+        SurfaceTool st,
+        Vector3 center,
+        Vector3 normal,
+        Vector3 right,
+        Vector3 up,
+        float width,
+        float height,
+        Vector4 uvRect,
+        int quarterTurns = 0)
+    {
+        Vector3 r = right * (width * 0.5f);
+        Vector3 u = up * (height * 0.5f);
+        Vector3 p0 = center - r - u;
+        Vector3 p1 = center + r - u;
+        Vector3 p2 = center + r + u;
+        Vector3 p3 = center - r + u;
+
+        float uMin = uvRect.X;
+        float vMin = uvRect.Y;
+        float uMax = uvRect.Z;
+        float vMax = uvRect.W;
+
+        Vector2 uv0, uv1, uv2, uv3;
+        switch (quarterTurns % 4)
+        {
+            case 1:
+                uv0 = new Vector2(uMin, vMin);
+                uv1 = new Vector2(uMin, vMax);
+                uv2 = new Vector2(uMax, vMax);
+                uv3 = new Vector2(uMax, vMin);
+                break;
+            case 2:
+                uv0 = new Vector2(uMax, vMin);
+                uv1 = new Vector2(uMin, vMin);
+                uv2 = new Vector2(uMin, vMax);
+                uv3 = new Vector2(uMax, vMax);
+                break;
+            default:
+                uv0 = new Vector2(uMin, vMax);
+                uv1 = new Vector2(uMax, vMax);
+                uv2 = new Vector2(uMax, vMin);
+                uv3 = new Vector2(uMin, vMin);
+                break;
+        }
+
+        st.SetNormal(normal); st.SetUV(uv0); st.AddVertex(p0);
+        st.SetNormal(normal); st.SetUV(uv2); st.AddVertex(p2);
+        st.SetNormal(normal); st.SetUV(uv1); st.AddVertex(p1);
+        st.SetNormal(normal); st.SetUV(uv0); st.AddVertex(p0);
+        st.SetNormal(normal); st.SetUV(uv3); st.AddVertex(p3);
+        st.SetNormal(normal); st.SetUV(uv2); st.AddVertex(p2);
+    }
+
+
+    public static Mesh BuildFenceModel()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        void Box(float x0, float y0, float z0, float x1, float y1, float z1)
+        {
+            const float p = 1f / 16f;
+            Vector3 a = new((x0 - 8f) * p, (y0 - 8f) * p, (z0 - 8f) * p);
+            Vector3 b = new((x1 - 8f) * p, (y1 - 8f) * p, (z1 - 8f) * p);
+            Vector3 c = (a + b) * 0.5f;
+            float w = b.X-a.X, h = b.Y-a.Y, d = b.Z-a.Z;
+            Vector4 uv(float u, float v) => new(0f, 0f, u/16f, v/16f);
+            AddHeldFaceUv(st, new(b.X,c.Y,c.Z), Vector3.Right, Vector3.Back, Vector3.Up, d,h,uv(z1-z0,y1-y0));
+            AddHeldFaceUv(st, new(a.X,c.Y,c.Z), Vector3.Left, Vector3.Forward, Vector3.Up, d,h,uv(z1-z0,y1-y0));
+            AddHeldFaceUv(st, new(c.X,b.Y,c.Z), Vector3.Up, Vector3.Right, Vector3.Back, w,d,uv(x1-x0,z1-z0));
+            AddHeldFaceUv(st, new(c.X,a.Y,c.Z), Vector3.Down, Vector3.Right, Vector3.Forward, w,d,uv(x1-x0,z1-z0));
+            AddHeldFaceUv(st, new(c.X,c.Y,b.Z), Vector3.Back, Vector3.Right, Vector3.Up, w,h,uv(x1-x0,y1-y0));
+            AddHeldFaceUv(st, new(c.X,c.Y,a.Z), Vector3.Forward, Vector3.Left, Vector3.Up, w,h,uv(x1-x0,y1-y0));
+        }
+        Box(6,0,6,10,16,10);
+        foreach (float y in new[] { 6f, 12f })
+        {
+            Box(0,y,7,6,y+3,9);
+            Box(10,y,7,16,y+3,9);
+            Box(7,y,0,9,y+3,6);
+            Box(7,y,10,9,y+3,16);
+        }
+        return st.Commit();
+    }
+
+
+    public static Mesh BuildLadderModel(Texture2D texture)
+    {
+        if (texture == null)
+            return null;
+
+        Image image = texture.GetImage();
+        if (image == null || image.IsEmpty())
+            return null;
+        image.Convert(Image.Format.Rgba8);
+        if (image.GetWidth() < 16 || image.GetHeight() < 16)
+            return null;
+
+        bool[,] opaque = new bool[16, 16];
+        bool hasPixels = false;
+        for (int py = 0; py < 16; py++)
+        for (int px = 0; px < 16; px++)
+        {
+            opaque[px, py] = image.GetPixel(px, py).A > 0.1f;
+            hasPixels |= opaque[px, py];
+        }
+        if (!hasPixels)
+            return null;
+
+        const float pixel = 1f / 16f;
+        const float depth = 1f / 16f;
+        float z0 = 1f - depth - 0.5f;
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        for (int py = 0; py < 16; py++)
+        for (int px = 0; px < 16; px++)
+        {
+            if (!opaque[px, py])
+                continue;
+
+            float x0 = px * pixel - 0.5f;
+            float y0 = 1f - (py + 1) * pixel - 0.5f;
+            Vector4 pixelUv = new(px, py, px + 1, py + 1);
+
+            void AddPixelFace(ModelFace face)
+            {
+                Vector3[] vertices = GetModelFaceVertices(
+                    x0, y0, z0, pixel, pixel, depth, face);
+                AddHeldModelQuad(st, vertices, pixelUv, 0);
+            }
+
+            // Both broad faces are always visible. Side faces are emitted
+            // only around transparent pixels, matching the world mesh.
+            AddPixelFace(HeldModelFace.North);
+            AddPixelFace(HeldModelFace.South);
+
+            if (py == 0 || !opaque[px, py - 1])
+                AddPixelFace(HeldModelFace.Top);
+            if (py == 15 || !opaque[px, py + 1])
+                AddPixelFace(HeldModelFace.Bottom);
+            if (px == 0 || !opaque[px - 1, py])
+                AddPixelFace(HeldModelFace.West);
+            if (px == 15 || !opaque[px + 1, py])
+                AddPixelFace(HeldModelFace.East);
+        }
+
+        st.GenerateNormals();
+        return st.Commit();
+    }
+
+
+    public static Texture2D CropTextureRegion(
+        Texture2D source, float uMin, float vMin, float uMax, float vMax)
+    {
+        if (source == null)
+            return null;
+
+        Image image = source.GetImage();
+        image.Convert(Image.Format.Rgba8);
+
+        int x = Mathf.Clamp(Mathf.RoundToInt(uMin * image.GetWidth()), 0, image.GetWidth() - 1);
+        int y = Mathf.Clamp(Mathf.RoundToInt(vMin * image.GetHeight()), 0, image.GetHeight() - 1);
+        int right = Mathf.Clamp(Mathf.RoundToInt(uMax * image.GetWidth()), x + 1, image.GetWidth());
+        int bottom = Mathf.Clamp(Mathf.RoundToInt(vMax * image.GetHeight()), y + 1, image.GetHeight());
+
+        return ImageTexture.CreateFromImage(
+            image.GetRegion(new Rect2I(x, y, right - x, bottom - y)));
+    }
+
+
+    public static Texture2D BuildKindlingTexture(BlockResource block)
+    {
+        Texture2D sideTexture = block?.TextureSide ?? block?.TextureTop;
+        Texture2D endTexture = block?.TextureTop ?? sideTexture;
+        if (sideTexture == null)
+            return null;
+
+        Image combined = sideTexture.GetImage();
+        if (combined == null || combined.IsEmpty())
+            return sideTexture;
+        combined.Convert(Image.Format.Rgba8);
+
+        if (endTexture != null)
+        {
+            Image endImage = endTexture.GetImage();
+            if (endImage != null && !endImage.IsEmpty())
+            {
+                endImage.Convert(Image.Format.Rgba8);
+
+                // The placed pile uses the centre 4x4 texel patch for each
+                // end-grain face. Copy that patch from the block's top texture
+                // into the side texture so the single held material can show
+                // both bark and the correct cut-log ends.
+                int sidePatch = Mathf.Max(1,
+                    Mathf.RoundToInt(Mathf.Min(combined.GetWidth(), combined.GetHeight()) * 0.25f));
+                int endPatch = Mathf.Max(1,
+                    Mathf.RoundToInt(Mathf.Min(endImage.GetWidth(), endImage.GetHeight()) * 0.25f));
+                int sideX = (combined.GetWidth() - sidePatch) / 2;
+                int sideY = (combined.GetHeight() - sidePatch) / 2;
+                int endX = (endImage.GetWidth() - endPatch) / 2;
+                int endY = (endImage.GetHeight() - endPatch) / 2;
+
+                for (int y = 0; y < sidePatch; y++)
+                for (int x = 0; x < sidePatch; x++)
+                {
+                    int sampleX = endX + Mathf.Clamp(
+                        Mathf.RoundToInt((float)x / Mathf.Max(1, sidePatch - 1) *
+                            (endPatch - 1)), 0, endPatch - 1);
+                    int sampleY = endY + Mathf.Clamp(
+                        Mathf.RoundToInt((float)y / Mathf.Max(1, sidePatch - 1) *
+                            (endPatch - 1)), 0, endPatch - 1);
+                    combined.SetPixel(
+                        sideX + x, sideY + y,
+                        endImage.GetPixel(sampleX, sampleY));
+                }
+            }
+        }
+
+        return ImageTexture.CreateFromImage(combined);
+    }
+
+
+    public static Mesh BuildKindlingModel()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        // Four 4x4x16-pixel logs arranged as a small crossed pile.
+        AddHeldKindlingLog(st, -0.4375f, -0.25f, -0.5f, -0.1875f, 0f, 0.5f);
+        AddHeldKindlingLog(st, 0.1875f, -0.25f, -0.5f, 0.4375f, 0f, 0.5f);
+        AddHeldKindlingLog(st, -0.5f, 0f, -0.4375f, 0.5f, 0.25f, -0.1875f);
+        AddHeldKindlingLog(st, -0.5f, 0f, 0.1875f, 0.5f, 0.25f, 0.4375f);
+        return st.Commit();
+    }
+
+
+    private static void AddHeldKindlingLog(
+        SurfaceTool st,
+        float x0, float y0, float z0,
+        float x1, float y1, float z1)
+    {
+        Vector3 size = new(x1 - x0, y1 - y0, z1 - z0);
+        Vector3 center = new((x0 + x1) * 0.5f,
+            (y0 + y1) * 0.5f, (z0 + z1) * 0.5f);
+
+        // Match oakpile.json's UV atlas: the long bark strip occupies the
+        // first four texture rows and the square end grain is the 4x4 patch
+        // directly beneath it. Rotate the top-face strip with each log axis.
+        Vector4 barkUv = new(0f, 6f / 16f, 1f, 10f / 16f);
+        Vector4 endUv = new(6f / 16f, 6f / 16f, 10f / 16f, 10f / 16f);
+        bool runsAlongZ = size.Z >= size.X;
+
+        if (runsAlongZ)
+        {
+            AddHeldFaceUv(st, new Vector3(x1, center.Y, center.Z), Vector3.Right,
+                Vector3.Back, Vector3.Up, size.Z, size.Y, barkUv);
+            AddHeldFaceUv(st, new Vector3(x0, center.Y, center.Z), Vector3.Left,
+                Vector3.Forward, Vector3.Up, size.Z, size.Y, barkUv);
+            AddHeldFaceUv(st, new Vector3(center.X, y1, center.Z), Vector3.Up,
+                Vector3.Right, Vector3.Back, size.X, size.Z, barkUv, 1);
+            AddHeldFaceUv(st, new Vector3(center.X, y0, center.Z), Vector3.Down,
+                Vector3.Right, Vector3.Forward, size.X, size.Z, barkUv, 1);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z1), Vector3.Back,
+                Vector3.Right, Vector3.Up, size.X, size.Y, endUv);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z0), Vector3.Forward,
+                Vector3.Left, Vector3.Up, size.X, size.Y, endUv);
+        }
+        else
+        {
+            AddHeldFaceUv(st, new Vector3(x1, center.Y, center.Z), Vector3.Right,
+                Vector3.Back, Vector3.Up, size.Z, size.Y, endUv);
+            AddHeldFaceUv(st, new Vector3(x0, center.Y, center.Z), Vector3.Left,
+                Vector3.Forward, Vector3.Up, size.Z, size.Y, endUv);
+            AddHeldFaceUv(st, new Vector3(center.X, y1, center.Z), Vector3.Up,
+                Vector3.Right, Vector3.Back, size.X, size.Z, barkUv, 2);
+            AddHeldFaceUv(st, new Vector3(center.X, y0, center.Z), Vector3.Down,
+                Vector3.Right, Vector3.Forward, size.X, size.Z, barkUv, 2);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z1), Vector3.Back,
+                Vector3.Right, Vector3.Up, size.X, size.Y, barkUv);
+            AddHeldFaceUv(st, new Vector3(center.X, center.Y, z0), Vector3.Forward,
+                Vector3.Left, Vector3.Up, size.X, size.Y, barkUv);
+        }
+    }
+
+
     public static Texture2D FindItemTexture(string itemId)
     {
         if (string.IsNullOrWhiteSpace(itemId))
