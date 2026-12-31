@@ -15,7 +15,7 @@ public partial class Player
     private const int MysteryBoxSpinCost = 100;
     private const float MysteryBoxRollDuration = 7.4f;
     private const float MysteryBoxPrizeHoldDuration = 0.45f;
-    private const float MysteryBoxPrizeWindow = 5.8f;
+    private const float MysteryBoxPrizeWindow = 10.0f;
     private const float MysteryBoxLowerDuration = 1.8f;
     private const float MysteryBoxCloseDuration = 0.9f;
 
