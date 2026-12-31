@@ -1002,7 +1002,6 @@ Register(root);
         }
 
         RegisterChiseledShape("stairs", "Wooden Steps", planksTex);
-        RegisterChiseledShape("steps", "Wooden Steps", planksTex);
         RegisterChiseledShape("slab", "Wooden Slab", planksTex);
 
         // Perk machines use their existing 14x32x14 Blockbench models and
