@@ -2,6 +2,7 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 
 /// <summary>
 /// Shared held/world item geometry. A displayed item uses the exact same
@@ -127,6 +128,218 @@ public static class HeldItemModelBuilder
         st.SetNormal(normal); st.SetUV(uv); st.AddVertex(a);
         st.SetNormal(normal); st.SetUV(uv); st.AddVertex(d);
         st.SetNormal(normal); st.SetUV(uv); st.AddVertex(c);
+    }
+
+    private enum ModelFace { Top, Bottom, North, South, East, West }
+
+    public static Mesh BuildCustomModelMesh(
+        string modelPath, out float modelHeight, bool reverseEastWestFaces = false)
+    {
+        modelHeight = 0f;
+        if (string.IsNullOrWhiteSpace(modelPath) ||
+            !Godot.FileAccess.FileExists(modelPath))
+            return null;
+
+        try
+        {
+            using var file = Godot.FileAccess.Open(
+                modelPath, Godot.FileAccess.ModeFlags.Read);
+            if (file == null)
+                return null;
+
+            using JsonDocument document = JsonDocument.Parse(file.GetAsText());
+            if (!document.RootElement.TryGetProperty("elements", out JsonElement array) ||
+                array.ValueKind != JsonValueKind.Array)
+                return null;
+
+            var elements = new List<(Vector3 From, Vector3 To, JsonElement Faces)>();
+            float minY = float.MaxValue;
+            float maxY = float.MinValue;
+
+            foreach (JsonElement element in array.EnumerateArray())
+            {
+                if (!element.TryGetProperty("from", out JsonElement from) ||
+                    !element.TryGetProperty("to", out JsonElement to) ||
+                    from.ValueKind != JsonValueKind.Array ||
+                    to.ValueKind != JsonValueKind.Array ||
+                    from.GetArrayLength() < 3 ||
+                    to.GetArrayLength() < 3 ||
+                    !element.TryGetProperty("faces", out JsonElement faces) ||
+                    faces.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                Vector3 fromVector = new(
+                    from[0].GetSingle(), from[1].GetSingle(), from[2].GetSingle());
+                Vector3 toVector = new(
+                    to[0].GetSingle(), to[1].GetSingle(), to[2].GetSingle());
+
+                minY = Mathf.Min(minY, fromVector.Y);
+                maxY = Mathf.Max(maxY, toVector.Y);
+                elements.Add((fromVector, toVector, faces));
+            }
+
+            if (elements.Count == 0 || maxY <= minY)
+                return null;
+
+            modelHeight = (maxY - minY) / 16f;
+            float verticalCenter = (maxY + minY) * 0.5f;
+
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+
+            foreach (var element in elements)
+            {
+                float x0 = element.From.X / 16f - 0.5f;
+                float y0 = (element.From.Y - verticalCenter) / 16f;
+                float z0 = element.From.Z / 16f - 0.5f;
+                float sx = (element.To.X - element.From.X) / 16f;
+                float sy = (element.To.Y - element.From.Y) / 16f;
+                float sz = (element.To.Z - element.From.Z) / 16f;
+
+                foreach (JsonProperty faceProperty in element.Faces.EnumerateObject())
+                {
+                    ModelFace direction;
+                    switch (faceProperty.Name.ToLowerInvariant())
+                    {
+                        case "up": direction = HeldModelFace.Top; break;
+                        case "down": direction = HeldModelFace.Bottom; break;
+                        case "north": direction = HeldModelFace.North; break;
+                        case "south": direction = HeldModelFace.South; break;
+                        case "east": direction = HeldModelFace.East; break;
+                        case "west": direction = HeldModelFace.West; break;
+                        default: continue;
+                    }
+
+                    if (reverseEastWestFaces)
+                    {
+                        direction = direction switch
+                        {
+                            HeldModelFace.East => HeldModelFace.West,
+                            HeldModelFace.West => HeldModelFace.East,
+                            _ => direction
+                        };
+                    }
+
+                    JsonElement faceData = faceProperty.Value;
+                    if (!faceData.TryGetProperty("uv", out JsonElement uv) ||
+                        uv.ValueKind != JsonValueKind.Array ||
+                        uv.GetArrayLength() < 4)
+                        continue;
+
+                    Vector4 pixelUv = new(
+                        uv[0].GetSingle(), uv[1].GetSingle(),
+                        uv[2].GetSingle(), uv[3].GetSingle());
+                    int rotation = faceData.TryGetProperty("rotation", out JsonElement rotationElement)
+                        ? rotationElement.GetInt32()
+                        : 0;
+
+                    Vector3[] vertices = GetHeldModelFaceVertices(
+                        x0, y0, z0, sx, sy, sz, direction);
+                    AddHeldModelQuad(st, vertices, pixelUv, rotation);
+                }
+            }
+
+            st.GenerateNormals();
+            return st.Commit();
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"[Player] Could not build held custom model '{modelPath}': {e.Message}");
+            modelHeight = 0f;
+            return null;
+        }
+    }
+
+    private static Vector3[] GetModelFaceVertices(
+        float x, float y, float z,
+        float width, float height, float depth,
+        HeldModelFace face)
+    {
+        float x2 = x + width;
+        float y2 = y + height;
+        float z2 = z + depth;
+
+        return face switch
+        {
+            HeldModelFace.Top => new Vector3[]
+            {
+                new(x, y2, z), new(x2, y2, z),
+                new(x2, y2, z2), new(x, y2, z2)
+            },
+            HeldModelFace.Bottom => new Vector3[]
+            {
+                new(x, y, z2), new(x2, y, z2),
+                new(x2, y, z), new(x, y, z)
+            },
+            HeldModelFace.North => new Vector3[]
+            {
+                new(x, y, z), new(x2, y, z),
+                new(x2, y2, z), new(x, y2, z)
+            },
+            HeldModelFace.South => new Vector3[]
+            {
+                new(x2, y, z2), new(x, y, z2),
+                new(x, y2, z2), new(x2, y2, z2)
+            },
+            HeldModelFace.East => new Vector3[]
+            {
+                new(x2, y, z), new(x2, y, z2),
+                new(x2, y2, z2), new(x2, y2, z)
+            },
+            HeldModelFace.West => new Vector3[]
+            {
+                new(x, y, z2), new(x, y, z),
+                new(x, y2, z), new(x, y2, z2)
+            },
+            _ => new Vector3[4]
+        };
+    }
+
+    private static void AddHeldModelQuad(
+        SurfaceTool surface,
+        Vector3[] vertices,
+        Vector4 pixelUv,
+        int rotationDegrees)
+    {
+        float u1 = pixelUv.X / 16f;
+        float u2 = pixelUv.Z / 16f;
+        float v1 = pixelUv.Y / 16f;
+        float v2 = pixelUv.W / 16f;
+
+        float uMin = Mathf.Min(u1, u2);
+        float uMax = Mathf.Max(u1, u2);
+        float vMin = Mathf.Min(v1, v2);
+        float vMax = Mathf.Max(v1, v2);
+
+        Vector2[] uvs =
+        {
+            new(uMin, vMax),
+            new(uMax, vMax),
+            new(uMax, vMin),
+            new(uMin, vMin)
+        };
+
+        if (u2 < u1)
+            for (int i = 0; i < uvs.Length; i++)
+                uvs[i].X = uMin + uMax - uvs[i].X;
+        if (v2 < v1)
+            for (int i = 0; i < uvs.Length; i++)
+                uvs[i].Y = vMin + vMax - uvs[i].Y;
+
+        int turns = ((rotationDegrees / 90) % 4 + 4) % 4;
+        if (turns > 0)
+        {
+            Vector2[] originalUvs = (Vector2[])uvs.Clone();
+            for (int i = 0; i < uvs.Length; i++)
+                uvs[i] = originalUvs[(i + turns) % 4];
+        }
+
+        surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
+        surface.SetUV(uvs[1]); surface.AddVertex(vertices[1]);
+        surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
+        surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
+        surface.SetUV(uvs[2]); surface.AddVertex(vertices[2]);
+        surface.SetUV(uvs[3]); surface.AddVertex(vertices[3]);
     }
 
     public static Texture2D FindItemTexture(string itemId)
