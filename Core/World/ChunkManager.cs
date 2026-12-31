@@ -1486,6 +1486,16 @@ public Vector2? LoadPlayerLook()
         );
     }
 
+    // A player must not enter a chunk before its voxel data and collision
+    // are ready. Known-empty chunks are safe to traverse without allocation.
+    public bool IsChunkReadyAtWorldPosition(Vector3 worldPosition)
+    {
+        Vector3I chunkPosition = WorldToChunk(worldPosition);
+        if (chunkPosition.Y < 0 || chunkPosition.Y * Chunk.HEIGHT >= 288)
+            return true;
+        return _chunks.ContainsKey(chunkPosition) || _knownEmptyChunks.Contains(chunkPosition);
+    }
+
     private void UpdateChunks()
     {
         Vector3I playerChunk = _player != null
