@@ -2242,9 +2242,6 @@ public Vector2? LoadPlayerLook()
     // own raw, un-normalized noise output, a 0-128 world, and sea at
     // Y=64 - none of that carries over directly to our -1..1 FastNoiseLite
     // output, our Y=0-288 world, or our WaterLevel of 100. So the
-    // mechanism is ported faithfully, but every constant below is
-    // rebuilt for our world, and pushed further ("amplify") than a
-    // straight 1:1 shrink of beta's numbers would give you.
     // Beta 1.7.3-style terrain density. The old implementation sampled
     // unrelated 3D noise at every block and then post-processed the finished
     // surface. This version evaluates a coarse 4x8x4 density lattice and
@@ -2412,10 +2409,9 @@ public Vector2? LoadPlayerLook()
             return oneBlockSurface;
         }
 
-        // Normal terrain is hard-clamped by GetNormalDensity at or below
-        // 208 (176 + the maximum 32-block Beta Mountains bonus). Scanning
-        // the empty 208-287 band for every world column was wasted noise
-        // work. Sky-island worlds retain the full search range.
+        // Normal terrain tapers to air above Y232, so avoid scanning the
+        // empty upper band for every world column. Sky-island worlds retain
+        // the full search range.
         int effectiveSearchTop = searchTop;
         if (cacheable && IsNormalTerrainWorld)
             effectiveSearchTop = 240;
@@ -2438,8 +2434,8 @@ public Vector2? LoadPlayerLook()
 
     // Incremental equivalent of GetSurfaceHeight for chunk generation.
     // Each density sample yields back to the streaming scheduler, keeping
-    // the expensive first-time 208-block column scan from becoming one
-    // uninterruptible frame spike. Negative values are progress markers;
+    // the first-time 240-block column scan from becoming one uninterruptible
+    // frame spike. Negative values are progress markers;
     // the final non-negative value is the cached surface height.
     private IEnumerable<int> GetSurfaceHeightSteps(int worldX, int worldZ)
     {
@@ -2836,8 +2832,8 @@ public Vector3 GetWorldSpawnPosition()
             }
         }
 
-        // Natural forests now use the tall, large tree silhouettes.
-        // Generate trees first so a smoothing slab never occupies a trunk cell.
+        // Trees and decorations are generated only after the continuous
+        // terrain field and its full/half grass voxel states are complete.
         GenerateTrees(chunk, chunkPos);
         yield return true;
 
