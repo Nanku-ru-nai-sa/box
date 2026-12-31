@@ -13,6 +13,7 @@ public static class HeldItemModelBuilder
     private const string ItemTextureRoot = "res://Assets/Textures/Items";
     private static readonly Dictionary<string, Mesh> SpriteMeshes = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Mesh> CubeMeshes = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, (Mesh Mesh, float Height)> CustomModelMeshes = new(StringComparer.Ordinal);
 
     public static Mesh BuildBlockCube(Vector3 size)
     {
@@ -140,6 +141,14 @@ public static class HeldItemModelBuilder
             !Godot.FileAccess.FileExists(modelPath))
             return null;
 
+        string cacheKey = modelPath + (reverseEastWestFaces ? "|reverse" : "|normal");
+        if (CustomModelMeshes.TryGetValue(cacheKey, out var cachedModel) &&
+            cachedModel.Mesh != null && GodotObject.IsInstanceValid(cachedModel.Mesh))
+        {
+            modelHeight = cachedModel.Height;
+            return cachedModel.Mesh;
+        }
+
         try
         {
             using var file = Godot.FileAccess.Open(
@@ -240,7 +249,10 @@ public static class HeldItemModelBuilder
             }
 
             st.GenerateNormals();
-            return st.Commit();
+            Mesh mesh = st.Commit();
+            if (mesh != null)
+                CustomModelMeshes[cacheKey] = (mesh, modelHeight);
+            return mesh;
         }
         catch (Exception e)
         {
