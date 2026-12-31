@@ -115,7 +115,7 @@ public partial class ChunkManager : Node3D
     private const double ChunkMsBudgetInitial   = 40.0;  // per frame during the initial load screen - higher because there's a loading screen covering it anyway
 
     private const int WaterLevel = 100;
-    private const int MaxOceanDepthBelowSeaLevel = 20; // keep deep caves dry instead of flooding them with ocean water
+    private const int NaturalSpringMaxY = WaterLevel - 20; // rare cave springs are restricted to lower caves; ocean water uses the actual seabed
 
     // All playable world types share a 64x64 chunk torus (1024x1024 blocks).
     // Vertical world limits remain unchanged: bedrock below and the existing
@@ -2542,7 +2542,6 @@ public Vector3 GetWorldSpawnPosition()
     private IEnumerable<bool> GenerateChunkSteps(Chunk chunk, Vector3I chunkPos)
     {
         const int bedrockHeight = 4;
-        const int springMinY = WaterLevel - MaxOceanDepthBelowSeaLevel; // natural springs are limited to the lower cave band; ocean water uses each column's real seabed instead
 
         for (int x = 0; x < Chunk.SIZE; x++)
         {
@@ -2619,12 +2618,8 @@ public Vector3 GetWorldSpawnPosition()
                     else if (!isSolid)
                     {
                         // Flat AND One Block worlds skip water entirely -
-                        // the shared water-fill rule below is Y-range
-                        // based and would otherwise flood the whole
-                        // WaterLevel-to-waterFloor band under the single
-                        // grass block(s) with water, which isn't "just a
-                        // single layer of grass block" (or "a single dirt
-                        // grass block" for One Block).
+                        // the column-surface water rule below would otherwise
+                        // fill the empty space above their single block(s).
                         bool isSingleLayerWorld = WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock;
 
                         // Rare natural springs appear in enclosed underground cave
@@ -2633,7 +2628,7 @@ public Vector3 GetWorldSpawnPosition()
                         bool naturalSpring =
                             IsNormalTerrainWorld &&
                             worldY >= CaveMinY &&
-                            worldY < springMinY &&
+                            worldY < NaturalSpringMaxY &&
                             IsNaturalSpringSpot(worldX, worldY, worldZ);
 
                         if (naturalSpring)
