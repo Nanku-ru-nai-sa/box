@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 public partial class Player : CharacterBody3D
 {
@@ -5568,6 +5569,154 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
         return true;
     }
 
+    private bool TryParseTeleportCoordinate(string token, float current, out float value)
+    {
+        value = current;
+        token = token?.Trim() ?? "";
+        if (token.StartsWith("~", StringComparison.Ordinal))
+        {
+            string offsetText = token.Substring(1);
+            if (offsetText.Length == 0)
+                return true;
+            if (!float.TryParse(offsetText, NumberStyles.Float, CultureInfo.InvariantCulture, out float offset))
+                return false;
+            value = current + offset;
+            return true;
+        }
+
+        return float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    private void TeleportTo(Vector3 destination)
+    {
+        GlobalPosition = destination;
+        Velocity = Vector3.Zero;
+        _isSliding = false;
+        _pilotSlideTime = 0f;
+        ChunkManager.Instance?.RefreshChunksAroundPlayer();
+    }
+
+    private bool TryGetWorldSpawn(out Vector3 spawn)
+    {
+        spawn = new Vector3(0f, 110f, 0f);
+        ChunkManager cm = ChunkManager.Instance;
+        if (cm == null)
+            return false;
+
+        // The world origin is the designated spawn column; resolve its actual
+        // surface so terrain-height changes do not leave spawn underground.
+        for (int y = 287; y >= 0; y--)
+        {
+            BlockState ground = cm.GetBlockAtWorld(new Vector3I(0, y, 0));
+            if (!ground.IsAir() && ground.BlockId != "water" && ground.BlockId != "water_spring")
+            {
+                spawn = new Vector3(0f, y + 2.1f, 0f);
+                return true;
+            }
+        }
+
+        return true;
+    }
+
+    private void HandleTeleportCommand(string[] parts)
+    {
+        if (parts.Length == 2 && parts[1].Equals("spawn", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!TryGetWorldSpawn(out Vector3 spawn))
+            {
+                ShowFeedback("World spawn is not available.");
+                return;
+            }
+            TeleportTo(spawn);
+            ShowFeedback("Teleported to world spawn.");
+            return;
+        }
+
+        if (parts.Length == 2 && parts[1].Equals("home", StringComparison.OrdinalIgnoreCase))
+        {
+            SaveManager manager = SaveManager.Instance;
+            CharacterMeta character = manager == null || string.IsNullOrWhiteSpace(manager.ActiveCharacterId)
+                ? null
+                : manager.LoadCharacterMeta(manager.ActiveCharacterId);
+            string worldId = manager?.ActiveWorldId ?? "";
+            if (character?.WorldHomes == null ||
+                !character.WorldHomes.TryGetValue(worldId, out float[] home) ||
+                home == null || home.Length < 3)
+            {
+                ShowFeedback("No home is set in this world. Use /set home first.");
+                return;
+            }
+            TeleportTo(new Vector3(home[0], home[1], home[2]));
+            ShowFeedback("Teleported home.");
+            return;
+        }
+
+        if (parts.Length == 2)
+        {
+            string requestedName = parts[1];
+            Node3D targetPlayer = null;
+            foreach (Node candidate in GetTree().GetNodesInGroup("player"))
+            {
+                if (candidate == this || !GodotObject.IsInstanceValid(candidate) || candidate is not Node3D candidate3D)
+                    continue;
+                bool nameMatches = candidate.Name.ToString().Equals(requestedName, StringComparison.OrdinalIgnoreCase);
+                bool displayNameMatches = candidate.HasMeta("display_name") &&
+                    candidate.GetMeta("display_name").AsString().Equals(requestedName, StringComparison.OrdinalIgnoreCase);
+                if (nameMatches || displayNameMatches)
+                {
+                    targetPlayer = candidate3D;
+                    break;
+                }
+            }
+            if (targetPlayer != null)
+            {
+                TeleportTo(targetPlayer.GlobalPosition + Vector3.Up * 1.5f);
+                ShowFeedback($"Teleported to {requestedName}.");
+            }
+            else
+                ShowFeedback($"Player '{requestedName}' was not found in this session.");
+            return;
+        }
+
+        if (parts.Length != 4 ||
+            !TryParseTeleportCoordinate(parts[1], GlobalPosition.X, out float x) ||
+            !TryParseTeleportCoordinate(parts[2], GlobalPosition.Y, out float y) ||
+            !TryParseTeleportCoordinate(parts[3], GlobalPosition.Z, out float z))
+        {
+            ShowFeedback("Usage: /tp <x> <y> <z> | /tp <player> | /tp spawn | /tp home");
+            return;
+        }
+
+        TeleportTo(new Vector3(x, y, z));
+        ShowFeedback($"Teleported to {x:0.##}, {y:0.##}, {z:0.##}.");
+    }
+
+    private void SetHomeCommand()
+    {
+        SaveManager manager = SaveManager.Instance;
+        if (manager == null || string.IsNullOrWhiteSpace(manager.ActiveCharacterId) ||
+            string.IsNullOrWhiteSpace(manager.ActiveWorldId))
+        {
+            ShowFeedback("Character or world data is unavailable.");
+            return;
+        }
+
+        CharacterMeta character = manager.LoadCharacterMeta(manager.ActiveCharacterId);
+        if (character == null)
+        {
+            ShowFeedback("Character data could not be loaded.");
+            return;
+        }
+
+        character.WorldHomes ??= new Dictionary<string, float[]>();
+        character.WorldHomes[manager.ActiveWorldId] = new[]
+        {
+            GlobalPosition.X, GlobalPosition.Y, GlobalPosition.Z
+        };
+        manager.SaveCharacterMeta(character);
+        ShowFeedback($"Home set at {GlobalPosition.X:0.##}, {GlobalPosition.Y:0.##}, {GlobalPosition.Z:0.##}.");
+    }
+
     private void ParseCommand(string input)
     {
         if (!input.StartsWith("/"))
@@ -5581,6 +5730,25 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
 
         switch (cmd)
         {
+            case "tp":
+                HandleTeleportCommand(parts);
+                return;
+
+            case "set":
+                if (parts.Length == 2 && parts[1].Equals("home", StringComparison.OrdinalIgnoreCase))
+                    SetHomeCommand();
+                else
+                    ShowFeedback("Usage: /set home");
+                return;
+
+            case "sethome":
+                SetHomeCommand();
+                return;
+
+            case "home":
+                HandleTeleportCommand(new[] { "tp", "home" });
+                return;
+
             case "chalk":
             {
                 SetWallChalkBuyFromCommand(parts);
