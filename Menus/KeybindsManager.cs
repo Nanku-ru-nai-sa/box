@@ -30,6 +30,7 @@ public partial class KeybindsManager : Node
 
         ("toggle_hud", "Toggle HUD"),
         ("toggle_calendar", "Calendar"),
+        ("toggle_fog", "Classic Fog"),
         ("toggle_camera_mode", "Camera Mode"),
         ("take_screenshot", "Screenshot"),
         ("quick_save", "Quick Save"),
@@ -77,6 +78,7 @@ public partial class KeybindsManager : Node
 
         ["toggle_hud"] = Key.F1,
         ["toggle_calendar"] = Key.O,
+        ["toggle_fog"] = Key.G,
         ["toggle_camera_mode"] = Key.F3,
         ["take_screenshot"] = Key.F2,
         ["quick_save"] = Key.F5,
