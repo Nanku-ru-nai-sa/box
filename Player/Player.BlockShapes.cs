@@ -72,7 +72,7 @@ public partial class Player
         }
         else
         {
-            // Standard stair profile: a full lower half plus the rear
+            // Standard step profile: a full lower half plus the rear
             // half of the upper tier. Rotate the voxel mask to face the
             // player's horizontal look direction.
             Vector3 forward = -GlobalTransform.Basis.Z;
@@ -85,7 +85,7 @@ public partial class Player
             rotation = (byte)((rotation + 2) % 4);
             bool upsideDown = localHit.Y >= 0.5f;
             byte baseMask = upsideDown ? (byte)0xFC : (byte)0xCF;
-            mask = RotateStairMask(baseMask, rotation);
+            mask = RotateStepsMask(baseMask, rotation);
         }
 
         chunks.SetBlockAtWorld(cell, new BlockState
