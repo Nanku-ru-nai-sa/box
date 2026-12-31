@@ -1728,7 +1728,7 @@ void fragment() {
         state.LidPivot = new Node3D
         {
             Name = "AnimatedLidPivot",
-            Position = new Vector3(0f, 8.5f / 16f, -0.375f)
+            Position = new Vector3(0f, 8.5f / 16f, 0.375f)
         };
 
         string lidModelPath = "res://Assets/Models/Custom/mystery_lid.json";
@@ -1739,7 +1739,7 @@ void fragment() {
             {
                 Name = "AnimatedMysteryLid",
                 Mesh = lidMesh,
-                Position = new Vector3(0f, 0f, 0.375f)
+                Position = new Vector3(0f, 0f, -0.375f)
             };
 
             Texture2D texture = block?.TextureSide ?? block?.TextureTop;
@@ -1835,7 +1835,7 @@ void fragment() {
                 continue;
 
             state.Clock += delta;
-            float targetLidAngle = state.LidOpen ? -1.9f : 0f;
+            float targetLidAngle = state.LidOpen ? 1.9f : 0f;
             state.LidAngle = Mathf.MoveToward(
                 state.LidAngle, targetLidAngle, delta * 2.8f);
             state.LidPivot.Rotation = new Vector3(state.LidAngle, 0f, 0f);
