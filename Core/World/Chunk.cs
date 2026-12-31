@@ -1851,7 +1851,12 @@ void fragment() {
             modelScale = new Vector3(0.28f, 0.28f, 0.28f);
         }
 
-        if (prizeModel == null && block != null)
+        if (prizeModel == null && block != null &&
+            !block.IsCustomShape &&
+            !block.IsFence &&
+            !block.IsCross &&
+            !block.IsFire &&
+            !block.IsThinItem)
         {
             prizeModel = HeldItemModelBuilder.BuildBlockCube(
                 new Vector3(0.38f, 0.38f, 0.38f));
