@@ -3625,21 +3625,35 @@ public Vector3 GetWorldSpawnPosition()
             if (biome == Biome.Desert || biome == Biome.Beach)
                 continue;
 
-            bool needsTransition = false;
-            for (int ox = -1; ox <= 1 && !needsTransition; ox++)
-            for (int oz = -1; oz <= 1 && !needsTransition; oz++)
-            {
-                if (ox == 0 && oz == 0)
-                    continue;
-                if (heights[x + 1 + ox, z + 1 + oz] == surfaceY + 1)
-                    needsTransition = true;
-            }
+            // SlabGen-style terrain blending: only add a half-step on a
+            // middle-height column that has a cardinal neighbor one block
+            // lower AND another cardinal neighbor one block higher. This
+            // places the half block between both levels rather than sprinkling
+            // slabs beside every isolated height change.
+            int westHeight = heights[x, z + 1];
+            int eastHeight = heights[x + 2, z + 1];
+            int northHeight = heights[x + 1, z];
+            int southHeight = heights[x + 1, z + 2];
 
-            if (needsTransition)
+            bool hasOneBlockLower =
+                westHeight == surfaceY - 1 ||
+                eastHeight == surfaceY - 1 ||
+                northHeight == surfaceY - 1 ||
+                southHeight == surfaceY - 1;
+            bool hasOneBlockHigher =
+                westHeight == surfaceY + 1 ||
+                eastHeight == surfaceY + 1 ||
+                northHeight == surfaceY + 1 ||
+                southHeight == surfaceY + 1;
+
+            if (hasOneBlockLower && hasOneBlockHigher)
             {
+                // Keep the original grass_block ID so the exact same grass
+                // fringe UV correction used by player-chiseled lower slabs
+                // is applied to naturally generated terrain.
                 chunk.SetBlockInternal(x, slabLocalY, z, new BlockState
                 {
-                    BlockId = "grass_slab",
+                    BlockId = "grass_block",
                     BitMask = 0x0F
                 });
             }
