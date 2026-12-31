@@ -3538,12 +3538,12 @@ if (_isBreaking)
 
 private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 {
-    // Minecraft-like step assist supports a 10-pixel rise, covering the
-    // requested 9-pixel path-to-stair / half-slab transitions.
-    // A little extra lift is used only for the clearance probe; the player is
-    // moved up by the measured ledge height, not by the probe height.
-    const float maxStepHeight = 0.625f;
-    const float stepClearance = 0.0625f;
+    // Allow a maximum 9-pixel rise: one pixel above a normal 8-pixel
+    // half slab to absorb small terrain/collider alignment differences.
+    // The extra one-pixel lift is probe clearance only; actual movement is
+    // still clamped to the measured ledge height (9 pixels maximum).
+    const float maxStepHeight = 9f / 16f;
+    const float stepClearance = 1f / 16f;
     const float stepLiftHeight = maxStepHeight + stepClearance;
     const float groundProbeDistance = 0.1875f;
 
