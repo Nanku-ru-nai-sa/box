@@ -4431,6 +4431,13 @@ private void AddQuadCropped(
         unchecked
         {
             string blockId = block.BlockId ?? string.Empty;
+            // Shape variants inherit the exact texture variant of their
+            // source material at this world coordinate.
+            if (blockId.EndsWith("_slab", StringComparison.Ordinal))
+                blockId = blockId.Substring(0, blockId.Length - 5);
+            else if (blockId.EndsWith("_steps", StringComparison.Ordinal))
+                blockId = blockId.Substring(0, blockId.Length - 6);
+
             foreach (char character in blockId)
             {
                 hash ^= char.ToLowerInvariant(character);
@@ -5176,9 +5183,14 @@ private void AddQuadCropped(
             // texture for a lower chisel tier. This keeps the grass fringe
             // at the top edge of the exposed miniature face instead of
             // revealing the dirt-only bottom half of the source texture.
-            bool grassLowerTier = blockX >= 0 && blockX < SIZE &&
+            string faceBlockId = blockX >= 0 && blockX < SIZE &&
+                blockY >= 0 && blockY < HEIGHT && blockZ >= 0 && blockZ < SIZE
+                    ? _blocks[blockX, blockY, blockZ].BlockId
+                    : "";
+            bool isGrassMaterial = faceBlockId == "grass_block" ||
+                faceBlockId.StartsWith("grass_block_", StringComparison.Ordinal);
+            bool grassLowerTier = isGrassMaterial && blockX >= 0 && blockX < SIZE &&
                 blockY >= 0 && blockY < HEIGHT && blockZ >= 0 && blockZ < SIZE &&
-                _blocks[blockX, blockY, blockZ].BlockId == "grass_block" &&
                 _blocks[blockX, blockY, blockZ].BitMask == 0x0F &&
                 ly <= 0.5001f &&
                 face is FaceDirection.North or FaceDirection.South or FaceDirection.West or FaceDirection.East;
