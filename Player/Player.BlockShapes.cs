@@ -5,7 +5,9 @@ public partial class Player
 {
     private bool TryPlaceChiseledShape(string blockId, ChunkManager chunks, bool consume)
     {
-        if (blockId != "stairs" && blockId != "slab")
+        bool isSlab = IsSlabShapeId(blockId);
+        bool isSteps = IsStepsShapeId(blockId);
+        if (!isSlab && !isSteps)
             return false;
 
         if (chunks == null || _rayCast == null || !_rayCast.IsColliding())
@@ -13,7 +15,7 @@ public partial class Player
 
         Vector3 normal = _rayCast.GetCollisionNormal();
         Vector3 hitPoint = _rayCast.GetCollisionPoint();
-        if (blockId == "slab")
+        if (isSlab)
         {
             Vector3 insideHit = hitPoint - normal * 0.001f;
             Vector3I hitCell = new(
@@ -23,7 +25,7 @@ public partial class Player
             BlockState existingSlab = chunks.GetBlockAtWorld(hitCell);
             // Complete a matching half slab along whichever axis it occupies.
             // The second slab must be placed against the exposed split face.
-            bool completesSlab = existingSlab.BlockId == "slab" &&
+            bool completesSlab = existingSlab.BlockId == blockId && IsSlabShapeId(existingSlab.BlockId) &&
                 (
                     (existingSlab.BitMask == 0x0F && normal.Y > 0.5f) ||
                     (existingSlab.BitMask == 0xF0 && normal.Y < -0.5f) ||
@@ -99,6 +101,20 @@ public partial class Player
         if (consume)
             _inventory.RemoveItem(_selectedBlockId, 1);
         return true;
+    }
+
+    private static bool IsSlabShapeId(string blockId)
+    {
+        return blockId == "slab" ||
+               (!string.IsNullOrEmpty(blockId) &&
+                blockId.EndsWith("_slab", StringComparison.Ordinal));
+    }
+
+    private static bool IsStepsShapeId(string blockId)
+    {
+        return blockId is "steps" or "stairs" ||
+               (!string.IsNullOrEmpty(blockId) &&
+                blockId.EndsWith("_steps", StringComparison.Ordinal));
     }
 
     private static byte RotateStairMask(byte mask, byte quarterTurns)
