@@ -551,9 +551,9 @@ public partial class ChunkManager : Node3D
         double msBudget = IsInitialLoadComplete ? ChunkMsBudgetStreaming : ChunkMsBudgetInitial;
         var frameTimer = Stopwatch.StartNew();
 
-        // Neighbor/edit meshes share the same frame budget as terrain
-        // generation, so they cannot stack on top of a full generation slice.
-        ProcessChunkMeshRebuildQueue();
+        // Reserve a bounded part of the streaming frame for neighbor meshes;
+        // leave the remainder for new voxel generation around the player.
+        ProcessChunkMeshRebuildQueue(Math.Min(3.5, msBudget * 0.35));
 
         while (frameTimer.Elapsed.TotalMilliseconds < msBudget)
         {
@@ -1747,7 +1747,7 @@ public Vector2? LoadPlayerLook()
             _chunkMeshRebuildQueue.Enqueue(chunk);
     }
 
-    private void ProcessChunkMeshRebuildQueue()
+    private void ProcessChunkMeshRebuildQueue(double backgroundBudgetMilliseconds)
     {
         // Player edits and their touching boundary neighbors are all urgent.
         // Rebuild the complete urgent batch in this frame so one chunk cannot
@@ -1764,10 +1764,20 @@ public Vector2? LoadPlayerLook()
             urgent.BuildMesh();
         }
 
-        // Keep background neighbor rebuilds throttled to one per frame.
+        // New chunks can invalidate up to six existing neighbor meshes. The
+        // old one-per-frame throttle let that queue grow faster than it drained
+        // while exploring. Process as many ready meshes as fit in a bounded
+        // slice of the same streaming frame budget.
+        if (backgroundBudgetMilliseconds <= 0.0)
+            return;
+
+        var rebuildTimer = Stopwatch.StartNew();
         int queuedAtStart = _chunkMeshRebuildQueue.Count;
         for (int i = 0; i < queuedAtStart; i++)
         {
+            if (rebuildTimer.Elapsed.TotalMilliseconds >= backgroundBudgetMilliseconds)
+                break;
+
             Chunk chunk = _chunkMeshRebuildQueue.Dequeue();
             _chunkMeshRebuildSet.Remove(chunk);
 
@@ -1783,7 +1793,6 @@ public Vector2? LoadPlayerLook()
             }
 
             chunk.BuildMesh();
-            break;
         }
     }
 
