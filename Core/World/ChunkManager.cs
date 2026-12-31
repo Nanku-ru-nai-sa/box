@@ -2338,8 +2338,8 @@ public Vector2? LoadPlayerLook()
         // Preserve the broad calm plains buffer and let only elevated
         // regions develop full mountain amplitude.
         float flatBaseline = WaterLevel;
-        float mountainGateStart = flatBaseline + 6f;
-        float mountainGateEnd = flatBaseline + 20f;
+        float mountainGateStart = flatBaseline + 3f;
+        float mountainGateEnd = flatBaseline + 15f;
         float mountainT = Mathf.Clamp(
             (heightCenter - mountainGateStart) /
             (mountainGateEnd - mountainGateStart), 0f, 1f);
@@ -2348,8 +2348,8 @@ public Vector2? LoadPlayerLook()
 
         // Broad Alpha/Beta mountain regions add height only where the
         // mountain gate is active, not along coastlines and plains.
-        bool isBetaMountainsArea = column.MountainAreaSample > 0.2f;
-        const float betaMountainsBonus = 48f;
+        bool isBetaMountainsArea = column.MountainAreaSample > -0.45f;
+        const float betaMountainsBonus = 64f;
         float areaBonus = isBetaMountainsArea ? betaMountainsBonus * mountainT : 0f;
         heightCenter += areaBonus;
 
@@ -2382,11 +2382,11 @@ public Vector2? LoadPlayerLook()
                 ? upper
                 : Mathf.Lerp(lower, upper, selector);
 
-        const float shapeAmplitude = 96f;
+        const float shapeAmplitude = 108f;
         float distanceAboveCenter = worldY - heightCenter;
         if (distanceAboveCenter < 0f)
             distanceAboveCenter *= 4f;
-        const float heightStretch = 0.30f;
+        const float heightStretch = 0.27f;
         float calmness = distanceAboveCenter * heightStretch;
         float density = shape * shapeAmplitude * mountainFactor -
                         calmness / 1.5f;
@@ -2397,15 +2397,15 @@ public Vector2? LoadPlayerLook()
 
         float cliff = GetWrappedNoise3D(
             _cliffNoise, worldX, worldY * 0.3f, worldZ);
-        if (Mathf.Abs(cliff) > 0.66f)
-            density += cliff * shapeAmplitude * 0.28f * mountainFactor;
+        if (Mathf.Abs(cliff) > 0.44f)
+            density += cliff * shapeAmplitude * 0.40f * mountainFactor;
 
         float overhang = GetWrappedNoise3D(
             _overhangNoise, worldX, worldY, worldZ);
         float surfaceCloseness = Mathf.Clamp(
             1f - Mathf.Abs(density) / 70f, 0f, 1f);
         float overhangFactor = Mathf.Lerp(0.3f, 1f, mountainT);
-        density += overhang * 28f * surfaceCloseness * overhangFactor;
+        density += overhang * 44f * surfaceCloseness * overhangFactor;
 
         // Keep a solid ocean-bed floor so deep basins do not become endless
         // water columns. The cave pass still runs after interpolation.
