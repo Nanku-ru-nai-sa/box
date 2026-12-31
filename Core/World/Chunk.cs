@@ -2114,10 +2114,10 @@ private static void AddMysteryBoxCollisionFloor(
     // the custom model walkable while its rendered top face remains removed.
     Vector2[] corners =
     {
-        new Vector2(-0.83f, 0.17f),
-        new Vector2(1.83f, 0.17f),
+        new Vector2(-0.83f, 0.83f),
         new Vector2(1.83f, 0.83f),
-        new Vector2(-0.83f, 0.83f)
+        new Vector2(1.83f, 0.17f),
+        new Vector2(-0.83f, 0.17f)
     };
 
     int turns = ((rotation % 4) + 4) % 4;
