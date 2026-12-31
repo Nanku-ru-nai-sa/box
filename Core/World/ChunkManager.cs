@@ -2291,17 +2291,16 @@ public Vector2? LoadPlayerLook()
             (column.MountainAreaSample + 1f) * 0.5f * climateChaos, 0f, 1f);
         float continentalness = 0.5f + continentalnessNoise;
 
-        // Beta depth curve: lowlands broaden out; positive depth values
-        // raise the terrain center and allow larger, taller land masses.
-        float depth = column.DepthSample;
-        float shapedDepth = depth < 0f ? -0.3f * depth : depth;
-        float depthCurve = 3f * shapedDepth - 2f;
-        float heightOffset = depthCurve < 0f
-            ? Mathf.Clamp(depthCurve, -1f, 0f) / 5.6f
-            : Mathf.Min(depthCurve, 1f) / 8f;
-        float heightCenter = WaterLevel + heightOffset * 72f;
-        if (depthCurve < 0f)
-            continentalness = 0.55f;
+        // Broad Beta-style depth field places some columns below sea level
+        // and others well above it. The previous clamped depth curve kept
+        // most columns centered around Y87, which submerged too much of the
+        // world and compressed ocean floors into an artificial shelf.
+        float depth = Mathf.Clamp(column.DepthSample, -1f, 1f);
+        float heightOffset = depth >= 0f
+            ? depth * 72f
+            : depth * 36f;
+        float heightCenter = Mathf.Clamp(
+            WaterLevel + heightOffset, 40f, 172f);
 
         // Low and high are 3D fields; main selects between them. FastNoiseLite
         // returns normalized values, so the shape multiplier is scaled for
@@ -2319,11 +2318,9 @@ public Vector2? LoadPlayerLook()
         float verticalFalloff = verticalDistance * (1.5f / Mathf.Max(0.45f, continentalness));
         float density = terrainShape * 100f - verticalFalloff;
 
-        // The ocean floor remains sealed at the configured depth. Cave
-        // carving happens in GetNormalDensity after interpolation.
-        int seaFloorLimit = WaterLevel - MaxOceanDepthBelowSeaLevel;
-        if (worldY < seaFloorLimit)
-            density = Mathf.Max(density, 0.3f);
+        // Do not clamp the density below a fixed ocean-floor Y. The
+        // terrain field itself determines the seabed; water is filled only
+        // above that column's true surface during voxel generation.
 
         // Round high peaks toward a Beta-like dome instead of cutting them
         // off flat. The extended ceiling leaves room for the rare tall ranges.
@@ -2545,7 +2542,7 @@ public Vector3 GetWorldSpawnPosition()
     private IEnumerable<bool> GenerateChunkSteps(Chunk chunk, Vector3I chunkPos)
     {
         const int bedrockHeight = 4;
-        const int waterFloor = WaterLevel - MaxOceanDepthBelowSeaLevel; // non-solid pockets below this Y stay dry air instead of flooding - this is what keeps deep caves from turning into giant underground lakes
+        const int springMinY = WaterLevel - MaxOceanDepthBelowSeaLevel; // natural springs are limited to the lower cave band; ocean water uses each column's real seabed instead
 
         for (int x = 0; x < Chunk.SIZE; x++)
         {
@@ -2636,7 +2633,7 @@ public Vector3 GetWorldSpawnPosition()
                         bool naturalSpring =
                             IsNormalTerrainWorld &&
                             worldY >= CaveMinY &&
-                            worldY < waterFloor &&
+                            worldY < springMinY &&
                             IsNaturalSpringSpot(worldX, worldY, worldZ);
 
                         if (naturalSpring)
@@ -2651,7 +2648,13 @@ public Vector3 GetWorldSpawnPosition()
                         }
                         else
                         {
-                            block = (!isSingleLayerWorld && worldY <= WaterLevel && worldY >= waterFloor)
+                            // Only space ABOVE the true terrain surface
+                            // in a column below sea level becomes ocean water.
+                            // This fills deep ocean basins naturally without
+                            // flooding caves enclosed below the seabed.
+                            block = (!isSingleLayerWorld &&
+                                     worldY <= WaterLevel &&
+                                     worldY > trueSurfaceY)
                                 ? new BlockState { BlockId = "water", BitMask = 0xFF, LiquidLevel = 16, LiquidSource = true }
                                 : BlockState.Air;
                         }
@@ -2809,7 +2812,7 @@ public Vector3 GetWorldSpawnPosition()
                     // right at the coastline gets this - sand a block or two
                     // inland (e.g. beach going down to depthToAir 2-3, or
                     // desert not near water at all) stays plain sand.
-                    if (block.BlockId == "sand" && TouchesWaterAtGen(worldX, worldY, worldZ, waterFloor))
+                    if (block.BlockId == "sand" && TouchesWaterAtGen(worldX, worldY, worldZ))
                         block = new BlockState { BlockId = "wet_sand1", BitMask = 0xFF };
 
                     // Sparse cave webs prefer the underside of solid cave
@@ -2851,13 +2854,10 @@ public Vector3 GetWorldSpawnPosition()
         chunk.MarkDirty();
     }
 
-    // Checks this position's 6 face-adjacent neighbors for water, using the
-    // exact same "non-solid + within the water Y band" rule GenerateChunk
-    // itself uses to decide whether a spot is water or air. This lets us
-    // check "is this touching water" during generation without needing the
-    // neighboring column to have actually been written to a Chunk yet -
-    // GetDensity works for any world coordinate regardless of chunk state.
-    private bool TouchesWaterAtGen(int worldX, int worldY, int worldZ, int waterFloor)
+    // Checks the six adjacent positions against the same per-column
+    // ocean-fill rule used by GenerateChunkSteps. GetSurfaceHeight is cached,
+    // so checking neighboring columns does not repeatedly rescan their height.
+    private bool TouchesWaterAtGen(int worldX, int worldY, int worldZ)
     {
         foreach (var offset in FaceOffsets)
         {
@@ -2865,8 +2865,8 @@ public Vector3 GetWorldSpawnPosition()
             int ny = worldY + offset.Y;
             int nz = worldZ + offset.Z;
 
-            if (ny > WaterLevel || ny < waterFloor) continue;
-            if (GetDensity(nx, ny, nz) <= 0f) return true;
+            if (ny < 0 || ny > WaterLevel) continue;
+            if (ny > GetSurfaceHeight(nx, nz)) return true;
         }
         return false;
     }
