@@ -2265,7 +2265,7 @@ public Vector2? LoadPlayerLook()
         // plunge straight to nearly their max depth instead of grading in
         // gradually.
         float depth = depthShaped < 0f ? depthShaped * 0.55f : depthShaped;
-        float heightCenterSwing = GetBaseBiome(worldX, worldZ) == Biome.Jungle ? 92f : 46f; // how many blocks the height center can rise/dip from the LAND baseline (below) - pushed up from beta's real ~12-below/4-above blocks for a bigger, "amplified" range
+        float heightCenterSwing = GetBaseBiome(worldX, worldZ) == Biome.Jungle ? 98f : 52f; // how many blocks the height center can rise/dip from the LAND baseline (below) - pushed up from beta's real ~12-below/4-above blocks for a bigger, "amplified" range
 
         // Land bias: a positive baseline shift so typical/flat noise
         // generates dry land instead of landing exactly at WaterLevel.
