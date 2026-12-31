@@ -58,7 +58,7 @@ public partial class Player
         byte mask;
         byte rotation = 0;
 
-        if (blockId == "slab")
+        if (isSlab)
         {
             // The 2x2x2 mask lets a slab occupy either half of the block
             // along whichever axis the player clicks.
@@ -117,7 +117,7 @@ public partial class Player
                 blockId.EndsWith("_steps", StringComparison.Ordinal));
     }
 
-    private static byte RotateStairMask(byte mask, byte quarterTurns)
+    private static byte RotateStepsMask(byte mask, byte quarterTurns)
     {
         byte result = 0;
         for (int bit = 0; bit < 8; bit++)
