@@ -2694,6 +2694,12 @@ public Vector3 GetWorldSpawnPosition()
                 }
 
                 int topsoilDepth = GetTopsoilDepth(worldX, worldZ);
+                // Resolve biome once per XZ column rather than once for each
+                // solid voxel. This also gives underwater floors an Ocean
+                // classification for all their topsoil/geology layers.
+                Biome columnBiome = (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
+                    ? Biome.Plains
+                    : GetBiome(temp, humid, trueSurfaceY, worldX, worldZ);
 
                 for (int y = 0; y < Chunk.HEIGHT; y++)
                 {
@@ -2813,7 +2819,7 @@ public Vector3 GetWorldSpawnPosition()
                             // noise happens to land that column.
                             Biome biome = (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
                                 ? Biome.Plains
-                                : GetBiome(temp, humid, worldY, worldX, worldZ);
+                                : columnBiome;
 
                             if (depthToAir <= 1)
                             {
@@ -2823,8 +2829,9 @@ public Vector3 GetWorldSpawnPosition()
                                         block = new BlockState { BlockId = "sand", BitMask = 0xFF };
                                         break;
                                     case Biome.Beach:
-                                        // Beaches remain sand. Clay is generated
-                                        // separately as larger, coherent veins below.
+                                    case Biome.Ocean:
+                                        // Shoreline and deep ocean floors both
+                                        // use a sandy surface layer.
                                         block = new BlockState { BlockId = "sand", BitMask = 0xFF };
                                         break;
                                     default:
@@ -2850,6 +2857,7 @@ public Vector3 GetWorldSpawnPosition()
                                         block = new BlockState { BlockId = "sand", BitMask = 0xFF };
                                         break;
                                     case Biome.Beach:
+                                    case Biome.Ocean:
                                         block = depthToAir <= 3
                                             ? new BlockState { BlockId = "sand", BitMask = 0xFF }
                                             : new BlockState { BlockId = "stone", BitMask = 0xFF };
@@ -2862,7 +2870,7 @@ public Vector3 GetWorldSpawnPosition()
                         }
                         else
                         {
-                            block = GetUndergroundBlock(worldX, worldY, worldZ);
+                            block = GetUndergroundBlock(worldX, worldY, worldZ, columnBiome);
                         }
 
                         // Terrain half-blocks are part of the original surface
@@ -2885,7 +2893,6 @@ public Vector3 GetWorldSpawnPosition()
                         // players can find flint early. Keep the actual top block
                         // intact, and exclude the entire beach column so shoreline
                         // sand never gets broken up by gravel.
-                        Biome columnBiome = GetBiome(temp, humid, trueSurfaceY, worldX, worldZ);
                         if (depthToAir > 0 &&
                             columnBiome != Biome.Beach &&
                             ShouldGenerateGravelVein(worldX, worldY, worldZ, block.BlockId, columnBiome))
@@ -2913,7 +2920,7 @@ public Vector3 GetWorldSpawnPosition()
                         // sand/dirt in-place without changing the coastline.
                         if (ShouldGenerateClayVein(
                                 worldX, worldY, worldZ, trueSurfaceY,
-                                depthToAir, biome: GetBiome(temp, humid, worldY, worldX, worldZ)))
+                                depthToAir, biome: columnBiome))
                         {
                             block = new BlockState { BlockId = "clay", BitMask = 0xFF };
                         }
@@ -3200,10 +3207,11 @@ public Vector3 GetWorldSpawnPosition()
     // Underground generation is intentionally limited to the four planned
     // geology bands. Deposits and ore features can be added after the terrain
     // foundation is stable.
-    private BlockState GetUndergroundBlock(int worldX, int worldY, int worldZ)
+    private BlockState GetUndergroundBlock(
+        int worldX, int worldY, int worldZ, Biome columnBiome)
     {
         string blockId = GetGeologyLayerBlockId(worldX, worldY, worldZ);
-        if (GetBaseBiome(worldX, worldZ) == Biome.Desert)
+        if (columnBiome == Biome.Desert)
         {
             if (blockId == "soft_stone")
                 blockId = "smooth_sandstone";
