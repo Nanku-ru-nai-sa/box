@@ -2466,36 +2466,35 @@ public Vector2? LoadPlayerLook()
         int result = searchBottom;
         if (IsNormalTerrainWorld)
         {
-            // Normal terrain is trilinearly interpolated from an 8-block
-            // vertical lattice. Density is linear between those Y samples,
-            // so a negative pair cannot hide a solid band in between.
-            // Scan coarse lattice points first, then refine only the first
-            // interval that crosses from air into solid terrain.
+            // The underlying Beta field is linear between 8-block lattice
+            // planes. Use its unc arved endpoint values to skip intervals
+            // that cannot contain terrain, then refine candidate intervals
+            // with GetDensity so surface-opening caves remain accurate.
             int upperY = effectiveSearchTop;
-            if (GetDensity(worldX, upperY, worldZ) > 0f)
+            bool firstInterval = true;
+            while (upperY > searchBottom)
             {
-                result = upperY;
-            }
-            else
-            {
-                while (upperY > searchBottom)
+                int lowerY = Mathf.Max(searchBottom, upperY - 8);
+                float upperBase = GetBetaDensityInterpolated(worldX, upperY, worldZ);
+                float lowerBase = GetBetaDensityInterpolated(worldX, lowerY, worldZ);
+                if (upperBase > 0f || lowerBase > 0f)
                 {
-                    int lowerY = Mathf.Max(searchBottom, upperY - 8);
-                    if (GetDensity(worldX, lowerY, worldZ) > 0f)
+                    int refineStart = firstInterval ? upperY : upperY - 1;
+                    for (int refineY = refineStart; refineY >= lowerY; refineY--)
                     {
-                        result = lowerY;
-                        for (int refineY = upperY - 1; refineY > lowerY; refineY--)
+                        if (GetDensity(worldX, refineY, worldZ) > 0f)
                         {
-                            if (GetDensity(worldX, refineY, worldZ) > 0f)
-                            {
-                                result = refineY;
-                                break;
-                            }
+                            result = refineY;
+                            upperY = searchBottom;
+                            break;
                         }
-                        break;
                     }
-                    upperY = lowerY;
+                    if (upperY == searchBottom)
+                        break;
                 }
+
+                firstInterval = false;
+                upperY = lowerY;
             }
         }
         else
@@ -2557,22 +2556,17 @@ public Vector2? LoadPlayerLook()
         if (IsNormalTerrainWorld)
         {
             int upperY = searchTop;
-            if (GetDensity(worldX, upperY, worldZ) > 0f)
-            {
-                result = upperY;
-                _surfaceHeightCache[key] = result;
-                yield return result;
-                yield break;
-            }
-            yield return -1;
-
+            bool firstInterval = true;
             while (upperY > 0)
             {
                 int lowerY = Mathf.Max(0, upperY - 8);
-                if (GetDensity(worldX, lowerY, worldZ) > 0f)
+                float upperBase = GetBetaDensityInterpolated(worldX, upperY, worldZ);
+                float lowerBase = GetBetaDensityInterpolated(worldX, lowerY, worldZ);
+
+                if (upperBase > 0f || lowerBase > 0f)
                 {
-                    result = lowerY;
-                    for (int refineY = upperY - 1; refineY > lowerY; refineY--)
+                    int refineStart = firstInterval ? upperY : upperY - 1;
+                    for (int refineY = refineStart; refineY >= lowerY; refineY--)
                     {
                         if (GetDensity(worldX, refineY, worldZ) > 0f)
                         {
@@ -2583,12 +2577,15 @@ public Vector2? LoadPlayerLook()
                         }
                         yield return -1;
                     }
-                    _surfaceHeightCache[key] = result;
-                    yield return result;
-                    yield break;
+                }
+                else
+                {
+                    // A fully negative pair in the unc arved linear density
+                    // field cannot hide solid terrain between these planes.
+                    yield return -1;
                 }
 
-                yield return -1;
+                firstInterval = false;
                 upperY = lowerY;
             }
         }
