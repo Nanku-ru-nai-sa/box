@@ -1831,11 +1831,12 @@ void fragment() {
         Mesh prizeModel = null;
         Vector3 modelScale = Vector3.One;
 
-        // Show actual 3D gun models instead of a flat icon when the prize is
-        // one of the currently modelled firearms.
-        if (itemId is "pistol" or "smg")
+        // Any item with a matching authored gun model uses that 3D model,
+        // so adding another weapon model to this folder automatically makes
+        // it available to the Mystery Box roulette.
+        string gunPath = $"res://Assets/Models/Custom/guns/{itemId}.json";
+        if (Godot.FileAccess.FileExists(gunPath))
         {
-            string gunPath = $"res://Assets/Models/Custom/guns/{itemId}.json";
             prizeModel = HeldItemModelBuilder.BuildCustomModelMesh(gunPath, out _);
             modelScale = new Vector3(0.32f, 0.32f, 0.32f);
         }
