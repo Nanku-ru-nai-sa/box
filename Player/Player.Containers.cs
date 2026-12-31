@@ -11,6 +11,8 @@ public partial class Player
 
    private Vector3I _openedCratePosition;
 private string _openedContainerBlockId = "";
+private Chunk _openedMysteryBoxChunk;
+private Vector3I _openedMysteryBoxLocalPosition;
 
     // These are live references to the slots owned by ContainerManager.
     private List<InventorySlot> _activeContainerSlots = new();
@@ -149,6 +151,12 @@ private void CloseCrateOnly()
     if (manager == null)
         return false;
 
+    if (blockId == ContainerManager.MysteryBoxBlockId &&
+        GameModeManager.Instance?.IsStory == true)
+    {
+        return TryStartMysteryBoxSpin(position);
+    }
+
     List<InventorySlot> slots;
 
     if (blockId == ContainerManager.CrateBlockId)
@@ -160,6 +168,10 @@ private void CloseCrateOnly()
     {
         manager.RegisterBarrel(position);
         slots = manager.GetBarrelSlots(position);
+    }
+    else if (blockId == ContainerManager.MysteryBoxBlockId)
+    {
+        slots = manager.GetMysteryBoxSlots(position);
     }
     else
     {
@@ -175,6 +187,14 @@ private void CloseCrateOnly()
     _openedCratePosition = position;
     _openedContainerBlockId = blockId;
     _activeContainerSlots = slots;
+
+    if (blockId == ContainerManager.MysteryBoxBlockId &&
+        TryGetMysteryBoxChunk(position, out Chunk mysteryChunk, out Vector3I mysteryLocal))
+    {
+        _openedMysteryBoxChunk = mysteryChunk;
+        _openedMysteryBoxLocalPosition = mysteryLocal;
+        mysteryChunk.SetMysteryBoxVisualState(mysteryLocal, true, "", false, false);
+    }
 
     OpenContainerWindow();
 
@@ -232,6 +252,15 @@ private void CloseCrateOnly()
         return;
 
     ReturnHeldItemSafely();
+
+    if (_openedContainerBlockId == ContainerManager.MysteryBoxBlockId &&
+        _openedMysteryBoxChunk != null &&
+        GodotObject.IsInstanceValid(_openedMysteryBoxChunk))
+    {
+        _openedMysteryBoxChunk.SetMysteryBoxVisualState(
+            _openedMysteryBoxLocalPosition, false, "", false, false);
+    }
+    _openedMysteryBoxChunk = null;
 
     // Remove the crate section and restore the normal inventory layout.
     RemoveContainerWindowFromInventory();
@@ -416,6 +445,11 @@ private void DropContainerContents(
     else if (blockId == ContainerManager.BarrelBlockId)
     {
         contents = manager.RemoveBarrel(worldPosition);
+    }
+    else if (blockId == ContainerManager.MysteryBoxBlockId)
+    {
+        CancelMysteryBoxSpin(worldPosition);
+        contents = manager.RemoveMysteryBox(worldPosition);
     }
     else
     {
