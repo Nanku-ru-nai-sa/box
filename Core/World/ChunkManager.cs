@@ -1475,6 +1475,9 @@ public Vector2? LoadPlayerLook()
             : null;
     }
 
+    public int GetSurfaceHeightAtWorld(int worldX, int worldZ) =>
+        GetSurfaceHeight(worldX, worldZ);
+
     public Vector3I WorldToChunk(Vector3 worldPos)
     {
         int worldX = WrapWorldBlockCoordinate(Mathf.FloorToInt(worldPos.X));
