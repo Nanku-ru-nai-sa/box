@@ -1,0 +1,14 @@
+{
+  "id": "planks_steps",
+  "result": "planks_steps",
+  "count": 4,
+  "shaped": true,
+  "pattern": [
+    "O  ",
+    "OO ",
+    "OOO"
+  ],
+  "key": {
+    "O": "planks"
+  }
+}
