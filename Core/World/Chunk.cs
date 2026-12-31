@@ -1757,6 +1757,22 @@ void fragment() {
 
         state.Root.AddChild(state.LidPivot);
 
+        // Dark, recessed interior floor visible when the separate lid pivots
+        // open. Keep this beneath the upper edge of the body cuboid.
+        var interior = new MeshInstance3D
+        {
+            Name = "MysteryBoxInterior",
+            Mesh = HeldItemModelBuilder.BuildBlockCube(
+                new Vector3(2.66f, 0.025f, 0.66f)),
+            Position = new Vector3(0f, 7.72f / 16f, 0f),
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.025f, 0.018f, 0.012f),
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            }
+        };
+        state.Root.AddChild(interior);
+
         state.PrizePivot = new Node3D
         {
             Name = "MysteryPrizePivot",
@@ -2125,6 +2141,13 @@ private void AddCustomModelFaces(
             FaceDirection.East, FaceDirection.West
         })
         {
+            // Opening the lid should expose the box interior, not another
+            // opaque top face from the body cuboid.
+            if (resource.BlockId == ContainerManager.MysteryBoxBlockId &&
+                elementIndex == 0 &&
+                sourceFace == FaceDirection.Top)
+                continue;
+
             if (!element.Faces.TryGetValue(sourceFace, out CustomModelFace modelFace))
                 continue;
 
