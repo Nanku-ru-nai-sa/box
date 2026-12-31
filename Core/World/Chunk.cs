@@ -1396,6 +1396,16 @@ void fragment() {
                             AddCustomShapeFaces(surfaces, block, resource, x, y, z);
                         }
 
+                        if (block.BlockId == ContainerManager.MysteryBoxBlockId &&
+                            rebuildCollision &&
+                            barricadeCollisionSurface != null)
+                        {
+                            AddMysteryBoxCollisionFloor(
+                                barricadeCollisionSurface,
+                                x, y, z, block.Rotation);
+                            hasBarricadeCollisionGeometry = true;
+                        }
+
                         // Cookable items sit on four small positions over
                         // the top layer of the crossed logs.
                         if (CampfireUtils.IsKindling(block))
@@ -2087,6 +2097,50 @@ private static List<CustomModelElement> LoadCustomModelElements(string path)
 
     _customModelElementCache[path] = elements;
     return elements;
+}
+
+private static void AddMysteryBoxCollisionFloor(
+    SurfaceTool surface,
+    int x,
+    int y,
+    int z,
+    int rotation)
+{
+    if (surface == null)
+        return;
+
+    // Collision-only floor under the visible recessed interior. This keeps
+    // the custom model walkable while its rendered top face remains removed.
+    Vector2[] corners =
+    {
+        new Vector2(-0.83f, 0.17f),
+        new Vector2(1.83f, 0.17f),
+        new Vector2(1.83f, 0.83f),
+        new Vector2(-0.83f, 0.83f)
+    };
+
+    int turns = ((rotation % 4) + 4) % 4;
+    for (int i = 0; i < corners.Length; i++)
+    {
+        Vector2 point = corners[i];
+        for (int turn = 0; turn < turns; turn++)
+            point = new Vector2(1f - point.Y, point.X);
+        corners[i] = point;
+    }
+
+    float floorY = y + 7.92f / 16f;
+    Vector3 a = new(x + corners[0].X, floorY, z + corners[0].Y);
+    Vector3 b = new(x + corners[1].X, floorY, z + corners[1].Y);
+    Vector3 c = new(x + corners[2].X, floorY, z + corners[2].Y);
+    Vector3 d = new(x + corners[3].X, floorY, z + corners[3].Y);
+
+    // Upward-facing winding for the two collision triangles.
+    surface.AddVertex(a);
+    surface.AddVertex(b);
+    surface.AddVertex(c);
+    surface.AddVertex(a);
+    surface.AddVertex(c);
+    surface.AddVertex(d);
 }
 
 private void AddCustomModelFaces(
