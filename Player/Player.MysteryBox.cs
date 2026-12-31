@@ -300,15 +300,6 @@ public partial class Player
         return _mysteryBoxPrizePool[index];
     }
 
-    private bool IsAimingAtActiveMysteryBox()
-    {
-        if (!TryGetTargetBlock(out Vector3I position, out string blockId))
-            return false;
-
-        return position == _mysteryBoxWorldPosition &&
-               blockId == ContainerManager.MysteryBoxBlockId;
-    }
-
     private void RefreshMysteryBoxPrompt(bool visible)
     {
         if (_mysteryBoxPromptRow == null)
