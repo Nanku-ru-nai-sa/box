@@ -3168,6 +3168,7 @@ if (_isBreaking)
             velocity.Z *= 0.5f;
         }
 
+        StopAtUnloadedChunkBoundary(ref velocity, dt);
         Velocity = velocity;
 
         MoveAndSlide();
@@ -3523,6 +3524,7 @@ if (_isBreaking)
         velocity.Z *= 0.5f;
     }
 
+    StopAtUnloadedChunkBoundary(ref velocity, dt);
     Velocity = velocity;
 
     MoveAndSlide();
@@ -5585,6 +5587,21 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
         }
 
         return float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    private void StopAtUnloadedChunkBoundary(ref Vector3 velocity, float delta)
+    {
+        ChunkManager chunks = ChunkManager.Instance;
+        if (chunks == null)
+            return;
+
+        Vector3 intendedPosition = GlobalPosition + velocity * Mathf.Max(0f, delta);
+        if (chunks.IsChunkReadyAtWorldPosition(intendedPosition))
+            return;
+
+        // Keep the player on the loaded side of a streaming boundary instead
+        // of allowing fast flight to enter missing terrain/collision.
+        velocity = Vector3.Zero;
     }
 
     private void TeleportTo(Vector3 destination)
