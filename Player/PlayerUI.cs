@@ -545,6 +545,12 @@ if (_openedContainerBlockId == ContainerManager.BarrelBlockId)
     columns = 4;
     rows = 4;
 }
+else if (_openedContainerBlockId == ContainerManager.MysteryBoxBlockId)
+{
+    // The mystery-box prize pool is always a 3-column by 12-row grid.
+    columns = 3;
+    rows = 12;
+}
 else
 {
     // Preserve the existing connected crate layout.
@@ -576,13 +582,29 @@ else
     _containerPanel.AnchorTop = 0.5f;
     _containerPanel.AnchorBottom = 0.5f;
 
-    _containerPanel.OffsetLeft = -panelWidth / 2f;
-    _containerPanel.OffsetRight = panelWidth / 2f;
+    bool isMysteryBox = _openedContainerBlockId == ContainerManager.MysteryBoxBlockId;
+    if (isMysteryBox)
+    {
+        // The tall 3x12 prize pool sits left of the normal inventory so all
+        // twelve rows remain on-screen rather than extending beyond the top.
+        float inventoryGridWidth =
+            HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
+        float inventoryPanelWidth = inventoryGridWidth + 32f;
+        float inventoryLeft = -inventoryPanelWidth * 0.5f;
 
-    _containerPanel.OffsetTop =
-        -190f - panelHeight + InventoryVerticalShift;
-
-    _containerPanel.OffsetBottom = -190f + InventoryVerticalShift;
+        _containerPanel.OffsetLeft = inventoryLeft - panelWidth - 18f;
+        _containerPanel.OffsetRight = inventoryLeft - 18f;
+        _containerPanel.OffsetTop = -panelHeight * 0.5f;
+        _containerPanel.OffsetBottom = panelHeight * 0.5f;
+    }
+    else
+    {
+        _containerPanel.OffsetLeft = -panelWidth / 2f;
+        _containerPanel.OffsetRight = panelWidth / 2f;
+        _containerPanel.OffsetTop =
+            -190f - panelHeight + InventoryVerticalShift;
+        _containerPanel.OffsetBottom = -190f + InventoryVerticalShift;
+    }
 
     _containerPanel.AddThemeStyleboxOverride(
         "panel",
@@ -595,24 +617,33 @@ else
     // Crate heading OUTSIDE the panel.
     _containerTitle = new BitmapFontLabel();
     _containerTitle.Text =
-    _openedContainerBlockId == ContainerManager.BarrelBlockId
-        ? "Barrel"
-        : "Crate";
+        _openedContainerBlockId == ContainerManager.BarrelBlockId
+            ? "Barrel"
+            : isMysteryBox
+                ? "Mystery Box Prize Pool"
+                : "Crate";
 
     _containerTitle.AnchorLeft = 0.5f;
     _containerTitle.AnchorRight = 0.5f;
     _containerTitle.AnchorTop = 0.5f;
     _containerTitle.AnchorBottom = 0.5f;
 
-    _containerTitle.OffsetLeft = -panelWidth / 2f;
-    _containerTitle.OffsetRight = panelWidth / 2f;
+    _containerTitle.OffsetLeft = _containerPanel.OffsetLeft;
+    _containerTitle.OffsetRight = _containerPanel.OffsetRight;
 
-    // Match the Craft panel title position.
-    _containerTitle.OffsetTop =
-        -190f - panelHeight - 14f + InventoryVerticalShift;
-
-    _containerTitle.OffsetBottom =
-        -190f - panelHeight + InventoryVerticalShift;
+    // Keep the title aligned with the top edge of its own panel.
+    if (isMysteryBox)
+    {
+        _containerTitle.OffsetTop = -panelHeight * 0.5f - 22f;
+        _containerTitle.OffsetBottom = -panelHeight * 0.5f - 8f;
+    }
+    else
+    {
+        _containerTitle.OffsetTop =
+            -190f - panelHeight - 14f + InventoryVerticalShift;
+        _containerTitle.OffsetBottom =
+            -190f - panelHeight + InventoryVerticalShift;
+    }
 
     _containerTitle.HorizontalAlignment =
         HorizontalAlignment.Left;
