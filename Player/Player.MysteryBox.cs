@@ -161,7 +161,7 @@ public partial class Player
             // custom-model mesher, so the original [-14..30] X footprint
             // and [2..14] Z footprint remain selectable after rotation.
             Vector2 point = new(relative.X, relative.Z);
-            Vector2 modelPoint = candidate.Rotation % 4 switch
+            Vector2 modelPoint = (candidate.Rotation % 4) switch
             {
                 1 => new Vector2(point.Y, 1f - point.X),
                 2 => new Vector2(1f - point.X, 1f - point.Y),
