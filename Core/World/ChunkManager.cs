@@ -2948,8 +2948,14 @@ public Vector3 GetWorldSpawnPosition()
                         // surface voxel state, generated from the same interpolated
                         // 4x8x4 density field as the surrounding full blocks. This
                         // softens grassy slopes, beaches and desert dunes in-place.
-                        if (IsNormalTerrainWorld &&
-                            (block.BlockId == "grass_block" || block.BlockId == "sand"))
+                        // Grass keeps its half-block slope smoothing. Sand only
+                        // forms half-blocks above the waterline; at and below
+                        // Y=100 it stays full so wet beaches and submerged sand
+                        // beds meet water/wet-sand surfaces cleanly.
+                        bool canUseHalfSurfaceShape =
+                            block.BlockId == "grass_block" ||
+                            (block.BlockId == "sand" && worldY > WaterLevel);
+                        if (IsNormalTerrainWorld && canUseHalfSurfaceShape)
                         {
                             float lowerHalfDensity = GetBetaDensityInterpolated(
                                 worldX, worldY + 0.25f, worldZ);
