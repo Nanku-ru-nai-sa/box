@@ -3466,6 +3466,9 @@ public Vector3 GetWorldSpawnPosition()
                 Features = new[] { "display:item:flint" }
             });
         }
+
+        if (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest9x9)
+            SpawnJungleLeafBushes(chunk, chunkPos);
     }
 
     private void SpawnForagePlantPatches(
@@ -3482,7 +3485,8 @@ public Vector3 GetWorldSpawnPosition()
 
         for (int p = 0; p < patchAttempts; p++)
         {
-            if (_decorRng.Randf() > patchChance * 2f) continue;
+            float patchRoll = _decorRng.Randf();
+            if (patchRoll > patchChance * 2f) continue;
 
             int centerX = _decorRng.RandiRange(2, Chunk.SIZE - 3);
             int centerZ = _decorRng.RandiRange(2, Chunk.SIZE - 3);
@@ -3501,7 +3505,7 @@ public Vector3 GetWorldSpawnPosition()
                 centerBiome == Biome.Ocean) continue;
 
             float patchMultiplier = centerBiome == Biome.Jungle ? 2f : 1f;
-            if (_decorRng.Randf() > patchChance * (patchMultiplier - 1f) + patchChance)
+            if (patchRoll > patchChance * patchMultiplier)
                 continue;
 
             BlockState centerGround = chunk.GetBlock(centerX, centerLocalY, centerZ);
@@ -3565,7 +3569,7 @@ public Vector3 GetWorldSpawnPosition()
                     continue;
 
                 int localSurfaceY = surfaceY - chunkPos.Y * Chunk.HEIGHT;
-                if (localSurfaceY < 1 || localSurfaceY >= Chunk.HEIGHT - 5)
+                if (localSurfaceY < 0 || localSurfaceY >= Chunk.HEIGHT - 1)
                     continue;
                 if (chunk.GetBlock(x, localSurfaceY, z).BlockId != "sand")
                     continue;
@@ -3581,8 +3585,6 @@ public Vector3 GetWorldSpawnPosition()
             }
         }
 
-        if (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest9x9)
-            SpawnJungleLeafBushes(chunk, chunkPos);
     }
 
     private void SpawnJungleLeafBushes(Chunk chunk, Vector3I chunkPos)
@@ -3736,11 +3738,13 @@ public Vector3 GetWorldSpawnPosition()
                GetBetaDensityInterpolated(worldX, surfaceY + 0.75f, worldZ) > 0f;
     }
 
-    private static uint HashWorldColumn(int worldX, int worldZ)
+    private static uint HashWorldColumn(int worldX, int worldZ, int seed)
     {
         unchecked
         {
-            uint hash = (uint)worldX * 0x9E3779B9u ^ (uint)worldZ * 0x85EBCA6Bu;
+            uint hash = (uint)worldX * 0x9E3779B9u ^
+                        (uint)worldZ * 0x85EBCA6Bu ^
+                        (uint)seed * 0xC2B2AE35u;
             hash ^= hash >> 16;
             hash *= 0x7FEB352Du;
             hash ^= hash >> 15;
@@ -3788,7 +3792,7 @@ public Vector3 GetWorldSpawnPosition()
                 // A cheap integer hash rejects almost all columns before
                 // allocating Godot RNG objects. Only likely tree columns
                 // create the per-tree random stream.
-                uint columnHash = HashWorldColumn(worldX, worldZ);
+                uint columnHash = HashWorldColumn(worldX, worldZ, Seed);
                 float treeRoll = columnHash / (float)uint.MaxValue;
                 if (treeRoll > 0.03f)
                     continue;
