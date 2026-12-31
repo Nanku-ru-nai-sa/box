@@ -220,7 +220,10 @@ public partial class Player : CharacterBody3D
         {
             max.Y = block.LayerHeight / 16f;
         }
-        else if (block.BlockId == "slab" || block.BlockId == "grass_slab")
+        else if (block.BlockId == "slab" ||
+                 block.BlockId == "grass_slab" ||
+                 block.BlockId == "grass_block" ||
+                 block.BlockId == "sand")
         {
             switch (block.BitMask)
             {
