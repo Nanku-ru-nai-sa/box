@@ -37,7 +37,7 @@ public partial class Player
             return false;
 
         int index = (int)(GD.Randi() % (uint)MagicEightBallResponses.Length);
-        ShowInteractionHint("Magic 8 Ball: " + MagicEightBallResponses[index]);
+        ShowFeedback("Magic 8 Ball: " + MagicEightBallResponses[index]);
         return true;
     }
 
