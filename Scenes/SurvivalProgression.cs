@@ -155,17 +155,58 @@ public partial class SurvivalProgression : Node
 
     private string GetSavePath()
     {
+        string characterId = SaveManager.Instance?.ActiveCharacterId ?? "";
+        if (string.IsNullOrWhiteSpace(characterId))
+            return "";
+        return $"{SaveManager.CharactersRoot}{characterId}/progression.json";
+    }
+
+    private string GetLegacyWorldSavePath()
+    {
         string worldId = SaveManager.Instance?.ActiveWorldId ?? "";
         if (string.IsNullOrWhiteSpace(worldId))
             return "";
         return $"{SaveManager.WorldsRoot}{worldId}/progression.json";
     }
 
+    private string GetLegacyMigrationMarkerPath()
+    {
+        string worldId = SaveManager.Instance?.ActiveWorldId ?? "";
+        if (string.IsNullOrWhiteSpace(worldId))
+            return "";
+        return $"{SaveManager.WorldsRoot}{worldId}/progression_migrated_to_character.txt";
+    }
+
     private void LoadProgress()
     {
-        string path = GetSavePath();
-        if (string.IsNullOrEmpty(path) || !FileAccess.FileExists(path))
+        string characterPath = GetSavePath();
+        if (string.IsNullOrEmpty(characterPath))
             return;
+
+        bool migrateLegacyWorldProgress = false;
+        string path = characterPath;
+
+        // Existing worlds used one shared progression.json. Import it once
+        // into the first active character only, then leave the old file as a
+        // backup. The marker prevents later characters from inheriting the
+        // same world-wide XP/levels.
+        if (!FileAccess.FileExists(characterPath))
+        {
+            string legacyPath = GetLegacyWorldSavePath();
+            string markerPath = GetLegacyMigrationMarkerPath();
+            if (!string.IsNullOrEmpty(legacyPath) &&
+                !string.IsNullOrEmpty(markerPath) &&
+                !FileAccess.FileExists(markerPath) &&
+                FileAccess.FileExists(legacyPath))
+            {
+                path = legacyPath;
+                migrateLegacyWorldProgress = true;
+            }
+            else
+            {
+                return;
+            }
+        }
 
         try
         {
@@ -185,6 +226,18 @@ public partial class SurvivalProgression : Node
             HealthPips = Mathf.Max(0, data.HealthPips);
             ManaPips = Mathf.Max(0, data.ManaPips);
             StaminaPips = Mathf.Max(0, data.StaminaPips);
+
+            if (migrateLegacyWorldProgress)
+            {
+                SaveProgress();
+                string markerPath = GetLegacyMigrationMarkerPath();
+                if (!string.IsNullOrEmpty(markerPath) && FileAccess.FileExists(characterPath))
+                {
+                    using var marker = FileAccess.Open(markerPath, FileAccess.ModeFlags.Write);
+                    marker?.StoreString(SaveManager.Instance?.ActiveCharacterId ?? "");
+                    GD.Print("[Progression] Migrated legacy world progression to the active character.");
+                }
+            }
         }
         catch (Exception e)
         {
@@ -200,7 +253,7 @@ public partial class SurvivalProgression : Node
 
         try
         {
-            string directory = $"{SaveManager.WorldsRoot}{SaveManager.Instance.ActiveWorldId}/";
+            string directory = $"{SaveManager.CharactersRoot}{SaveManager.Instance.ActiveCharacterId}/";
             DirAccess.MakeDirRecursiveAbsolute(directory);
             using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
             if (file == null)
