@@ -3538,11 +3538,10 @@ if (_isBreaking)
 
 private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 {
-    // Allow a maximum 9-pixel rise: one pixel above a normal 8-pixel
-    // half slab to absorb small terrain/collider alignment differences.
-    // The extra one-pixel lift is probe clearance only; actual movement is
-    // still clamped to the measured ledge height (9 pixels maximum).
-    const float maxStepHeight = 9f / 16f;
+    // Allow up to 12 texture pixels of step-up height. Keep a small
+    // extra probe lift so the raised collision shape can clear slab edges;
+    // the final snap is still limited to the measured ledge height.
+    const float maxStepHeight = 12f / 16f;
     const float stepClearance = 1f / 16f;
     const float stepLiftHeight = maxStepHeight + stepClearance;
     const float groundProbeDistance = 0.1875f;
