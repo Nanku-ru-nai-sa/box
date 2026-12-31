@@ -189,12 +189,27 @@ public partial class Player
         return found;
     }
 
-    // E starts the Story-mode spin. The existing right-click block interaction
-    // also routes here for players used to opening containers with the mouse.
+    private bool IsPlayerInMysteryBoxTakeRange()
+    {
+        bool menuOpen = _inventoryOpen || _containerOpen ||
+            _creativeMenuOpen || _chatOpen || _pauseMenu?.IsOpen == true;
+        Vector3 boxCenter =
+            (Vector3)_mysteryBoxWorldPosition + new Vector3(0.5f, 0.5f, 0.5f);
+
+        return !menuOpen &&
+            GlobalPosition.DistanceTo(boxCenter) <= CrateCloseRange;
+    }
+
+    // E starts the Story-mode spin. Once a prize is waiting, E is accepted
+    // anywhere within the box's interaction range, without needing to aim at
+    // the narrow collision faces around its overhanging model.
     private bool TryBeginMysteryBoxSpinHold()
     {
         if (GameModeManager.Instance?.IsStory != true)
             return false;
+
+        if (_mysteryBoxPhase != MysteryBoxPhase.Idle)
+            return IsPlayerInMysteryBoxTakeRange();
 
         if (!TryGetTargetBlock(out Vector3I position, out string blockId) ||
             blockId != ContainerManager.MysteryBoxBlockId)
@@ -385,15 +400,10 @@ public partial class Player
 
             case MysteryBoxPhase.PrizeReady:
             {
-                bool menuOpen = _inventoryOpen || _containerOpen ||
-                    _creativeMenuOpen || _chatOpen || _pauseMenu?.IsOpen == true;
-                Vector3 boxCenter = (Vector3)_mysteryBoxWorldPosition + new Vector3(0.5f, 0.5f, 0.5f);
-                bool aimed = IsAimingAtActiveMysteryBox() &&
-                    GlobalPosition.DistanceTo(boxCenter) <= CrateCloseRange &&
-                    !menuOpen;
-                RefreshMysteryBoxPrompt(aimed);
+                bool canTake = IsPlayerInMysteryBoxTakeRange();
+                RefreshMysteryBoxPrompt(canTake);
 
-                if (_mysteryBoxInteractReleased && aimed && interactPressed)
+                if (_mysteryBoxInteractReleased && canTake && interactPressed)
                 {
                     _mysteryBoxHoldTimer += delta;
                     if (_mysteryBoxHoldTimer >= MysteryBoxPrizeHoldDuration)
