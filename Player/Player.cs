@@ -832,9 +832,9 @@ public bool IsMounted =>
                     continue;
 
                 if (!_playerHeadOriginalLightCullMasks.ContainsKey(light))
-                    _playerHeadOriginalLightCullMasks[light] = light.CullMask;
+                    _playerHeadOriginalLightCullMasks[light] = light.LightCullMask;
 
-                light.CullMask |= FirstPersonHeadLayer;
+                light.LightCullMask |= FirstPersonHeadLayer;
             }
         }
         else
