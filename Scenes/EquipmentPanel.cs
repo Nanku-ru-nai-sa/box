@@ -145,6 +145,7 @@ public partial class EquipmentPanel : Control
     }
 
     private PlayerStats _stats;
+    private BitmapFontLabel _characterNameLabel;
     private BitmapFontLabel _levelLabel;
 
     private CanvasLayer _previewLayer;
@@ -611,10 +612,23 @@ public partial class EquipmentPanel : Control
         AddChild(title);
     }
 
-    // The level is the only progression value repeated on this panel.
-    // Keep it in the reserved bottom strip, below the four equipment slots.
+    // Keep the character identity directly above the current level in
+    // the reserved bottom strip. Both labels use the same pixel font size.
     private void BuildStatsSection()
     {
+        CharacterMeta character = SaveManager.Instance != null &&
+            !string.IsNullOrWhiteSpace(SaveManager.Instance.ActiveCharacterId)
+                ? SaveManager.Instance.LoadCharacterMeta(SaveManager.Instance.ActiveCharacterId)
+                : null;
+
+        _characterNameLabel = MakeStatLabel();
+        _characterNameLabel.Text = character?.DisplayName ?? "Player";
+        _characterNameLabel.Position = new Vector2(8f, PanelH - 50f);
+        _characterNameLabel.Size = new Vector2(PanelW - 16f, 19f);
+        _characterNameLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _characterNameLabel.VerticalAlignment = VerticalAlignment.Center;
+        AddChild(_characterNameLabel);
+
         _levelLabel = MakeStatLabel();
         _levelLabel.Text = $"Level: {_stats?.Level ?? 1}";
         _levelLabel.Position = new Vector2(8f, PanelH - 27f);
