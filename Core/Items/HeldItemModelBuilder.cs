@@ -201,12 +201,12 @@ public static class HeldItemModelBuilder
                     ModelFace direction;
                     switch (faceProperty.Name.ToLowerInvariant())
                     {
-                        case "up": direction = HeldModelFace.Top; break;
-                        case "down": direction = HeldModelFace.Bottom; break;
-                        case "north": direction = HeldModelFace.North; break;
-                        case "south": direction = HeldModelFace.South; break;
-                        case "east": direction = HeldModelFace.East; break;
-                        case "west": direction = HeldModelFace.West; break;
+                        case "up": direction = ModelFace.Top; break;
+                        case "down": direction = ModelFace.Bottom; break;
+                        case "north": direction = ModelFace.North; break;
+                        case "south": direction = ModelFace.South; break;
+                        case "east": direction = ModelFace.East; break;
+                        case "west": direction = ModelFace.West; break;
                         default: continue;
                     }
 
@@ -214,8 +214,8 @@ public static class HeldItemModelBuilder
                     {
                         direction = direction switch
                         {
-                            HeldModelFace.East => HeldModelFace.West,
-                            HeldModelFace.West => HeldModelFace.East,
+                            ModelFace.East => ModelFace.West,
+                            ModelFace.West => ModelFace.East,
                             _ => direction
                         };
                     }
@@ -233,7 +233,7 @@ public static class HeldItemModelBuilder
                         ? rotationElement.GetInt32()
                         : 0;
 
-                    Vector3[] vertices = GetHeldModelFaceVertices(
+                    Vector3[] vertices = GetModelFaceVertices(
                         x0, y0, z0, sx, sy, sz, direction);
                     AddHeldModelQuad(st, vertices, pixelUv, rotation);
                 }
@@ -253,7 +253,7 @@ public static class HeldItemModelBuilder
     private static Vector3[] GetModelFaceVertices(
         float x, float y, float z,
         float width, float height, float depth,
-        HeldModelFace face)
+        ModelFace face)
     {
         float x2 = x + width;
         float y2 = y + height;
@@ -261,32 +261,32 @@ public static class HeldItemModelBuilder
 
         return face switch
         {
-            HeldModelFace.Top => new Vector3[]
+            ModelFace.Top => new Vector3[]
             {
                 new(x, y2, z), new(x2, y2, z),
                 new(x2, y2, z2), new(x, y2, z2)
             },
-            HeldModelFace.Bottom => new Vector3[]
+            ModelFace.Bottom => new Vector3[]
             {
                 new(x, y, z2), new(x2, y, z2),
                 new(x2, y, z), new(x, y, z)
             },
-            HeldModelFace.North => new Vector3[]
+            ModelFace.North => new Vector3[]
             {
                 new(x, y, z), new(x2, y, z),
                 new(x2, y2, z), new(x, y2, z)
             },
-            HeldModelFace.South => new Vector3[]
+            ModelFace.South => new Vector3[]
             {
                 new(x2, y, z2), new(x, y, z2),
                 new(x, y2, z2), new(x2, y2, z2)
             },
-            HeldModelFace.East => new Vector3[]
+            ModelFace.East => new Vector3[]
             {
                 new(x2, y, z), new(x2, y, z2),
                 new(x2, y2, z2), new(x2, y2, z)
             },
-            HeldModelFace.West => new Vector3[]
+            ModelFace.West => new Vector3[]
             {
                 new(x, y, z2), new(x, y, z),
                 new(x, y2, z), new(x, y2, z2)
