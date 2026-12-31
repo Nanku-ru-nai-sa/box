@@ -1689,7 +1689,18 @@ public Vector2? LoadPlayerLook()
 
             float distA = da.X * da.X + da.Z * da.Z + da.Y * da.Y * 1.5f;
             float distB = db.X * db.X + db.Z * db.Z + db.Y * db.Y * 1.5f;
-            return distA.CompareTo(distB);
+
+            // When the player is moving quickly, build the next chunks along
+            // their travel direction slightly ahead of equally distant chunks
+            // behind them. This reduces the chance of outrunning terrain.
+            Vector3 travelDirection = Vector3.Zero;
+            if (_player is CharacterBody3D movingPlayer &&
+                movingPlayer.Velocity.LengthSquared() > 0.25f)
+                travelDirection = movingPlayer.Velocity.Normalized();
+
+            float priorityA = distA - new Vector3(da.X, da.Y, da.Z).Dot(travelDirection) * 2f;
+            float priorityB = distB - new Vector3(db.X, db.Y, db.Z).Dot(travelDirection) * 2f;
+            return priorityA.CompareTo(priorityB);
         });
 
         var toUnload = new List<Vector3I>();
