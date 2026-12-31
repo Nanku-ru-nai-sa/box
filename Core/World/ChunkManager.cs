@@ -232,6 +232,8 @@ public partial class ChunkManager : Node3D
     }
 
     private Dictionary<Vector2I, NormalColumnNoise> _normalColumnNoiseCache = new();
+    // Beta-style 4x8x4 terrain density lattice. Samples are cached per loaded world column.
+    private readonly Dictionary<Vector3I, float> _betaDensityLatticeCache = new();
 
     public override void _Ready()
     {
@@ -262,7 +264,7 @@ public partial class ChunkManager : Node3D
 
         _lowNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _lowNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
-        _lowNoise.FractalOctaves = 6;
+        _lowNoise.FractalOctaves = 16;
         _lowNoise.FractalLacunarity = 2.0f;
         _lowNoise.FractalGain = 0.5f;
         _lowNoise.Frequency = 0.010f;
@@ -270,10 +272,10 @@ public partial class ChunkManager : Node3D
 
         _highNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _highNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
-        _highNoise.FractalOctaves = 6;
-        _highNoise.FractalLacunarity = 2.3f;
-        _highNoise.FractalGain = 0.55f;
-        _highNoise.Frequency = 0.018f;
+        _highNoise.FractalOctaves = 16;
+        _highNoise.FractalLacunarity = 2.0f;
+        _highNoise.FractalGain = 0.5f;
+        _highNoise.Frequency = 0.010f;
         _highNoise.Seed = Seed + 1;
 
         _cliffNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
@@ -300,20 +302,20 @@ public partial class ChunkManager : Node3D
 
         _selectorNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _selectorNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
-        _selectorNoise.FractalOctaves = 2;
-        _selectorNoise.Frequency = 0.008f; // was 0.002f - now sampled in 3D (beta's "Main" noise varies with Y too, not just per-column), so frequency bumped to still give reasonably-sized rocky/smooth patches instead of one giant blob per column
+        _selectorNoise.FractalOctaves = 8;
+        _selectorNoise.Frequency = 0.008f;
         _selectorNoise.Seed = Seed + 2;
 
         _depthNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _depthNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
-        _depthNoise.FractalOctaves = 3;
-        _depthNoise.Frequency = 0.003f; // slow - big, gentle regions of "generally higher" or "generally lower" ground, like beta's Depth noise
+        _depthNoise.FractalOctaves = 16;
+        _depthNoise.Frequency = 0.002f; // broad Beta-style depth/height field
         _depthNoise.Seed = Seed + 7;
 
         _mountainAreaNoise.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
         _mountainAreaNoise.FractalType = FastNoiseLite.FractalTypeEnum.Fbm;
-        _mountainAreaNoise.FractalOctaves = 2;
-        _mountainAreaNoise.Frequency = 0.0012f; // very slow - large, sprawling regions (hundreds of blocks across) so Beta Mountains areas read as a whole distinct mountain range, not scattered patches
+        _mountainAreaNoise.FractalOctaves = 10;
+        _mountainAreaNoise.Frequency = 0.0012f; // broad continentalness field used by the Beta density blend
         _mountainAreaNoise.Seed = Seed + 27;
 
         _biomeTemp.NoiseType = FastNoiseLite.NoiseTypeEnum.Perlin;
@@ -2000,14 +2002,28 @@ public Vector2? LoadPlayerLook()
                 int baseX = chunkPos.X * Chunk.SIZE;
                 int baseZ = chunkPos.Z * Chunk.SIZE;
                 for (int dx = 0; dx < Chunk.SIZE; dx++)
+                for (int dz = 0; dz < Chunk.SIZE; dz++)
                 {
-                    for (int dz = 0; dz < Chunk.SIZE; dz++)
+                    var worldColKey = new Vector2I(baseX + dx, baseZ + dz);
+                    _surfaceHeightCache.Remove(worldColKey);
+                    _topsoilDepthCache.Remove(worldColKey);
+                    _normalColumnNoiseCache.Remove(worldColKey);
+                }
+
+                // Remove the coarser terrain-density lattice samples owned by
+                // this horizontal chunk column. The lattice steps are 4x8x4.
+                for (int dx = 0; dx <= Chunk.SIZE; dx += 4)
+                for (int dz = 0; dz <= Chunk.SIZE; dz += 4)
+                for (int y = 0; y <= 288; y += 8)
+                {
+                    int sampleX = baseX + dx;
+                    int sampleZ = baseZ + dz;
+                    if (WorldType != WorldGenType.ChunkTest9x9)
                     {
-                        var worldColKey = new Vector2I(baseX + dx, baseZ + dz);
-                        _surfaceHeightCache.Remove(worldColKey);
-                        _topsoilDepthCache.Remove(worldColKey);
-                        _normalColumnNoiseCache.Remove(worldColKey);
+                        sampleX = WrapWorldBlockCoordinate(sampleX);
+                        sampleZ = WrapWorldBlockCoordinate(sampleZ);
                     }
+                    _betaDensityLatticeCache.Remove(new Vector3I(sampleX, y, sampleZ));
                 }
             }
             else
@@ -2229,295 +2245,134 @@ public Vector2? LoadPlayerLook()
     // mechanism is ported faithfully, but every constant below is
     // rebuilt for our world, and pushed further ("amplify") than a
     // straight 1:1 shrink of beta's numbers would give you.
+    // Beta 1.7.3-style terrain density. The old implementation sampled
+    // unrelated 3D noise at every block and then post-processed the finished
+    // surface. This version evaluates a coarse 4x8x4 density lattice and
+    // trilinearly interpolates it to block resolution, matching Beta's
+    // low/high/main + depth/continentalness structure while retaining Box's
+    // 288-block world height and 100-block water line.
     private float GetNormalDensity(int worldX, int worldY, int worldZ)
     {
-        NormalColumnNoise columnNoise = GetNormalColumnNoise(worldX, worldZ);
+        float lower = GetBetaDensityInterpolated(worldX, worldY + 0.25f, worldZ);
+        float upper = GetBetaDensityInterpolated(worldX, worldY + 0.75f, worldZ);
+        float density = Mathf.Max(lower, upper);
 
-        // ---- 1. Height center (per-column heightmap) ----
-        float depthSample = columnNoise.DepthSample; // -1..1
+        // Caves remain a separate carve pass on top of the interpolated
+        // terrain field, not part of the lattice itself.
+        if (IsCave(worldX, worldY, worldZ, density))
+            return -1f;
+        return density;
+    }
 
-        // Power-curve the noise before using it: values near the middle of
-        // the -1..1 range get pulled closer to 0 (flat, at water level),
-        // while only the noise that's already near the extremes keeps
-        // real elevation. This widens flat/playable land near water level
-        // without lowering how tall the tallest hills/mountains can still
-        // get at strong noise values (pow(1, x) == 1, so the max is
-        // untouched either way).
-        //
-        // Exponent dropped 2.4 -> 1.3. At 2.4 this was too aggressive: it
-        // didn't just flatten the MIDDLE of the range, it made almost
-        // every value near-zero (land) EXCEPT the values already close to
-        // the extreme, which stayed close to the extreme. That's a
-        // bimodal split with barely anything in between - so wherever
-        // water did form, it jumped straight to near-max depth instead of
-        // gradually sloping down from the shoreline, which is why it was
-        // showing up as deep trenches ~2 chunks down instead of normal
-        // shallow lakes/coastline at the surface. 1.3 still flattens the
-        // middle somewhat (bigger flat land area than doing nothing at
-        // all) but leaves a real gradient in between, so dips slope down
-        // gradually into shallow water before reaching real depth.
-        float depthShaped = Mathf.Sign(depthSample) * Mathf.Pow(Mathf.Abs(depthSample), 1.3f);
-
-        // Dips gentler than rises, like beta - brought back down from the
-        // last change (0.75 -> 0.55) now that the gentler power curve
-        // above is doing the real work of letting water actually form;
-        // 0.75 combined with the old steep curve is what was making dips
-        // plunge straight to nearly their max depth instead of grading in
-        // gradually.
-        float depth = depthShaped < 0f ? depthShaped * 0.55f : depthShaped;
-        float heightCenterSwing = GetBaseBiome(worldX, worldZ) == Biome.Jungle ? 98f : 52f; // how many blocks the height center can rise/dip from the LAND baseline (below) - pushed up from beta's real ~12-below/4-above blocks for a bigger, "amplified" range
-
-        // Land bias: a positive baseline shift so typical/flat noise
-        // generates dry land instead of landing exactly at WaterLevel.
-        // Lowered again (8f -> 3f) per request - the plains/beach area
-        // should sit close to water level itself, not noticeably elevated
-        // above it, so the transition reads as water -> beach -> flat
-        // grass -> rising into hills, instead of a visible "step up" onto
-        // the plains. This also naturally makes it EASIER for a spot to
-        // dip below WaterLevel into a real lake/pond (less bias to
-        // overcome to cross below sea level), which is what keeps lakes
-        // showing through instead of the lower plains swallowing them -
-        // this and the dip-strength/curve-exponent knobs above are what
-        // to retune if you want more or less water later.
-        const float landBiasAboveWater = 0f;
-        float heightCenter = WaterLevel + landBiasAboveWater + depth * heightCenterSwing;
-
-        // ---- Plains buffer between beach and mountains ----
-        // Requested: a stretch of calm, flat, buildable land between the
-        // coastline and where real mountains start, instead of hills
-        // rising right up out of the sand. heightCenter itself already
-        // tells us "how elevated is this column's general area" (it's
-        // WaterLevel+landBias right at the coast, and rises the further
-        // inland/into hill-country the depth noise says a spot is) - so
-        // it doubles as a stand-in for "roughly how far this is from the
-        // coast" without needing a separate distance-to-coastline pass.
-        //
-        // mountainFactor blends from 0 (right at the flat coastal
-        // baseline - plains) to 1 (comfortably elevated - full mountains
-        // allowed), and gates shapeAmplitude/cliffs/overhangs below. The
-        // gate band (flatBaseline+6 to flatBaseline+20) is tuned to
-        // roughly approximate the requested ~2 chunks (32 blocks) of
-        // calm terrain near a typical coastline, though because this
-        // rides on a noise field rather than a true measured distance,
-        // it won't be an exact 32-block guarantee everywhere - some
-        // stretches of coast will get a bit more buffer, some a bit
-        // less. A precise, uniform distance would need a proper
-        // distance-to-coast pass, which is a bigger change - this gets
-        // the requested feel without that complexity.
-        float flatBaseline = WaterLevel + landBiasAboveWater;
-        float mountainGateStart = flatBaseline + 6f;
-        float mountainGateEnd = flatBaseline + 20f;
-        float mountainT = Mathf.Clamp((heightCenter - mountainGateStart) / (mountainGateEnd - mountainGateStart), 0f, 1f);
-        mountainT = mountainT * mountainT * (3f - 2f * mountainT); // smoothstep
-        // Plains areas still get a SMALL amount of shape variance (15%)
-        // for gentle, natural-looking undulation - not perfectly
-        // billiard-table flat - just nowhere near full mountain force.
-        float mountainFactor = Mathf.Lerp(0.15f, 1f, mountainT);
-
-        // ---- Alpha Mountains vs Beta Mountains areas ----
-        // "Area" here instead of "biome" - a large, slow-moving region
-        // selector (independent of temp/humid biome noise) that decides
-        // whether a given stretch of the map is a normal Alpha Mountains
-        // area or an amplified Beta Mountains area. Beta areas push real
-        // mountain peaks up an extra ~2 chunks (32 blocks) higher than
-        // Alpha - everything else (plains buffer, water, cliffs/overhang
-        // character) is identical between the two.
-        //
-        // areaBonus is scaled by mountainT (not mountainFactor's 0.15
-        // floor) so it ONLY affects genuine mountain zones - the plains
-        // buffer next to the coast stays exactly as flat in a Beta
-        // Mountains area as it does in an Alpha one; only the mountains
-        // themselves get taller.
-        float mountainAreaSample = columnNoise.MountainAreaSample;
-        bool isBetaMountainsArea = mountainAreaSample > 0.2f;
-        const float betaMountainsBonus = 40f; // Doubled the previous amplification step (32 -> 36 -> 40).
-        float areaBonus = isBetaMountainsArea ? betaMountainsBonus * mountainT : 0f;
-        heightCenter += areaBonus;
-
-        // ---- 2. Biome chaos ----
-        // Reuses the same temp/humid noise GetBiome() samples, so hot+wet
-        // areas get chaotic, broken terrain and cold/dry areas stay calmer.
-        float temp = columnNoise.BiomeTemp * 0.5f + 0.5f;
-        float humid = columnNoise.BiomeHumidity * 0.5f + 0.5f;
-        // STILL CAPPING, HERE'S WHY: raising the floor last time (0.5 ->
-        // 1.1) helped but didn't fully fix it, because chaos was still
-        // DIVIDING the height falloff rate below (calmness / chaos). Even
-        // at the 1.1 floor, that's still ~27% weaker than the 1.5
-        // best-case - so mountain height was still silently varying by
-        // biome, just by a smaller margin than before. Anywhere not both
-        // hot AND wet was still capped below full potential.
-        //
-        // Real fix: chaos no longer touches the height falloff rate at
-        // all (that now uses a fixed best-case constant below, so every
-        // biome gets full, consistent mountain-height potential). chaos
-        // is kept only as a small additive roughness bonus instead - hot
-        // and wet areas get a bit of extra bumpiness, but nowhere gets
-        // its overall height ceiling silently reduced anymore.
-        float chaos = Mathf.Clamp(1.5f - Mathf.Pow(1f - humid * temp, 4f), 1.1f, 1.5f);
-
-        // ---- 3. Lower/upper/main blend ----
-        // "Main" now varies with Y too (not just per-column), so the same
-        // column can be rocky/broken at one height and smooth at another -
-        // matches beta's Main noise being a real 3D field.
-        float lower = GetWrappedNoise3D(_lowNoise, worldX, worldY * 0.5f, worldZ);
-        float upper = GetWrappedNoise3D(_highNoise, worldX, worldY * 0.5f, worldZ);
-        float main = Mathf.Clamp(GetWrappedNoise3D(_selectorNoise, worldX, worldY, worldZ) * 0.5f + 0.5f, 0f, 1f);
-        float shape = Mathf.Lerp(lower, upper, main);
-
-        // Dropped from 95f -> 75f. This noise is sampled per-block (much
-        // higher frequency than the landBias/heightCenter noise above), so
-        // at 95f it was punching enough small local dips through the
-        // raised land baseline to still poke water/ponds through what
-        // should have been solid, flat land. 75f keeps mountains/cliffs
-        // punchy (still gets real amplification from the taper/cliff logic
-        // below) while leaving the raised baseline actually dry in
-        // typical/flat areas instead of getting undercut by local noise.
-        const float shapeAmplitude = 85f; // Doubled the previous amplification step (75 -> 80 -> 85).
-
-        float distanceAboveCenter = worldY - heightCenter;
-        if (distanceAboveCenter < 0f)
-            distanceAboveCenter *= 4f; // flatten below the height center - calm oceans/lowlands, steep peaks above
-
-        const float heightStretch = 0.34f; // Doubled the previous reduction in vertical compression (0.42 -> 0.38 -> 0.34).
-        float calmness = distanceAboveCenter * heightStretch;
-
-        // Fixed 1.5 (the old best-case chaos value) instead of dividing
-        // by the variable chaos - see the note above on why letting
-        // biome chaos gate this was the actual bug. Every biome now gets
-        // the same, full mountain-height potential.
-        //
-        // shape*shapeAmplitude is scaled by mountainFactor here - this is
-        // what actually creates the plains buffer: near the coast
-        // (mountainFactor low) the local bumpiness is heavily suppressed,
-        // so terrain stays close to flatBaseline instead of the local
-        // shape noise pushing it up into hills immediately.
-        float density = shape * shapeAmplitude * mountainFactor - calmness / 1.5f;
-
-        // Small roughness bonus from biome chaos instead of a height
-        // gate - hot/wet areas get a bit of extra local bumpiness, cold/dry
-        // areas stay calmer, but nobody's overall height ceiling changes.
-        // Also gated by mountainFactor so plains stay calm regardless of
-        // biome.
-        density += (chaos - 1.1f) * 10f * mountainFactor;
-
-        // Cliffs eased back a bit further (threshold 0.65 -> 0.72, push
-        // 0.3 -> 0.22) for the "smooth it a bit more" pass - cliffs are
-        // now noticeably rarer and gentler than a few rounds ago, but
-        // still show up. Also gated by mountainFactor - no cliffs cutting
-        // through the plains buffer zone right next to the beach.
-        float cliff = GetWrappedNoise3D(_cliffNoise, worldX, worldY * 0.3f, worldZ);
-        if (Mathf.Abs(cliff) > 0.72f)
-            density += cliff * shapeAmplitude * 0.22f * mountainFactor;
-
-        // Overhangs trimmed further (24f -> 20f) for the extra smoothness
-        // pass requested here, but deliberately NOT removed or gutted -
-        // these are what let terrain occasionally carve deep enough to
-        // detach and float on its own (the "islands that happen to
-        // overhang and break off" behavior from beta), which is exactly
-        // what's meant to replace the deleted dedicated sky-island system
-        // above. Gated by its own, gentler factor (floor 0.3, not 0.15)
-        // than the plains buffer's shape/cliff gating - keeps a little
-        // texture even in the flatter zone instead of going completely
-        // dead flat there.
-        float overhang = GetWrappedNoise3D(_overhangNoise, worldX, worldY, worldZ);
-        float surfaceCloseness = Mathf.Clamp(1f - Mathf.Abs(density) / 70f, 0f, 1f);
-        float overhangFactor = Mathf.Lerp(0.3f, 1f, mountainT);
-        density += overhang * 20f * surfaceCloseness * overhangFactor;
-
-        const int seaFloorLimit = WaterLevel - MaxOceanDepthBelowSeaLevel;
-        if (worldY < seaFloorLimit)
+    private Vector3I GetBetaDensityCacheKey(int worldX, int worldY, int worldZ)
+    {
+        if (WorldType != WorldGenType.ChunkTest9x9)
         {
-            density = Mathf.Max(density, 0.3f);
+            worldX = WrapWorldBlockCoordinate(worldX);
+            worldZ = WrapWorldBlockCoordinate(worldZ);
         }
+        return new Vector3I(worldX, worldY, worldZ);
+    }
 
-        // ---- 4. Taper near the top so peaks round off instead of clipping ----
-        // Hardcoded plain numbers now instead of formulas derived from
-        // other constants (worldHeightCap - 10, WaterLevel + 100, etc) -
-        // easier to read and retune directly without tracing through
-        // subtraction chains.
-        //
-        // 176 = squished down 32 blocks (2 chunks) from the previous 208,
-        // per request. This is where terrain generation is required to
-        // stop completely - nothing solid at or above it - still well
-        // clear of the true 288 world/chunk-loading cap.
-        //
-        // 118 is where the rounding taper starts kicking in - shifted
-        // down the same 32 blocks as the stop line so the shape of the
-        // rounding (58-block dome zone) stays identical, just lower.
-        //
-        // Both are shifted UP by areaBonus in Beta Mountains areas, so
-        // those extra-tall peaks actually get the full 32 blocks of extra
-        // room to round off in, instead of just running into the normal
-        // Alpha Mountains ceiling early and getting flattened at the same
-        // height as everywhere else.
-        float terrainStopLine = 176f + areaBonus; // was 208f before the earlier squish
-        float taperStart = 118f + areaBonus; // was 150f before the earlier squish
-        float taperRange = terrainStopLine - taperStart;
+    private float GetBetaDensityControlPoint(int latticeX, int latticeY, int latticeZ)
+    {
+        int worldX = latticeX * 4;
+        int worldY = latticeY * 8;
+        int worldZ = latticeZ * 4;
+        Vector3I key = GetBetaDensityCacheKey(worldX, worldY, worldZ);
+        if (_betaDensityLatticeCache.TryGetValue(key, out float cached))
+            return cached;
+
+        NormalColumnNoise column = GetNormalColumnNoise(worldX, worldZ);
+        float temperature = Mathf.Clamp((column.BiomeTemp + 1f) * 0.5f, 0f, 1f);
+        float humidity = Mathf.Clamp((column.BiomeHumidity + 1f) * 0.5f, 0f, 1f);
+        float climateChaos = 1f - Mathf.Pow(1f - temperature * humidity, 4f);
+
+        // Beta's continentalness term is modulated by warm/wet climate.
+        // The non-zero floor is a Box-scale stability guard against a flat
+        // density divide in lowland/ocean columns.
+        float continentalnessNoise = Mathf.Clamp(
+            (column.MountainAreaSample + 1f) * 0.5f * climateChaos, 0f, 1f);
+        float continentalness = 0.5f + continentalnessNoise;
+
+        // Beta depth curve: lowlands broaden out; positive depth values
+        // raise the terrain center and allow larger, taller land masses.
+        float depth = column.DepthSample;
+        float shapedDepth = depth < 0f ? -0.3f * depth : depth;
+        float depthCurve = 3f * shapedDepth - 2f;
+        float heightOffset = depthCurve < 0f
+            ? Mathf.Clamp(depthCurve, -1f, 0f) / 5.6f
+            : Mathf.Min(depthCurve, 1f) / 8f;
+        float heightCenter = WaterLevel + heightOffset * 72f;
+        if (depthCurve < 0f)
+            continentalness = 0.55f;
+
+        // Low and high are 3D fields; main selects between them. FastNoiseLite
+        // returns normalized values, so the shape multiplier is scaled for
+        // Box's taller world rather than copying Beta's raw 512-unit values.
+        float low = GetWrappedNoise3D(_lowNoise, worldX, worldY, worldZ);
+        float high = GetWrappedNoise3D(_highNoise, worldX, worldY, worldZ);
+        float selector = Mathf.Clamp(
+            (GetWrappedNoise3D(_selectorNoise, worldX, worldY, worldZ) + 1f) * 0.5f,
+            0f, 1f);
+        float terrainShape = Mathf.Lerp(low, high, selector);
+
+        float verticalDistance = worldY - heightCenter;
+        if (verticalDistance < 0f)
+            verticalDistance *= 4f;
+        float verticalFalloff = verticalDistance * (1.5f / Mathf.Max(0.45f, continentalness));
+        float density = terrainShape * 85f - verticalFalloff;
+
+        // The ocean floor remains sealed at the configured depth. Cave
+        // carving happens in GetNormalDensity after interpolation.
+        int seaFloorLimit = WaterLevel - MaxOceanDepthBelowSeaLevel;
+        if (worldY < seaFloorLimit)
+            density = Mathf.Max(density, 0.3f);
+
+        // Round high peaks toward a Beta-like dome instead of cutting them
+        // off flat. The extended ceiling leaves room for the rare tall ranges.
+        const float taperStart = 190f;
+        const float terrainCeiling = 232f;
         if (worldY > taperStart)
         {
-            float t = Mathf.Clamp((worldY - taperStart) / taperRange, 0f, 1f);
-            t = t * t * (3f - 2f * t); // smoothstep - gentle at first, then rounds off harder near the top
-            density *= 1f - t;
-            density -= 26f * t; // pushed strong so density is reliably negative (air) well before terrainStopLine
+            float t = Mathf.Clamp(
+                (worldY - taperStart) / (terrainCeiling - taperStart), 0f, 1f);
+            t = t * t * (3f - 2f * t);
+            density = density * (1f - t) - 18f * t;
         }
-
-        // Hard safety clamp: no matter what the noise/taper math above
-        // produces, GROUND terrain is never allowed to be solid at or
-        // above terrainStopLine. This is a guarantee, not just a strong
-        // nudge - the taper above should already round mountains off
-        // long before this point, but this makes sure a spike or clipped
-        // peak poking up past the (possibly area-boosted) stop line is
-        // never possible.
-        //
-        // NOTE: kept as a density assignment (not an early return) rather
-        // than out of necessity now that the dedicated sky-island blend
-        // above this point has been removed - but leaving it this way
-        // costs nothing and keeps the door open if a similar high-altitude
-        // feature gets added back later.
-        if (worldY >= terrainStopLine)
+        if (worldY >= terrainCeiling)
             density = -10f;
 
         if (Mathf.Abs(density) < 0.3f)
-            density = density > 0 ? 0.3f : -0.3f;
+            density = density > 0f ? 0.3f : -0.3f;
 
-        // ---- CAVES ----
-        // Carved AFTER the ocean-floor clamp above, so tunnels can still
-        // wind underneath the ocean floor. Whether that carved-out cave
-        // shows up as air or gets flooded is decided later in
-        // GenerateChunk (only shallow pockets near sea level flood; deep
-        // caves stay dry).
-        if (IsCave(worldX, worldY, worldZ, density))
-            density = -1f;
-
-        // Dedicated floating sky-island system removed from Normal terrain
-        // (it used to blend in guaranteed, large islands centered at
-        // Y230 via skyIslandCenter/skyIslandAmplitude/skyIslandThickness
-        // below - a completely separate noise feature, not an emergent
-        // side effect). That's not how beta 1.7.3 worked - it never had
-        // a dedicated floating-island generator. Occasional floating
-        // terrain there was just a rare side effect of overhangs carving
-        // too aggressively and detaching a piece from the main mass. The
-        // overhang noise earlier in this function already does that
-        // naturally on its own - sometimes producing a real floating
-        // chunk when the carve goes deep enough - without a second,
-        // dedicated system guaranteeing big islands every time.
-        //
-        // The dedicated "Sky Islands" world TYPE (chosen at world
-        // creation, GetSkyIslandsOnlyDensity below) is untouched - that's
-        // a deliberate, opt-in world style, different from this blended-
-        // into-Normal-terrain surprise.
-
-        // ---- HARD WORLD HEIGHT CAP ----
-        // World capped at 288 (16 x 18 = 288), the nearest clean multiple of
-        // Chunk.HEIGHT at or below the requested 300, so the world ends
-        // exactly on a chunk boundary with no partial chunk wasted at the
-        // top. Nothing - ground, overhangs, sky islands - generates above
-        // this, keeping total loaded volume predictable.
-        const int worldHeightCap = 288;
-        if (worldY >= worldHeightCap)
-            return -10f;
-
+        _betaDensityLatticeCache[key] = density;
         return density;
+    }
+
+    private float GetBetaDensityInterpolated(int worldX, float worldY, int worldZ)
+    {
+        int x0 = Mathf.FloorToInt(worldX / 4f);
+        int y0 = Mathf.FloorToInt(worldY / 8f);
+        int z0 = Mathf.FloorToInt(worldZ / 4f);
+        float tx = Mathf.Clamp((worldX - x0 * 4) / 4f, 0f, 1f);
+        float ty = Mathf.Clamp((worldY - y0 * 8) / 8f, 0f, 1f);
+        float tz = Mathf.Clamp((worldZ - z0 * 4) / 4f, 0f, 1f);
+
+        float c000 = GetBetaDensityControlPoint(x0, y0, z0);
+        float c100 = GetBetaDensityControlPoint(x0 + 1, y0, z0);
+        float c010 = GetBetaDensityControlPoint(x0, y0 + 1, z0);
+        float c110 = GetBetaDensityControlPoint(x0 + 1, y0 + 1, z0);
+        float c001 = GetBetaDensityControlPoint(x0, y0, z0 + 1);
+        float c101 = GetBetaDensityControlPoint(x0 + 1, y0, z0 + 1);
+        float c011 = GetBetaDensityControlPoint(x0, y0 + 1, z0 + 1);
+        float c111 = GetBetaDensityControlPoint(x0 + 1, y0 + 1, z0 + 1);
+
+        float x00 = Mathf.Lerp(c000, c100, tx);
+        float x10 = Mathf.Lerp(c010, c110, tx);
+        float x01 = Mathf.Lerp(c001, c101, tx);
+        float x11 = Mathf.Lerp(c011, c111, tx);
+        return Mathf.Lerp(Mathf.Lerp(x00, x10, ty), Mathf.Lerp(x01, x11, ty), tz);
     }
 
     private int GetSurfaceHeight(int worldX, int worldZ, int searchTop = 288, int searchBottom = 0)
@@ -2563,7 +2418,7 @@ public Vector2? LoadPlayerLook()
         // work. Sky-island worlds retain the full search range.
         int effectiveSearchTop = searchTop;
         if (cacheable && IsNormalTerrainWorld)
-            effectiveSearchTop = 208;
+            effectiveSearchTop = 240;
 
         int result = searchBottom;
         for (int y = effectiveSearchTop; y >= searchBottom; y--)
@@ -2617,7 +2472,7 @@ public Vector2? LoadPlayerLook()
             yield break;
         }
 
-        int searchTop = IsNormalTerrainWorld ? 208 : 288;
+        int searchTop = IsNormalTerrainWorld ? 240 : 288;
         int result = 0;
         for (int y = searchTop; y >= 0; y--)
         {
@@ -2898,6 +2753,22 @@ public Vector3 GetWorldSpawnPosition()
                             block = GetUndergroundBlock(worldX, worldY, worldZ);
                         }
 
+                        // Terrain half-blocks are part of the original surface
+                        // voxel state, generated from the same interpolated
+                        // 4x8x4 density field as the surrounding full blocks.
+                        // No separate after-the-fact smoothing pass is used.
+                        if (IsNormalTerrainWorld && block.BlockId == "grass_block")
+                        {
+                            float lowerHalfDensity = GetBetaDensityInterpolated(
+                                worldX, worldY + 0.25f, worldZ);
+                            float upperHalfDensity = GetBetaDensityInterpolated(
+                                worldX, worldY + 0.75f, worldZ);
+                            if (lowerHalfDensity > 0f && upperHalfDensity <= 0f)
+                                block.BitMask = 0x0F;
+                            else if (upperHalfDensity > 0f && lowerHalfDensity <= 0f)
+                                block.BitMask = 0xF0;
+                        }
+
                         // Gravel veins now reach into the near-surface soil so
                         // players can find flint early. Keep the actual top block
                         // intact, and exclude the entire beach column so shoreline
@@ -2968,10 +2839,6 @@ public Vector3 GetWorldSpawnPosition()
         // Natural forests now use the tall, large tree silhouettes.
         // Generate trees first so a smoothing slab never occupies a trunk cell.
         GenerateTrees(chunk, chunkPos);
-        yield return true;
-
-        // Ease one-block grassy transitions with real half-height terrain slabs.
-        GenerateTerrainSlabs(chunk, chunkPos);
         yield return true;
 
         if (WorldType != WorldGenType.Flat && WorldType != WorldGenType.OneBlock)
@@ -3564,99 +3431,6 @@ public Vector3 GetWorldSpawnPosition()
                 chunk.SetBlockInternal(
                     x, localSurfaceY + stalkHeight + 1, z,
                     new BlockState { BlockId = "bamboo_shoot", BitMask = 0xFF });
-            }
-        }
-    }
-
-    private void GenerateTerrainSlabs(Chunk chunk, Vector3I chunkPos)
-    {
-        if (WorldType == WorldGenType.Flat || WorldType == WorldGenType.OneBlock)
-            return;
-
-        int chunkBaseX = chunkPos.X * Chunk.SIZE;
-        int chunkBaseY = chunkPos.Y * Chunk.HEIGHT;
-        int chunkBaseZ = chunkPos.Z * Chunk.SIZE;
-        int chunkMaxY = chunkBaseY + Chunk.HEIGHT - 1;
-
-        // Fast vertical rejection: only surface-adjacent chunks can contain
-        // the half-height transition blocks.
-        int minSurface = int.MaxValue;
-        int maxSurface = int.MinValue;
-        int[] sample = { 0, Chunk.SIZE / 2, Chunk.SIZE + 1 };
-        foreach (int sx in sample)
-        foreach (int sz in sample)
-        {
-            int height = GetSurfaceHeight(chunkBaseX + sx - 1, chunkBaseZ + sz - 1);
-            minSurface = Mathf.Min(minSurface, height);
-            maxSurface = Mathf.Max(maxSurface, height);
-        }
-        if (chunkMaxY < minSurface + 1 || chunkBaseY > maxSurface + 1)
-            return;
-
-        // Cache a one-column border so each neighboring surface height is
-        // sampled once instead of repeatedly for every candidate tile.
-        int[,] heights = new int[Chunk.SIZE + 2, Chunk.SIZE + 2];
-        for (int x = -1; x <= Chunk.SIZE; x++)
-        for (int z = -1; z <= Chunk.SIZE; z++)
-            heights[x + 1, z + 1] = GetSurfaceHeight(chunkBaseX + x, chunkBaseZ + z);
-
-        for (int x = 0; x < Chunk.SIZE; x++)
-        for (int z = 0; z < Chunk.SIZE; z++)
-        {
-            int surfaceY = heights[x + 1, z + 1];
-            int localY = surfaceY - chunkBaseY;
-            int slabLocalY = localY + 1;
-            if (slabLocalY < 0 || slabLocalY >= Chunk.HEIGHT ||
-                surfaceY <= WaterLevel || surfaceY > WaterLevel + 42)
-                continue;
-
-            BlockState surfaceBlock = localY >= 0 && localY < Chunk.HEIGHT
-                ? chunk.GetBlock(x, localY, z)
-                : GetBlockAtWorld(new Vector3I(chunkBaseX + x, surfaceY, chunkBaseZ + z));
-            if (surfaceBlock.BlockId != "grass_block" ||
-                !surfaceBlock.IsFullBlock() ||
-                !chunk.GetBlock(x, slabLocalY, z).IsAir())
-                continue;
-
-            int worldX = chunkBaseX + x;
-            int worldZ = chunkBaseZ + z;
-            float temp = GetWrappedNoise2D(_biomeTemp, worldX, worldZ);
-            float humidity = GetWrappedNoise2D(_biomeHumid, worldX, worldZ);
-            Biome biome = GetBiome(temp, humidity, surfaceY, worldX, worldZ);
-            if (biome == Biome.Desert || biome == Biome.Beach)
-                continue;
-
-            // SlabGen-style terrain blending: only add a half-step on a
-            // middle-height column that has a cardinal neighbor one block
-            // lower AND another cardinal neighbor one block higher. This
-            // places the half block between both levels rather than sprinkling
-            // slabs beside every isolated height change.
-            int westHeight = heights[x, z + 1];
-            int eastHeight = heights[x + 2, z + 1];
-            int northHeight = heights[x + 1, z];
-            int southHeight = heights[x + 1, z + 2];
-
-            bool hasOneBlockLower =
-                westHeight == surfaceY - 1 ||
-                eastHeight == surfaceY - 1 ||
-                northHeight == surfaceY - 1 ||
-                southHeight == surfaceY - 1;
-            bool hasOneBlockHigher =
-                westHeight == surfaceY + 1 ||
-                eastHeight == surfaceY + 1 ||
-                northHeight == surfaceY + 1 ||
-                southHeight == surfaceY + 1;
-
-            if (hasOneBlockLower && hasOneBlockHigher)
-            {
-                // Keep the original grass_block ID so the exact same grass
-                // fringe UV correction used by player-chiseled lower slabs
-                // is applied to naturally generated terrain.
-                chunk.SetBlockInternal(x, slabLocalY, z, new BlockState
-                {
-                    BlockId = "grass_block",
-                    BitMask = 0x0F
-                });
             }
         }
     }
