@@ -138,6 +138,7 @@ public partial class ItemPickup : Node3D
     private Vector3I _campfireBurnPosition;
     private float _campfireBurnTimer;
     private Player _player;
+    private Player _boomerangReturnTarget;
 
 
     // ============================================================
@@ -146,6 +147,7 @@ public partial class ItemPickup : Node3D
 
     public override void _Ready()
     {
+        AddToGroup("world_item_pickups");
         // Only a bomb item that has actually been dropped into the world
         // arms itself. Primed placed blocks use PrimedBomb instead.
         // --------------------------------------------------------
@@ -910,6 +912,23 @@ public partial class ItemPickup : Node3D
         float dt =
             (float)delta;
 
+        if (_boomerangReturnTarget != null && GodotObject.IsInstanceValid(_boomerangReturnTarget))
+        {
+            Vector3 target = _boomerangReturnTarget.GlobalPosition + Vector3.Up * 0.65f;
+            Vector3 offset = target - GlobalPosition;
+            if (offset.Length() <= 0.75f)
+            {
+                _player = _boomerangReturnTarget;
+                _age = PickupDelay;
+                _boomerangReturnTarget = null;
+                Collect();
+                return;
+            }
+            GlobalPosition += offset.Normalized() * 16f * dt;
+            _settled = false;
+            return;
+        }
+
         _age += dt;
 
 
@@ -1306,6 +1325,16 @@ public partial class ItemPickup : Node3D
         }
 
         return false;
+    }
+
+    public void StartBoomerangReturn(Player player)
+    {
+        if (_collected || player == null || !GodotObject.IsInstanceValid(player))
+            return;
+        _boomerangReturnTarget = player;
+        _player = player;
+        _age = PickupDelay;
+        _settled = false;
     }
 
     // ============================================================
