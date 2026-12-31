@@ -2349,7 +2349,7 @@ public Vector2? LoadPlayerLook()
         // Broad Alpha/Beta mountain regions add height only where the
         // mountain gate is active, not along coastlines and plains.
         bool isBetaMountainsArea = column.MountainAreaSample > 0.2f;
-        const float betaMountainsBonus = 40f;
+        const float betaMountainsBonus = 48f;
         float areaBonus = isBetaMountainsArea ? betaMountainsBonus * mountainT : 0f;
         heightCenter += areaBonus;
 
@@ -2359,23 +2359,34 @@ public Vector2? LoadPlayerLook()
             1.5f - Mathf.Pow(1f - humidity * temperature, 4f),
             1.1f, 1.5f);
 
-        // Blend the lower and upper 3D fields with a separate main field.
-        // Sampling the two terrain fields at half vertical scale keeps the
-        // large formations coherent through the 8-block density lattice.
+        // Beta range noise: the two 16-octave landscape fields are sampled
+        // at the same numeric scale on the 4x8x4 density lattice. Because
+        // lattice samples are eight blocks apart vertically but only four
+        // horizontally, their forms naturally stretch upward and downward,
+        // producing arches, overhangs and occasional detached land.
         float lower = GetWrappedNoise3D(
-            _lowNoise, worldX, worldY * 0.5f, worldZ);
+            _lowNoise, worldX, worldY, worldZ);
         float upper = GetWrappedNoise3D(
-            _highNoise, worldX, worldY * 0.5f, worldZ);
-        float main = Mathf.Clamp(
-            GetWrappedNoise3D(_selectorNoise, worldX, worldY, worldZ) * 0.5f + 0.5f,
-            0f, 1f);
-        float shape = Mathf.Lerp(lower, upper, main);
+            _highNoise, worldX, worldY, worldZ);
 
-        const float shapeAmplitude = 85f;
+        // The selector deliberately extends below 0 and above 1. Most
+        // samples therefore choose one complete landscape; only the bands
+        // between them crossfade. Mapping every sample into 0..1 made the
+        // whole world a constant blend and muted Beta's dramatic shapes.
+        float selectorNoise = GetWrappedNoise3D(
+            _selectorNoise, worldX, worldY, worldZ);
+        float selector = selectorNoise + 0.5f;
+        float shape = selector < 0f
+            ? lower
+            : selector > 1f
+                ? upper
+                : Mathf.Lerp(lower, upper, selector);
+
+        const float shapeAmplitude = 96f;
         float distanceAboveCenter = worldY - heightCenter;
         if (distanceAboveCenter < 0f)
             distanceAboveCenter *= 4f;
-        const float heightStretch = 0.34f;
+        const float heightStretch = 0.30f;
         float calmness = distanceAboveCenter * heightStretch;
         float density = shape * shapeAmplitude * mountainFactor -
                         calmness / 1.5f;
@@ -2386,15 +2397,15 @@ public Vector2? LoadPlayerLook()
 
         float cliff = GetWrappedNoise3D(
             _cliffNoise, worldX, worldY * 0.3f, worldZ);
-        if (Mathf.Abs(cliff) > 0.72f)
-            density += cliff * shapeAmplitude * 0.22f * mountainFactor;
+        if (Mathf.Abs(cliff) > 0.66f)
+            density += cliff * shapeAmplitude * 0.28f * mountainFactor;
 
         float overhang = GetWrappedNoise3D(
             _overhangNoise, worldX, worldY, worldZ);
         float surfaceCloseness = Mathf.Clamp(
             1f - Mathf.Abs(density) / 70f, 0f, 1f);
         float overhangFactor = Mathf.Lerp(0.3f, 1f, mountainT);
-        density += overhang * 20f * surfaceCloseness * overhangFactor;
+        density += overhang * 28f * surfaceCloseness * overhangFactor;
 
         // Keep a solid ocean-bed floor so deep basins do not become endless
         // water columns. The cave pass still runs after interpolation.
@@ -2402,8 +2413,8 @@ public Vector2? LoadPlayerLook()
         if (worldY < seaFloorLimit)
             density = Mathf.Max(density, 0.3f);
 
-        // Rounded upper terrain cap; the density lattice still allows rare
-        // tall mountain ranges while guaranteeing clear air above Y232.
+        // Rounded upper terrain cap; the stronger range-noise relief now lets
+        // tall ridges and detached overhangs approach the Y232 ceiling.
         const float taperStart = 190f;
         const float terrainCeiling = 232f;
         if (worldY > taperStart)
@@ -2909,11 +2920,12 @@ public Vector3 GetWorldSpawnPosition()
                             block = GetUndergroundBlock(worldX, worldY, worldZ, columnBiome);
                         }
 
-                        // Terrain half-blocks are part of the original surface
-                        // voxel state, generated from the same interpolated
-                        // 4x8x4 density field as the surrounding full blocks.
-                        // No separate after-the-fact smoothing pass is used.
-                        if (IsNormalTerrainWorld && block.BlockId == "grass_block")
+                        // Grass and sand half-blocks are part of the original
+                        // surface voxel state, generated from the same interpolated
+                        // 4x8x4 density field as the surrounding full blocks. This
+                        // softens grassy slopes, beaches and desert dunes in-place.
+                        if (IsNormalTerrainWorld &&
+                            (block.BlockId == "grass_block" || block.BlockId == "sand"))
                         {
                             float lowerHalfDensity = GetBetaDensityInterpolated(
                                 worldX, worldY + 0.25f, worldZ);
