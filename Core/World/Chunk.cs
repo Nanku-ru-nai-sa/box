@@ -31,6 +31,7 @@ public partial class Chunk : Node3D
 
     private MeshInstance3D _meshInstance;
     private MeshInstance3D _transparentMeshInstance;
+    private Node3D _itemDisplayRoot;
     private StaticBody3D _collisionBody;
     private readonly List<OmniLight3D> _blockLights = new();
 
@@ -90,6 +91,9 @@ public partial class Chunk : Node3D
 
         _transparentMeshInstance = new MeshInstance3D();
         AddChild(_transparentMeshInstance);
+
+        _itemDisplayRoot = new Node3D { Name = "PlacedItemModels" };
+        AddChild(_itemDisplayRoot);
     }
 
     public void SetChunkManager(ChunkManager chunkManager)
@@ -1187,7 +1191,9 @@ void fragment() {
 
                     if (block.BlockId == "item_display")
                     {
-                        AddPlacedItemDisplayFaces(cutoutSurfaces, block, x, y, z);
+                        // The visible object is a separate MeshInstance3D
+                        // built with the exact mesh factory used by held items.
+                        // Keep only the invisible target geometry in this mesh.
                         if (rebuildCollision)
                         {
                             AddItemDisplayTargetBox(plantTargetSurface, block, x, y, z);
@@ -1575,6 +1581,8 @@ void fragment() {
             RebuildBlockLights(lightSources);
             _lightsDirty = false;
         }
+
+        RebuildPlacedItemDisplayModels();
 
         IsGenerated = true;
         _isDirty = retryEmptyRenderMesh;
@@ -4680,6 +4688,122 @@ private void AddQuadCropped(
             {
                 front[i], front[next], back[next], back[i]
             });
+        }
+    }
+
+    private void RebuildPlacedItemDisplayModels()
+    {
+        if (_itemDisplayRoot == null || !GodotObject.IsInstanceValid(_itemDisplayRoot))
+            return;
+
+        foreach (Node oldChild in _itemDisplayRoot.GetChildren())
+        {
+            _itemDisplayRoot.RemoveChild(oldChild);
+            oldChild.QueueFree();
+        }
+
+        for (int x = 0; x < SIZE; x++)
+        for (int y = 0; y < HEIGHT; y++)
+        for (int z = 0; z < SIZE; z++)
+        {
+            BlockState state = _blocks[x, y, z];
+            if (state.BlockId != "item_display")
+                continue;
+
+            string itemId = GetPlacedDisplayItemId(state);
+            if (string.IsNullOrWhiteSpace(itemId))
+                continue;
+
+            ItemResource item = ItemRegistry.Instance?.GetItem(itemId);
+            if (item == null)
+                continue;
+
+            Texture2D texture = HeldItemModelBuilder.FindItemTexture(itemId) ?? item.Icon;
+            if (texture == null)
+                continue;
+
+            Mesh mesh = null;
+            float depth = 1f / 16f;
+
+            // Ordinary full block items use the same tiny block silhouette
+            // as the first-person held block. Tools, weapons and other
+            // inventory items use the same one-pixel-extruded art mesh as
+            // the hand-held sprite.
+            BlockResource heldBlock = !string.IsNullOrEmpty(item.PlacesBlockId)
+                ? BlockRegistry.Instance?.GetBlock(item.PlacesBlockId)
+                : null;
+            bool ordinaryHeldBlock = heldBlock != null &&
+                heldBlock.IsSolid && !heldBlock.IsCustomShape &&
+                !heldBlock.IsCross && !heldBlock.IsFlatGround &&
+                !heldBlock.IsThinItem && !heldBlock.IsFence &&
+                !heldBlock.IsLiquid;
+
+            if (ordinaryHeldBlock)
+            {
+                Texture2D blockTexture = heldBlock.TextureSide ?? heldBlock.TextureTop ?? texture;
+                texture = HeldItemModelBuilder.CropTextureCenter(blockTexture, 2, 2) ?? texture;
+                mesh = HeldItemModelBuilder.BuildBlockCube(
+                    new Vector3(2f, 2f, 2f) / 16f);
+                depth = 2f / 16f;
+            }
+            else
+            {
+                float width = texture.GetWidth() / 16f;
+                float height = texture.GetHeight() / 16f;
+                mesh = HeldItemModelBuilder.BuildVoxelSprite(texture, width, height, depth);
+            }
+
+            if (mesh == null)
+                continue;
+
+            var material = new StandardMaterial3D
+            {
+                AlbedoTexture = texture,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                Roughness = 1f,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            };
+
+            byte face = state.Rotation;
+            Vector3 normal = face switch
+            {
+                0 => Vector3.Up,
+                1 => Vector3.Down,
+                2 => Vector3.Forward,
+                3 => Vector3.Back,
+                4 => Vector3.Right,
+                _ => Vector3.Left
+            };
+            Vector3 localUp = Mathf.Abs(normal.Y) > 0.5f
+                ? (normal.Y > 0f ? Vector3.Back : Vector3.Forward)
+                : Vector3.Up;
+            Vector3 localZ = -normal;
+            Vector3 localX = localUp.Cross(localZ).Normalized();
+            var basis = new Basis(localX, localUp, localZ);
+
+            float plane = Mathf.Clamp(GetItemDisplayPlanePixels(state), 0, 16) / 16f;
+            Vector3 localPosition = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
+            float halfDepth = depth * 0.5f;
+            switch (face)
+            {
+                case 0: localPosition.Y = y + plane - halfDepth; break;
+                case 1: localPosition.Y = y + plane + halfDepth; break;
+                case 2: localPosition.Z = z + plane + halfDepth; break;
+                case 3: localPosition.Z = z + plane - halfDepth; break;
+                case 4: localPosition.X = x + plane - halfDepth; break;
+                default: localPosition.X = x + plane + halfDepth; break;
+            }
+
+            var visual = new MeshInstance3D
+            {
+                Name = $"PlacedItem_{x}_{y}_{z}",
+                Mesh = mesh,
+                MaterialOverride = material,
+                Transform = new Transform3D(basis, localPosition)
+            };
+            _itemDisplayRoot.AddChild(visual);
         }
     }
 
