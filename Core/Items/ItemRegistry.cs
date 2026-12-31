@@ -647,12 +647,53 @@ public partial class ItemRegistry : Node
         return string.Join(" ", words);
     }
 
+    private static string ResolveLegacyItemId(string itemId)
+    {
+        return itemId?.ToLowerInvariant() switch
+        {
+            // Older saves and UI hooks used the generic ladder/tool names.
+            // The registry now stores species-specific ladders and
+            // material-specific tools.
+            "ladder" => "oak_ladder",
+            "pickaxe" => "tool_pickaxe_flint_oak_stick",
+            "shovel" => "tool_shovel_flint_oak_stick",
+            _ => itemId
+        };
+    }
+
+    private void EnsureLegacyBasicToolRegistered(string itemId)
+    {
+        if (itemId != "pickaxe" && itemId != "shovel")
+            return;
+
+        string resolved = ResolveLegacyItemId(itemId);
+        if (_items.ContainsKey(resolved))
+            return;
+
+        ToolFamily family = itemId == "pickaxe" ? ToolFamily.Pickaxe : ToolFamily.Shovel;
+        var materials = new Dictionary<PartSlot, string>
+        {
+            [PartSlot.HeadA] = "flint",
+            [PartSlot.Handle] = "oak_stick"
+        };
+        ToolCrafting.CraftTool(family, null, materials);
+    }
+
     public ItemResource GetItem(string itemId)
     {
         if (string.IsNullOrEmpty(itemId))
             return null;
 
-        if (_items.TryGetValue(itemId, out ItemResource item))
+        string resolvedItemId = ResolveLegacyItemId(itemId);
+        if (_items.TryGetValue(resolvedItemId, out ItemResource item))
+            return item;
+
+        // Some older callers still ask for generic pickaxe/shovel IDs.
+        // Register their default Flint/Oak variants on demand if startup
+        // has not yet rebuilt the basic tool catalog.
+        EnsureLegacyBasicToolRegistered(itemId);
+        if (!string.Equals(resolvedItemId, itemId, StringComparison.Ordinal) &&
+            _items.TryGetValue(resolvedItemId, out item))
             return item;
 
         // Silk drops encode the complete BlockState in their item ID so
@@ -680,7 +721,9 @@ public partial class ItemRegistry : Node
 
     public bool ItemExists(string itemId)
     {
-        return _items.ContainsKey(itemId);
+        if (string.IsNullOrEmpty(itemId))
+            return false;
+        return _items.ContainsKey(ResolveLegacyItemId(itemId));
     }
 
     public IEnumerable<ItemResource> GetAllItems()
