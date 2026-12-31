@@ -489,17 +489,17 @@ public static class HeldItemModelBuilder
 
             // Both broad faces are always visible. Side faces are emitted
             // only around transparent pixels, matching the world mesh.
-            AddPixelFace(HeldModelFace.North);
-            AddPixelFace(HeldModelFace.South);
+            AddPixelFace(ModelFace.North);
+            AddPixelFace(ModelFace.South);
 
             if (py == 0 || !opaque[px, py - 1])
-                AddPixelFace(HeldModelFace.Top);
+                AddPixelFace(ModelFace.Top);
             if (py == 15 || !opaque[px, py + 1])
-                AddPixelFace(HeldModelFace.Bottom);
+                AddPixelFace(ModelFace.Bottom);
             if (px == 0 || !opaque[px - 1, py])
-                AddPixelFace(HeldModelFace.West);
+                AddPixelFace(ModelFace.West);
             if (px == 15 || !opaque[px + 1, py])
-                AddPixelFace(HeldModelFace.East);
+                AddPixelFace(ModelFace.East);
         }
 
         st.GenerateNormals();
