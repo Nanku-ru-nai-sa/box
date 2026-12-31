@@ -703,6 +703,14 @@ public bool IsMounted =>
         // drawing their shadows. First-person hiding is camera-specific and
         // is handled by a dedicated visual layer, not Visible=false.
         _playerHeadPivot.Visible = true;
+        if (_playerHeadVisibilityCamera != null &&
+            GodotObject.IsInstanceValid(_playerHeadVisibilityCamera))
+            _playerHeadVisibilityCamera.CullMask = _playerHeadOriginalCameraCullMask;
+        foreach (var oldLayer in _playerHeadOriginalLayers)
+        {
+            if (oldLayer.Key != null && GodotObject.IsInstanceValid(oldLayer.Key))
+                oldLayer.Key.Layers = oldLayer.Value;
+        }
         _playerHeadOriginalLayers.Clear();
         foreach (Node node in _playerHeadPivot.FindChildren("*", "MeshInstance3D", true, false))
         {
