@@ -2625,6 +2625,7 @@ public bool IsMounted =>
     public override void _Process(double delta)
 {
     UpdateModelTuner();
+    UpdateMysteryBoxSpin((float)delta);
     UpdateGunReload((float)delta);
     UpdateGunAmmoPrompt((float)delta);
     UpdateGunRecoil((float)delta);
@@ -4580,6 +4581,12 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
             if (_isClimbing)
             {
                 ReleaseClimb(false);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+
+            if (!_inventoryOpen && !_containerOpen && TryBeginMysteryBoxSpinHold())
+            {
                 GetViewport().SetInputAsHandled();
                 return;
             }
