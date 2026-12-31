@@ -842,7 +842,7 @@ public bool IsMounted =>
             foreach (var pair in _playerHeadOriginalLightCullMasks)
             {
                 if (pair.Key != null && GodotObject.IsInstanceValid(pair.Key))
-                    pair.Key.CullMask = pair.Value;
+                    pair.Key.LightCullMask = pair.Value;
             }
 
             _playerHeadOriginalLightCullMasks.Clear();
