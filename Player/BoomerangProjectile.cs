@@ -101,7 +101,9 @@ public partial class BoomerangProjectile : Node3D
                 ReturnToOwner();
                 return;
             }
-            GlobalPosition += toOwner.Normalized() * FlightSpeed * 1.25f * dt;
+            Vector3 returnStep = toOwner.Normalized() * FlightSpeed * 1.25f * dt;
+            CheckReturnMobCollision(GlobalPosition + returnStep);
+            GlobalPosition += returnStep;
             CollectNearbyPickups();
             return;
         }
@@ -116,7 +118,33 @@ public partial class BoomerangProjectile : Node3D
         CollectNearbyPickups();
         _outboundDistance += step.Length();
         if (_outboundDistance >= MaximumOutboundDistance)
+        {
             _returning = true;
+            _hitMobs.Clear();
+        }
+    }
+
+    private void CheckReturnMobCollision(Vector3 nextPosition)
+    {
+        PhysicsDirectSpaceState3D space = GetWorld3D()?.DirectSpaceState;
+        if (space == null)
+            return;
+        var query = PhysicsRayQueryParameters3D.Create(GlobalPosition, nextPosition);
+        query.CollisionMask = uint.MaxValue;
+        query.CollideWithBodies = true;
+        query.CollideWithAreas = false;
+        var exclude = new Godot.Collections.Array<Rid>();
+        if (_owner is CollisionObject3D ownerBody)
+            exclude.Add(ownerBody.GetRid());
+        query.Exclude = exclude;
+        Godot.Collections.Dictionary hit = space.IntersectRay(query);
+        if (hit.Count == 0)
+            return;
+        Node collider = hit["collider"].AsGodotObject() as Node;
+        Mob mob = collider as Mob ?? collider?.GetParent() as Mob;
+        if (mob != null && GodotObject.IsInstanceValid(mob) &&
+            _hitMobs.Add(mob.GetInstanceId()))
+            mob.TakeDamage(4f, GlobalPosition, _owner);
     }
 
     private void CheckOutboundCollision(Vector3 nextPosition)
