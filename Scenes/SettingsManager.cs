@@ -18,6 +18,8 @@ public partial class SettingsManager : Node
 
     // Horizontal view distance, measured in 16-block chunks.
     public int RenderDistance { get; private set; } = 12;
+    public bool FogEnabled { get; private set; } = false;
+    public int FogDistance { get; private set; } = 8;
 
     public float MasterVolume { get; private set; } = 1.0f; // 0.0 - 1.0
 
@@ -69,6 +71,23 @@ public partial class SettingsManager : Node
     {
         RenderDistance = Mathf.Clamp(value, 4, 20);
         ApplyRenderDistance();
+        ApplyFog();
+        Save();
+        OnSettingsChanged?.Invoke();
+    }
+
+    public void SetFogEnabled(bool value)
+    {
+        FogEnabled = value;
+        ApplyFog();
+        Save();
+        OnSettingsChanged?.Invoke();
+    }
+
+    public void SetFogDistance(int value)
+    {
+        FogDistance = Mathf.Clamp(value, 2, 20);
+        ApplyFog();
         Save();
         OnSettingsChanged?.Invoke();
     }
@@ -177,6 +196,7 @@ public partial class SettingsManager : Node
     {
         ApplyFov();
         ApplyRenderDistance();
+        ApplyFog();
         ApplyVolume();
         ApplyFullscreen();
     }
@@ -185,6 +205,11 @@ public partial class SettingsManager : Node
     {
         // If a world is already running, update its chunk window immediately.
         ChunkManager.Instance?.SetRenderDistance(RenderDistance);
+    }
+
+    private void ApplyFog()
+    {
+        DayNightCycle.Instance?.ApplyFogSettings(FogEnabled, FogDistance);
     }
 
     private void ApplyFov()
@@ -223,6 +248,8 @@ public partial class SettingsManager : Node
             ["mouse_sensitivity"] = MouseSensitivity,
             ["fov"]               = Fov,
             ["render_distance"]   = RenderDistance,
+            ["fog_enabled"]       = FogEnabled,
+            ["fog_distance"]      = FogDistance,
             ["master_volume"]     = MasterVolume,
             ["fullscreen"]        = Fullscreen,
             ["show_player_stats"] = ShowPlayerStats,
@@ -275,6 +302,11 @@ public partial class SettingsManager : Node
         // Older settings files default to the new 12-chunk view distance.
         if (parsed.ContainsKey("render_distance"))
             RenderDistance = Mathf.Clamp((int)parsed["render_distance"], 4, 20);
+
+        if (parsed.ContainsKey("fog_enabled"))
+            FogEnabled = (bool)parsed["fog_enabled"];
+        if (parsed.ContainsKey("fog_distance"))
+            FogDistance = Mathf.Clamp((int)parsed["fog_distance"], 2, 20);
 
         if (parsed.ContainsKey("master_volume"))
             MasterVolume = (float)parsed["master_volume"];

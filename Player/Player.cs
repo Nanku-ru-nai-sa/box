@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 public partial class Player : CharacterBody3D
 {
@@ -35,6 +36,9 @@ public partial class Player : CharacterBody3D
     private Node3D _playerModelParts;
     private Node3D _bonesModel;
     private Node3D _playerHeadPivot;
+    private readonly Dictionary<MeshInstance3D, GeometryInstance3D.ShadowCastingSetting> _playerHeadOriginalCastShadowSettings = new();
+    private bool _playerHeadShadowsOnly;
+    private bool _playerHeadShadowStateInitialized;
     private Vector3 _playerHeadCenterOffset = new(0f, 0.25f, 0f);
     private Node3D _playerUpperBodyPivot;
     private readonly List<GeometryInstance3D> _firstPersonBodyLegVisuals = new();
@@ -693,6 +697,23 @@ public bool IsMounted =>
             if (facePart != null && IsInstanceValid(facePart))
                 facePart.Reparent(_playerHeadPivot, true);
         }
+
+        // Keep the head pivot visible. First-person hides only the head's
+        // surface while preserving its shadow through CastShadow=ShadowsOnly.
+        _playerHeadPivot.Visible = true;
+        foreach (var oldSetting in _playerHeadOriginalCastShadowSettings)
+        {
+            if (oldSetting.Key != null && GodotObject.IsInstanceValid(oldSetting.Key))
+                oldSetting.Key.CastShadow = oldSetting.Value;
+        }
+        _playerHeadOriginalCastShadowSettings.Clear();
+        foreach (Node node in _playerHeadPivot.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (node is MeshInstance3D mesh && mesh.Mesh != null)
+                _playerHeadOriginalCastShadowSettings[mesh] = mesh.CastShadow;
+        }
+        _playerHeadShadowsOnly = false;
+        _playerHeadShadowStateInitialized = false;
     }
 
     private void UpdatePlayerHeadLook()
@@ -765,11 +786,8 @@ public bool IsMounted =>
         if (_bonesModel != null)
             _bonesModel.Visible = false;
 
-        // Hide only this player's head and attached face/ears in first-person.
-        // Other player instances keep their own visibility state unchanged.
-        if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
-            _playerHeadPivot.Visible = _cameraMode != 0;
-
+        // Keep the head meshes active for lighting/shadows. The camera's
+        // cull mask excludes the dedicated head layer only in first-person.
         UpdateCameraModeTransform();
     }
 
@@ -792,11 +810,36 @@ public bool IsMounted =>
         _playerCamera.Position = ToLocal(GetPlayerHeadCenterWorldPosition());
     }
 
+    private void UpdateFirstPersonHeadShadowVisibility()
+    {
+        // Do not move the head to a camera-culled layer: Godot also culls that
+        // mesh from shadow rendering. Keep it on its normal layer and render
+        // only its shadow while the local player is in first person.
+        bool shadowsOnly = _cameraMode == 0;
+        if (_playerHeadShadowStateInitialized && _playerHeadShadowsOnly == shadowsOnly)
+            return;
+
+        foreach (var pair in _playerHeadOriginalCastShadowSettings)
+        {
+            if (pair.Key == null || !GodotObject.IsInstanceValid(pair.Key))
+                continue;
+
+            pair.Key.CastShadow = shadowsOnly
+                ? GeometryInstance3D.ShadowCastingSetting.ShadowsOnly
+                : pair.Value;
+        }
+
+        _playerHeadShadowsOnly = shadowsOnly;
+        _playerHeadShadowStateInitialized = true;
+    }
+
     private void UpdateCameraModeTransform()
     {
         Camera3D camera = _playerCamera?.GetCamera();
         if (camera == null)
             return;
+
+        UpdateFirstPersonHeadShadowVisibility();
 
         if (_cameraMode == 0)
         {
@@ -3088,6 +3131,7 @@ if (_isBreaking)
             velocity.Z *= 0.5f;
         }
 
+        StopAtUnloadedChunkBoundary(ref velocity, dt);
         Velocity = velocity;
 
         MoveAndSlide();
@@ -3443,6 +3487,7 @@ if (_isBreaking)
         velocity.Z *= 0.5f;
     }
 
+    StopAtUnloadedChunkBoundary(ref velocity, dt);
     Velocity = velocity;
 
     MoveAndSlide();
@@ -3459,12 +3504,11 @@ if (_isBreaking)
 
 private bool TryWalkUpHalfBlock(ref Vector3 velocity, float dt)
 {
-    // Minecraft-like step assist supports a 10-pixel rise, covering the
-    // requested 9-pixel path-to-stair / half-slab transitions.
-    // A little extra lift is used only for the clearance probe; the player is
-    // moved up by the measured ledge height, not by the probe height.
-    const float maxStepHeight = 0.625f;
-    const float stepClearance = 0.0625f;
+    // Allow up to 12 texture pixels of step-up height. Keep a small
+    // extra probe lift so the raised collision shape can clear slab edges;
+    // the final snap is still limited to the measured ledge height.
+    const float maxStepHeight = 12f / 16f;
+    const float stepClearance = 1f / 16f;
     const float stepLiftHeight = maxStepHeight + stepClearance;
     const float groundProbeDistance = 0.1875f;
 
@@ -4289,6 +4333,13 @@ public override void _UnhandledInput(InputEvent @event)
             // Right mouse: harvest special mature crops, mount, interact, or place.
             if (mb.ButtonIndex == MouseButton.Right && mb.Pressed)
             {
+                if (TryUseMagicEightBall() || TryThrowBoomerang())
+                {
+                    _isPlacing = false;
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+
                 // Right-clicking a placed bomb detonates it immediately.
                 if (TryDetonateBombAtCrosshair())
                 {
@@ -4411,9 +4462,31 @@ public override void _UnhandledInput(InputEvent @event)
         if (_chatOpen)
             return;
 
+        if (IsGameActionKey("toggle_fog", key, Key.G))
+        {
+            SettingsManager settings = SettingsManager.Instance;
+            if (settings != null)
+            {
+                settings.SetFogEnabled(!settings.FogEnabled);
+                ShowFeedback(settings.FogEnabled ? "Classic fog enabled." : "Classic fog disabled.");
+            }
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         // Prevent held keys from repeatedly toggling menus.
         if (key.Echo)
             return;
+
+        // Shift+P places one copy of the held item as a persistent display.
+        if (key.Pressed && (key.Keycode == Key.P || key.PhysicalKeycode == Key.P) && key.ShiftPressed &&
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true &&
+            TryPlaceHeldItemDisplay())
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
 
         // Hold R briefly to reload the selected gun. The prompt appears after
         // five seconds of holding an empty firearm, but reload is available sooner.
@@ -5461,6 +5534,161 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
         return true;
     }
 
+    private bool TryParseTeleportCoordinate(string token, float current, out float value)
+    {
+        value = current;
+        token = token?.Trim() ?? "";
+        if (token.StartsWith("~", StringComparison.Ordinal))
+        {
+            string offsetText = token.Substring(1);
+            if (offsetText.Length == 0)
+                return true;
+            if (!float.TryParse(offsetText, NumberStyles.Float, CultureInfo.InvariantCulture, out float offset))
+                return false;
+            value = current + offset;
+            return true;
+        }
+
+        return float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    private void StopAtUnloadedChunkBoundary(ref Vector3 velocity, float delta)
+    {
+        ChunkManager chunks = ChunkManager.Instance;
+        if (chunks == null)
+            return;
+
+        Vector3 intendedPosition = GlobalPosition + velocity * Mathf.Max(0f, delta);
+        if (chunks.IsChunkReadyAtWorldPosition(intendedPosition))
+            return;
+
+        // Keep the player on the loaded side of a streaming boundary instead
+        // of allowing fast flight to enter missing terrain/collision.
+        velocity = Vector3.Zero;
+    }
+
+    private void TeleportTo(Vector3 destination)
+    {
+        GlobalPosition = destination;
+        Velocity = Vector3.Zero;
+        _isSliding = false;
+        _pilotSlideTime = 0f;
+        ChunkManager.Instance?.RefreshChunksAroundPlayer();
+    }
+
+    private bool TryGetWorldSpawn(out Vector3 spawn)
+    {
+        spawn = Vector3.Zero;
+        ChunkManager cm = ChunkManager.Instance;
+        if (cm == null)
+            return false;
+
+        // The world origin is the designated spawn column. Query terrain
+        // directly so /tp spawn also works when the origin chunk is unloaded.
+        int surfaceY = cm.GetSurfaceHeightAtWorld(0, 0);
+        spawn = new Vector3(0f, surfaceY + 2.1f, 0f);
+        return true;
+    }
+
+    private void HandleTeleportCommand(string[] parts)
+    {
+        if (parts.Length == 2 && parts[1].Equals("spawn", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!TryGetWorldSpawn(out Vector3 spawn))
+            {
+                ShowFeedback("World spawn is not available.");
+                return;
+            }
+            TeleportTo(spawn);
+            ShowFeedback("Teleported to world spawn.");
+            return;
+        }
+
+        if (parts.Length == 2 && parts[1].Equals("home", StringComparison.OrdinalIgnoreCase))
+        {
+            SaveManager manager = SaveManager.Instance;
+            CharacterMeta character = manager == null || string.IsNullOrWhiteSpace(manager.ActiveCharacterId)
+                ? null
+                : manager.LoadCharacterMeta(manager.ActiveCharacterId);
+            string worldId = manager?.ActiveWorldId ?? "";
+            if (character?.WorldHomes == null ||
+                !character.WorldHomes.TryGetValue(worldId, out float[] home) ||
+                home == null || home.Length < 3)
+            {
+                ShowFeedback("No home is set in this world. Use /set home first.");
+                return;
+            }
+            TeleportTo(new Vector3(home[0], home[1], home[2]));
+            ShowFeedback("Teleported home.");
+            return;
+        }
+
+        if (parts.Length == 2)
+        {
+            string requestedName = parts[1];
+            Node3D targetPlayer = null;
+            foreach (Node candidate in GetTree().GetNodesInGroup("player"))
+            {
+                if (candidate == this || !GodotObject.IsInstanceValid(candidate) || candidate is not Node3D candidate3D)
+                    continue;
+                bool nameMatches = candidate.Name.ToString().Equals(requestedName, StringComparison.OrdinalIgnoreCase);
+                bool displayNameMatches = candidate.HasMeta("display_name") &&
+                    candidate.GetMeta("display_name").AsString().Equals(requestedName, StringComparison.OrdinalIgnoreCase);
+                if (nameMatches || displayNameMatches)
+                {
+                    targetPlayer = candidate3D;
+                    break;
+                }
+            }
+            if (targetPlayer != null)
+            {
+                TeleportTo(targetPlayer.GlobalPosition + Vector3.Up * 1.5f);
+                ShowFeedback($"Teleported to {requestedName}.");
+            }
+            else
+                ShowFeedback($"Player '{requestedName}' was not found in this session.");
+            return;
+        }
+
+        if (parts.Length != 4 ||
+            !TryParseTeleportCoordinate(parts[1], GlobalPosition.X, out float x) ||
+            !TryParseTeleportCoordinate(parts[2], GlobalPosition.Y, out float y) ||
+            !TryParseTeleportCoordinate(parts[3], GlobalPosition.Z, out float z))
+        {
+            ShowFeedback("Usage: /tp <x> <y> <z> | /tp <player> | /tp spawn | /tp home");
+            return;
+        }
+
+        TeleportTo(new Vector3(x, y, z));
+        ShowFeedback($"Teleported to {x:0.##}, {y:0.##}, {z:0.##}.");
+    }
+
+    private void SetHomeCommand()
+    {
+        SaveManager manager = SaveManager.Instance;
+        if (manager == null || string.IsNullOrWhiteSpace(manager.ActiveCharacterId) ||
+            string.IsNullOrWhiteSpace(manager.ActiveWorldId))
+        {
+            ShowFeedback("Character or world data is unavailable.");
+            return;
+        }
+
+        CharacterMeta character = manager.LoadCharacterMeta(manager.ActiveCharacterId);
+        if (character == null)
+        {
+            ShowFeedback("Character data could not be loaded.");
+            return;
+        }
+
+        character.WorldHomes ??= new Dictionary<string, float[]>();
+        character.WorldHomes[manager.ActiveWorldId] = new[]
+        {
+            GlobalPosition.X, GlobalPosition.Y, GlobalPosition.Z
+        };
+        manager.SaveCharacterMeta(character);
+        ShowFeedback($"Home set at {GlobalPosition.X:0.##}, {GlobalPosition.Y:0.##}, {GlobalPosition.Z:0.##}.");
+    }
+
     private void ParseCommand(string input)
     {
         if (!input.StartsWith("/"))
@@ -5474,6 +5702,25 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
 
         switch (cmd)
         {
+            case "tp":
+                HandleTeleportCommand(parts);
+                return;
+
+            case "set":
+                if (parts.Length == 2 && parts[1].Equals("home", StringComparison.OrdinalIgnoreCase))
+                    SetHomeCommand();
+                else
+                    ShowFeedback("Usage: /set home");
+                return;
+
+            case "sethome":
+                SetHomeCommand();
+                return;
+
+            case "home":
+                HandleTeleportCommand(new[] { "tp", "home" });
+                return;
+
             case "chalk":
             {
                 SetWallChalkBuyFromCommand(parts);

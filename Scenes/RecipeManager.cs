@@ -50,6 +50,92 @@ public partial class RecipeManager : Node
         RegisterCampfireCookingRecipes();
         LoadLearned();
         LearnBasicFlintToolRecipes();
+        // Wait until all autoloads have completed _Ready(); BlockRegistry
+        // creates each material's slab/step BlockResource in that phase.
+        CallDeferred(nameof(RegisterMaterialShapeRecipes));
+    }
+
+    private void RegisterMaterialShapeRecipes()
+    {
+        BlockRegistry registry = BlockRegistry.Instance;
+        if (registry == null)
+        {
+            GD.PrintErr("RecipeManager: BlockRegistry unavailable; material slab/step recipes could not be registered.");
+            return;
+        }
+
+        int added = 0;
+        var sourceBlocks = new List<BlockResource>(registry.GetAllBlocks());
+        foreach (BlockResource source in sourceBlocks)
+        {
+            if (source == null || !source.IsSolid || source.IsLiquid ||
+                source.IsCustomShape || source.IsCross || source.IsFire ||
+                source.IsFence || source.IsFlatGround || source.IsThinItem)
+                continue;
+
+            string baseId = source.BlockId ?? "";
+            if (string.IsNullOrWhiteSpace(baseId) ||
+                baseId is "air" or "item_display" or "grass_slab" or "slab" or "stairs" or "steps" ||
+                baseId.StartsWith("farmland_", StringComparison.Ordinal) ||
+                baseId.StartsWith("crop_", StringComparison.Ordinal) ||
+                baseId.EndsWith("_slab", StringComparison.Ordinal) ||
+                baseId.EndsWith("_steps", StringComparison.Ordinal))
+                continue;
+
+            string slabId = baseId + "_slab";
+            string stepsId = baseId + "_steps";
+            if (!registry.BlockExists(slabId) || !registry.BlockExists(stepsId))
+                continue;
+
+            var slabRecipe = new Recipe
+            {
+                Id = slabId,
+                ResultId = slabId,
+                ResultCount = 6,
+                Shaped = true,
+                Pattern = new string[,] { { baseId, baseId, baseId } }
+            };
+            var stepsRecipe = new Recipe
+            {
+                Id = stepsId,
+                ResultId = stepsId,
+                ResultCount = 4,
+                Shaped = true,
+                Pattern = new string[,]
+                {
+                    { baseId, "", "" },
+                    { baseId, baseId, "" },
+                    { baseId, baseId, baseId }
+                }
+            };
+
+            if (!_allRecipes.Exists(recipe => recipe.Id == slabRecipe.Id))
+            {
+                _allRecipes.Add(slabRecipe);
+                added++;
+            }
+            if (!_allRecipes.Exists(recipe => recipe.Id == stepsRecipe.Id))
+            {
+                _allRecipes.Add(stepsRecipe);
+                added++;
+            }
+        }
+
+        bool learnedChanged = false;
+        foreach (Recipe recipe in _allRecipes)
+        {
+            if (recipe.Id.EndsWith("_slab", StringComparison.Ordinal) ||
+                recipe.Id.EndsWith("_steps", StringComparison.Ordinal))
+                learnedChanged |= _learnedIds.Add(recipe.Id);
+        }
+
+        if (learnedChanged)
+        {
+            SaveLearned();
+            OnLearnedChanged?.Invoke();
+        }
+
+        GD.Print($"RecipeManager: registered {added} material-specific slab/step recipes.");
     }
 
     private void RegisterCampfireCookingRecipes()
@@ -147,8 +233,8 @@ public partial class RecipeManager : Node
             "oak_fence",
             "birch_fence",
             "pine_fence",
-            "stairs",
-            "slab"
+            "planks_steps",
+            "planks_slab"
         };
 
         bool changed = false;

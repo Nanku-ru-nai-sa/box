@@ -80,11 +80,21 @@ public partial class CropManager : Node
 
     // Shared by crops and ground plants such as clover. Natural ground types
     // come from plantable_soils.json; tilled farmland remains valid as well.
+    private static bool IsHalfSlab(BlockState state)
+    {
+        // These are the six orientations of a half-height 2x2x2 voxel mask.
+        // Checking the mask covers every material-generated slab variant.
+        return state.BitMask is 0x0F or 0xF0 or 0x55 or 0xAA or 0x33 or 0xCC;
+    }
+
     public bool IsPlantableGround(string blockId) =>
         IsPlantableSoil(blockId) || IsTilledSoil(blockId);
 
-    private bool CanSupportCrops(string blockId) =>
-        IsPlantableGround(blockId);
+    public bool IsPlantableGround(BlockState state) =>
+        !IsHalfSlab(state) && IsPlantableGround(state.BlockId);
+
+    private bool CanSupportCrops(BlockState state) =>
+        IsPlantableGround(state);
 
     public bool TryUseScythe(Vector3I target)
     {
@@ -92,7 +102,7 @@ public partial class CropManager : Node
         if (cm == null) return false;
 
         BlockState soil = cm.GetBlockAtWorld(target);
-        if (!IsPlantableSoil(soil.BlockId))
+        if (!IsPlantableGround(soil) || !IsPlantableSoil(soil.BlockId))
             return false;
 
         if (!cm.GetBlockAtWorld(target + Vector3I.Up).IsAir())
@@ -120,9 +130,9 @@ public partial class CropManager : Node
         Vector3I cropPosition = target;
         BlockState targetBlock = cm.GetBlockAtWorld(target);
 
-        if (CanSupportCrops(targetBlock.BlockId))
+        if (CanSupportCrops(targetBlock))
             cropPosition = target + Vector3I.Up;
-        else if (!CanSupportCrops(cm.GetBlockAtWorld(target + Vector3I.Down).BlockId))
+        else if (!CanSupportCrops(cm.GetBlockAtWorld(target + Vector3I.Down)))
             return false;
 
         if (!cm.GetBlockAtWorld(cropPosition).IsAir())
@@ -266,6 +276,8 @@ public partial class CropManager : Node
                 );
 
                 BlockState soil = cm.GetBlockAtWorld(worldPos + Vector3I.Down);
+                if (!IsPlantableGround(soil))
+                    continue;
                 if (IsTilledSoil(soil.BlockId))
                     growth++; // Tilled soil bonus.
 

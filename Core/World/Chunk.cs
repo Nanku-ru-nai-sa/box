@@ -31,6 +31,7 @@ public partial class Chunk : Node3D
 
     private MeshInstance3D _meshInstance;
     private MeshInstance3D _transparentMeshInstance;
+    private Node3D _itemDisplayRoot;
     private StaticBody3D _collisionBody;
     private readonly List<OmniLight3D> _blockLights = new();
 
@@ -90,6 +91,9 @@ public partial class Chunk : Node3D
 
         _transparentMeshInstance = new MeshInstance3D();
         AddChild(_transparentMeshInstance);
+
+        _itemDisplayRoot = new Node3D { Name = "PlacedItemModels" };
+        AddChild(_itemDisplayRoot);
     }
 
     public void SetChunkManager(ChunkManager chunkManager)
@@ -1130,6 +1134,7 @@ void fragment() {
 
         bool hasPlantTargets = false;
         bool hasNonAirBlocks = false;
+        bool hasItemDisplayBlocks = false;
         var blockResourceCache = new Dictionary<string, BlockResource>();
         List<(Vector3 Position, int LightLevel)> lightSources =
             _lightsDirty ? new List<(Vector3 Position, int LightLevel)>() : null;
@@ -1147,6 +1152,8 @@ void fragment() {
                         continue;
 
                     hasNonAirBlocks = true;
+                    if (block.BlockId == "item_display")
+                        hasItemDisplayBlocks = true;
 
                     if (!blockResourceCache.TryGetValue(
                             block.BlockId,
@@ -1185,7 +1192,18 @@ void fragment() {
                             ? transparentSurfaces
                             : solidSurfaces;
 
-                    if (resource.IsLiquid)
+                    if (block.BlockId == "item_display")
+                    {
+                        // The visible object is a separate MeshInstance3D
+                        // built with the exact mesh factory used by held items.
+                        // Keep only the invisible target geometry in this mesh.
+                        if (rebuildCollision)
+                        {
+                            AddItemDisplayTargetBox(plantTargetSurface, block, x, y, z);
+                            hasPlantTargets = true;
+                        }
+                    }
+                    else if (resource.IsLiquid)
                     {
                         AddLiquidFaces(
                             transparentSurfaces,
@@ -1566,6 +1584,12 @@ void fragment() {
             RebuildBlockLights(lightSources);
             _lightsDirty = false;
         }
+
+        // Avoid a second full 16x16x16 scan on every chunk rebuild.
+        // Only chunks that currently have, or previously had, item displays
+        // need the separate held-model instances refreshed.
+        if (hasItemDisplayBlocks || _itemDisplayRoot.GetChildCount() > 0)
+            RebuildPlacedItemDisplayModels();
 
         IsGenerated = true;
         _isDirty = retryEmptyRenderMesh;
@@ -4422,6 +4446,17 @@ private void AddQuadCropped(
         unchecked
         {
             string blockId = block.BlockId ?? string.Empty;
+            // Legacy generated grass slabs used a separate ID. Normalize
+            // it to grass_block as well as the new material shape suffixes.
+            if (blockId == "grass_slab")
+                blockId = "grass_block";
+            // Shape variants inherit the exact texture variant of their
+            // source material at this world coordinate.
+            if (blockId.EndsWith("_slab", StringComparison.Ordinal))
+                blockId = blockId.Substring(0, blockId.Length - 5);
+            else if (blockId.EndsWith("_steps", StringComparison.Ordinal))
+                blockId = blockId.Substring(0, blockId.Length - 6);
+
             foreach (char character in blockId)
             {
                 hash ^= char.ToLowerInvariant(character);
@@ -4459,6 +4494,295 @@ private void AddQuadCropped(
         // End-grain stays upright. Bark is turned so its grain follows
         // the length of a horizontal log on every visible side.
         return axis != 0 && !isEndFace ? 1 : 0;
+    }
+
+    private static string GetPlacedDisplayItemId(BlockState block)
+    {
+        if (block.Features == null)
+            return "";
+        foreach (string feature in block.Features)
+        {
+            const string prefix = "display:item:";
+            if (!string.IsNullOrEmpty(feature) &&
+                feature.StartsWith(prefix, StringComparison.Ordinal))
+                return feature.Substring(prefix.Length);
+        }
+        return "";
+    }
+
+    private static int GetItemDisplayPlanePixels(BlockState block)
+    {
+        if (block.Features != null)
+        {
+            foreach (string feature in block.Features)
+            {
+                const string prefix = "display:plane_pixels:";
+                if (!string.IsNullOrEmpty(feature) &&
+                    feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                    int.TryParse(feature.Substring(prefix.Length), out int parsedPixels))
+                    return parsedPixels;
+            }
+        }
+        return 1;
+    }
+
+    private void AddItemDisplayTargetBox(
+        SurfaceTool surface,
+        BlockState block,
+        int x, int y, int z)
+    {
+        // Hit geometry covers the same 16x16x1px footprint as the
+        // shared held-item sprite mesh, including its full one-pixel depth.
+        const float inset = 0f;
+        const float halfThickness = 1f / 32f;
+        float plane = GetItemDisplayPlanePixels(block) / 16f;
+        Vector3 min;
+        Vector3 max;
+
+        switch (block.Rotation)
+        {
+            case 0:
+            case 1:
+                min = new Vector3(x + inset, y + plane - halfThickness, z + inset);
+                max = new Vector3(x + 1f - inset, y + plane + halfThickness, z + 1f - inset);
+                break;
+            case 2:
+            case 3:
+                min = new Vector3(x + inset, y + inset, z + plane - halfThickness);
+                max = new Vector3(x + 1f - inset, y + 1f - inset, z + plane + halfThickness);
+                break;
+            default:
+                min = new Vector3(x + plane - halfThickness, y + inset, z + inset);
+                max = new Vector3(x + plane + halfThickness, y + 1f - inset, z + 1f - inset);
+                break;
+        }
+
+        AddQuad(surface, new[]
+        {
+            new Vector3(min.X, max.Y, min.Z), new Vector3(max.X, max.Y, min.Z),
+            new Vector3(max.X, max.Y, max.Z), new Vector3(min.X, max.Y, max.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(min.X, min.Y, max.Z), new Vector3(max.X, min.Y, max.Z),
+            new Vector3(max.X, min.Y, min.Z), new Vector3(min.X, min.Y, min.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(min.X, min.Y, min.Z), new Vector3(max.X, min.Y, min.Z),
+            new Vector3(max.X, max.Y, min.Z), new Vector3(min.X, max.Y, min.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(max.X, min.Y, max.Z), new Vector3(min.X, min.Y, max.Z),
+            new Vector3(min.X, max.Y, max.Z), new Vector3(max.X, max.Y, max.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(max.X, min.Y, min.Z), new Vector3(max.X, min.Y, max.Z),
+            new Vector3(max.X, max.Y, max.Z), new Vector3(max.X, max.Y, min.Z)
+        });
+        AddQuad(surface, new[]
+        {
+            new Vector3(min.X, min.Y, max.Z), new Vector3(min.X, min.Y, min.Z),
+            new Vector3(min.X, max.Y, min.Z), new Vector3(min.X, max.Y, max.Z)
+        });
+    }
+
+    private void RebuildPlacedItemDisplayModels()
+    {
+        if (_itemDisplayRoot == null || !GodotObject.IsInstanceValid(_itemDisplayRoot))
+            return;
+
+        foreach (Node oldChild in _itemDisplayRoot.GetChildren())
+        {
+            _itemDisplayRoot.RemoveChild(oldChild);
+            oldChild.QueueFree();
+        }
+
+        for (int x = 0; x < SIZE; x++)
+        for (int y = 0; y < HEIGHT; y++)
+        for (int z = 0; z < SIZE; z++)
+        {
+            BlockState state = _blocks[x, y, z];
+            if (state.BlockId != "item_display")
+                continue;
+
+            string itemId = GetPlacedDisplayItemId(state);
+            if (string.IsNullOrWhiteSpace(itemId))
+                continue;
+
+            ItemResource item = ItemRegistry.Instance?.GetItem(itemId);
+            if (item == null)
+                continue;
+
+            bool isInventorySpriteItem =
+                string.Equals(itemId, "oak_door", StringComparison.OrdinalIgnoreCase);
+            bool isBeefaloGrass = string.Equals(
+                itemId, "beefalo_grass", StringComparison.OrdinalIgnoreCase);
+
+            BlockResource heldBlock = !string.IsNullOrEmpty(item.PlacesBlockId)
+                ? BlockRegistry.Instance?.GetBlock(item.PlacesBlockId)
+                : null;
+
+            bool isPlantItem = isBeefaloGrass || (heldBlock != null &&
+                (heldBlock.IsCross || heldBlock.IsFlatGround || heldBlock.IsThinItem));
+            bool isBlock = heldBlock != null && !isPlantItem && !isInventorySpriteItem;
+            bool isKindling = CampfireUtils.IsKindlingBlockId(
+                !string.IsNullOrEmpty(item.PlacesBlockId) ? item.PlacesBlockId : itemId);
+
+            Texture2D texture = null;
+            Mesh mesh = null;
+            const float spriteDepth = 1f / 16f;
+
+            // Match the held-item branch order so custom silhouettes, UV
+            // crops, and special models are identical between hand and world.
+            if (itemId is "pistol" or "smg")
+            {
+                texture = item.Icon;
+                string gunModel = $"res://Assets/Models/Custom/guns/{itemId}.json";
+                if (Godot.FileAccess.FileExists(gunModel))
+                    mesh = HeldItemModelBuilder.BuildCustomModelMesh(gunModel, out _);
+            }
+            else if (heldBlock?.IsFence == true)
+            {
+                texture = heldBlock.TextureSide ?? heldBlock.TextureTop;
+                mesh = HeldItemModelBuilder.BuildFenceModel();
+            }
+            else if (isBlock)
+            {
+                BlockResource block = heldBlock;
+                Texture2D source = block.TextureSide ?? block.TextureTop ?? item.Icon;
+                bool useCustomShape = block.IsCustomShape;
+
+                if (isKindling)
+                {
+                    texture = HeldItemModelBuilder.BuildKindlingTexture(block);
+                    mesh = HeldItemModelBuilder.BuildKindlingModel();
+                }
+                else if (useCustomShape)
+                {
+                    if (!string.IsNullOrWhiteSpace(block.CustomModelPath))
+                    {
+                        texture = source;
+                        if (string.Equals(block.BlockId, "ladder", StringComparison.OrdinalIgnoreCase))
+                        {
+                            mesh = HeldItemModelBuilder.BuildLadderModel(source);
+                        }
+                        else
+                        {
+                            bool isPerkMachine =
+                                string.Equals(block.BlockId, "juggernog", StringComparison.OrdinalIgnoreCase) ||
+                                block.BlockId.EndsWith("_machine", StringComparison.OrdinalIgnoreCase);
+                            mesh = HeldItemModelBuilder.BuildCustomModelMesh(
+                                block.CustomModelPath, out _, isPerkMachine);
+                        }
+                    }
+                    else if (block.CustomShapeUseExplicitUVs)
+                    {
+                        Vector4 sideUv = block.CustomShapeSideUV;
+                        texture = HeldItemModelBuilder.CropTextureRegion(
+                            source, sideUv.X, sideUv.Y, sideUv.Z, sideUv.W);
+                    }
+                    else
+                    {
+                        int cropWidth = block.CustomShapeUseFullSideTexture
+                            ? (source?.GetWidth() ?? 16)
+                            : Mathf.Clamp(
+                                Mathf.RoundToInt(Mathf.Min(block.CustomShapeSize.X, block.CustomShapeSize.Z) * 16f),
+                                1, 16);
+                        int cropHeight = Mathf.Clamp(
+                            Mathf.RoundToInt(block.CustomShapeSize.Y * 16f),
+                            1, 16);
+                        texture = HeldItemModelBuilder.CropTextureRegion(
+                            source,
+                            0.5f - cropWidth / 32f, 0f,
+                            0.5f + cropWidth / 32f, cropHeight / 16f);
+                    }
+                }
+                else
+                {
+                    texture = HeldItemModelBuilder.CropTextureCenter(source, 2, 2);
+                }
+
+                // This is the same fallback used by the hand renderer when
+                // an authored custom model is unavailable.
+                if (!isKindling && mesh == null)
+                {
+                    Vector3 heldSize = useCustomShape
+                        ? block.CustomShapeSize
+                        : new Vector3(2f, 2f, 2f) / 16f;
+                    mesh = HeldItemModelBuilder.BuildBlockCube(heldSize);
+                }
+            }
+            else
+            {
+                texture = isInventorySpriteItem
+                    ? item.Icon ?? HeldItemModelBuilder.FindItemTexture(itemId)
+                    : HeldItemModelBuilder.FindItemTexture(itemId) ?? item.Icon;
+                if (texture != null)
+                {
+                    float width = texture.GetWidth() / 16f;
+                    float height = texture.GetHeight() / 16f;
+                    mesh = HeldItemModelBuilder.BuildVoxelSprite(
+                        texture, width, height, spriteDepth);
+                }
+            }
+
+            if (texture == null || mesh == null)
+                continue;
+
+            var material = new StandardMaterial3D
+            {
+                AlbedoTexture = texture,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                Roughness = 1f,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            };
+
+            byte face = state.Rotation;
+            Vector3 normal = face switch
+            {
+                0 => Vector3.Up,
+                1 => Vector3.Down,
+                2 => Vector3.Forward,
+                3 => Vector3.Back,
+                4 => Vector3.Right,
+                _ => Vector3.Left
+            };
+            Vector3 localUp = Mathf.Abs(normal.Y) > 0.5f
+                ? (normal.Y > 0f ? Vector3.Back : Vector3.Forward)
+                : Vector3.Up;
+            Vector3 localZ = -normal;
+            Vector3 localX = localUp.Cross(localZ).Normalized();
+            var basis = new Basis(localX, localUp, localZ);
+
+            float plane = Mathf.Clamp(GetItemDisplayPlanePixels(state), 0, 16) / 16f;
+            Vector3 localPosition = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
+            // Align the actual frontmost mesh vertex with the one-pixel
+            // stand-off plane, even for asymmetric authored/fence/ladder meshes.
+            float frontZ = mesh.GetAabb().Position.Z;
+            switch (face)
+            {
+                case 0: localPosition.Y = y + plane + frontZ; break;
+                case 1: localPosition.Y = y + plane - frontZ; break;
+                case 2: localPosition.Z = z + plane - frontZ; break;
+                case 3: localPosition.Z = z + plane + frontZ; break;
+                case 4: localPosition.X = x + plane + frontZ; break;
+                default: localPosition.X = x + plane - frontZ; break;
+            }
+
+            var visual = new MeshInstance3D
+            {
+                Name = $"PlacedItem_{x}_{y}_{z}",
+                Mesh = mesh,
+                MaterialOverride = material,
+                Transform = new Transform3D(basis, localPosition)
+            };
+            _itemDisplayRoot.AddChild(visual);
+        }
     }
 
     private static bool IsLayeredGroundBlock(BlockState block)
@@ -4965,10 +5289,17 @@ private void AddQuadCropped(
             // texture for a lower chisel tier. This keeps the grass fringe
             // at the top edge of the exposed miniature face instead of
             // revealing the dirt-only bottom half of the source texture.
-            bool grassLowerTier = blockX >= 0 && blockX < SIZE &&
+            string faceBlockId = blockX >= 0 && blockX < SIZE &&
+                blockY >= 0 && blockY < HEIGHT && blockZ >= 0 && blockZ < SIZE
+                    ? _blocks[blockX, blockY, blockZ].BlockId
+                    : "";
+            bool isGrassMaterial = faceBlockId == "grass_block" ||
+                faceBlockId == "grass_slab" ||
+                (!string.IsNullOrEmpty(faceBlockId) &&
+                 faceBlockId.StartsWith("grass_block_", StringComparison.Ordinal));
+            bool grassLowerTier = isGrassMaterial && blockX >= 0 && blockX < SIZE &&
                 blockY >= 0 && blockY < HEIGHT && blockZ >= 0 && blockZ < SIZE &&
-                _blocks[blockX, blockY, blockZ].BlockId == "grass_block" &&
-                _blocks[blockX, blockY, blockZ].BitMask == 0x0F &&
+                _blocks[blockX, blockY, blockZ].BitMask != 0xFF &&
                 ly <= 0.5001f &&
                 face is FaceDirection.North or FaceDirection.South or FaceDirection.West or FaceDirection.East;
 

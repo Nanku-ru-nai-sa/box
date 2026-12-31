@@ -5,7 +5,9 @@ public partial class Player
 {
     private bool TryPlaceChiseledShape(string blockId, ChunkManager chunks, bool consume)
     {
-        if (blockId != "stairs" && blockId != "slab")
+        bool isSlab = IsSlabShapeId(blockId);
+        bool isSteps = IsStepsShapeId(blockId);
+        if (!isSlab && !isSteps)
             return false;
 
         if (chunks == null || _rayCast == null || !_rayCast.IsColliding())
@@ -13,7 +15,7 @@ public partial class Player
 
         Vector3 normal = _rayCast.GetCollisionNormal();
         Vector3 hitPoint = _rayCast.GetCollisionPoint();
-        if (blockId == "slab")
+        if (isSlab)
         {
             Vector3 insideHit = hitPoint - normal * 0.001f;
             Vector3I hitCell = new(
@@ -23,7 +25,7 @@ public partial class Player
             BlockState existingSlab = chunks.GetBlockAtWorld(hitCell);
             // Complete a matching half slab along whichever axis it occupies.
             // The second slab must be placed against the exposed split face.
-            bool completesSlab = existingSlab.BlockId == "slab" &&
+            bool completesSlab = existingSlab.BlockId == blockId && IsSlabShapeId(existingSlab.BlockId) &&
                 (
                     (existingSlab.BitMask == 0x0F && normal.Y > 0.5f) ||
                     (existingSlab.BitMask == 0xF0 && normal.Y < -0.5f) ||
@@ -56,7 +58,7 @@ public partial class Player
         byte mask;
         byte rotation = 0;
 
-        if (blockId == "slab")
+        if (isSlab)
         {
             // The 2x2x2 mask lets a slab occupy either half of the block
             // along whichever axis the player clicks.
@@ -70,7 +72,7 @@ public partial class Player
         }
         else
         {
-            // Standard stair profile: a full lower half plus the rear
+            // Standard step profile: a full lower half plus the rear
             // half of the upper tier. Rotate the voxel mask to face the
             // player's horizontal look direction.
             Vector3 forward = -GlobalTransform.Basis.Z;
@@ -83,7 +85,7 @@ public partial class Player
             rotation = (byte)((rotation + 2) % 4);
             bool upsideDown = localHit.Y >= 0.5f;
             byte baseMask = upsideDown ? (byte)0xFC : (byte)0xCF;
-            mask = RotateStairMask(baseMask, rotation);
+            mask = RotateStepsMask(baseMask, rotation);
         }
 
         chunks.SetBlockAtWorld(cell, new BlockState
@@ -101,7 +103,21 @@ public partial class Player
         return true;
     }
 
-    private static byte RotateStairMask(byte mask, byte quarterTurns)
+    private static bool IsSlabShapeId(string blockId)
+    {
+        return blockId == "slab" ||
+               (!string.IsNullOrEmpty(blockId) &&
+                blockId.EndsWith("_slab", StringComparison.Ordinal));
+    }
+
+    private static bool IsStepsShapeId(string blockId)
+    {
+        return blockId is "steps" or "stairs" ||
+               (!string.IsNullOrEmpty(blockId) &&
+                blockId.EndsWith("_steps", StringComparison.Ordinal));
+    }
+
+    private static byte RotateStepsMask(byte mask, byte quarterTurns)
     {
         byte result = 0;
         for (int bit = 0; bit < 8; bit++)

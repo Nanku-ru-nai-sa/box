@@ -46,8 +46,10 @@ public partial class ItemRegistry : Node
         {
             foreach (var block in BlockRegistry.Instance.GetAllBlocks())
             {
-                // Farming stage/soil variants are internal world states, not inventory items.
-                if (block.BlockId.StartsWith("farmland_") || block.BlockId.StartsWith("crop_")) continue;
+                // Internal world states are not inventory items.
+                if (block.BlockId == "item_display" || block.BlockId == "grass_slab" ||
+                    block.BlockId.StartsWith("farmland_") ||
+                    block.BlockId.StartsWith("crop_")) continue;
                 if (_items.ContainsKey(block.BlockId)) continue;
                 var item = new ItemResource();
                 item.ItemId       = block.BlockId;
@@ -221,6 +223,103 @@ public partial class ItemRegistry : Node
         RegisterEarthStaff();
         RegisterLightSpeedShoes();
         RegisterFireStarterItems();
+        RegisterNoveltyItems();
+    }
+
+    private void RegisterNoveltyItems()
+    {
+        var eightBall = new ItemResource
+        {
+            ItemId = "magic_8_ball",
+            DisplayName = "Magic 8 Ball",
+            Description = "Ask a question and shake for an answer.",
+            IsStackable = false,
+            MaxStackSize = 1
+        };
+        string eightBallIcon = FindItemTexturePath("res://Assets/Textures/Items", "magic_8_ball");
+        if (string.IsNullOrEmpty(eightBallIcon))
+            eightBallIcon = FindItemTexturePath("res://Assets/Textures/Items", "magic8ball");
+        eightBall.Icon = !string.IsNullOrEmpty(eightBallIcon)
+            ? ResourceLoader.Load<Texture2D>(eightBallIcon)
+            : null;
+        eightBall.Icon ??= CreateNoveltyFallbackIcon("magic_8_ball");
+        _items[eightBall.ItemId] = eightBall;
+
+        var boomerang = new ItemResource
+        {
+            ItemId = "boomerang",
+            DisplayName = "Boomerang",
+            Description = "A spinning throwing weapon that flies out and returns to its owner.",
+            IsStackable = false,
+            MaxStackSize = 1
+        };
+        string boomerangIcon = FindItemTexturePath("res://Assets/Textures/Items", "boomerang");
+        boomerang.Icon = !string.IsNullOrEmpty(boomerangIcon)
+            ? ResourceLoader.Load<Texture2D>(boomerangIcon)
+            : null;
+        boomerang.Icon ??= CreateNoveltyFallbackIcon("boomerang");
+        _items[boomerang.ItemId] = boomerang;
+    }
+
+    private static Texture2D CreateNoveltyFallbackIcon(string itemId)
+    {
+        Image image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
+        image.Fill(Colors.Transparent);
+
+        if (itemId == "magic_8_ball")
+        {
+            Color black = new(0.025f, 0.025f, 0.03f);
+            Color shine = new(0.18f, 0.2f, 0.24f);
+            Color window = new(0.12f, 0.32f, 0.55f);
+            for (int y = 1; y < 15; y++)
+            for (int x = 1; x < 15; x++)
+            {
+                int dx = x - 8;
+                int dy = y - 8;
+                if (dx * dx + dy * dy <= 49)
+                    image.SetPixel(x, y, black);
+            }
+            for (int y = 3; y < 6; y++)
+            for (int x = 4; x < 7; x++)
+                image.SetPixel(x, y, shine);
+            for (int y = 5; y < 12; y++)
+            for (int x = 4; x < 12; x++)
+            {
+                int dx = x - 8;
+                int dy = y - 8;
+                if (dx * dx + dy * dy <= 13)
+                    image.SetPixel(x, y, window);
+            }
+            string[] eight =
+            {
+                "01110", "10001", "10001", "01110",
+                "10001", "10001", "01110"
+            };
+            for (int y = 0; y < eight.Length; y++)
+            for (int x = 0; x < eight[y].Length; x++)
+                if (eight[y][x] == '1')
+                    image.SetPixel(x + 5, y + 5, Colors.White);
+        }
+        else if (itemId == "boomerang")
+        {
+            Color wood = new(0.48f, 0.27f, 0.12f);
+            Color highlight = new(0.78f, 0.53f, 0.25f);
+            for (int x = 2; x <= 13; x++)
+            {
+                float t = (x - 2) / 11f;
+                int centerY = 3 + Mathf.RoundToInt(Mathf.Sin(t * Mathf.Pi) * 9f);
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    int y = centerY + dy;
+                    if (y >= 0 && y < 16)
+                        image.SetPixel(x, y, dy == -1 ? highlight : wood);
+                }
+            }
+            image.SetPixel(7, 11, highlight);
+            image.SetPixel(8, 11, highlight);
+        }
+
+        return ImageTexture.CreateFromImage(image);
     }
 
     // Make the basic flint-and-oak-stick versions available to the normal
@@ -548,12 +647,53 @@ public partial class ItemRegistry : Node
         return string.Join(" ", words);
     }
 
+    private static string ResolveLegacyItemId(string itemId)
+    {
+        return itemId?.ToLowerInvariant() switch
+        {
+            // Older saves and UI hooks used the generic ladder/tool names.
+            // The registry now stores species-specific ladders and
+            // material-specific tools.
+            "ladder" => "oak_ladder",
+            "pickaxe" => "tool_pickaxe_flint_oak_stick",
+            "shovel" => "tool_shovel_flint_oak_stick",
+            _ => itemId
+        };
+    }
+
+    private void EnsureLegacyBasicToolRegistered(string itemId)
+    {
+        if (itemId != "pickaxe" && itemId != "shovel")
+            return;
+
+        string resolved = ResolveLegacyItemId(itemId);
+        if (_items.ContainsKey(resolved))
+            return;
+
+        ToolFamily family = itemId == "pickaxe" ? ToolFamily.Pickaxe : ToolFamily.Shovel;
+        var materials = new Dictionary<PartSlot, string>
+        {
+            [PartSlot.HeadA] = "flint",
+            [PartSlot.Handle] = "oak_stick"
+        };
+        ToolCrafting.CraftTool(family, null, materials);
+    }
+
     public ItemResource GetItem(string itemId)
     {
         if (string.IsNullOrEmpty(itemId))
             return null;
 
-        if (_items.TryGetValue(itemId, out ItemResource item))
+        string resolvedItemId = ResolveLegacyItemId(itemId);
+        if (_items.TryGetValue(resolvedItemId, out ItemResource item))
+            return item;
+
+        // Some older callers still ask for generic pickaxe/shovel IDs.
+        // Register their default Flint/Oak variants on demand if startup
+        // has not yet rebuilt the basic tool catalog.
+        EnsureLegacyBasicToolRegistered(itemId);
+        if (!string.Equals(resolvedItemId, itemId, StringComparison.Ordinal) &&
+            _items.TryGetValue(resolvedItemId, out item))
             return item;
 
         // Silk drops encode the complete BlockState in their item ID so
@@ -581,7 +721,9 @@ public partial class ItemRegistry : Node
 
     public bool ItemExists(string itemId)
     {
-        return _items.ContainsKey(itemId);
+        if (string.IsNullOrEmpty(itemId))
+            return false;
+        return _items.ContainsKey(ResolveLegacyItemId(itemId));
     }
 
     public IEnumerable<ItemResource> GetAllItems()

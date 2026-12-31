@@ -661,11 +661,9 @@ public partial class TreeGrowth
             return false;
 
         int nextStage = currentStage + 1;
-
-        if (!(nextStage == 5 && (species == "birch" || species == "pine")) &&
+        if (nextStage != 5 &&
             !HasRoomForStage(basePosition, nextStage, species))
             return false;
-
         if (!HasGrowthLight(basePosition))
             return false;
 
@@ -683,25 +681,44 @@ public partial class TreeGrowth
             case 5:
                 if (species == "birch")
                 {
-                    int extraHeight = GD.RandRange(0, 7);
-                    if (!HasRoomForStage(basePosition, nextStage, species, 5 + extraHeight))
+                    int extraHeight = GD.RandRange(0, 5);
+                    if (!HasRoomForStage(basePosition, nextStage, species, 11 + extraHeight))
                         return false;
                     GrowToBirchMatureTree(basePosition, extraHeight);
                 }
                 else if (species == "pine")
                 {
-                    int extraHeight = GD.RandRange(0, 7);
-                    if (!HasRoomForStage(basePosition, nextStage, species, 7 + extraHeight))
+                    int extraHeight = GD.RandRange(0, 4);
+                    if (!HasRoomForStage(basePosition, nextStage, species, 15 + extraHeight))
                         return false;
                     GrowToPineMatureTree(basePosition, extraHeight);
                 }
+                else if (GD.Randf() < 0.55f)
+                {
+                    int trunkHeight = GD.RandRange(6, 9);
+                    if (HasRoomForStage(basePosition, nextStage, species, trunkHeight + 5))
+                    {
+                        GrowToLargeOakTree(basePosition, trunkHeight);
+                    }
+                    else if (HasRoomForStage(basePosition, nextStage, species, 8))
+                    {
+                        // Keep the compact mature oak available when a large
+                        // canopy would collide with nearby terrain or trees.
+                        GrowToMatureTree(basePosition, species);
+                    }
+                    else
+                    {
+                        return false;
+                    }
+                }
                 else
                 {
+                    if (!HasRoomForStage(basePosition, nextStage, species, 8))
+                        return false;
                     GrowToMatureTree(basePosition, species);
                 }
                 return true;
         }
-
         return false;
     }
 
@@ -894,50 +911,147 @@ public partial class TreeGrowth
         SetMatureRoot(basePosition, species);
     }
 
+    private void GrowToLargeOakTree(Vector3I basePosition, int trunkHeight)
+    {
+        const string logId = "oak_log";
+        const string leavesId = "oak_leaves";
+
+        // Remove the juvenile crown before building the full-sized tree.
+        for (int y = 2; y <= 7; y++)
+        for (int x = -3; x <= 3; x++)
+        for (int z = -3; z <= 3; z++)
+        {
+            Vector3I position = basePosition + new Vector3I(x, y, z);
+            BlockState old = _chunkManager.GetBlockAtWorld(position);
+            if (old.BlockId == leavesId || old.BlockId == "leaves")
+                SetTreeBlock(position, "air");
+        }
+
+        for (int y = 0; y < trunkHeight; y++)
+            SetTreeBlock(basePosition + Vector3I.Up * y, logId);
+        SetTreeBlock(basePosition + Vector3I.Up * trunkHeight, logId);
+
+        int puffCount = GD.RandRange(3, 7);
+        // The upper crown puff always exists; the remaining puffs branch
+        // outward to create the broken-up, fluffy big-oak silhouette.
+        AddOakLeafPuff(basePosition + Vector3I.Up * (trunkHeight + 1), 2);
+
+        int branchY = trunkHeight - 2;
+        for (int puff = 1; puff < puffCount; puff++)
+        {
+            float angle = GD.Randf() * Mathf.Tau;
+            int length = GD.RandRange(2, 3);
+            int ox = Mathf.RoundToInt(Mathf.Cos(angle) * length);
+            int oz = Mathf.RoundToInt(Mathf.Sin(angle) * length);
+            Vector3I offset = new(ox, 0, oz);
+
+            int steps = Mathf.Max(Mathf.Abs(ox), Mathf.Abs(oz));
+            for (int step = 1; step <= steps; step++)
+            {
+                int bx = Mathf.RoundToInt(ox * (float)step / steps);
+                int bz = Mathf.RoundToInt(oz * (float)step / steps);
+                SetTreeBlock(basePosition + new Vector3I(bx, branchY, bz), logId);
+            }
+
+            int puffY = trunkHeight + GD.RandRange(0, 2);
+            for (int branchStepY = branchY; branchStepY <= puffY; branchStepY++)
+                SetTreeBlock(basePosition + new Vector3I(ox, branchStepY, oz), logId);
+
+            AddOakLeafPuff(
+                basePosition + new Vector3I(ox, puffY, oz),
+                2);
+        }
+
+        SetMatureRoot(basePosition, "oak");
+        GD.Print($"[TreeGrowth] Large oak at {basePosition} grew with {puffCount} canopy clusters.");
+    }
+
+    private void AddOakLeafPuff(Vector3I center, int radius)
+    {
+        int[] layerRadii = { radius, radius, Mathf.Max(1, radius - 1) };
+        for (int layer = 0; layer < layerRadii.Length; layer++)
+        {
+            int r = layerRadii[layer];
+            for (int x = -r; x <= r; x++)
+            for (int z = -r; z <= r; z++)
+            {
+                if (r > 1 && Mathf.Abs(x) == r && Mathf.Abs(z) == r)
+                    continue;
+                SetTreeLeafBlock(center + new Vector3I(x, layer - 1, z), "oak_leaves");
+            }
+        }
+    }
+
     private void GrowToBirchMatureTree(Vector3I basePosition, int extraHeight)
     {
         const string logId = "birch_small_log";
         const string leavesId = "birch_leaves";
 
-        // Clear the stage-4 crown before rebuilding it at the selected height.
-        for (int y = 2; y <= 4; y++)
+        for (int y = 2; y <= 6; y++)
+        for (int x = -3; x <= 3; x++)
+        for (int z = -3; z <= 3; z++)
         {
-            for (int x = -1; x <= 1; x++)
-            {
-                for (int z = -1; z <= 1; z++)
-                {
-                    Vector3I position = basePosition + new Vector3I(x, y, z);
-                    if (_chunkManager.GetBlockAtWorld(position).BlockId == leavesId)
-                        SetTreeBlock(position, "air");
-                }
-            }
+            Vector3I position = basePosition + new Vector3I(x, y, z);
+            if (_chunkManager.GetBlockAtWorld(position).BlockId == leavesId)
+                SetTreeBlock(position, "air");
         }
 
-        int trunkHeight = 4 + extraHeight;
+        int trunkHeight = 8 + extraHeight;
         for (int y = 0; y < trunkHeight; y++)
             SetTreeBlock(basePosition + Vector3I.Up * y, logId);
 
-        int crownBaseY = trunkHeight - 2;
-        for (int x = -1; x <= 1; x++)
+        // Korean-inspired birch crown: high, broad, layered and slightly
+        // drooping, with long branch fans instead of a tight round ball.
+        int branchY = trunkHeight - 2;
+        Vector2I[] directions =
         {
-            for (int z = -1; z <= 1; z++)
+            new(1, 0), new(-1, 0), new(0, 1), new(0, -1),
+            new(1, 1), new(-1, 1), new(1, -1), new(-1, -1)
+        };
+        for (int i = directions.Length - 1; i > 0; i--)
+        {
+            int swapIndex = GD.RandRange(0, i);
+            (directions[i], directions[swapIndex]) = (directions[swapIndex], directions[i]);
+        }
+        int branchCount = GD.RandRange(5, 8);
+        for (int i = 0; i < branchCount; i++)
+        {
+            Vector2I direction = directions[i];
+            int length = GD.RandRange(2, 3);
+            int ox = direction.X * length;
+            int oz = direction.Y * length;
+            int steps = Mathf.Max(Mathf.Abs(ox), Mathf.Abs(oz));
+            for (int step = 1; step <= steps; step++)
             {
-                if (x == 0 && z == 0) continue;
-                SetTreeLeafBlock(basePosition + new Vector3I(x, crownBaseY, z), leavesId);
-                if (Mathf.Abs(x) + Mathf.Abs(z) == 1)
-                    SetTreeLeafBlock(basePosition + new Vector3I(x, crownBaseY + 1, z), leavesId);
+                int bx = Mathf.RoundToInt(ox * (float)step / steps);
+                int bz = Mathf.RoundToInt(oz * (float)step / steps);
+                SetTreeBlock(basePosition + new Vector3I(bx, branchY, bz), logId);
             }
+
+            Vector3I tip = basePosition + new Vector3I(ox, branchY, oz);
+            AddBirchLeafPuff(tip, GD.RandRange(1, 2));
         }
 
-        // Drop the plus crown one block while keeping the centre trunk log.
-        Vector3I birchCap = basePosition + Vector3I.Up * (trunkHeight - 1);
-        SetTreeBlock(birchCap, logId);
-        SetTreeLeafBlock(birchCap + Vector3I.Right, leavesId);
-        SetTreeLeafBlock(birchCap + Vector3I.Left, leavesId);
-        SetTreeLeafBlock(birchCap + Vector3I.Forward, leavesId);
-        SetTreeLeafBlock(birchCap + Vector3I.Back, leavesId);
+        AddBirchLeafPuff(basePosition + Vector3I.Up * (trunkHeight - 1), 2);
+        AddBirchLeafPuff(basePosition + Vector3I.Up * trunkHeight, 2);
         SetTerminalRootOverlay(basePosition, "birch");
-        GD.Print($"[TreeGrowth] Birch at {basePosition} grew {extraHeight} extra trunk blocks with its crown raised.");
+        GD.Print($"[TreeGrowth] Birch at {basePosition} grew {trunkHeight} trunk blocks with a layered crown.");
+    }
+
+    private void AddBirchLeafPuff(Vector3I center, int radius)
+    {
+        int[] layerRadii = { radius, radius, Mathf.Max(1, radius - 1) };
+        for (int layer = 0; layer < layerRadii.Length; layer++)
+        {
+            int r = layerRadii[layer];
+            for (int x = -r; x <= r; x++)
+            for (int z = -r; z <= r; z++)
+            {
+                if (r > 1 && Mathf.Abs(x) == r && Mathf.Abs(z) == r)
+                    continue;
+                SetTreeLeafBlock(center + new Vector3I(x, layer - 1, z), "birch_leaves");
+            }
+        }
     }
 
     private void GrowToPineMatureTree(Vector3I basePosition, int extraHeight)
@@ -945,54 +1059,42 @@ public partial class TreeGrowth
         const string logId = "pine_small_log";
         const string leavesId = "pine_leaves";
 
-        // Clear the old stage-4 cone, then rebuild the whole crown higher.
-        // Include the extra lower foliage layer and the single top leaf.
-        for (int y = 1; y <= 6; y++)
+        // Clear the full juvenile cone before extending the mature tree.
+        for (int y = 1; y <= 15; y++)
+        for (int x = -3; x <= 3; x++)
+        for (int z = -3; z <= 3; z++)
         {
-            for (int x = -2; x <= 2; x++)
-            {
-                for (int z = -2; z <= 2; z++)
-                {
-                    Vector3I position = basePosition + new Vector3I(x, y, z);
-                    if (_chunkManager.GetBlockAtWorld(position).BlockId == leavesId)
-                        SetTreeBlock(position, "air");
-                }
-            }
+            Vector3I position = basePosition + new Vector3I(x, y, z);
+            if (_chunkManager.GetBlockAtWorld(position).BlockId == leavesId)
+                SetTreeBlock(position, "air");
         }
 
-        int trunkHeight = 4 + extraHeight;
+        int trunkHeight = 9 + extraHeight;
         for (int y = 0; y < trunkHeight; y++)
             SetTreeBlock(basePosition + Vector3I.Up * y, logId);
 
-        // Preserve the young pine's tapered profile, but lift every foliage
-        // layer by the same random extension as the trunk.
-        // Add one thicker foliage layer at the bottom while keeping
-        // the tapered upper layers and a single leaf block at the very top.
-        int[] radii = { 2, 2, 1, 1, 0 };
+        int[] radii = { 3, 3, 2, 2, 2, 1, 1, 0 };
+        int firstLayerY = trunkHeight - 3;
         for (int layer = 0; layer < radii.Length; layer++)
         {
             int radius = radii[layer];
-            int y = 1 + extraHeight + layer;
+            int y = firstLayerY + layer;
             for (int x = -radius; x <= radius; x++)
+            for (int z = -radius; z <= radius; z++)
             {
-                for (int z = -radius; z <= radius; z++)
-                {
-                    if (radius > 1 && Mathf.Abs(x) == radius && Mathf.Abs(z) == radius)
-                        continue;
-                    Vector3I position = basePosition + new Vector3I(x, y, z);
-                    if (x == 0 && z == 0)
-                        SetTreeBlock(position, logId);
-                    else
-                        SetTreeLeafBlock(position, leavesId);
-                }
+                if (radius > 1 && Mathf.Abs(x) == radius && Mathf.Abs(z) == radius)
+                    continue;
+                Vector3I position = basePosition + new Vector3I(x, y, z);
+                if (x == 0 && z == 0)
+                    SetTreeBlock(position, logId);
+                else
+                    SetTreeLeafBlock(position, leavesId);
             }
         }
 
-        // One final leaf block sits above the narrow top log.
-        SetTreeLeafBlock(basePosition + new Vector3I(0, 6 + extraHeight, 0), leavesId);
-
+        SetTreeLeafBlock(basePosition + Vector3I.Up * (firstLayerY + radii.Length), leavesId);
         SetTerminalRootOverlay(basePosition, "pine");
-        GD.Print($"[TreeGrowth] Pine at {basePosition} grew {extraHeight} extra trunk blocks with its crown raised.");
+        GD.Print($"[TreeGrowth] Pine at {basePosition} grew {trunkHeight} trunk blocks with a taller layered cone.");
     }
 
     private void SetTerminalRootOverlay(Vector3I basePosition, string species)
@@ -1087,7 +1189,11 @@ public partial class TreeGrowth
         int requiredHeight = requiredHeightOverride > 0
             ? requiredHeightOverride
             : GetRequiredHeight(targetStage, species);
-        int radius = species == "pine" && targetStage >= 4 ? 2 : 1;
+        int radius = targetStage >= 5 && species == "oak" && requiredHeight >= 11 ? 5
+            : targetStage >= 5 && species == "oak" ? 2
+            : targetStage >= 5 && species == "birch" ? 5
+            : targetStage >= 5 && species == "pine" ? 3
+            : species == "pine" && targetStage >= 4 ? 2 : 1;
 
         if (requiredHeight <= 0)
             return false;
@@ -1142,9 +1248,9 @@ public partial class TreeGrowth
         {
             return species switch
             {
-                "birch" => 5,
-                "pine" => 14,
-                _ => 8
+                "birch" => 11,
+                "pine" => 15,
+                _ => 9
             };
         }
 

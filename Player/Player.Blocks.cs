@@ -160,7 +160,21 @@ public partial class Player : CharacterBody3D
             Mathf.FloorToInt(local.X),
             Mathf.FloorToInt(local.Y),
             Mathf.FloorToInt(local.Z));
-        BlockState block = chunk.GetBlock(cell.X, cell.Y, cell.Z);
+        BlockState block =
+            cell.X >= 0 && cell.X < Chunk.SIZE &&
+            cell.Y >= 0 && cell.Y < Chunk.HEIGHT &&
+            cell.Z >= 0 && cell.Z < Chunk.SIZE
+                ? chunk.GetBlock(cell.X, cell.Y, cell.Z)
+                : BlockState.Air;
+        if (TryFindItemDisplayAtPoint(
+                chunk,
+                _rayCast.GetCollisionPoint() - chunk.GlobalPosition,
+                out Vector3I displayCell,
+                out BlockState displayBlock))
+        {
+            cell = displayCell;
+            block = displayBlock;
+        }
         if (block.IsAir())
         {
             _blockOutline.Visible = false;
@@ -171,15 +185,45 @@ public partial class Player : CharacterBody3D
         Vector3 min = Vector3.Zero;
         Vector3 max = Vector3.One;
 
-        // Thin ground layers occupy only the bottom N/16 of their cell.
-        if ((block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow") &&
+        if (block.BlockId == "item_display")
+        {
+            int planePixels = 1;
+            if (block.Features != null)
+            {
+                foreach (string feature in block.Features)
+                {
+                    const string prefix = "display:plane_pixels:";
+                    if (!string.IsNullOrEmpty(feature) &&
+                        feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                        int.TryParse(feature.Substring(prefix.Length), out int parsedPixels))
+                    {
+                        planePixels = parsedPixels;
+                        break;
+                    }
+                }
+            }
+
+            const float inset = 0.125f;
+            float plane = planePixels / 16f;
+            switch (block.Rotation)
+            {
+                case 0: min = new Vector3(inset, plane, inset); max = new Vector3(1f - inset, plane + 0.001f, 1f - inset); break;
+                case 1: min = new Vector3(inset, plane - 0.001f, inset); max = new Vector3(1f - inset, plane, 1f - inset); break;
+                case 2: min = new Vector3(inset, inset, plane - 0.001f); max = new Vector3(1f - inset, 1f - inset, plane); break;
+                case 3: min = new Vector3(inset, inset, plane); max = new Vector3(1f - inset, 1f - inset, plane + 0.001f); break;
+                case 4: min = new Vector3(plane - 0.001f, inset, inset); max = new Vector3(plane, 1f - inset, 1f - inset); break;
+                default: min = new Vector3(plane, inset, inset); max = new Vector3(plane + 0.001f, 1f - inset, 1f - inset); break;
+            }
+        }
+        else if ((block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow") &&
             block.LayerHeight > 0 && block.LayerHeight < 16)
         {
             max.Y = block.LayerHeight / 16f;
         }
-        // Slabs use a two-by-two-by-two occupancy mask. Match the outline
-        // to the exact half-space occupied by the slab on its selected axis.
-        else if (block.BlockId == "slab")
+        else if (block.BlockId == "slab" ||
+                 block.BlockId == "grass_slab" ||
+                 block.BlockId == "grass_block" ||
+                 block.BlockId == "sand")
         {
             switch (block.BitMask)
             {
@@ -192,7 +236,7 @@ public partial class Player : CharacterBody3D
             }
         }
 
-        if (resource != null && resource.IsCustomShape && block.BlockId != "slab" &&
+        if (resource != null && resource.IsCustomShape && block.BlockId != "slab" && block.BlockId != "grass_slab" &&
             !(block.LayerHeight > 0 && block.LayerHeight < 16 &&
               (block.BlockId == "sand" || block.BlockId == "gravel" || block.BlockId == "snow")))
         {
@@ -284,35 +328,116 @@ public partial class Player : CharacterBody3D
         }
 
         string shapeKey = $"{block.BlockId}:{min}:{max}:{block.BitMask}:{block.LayerHeight}:{block.Rotation}:{string.Join(",", block.Features ?? Array.Empty<string>())}";
+        bool useVoxelMaskOutline = block.BitMask != 0xFF &&
+            (resource == null || !resource.IsCustomShape);
         if (_blockOutlineShapeKey != shapeKey)
         {
             _blockOutlineShapeKey = shapeKey;
-            var st = new SurfaceTool();
-            st.Begin(Mesh.PrimitiveType.Lines);
-            Vector3[] corners =
+            if (useVoxelMaskOutline)
             {
-                new(min.X,min.Y,min.Z), new(max.X,min.Y,min.Z),
-                new(max.X,min.Y,max.Z), new(min.X,min.Y,max.Z),
-                new(min.X,max.Y,min.Z), new(max.X,max.Y,min.Z),
-                new(max.X,max.Y,max.Z), new(min.X,max.Y,max.Z)
-            };
-            int[][] edges =
-            {
-                new[]{0,1}, new[]{1,2}, new[]{2,3}, new[]{3,0},
-                new[]{4,5}, new[]{5,6}, new[]{6,7}, new[]{7,4},
-                new[]{0,4}, new[]{1,5}, new[]{2,6}, new[]{3,7}
-            };
-            foreach (int[] edge in edges)
-            {
-                st.AddVertex(corners[edge[0]]);
-                st.AddVertex(corners[edge[1]]);
+                _blockOutline.Mesh = BuildVoxelMaskOutline(block.BitMask);
             }
-            _blockOutline.Mesh = st.Commit();
+            else
+            {
+                var st = new SurfaceTool();
+                st.Begin(Mesh.PrimitiveType.Lines);
+                Vector3[] corners =
+                {
+                    new(min.X,min.Y,min.Z), new(max.X,min.Y,min.Z),
+                    new(max.X,min.Y,max.Z), new(min.X,min.Y,max.Z),
+                    new(min.X,max.Y,min.Z), new(max.X,max.Y,min.Z),
+                    new(max.X,max.Y,max.Z), new(min.X,max.Y,max.Z)
+                };
+                int[][] edges =
+                {
+                    new[]{0,1}, new[]{1,2}, new[]{2,3}, new[]{3,0},
+                    new[]{4,5}, new[]{5,6}, new[]{6,7}, new[]{7,4},
+                    new[]{0,4}, new[]{1,5}, new[]{2,6}, new[]{3,7}
+                };
+                foreach (int[] edge in edges)
+                {
+                    st.AddVertex(corners[edge[0]]);
+                    st.AddVertex(corners[edge[1]]);
+                }
+                _blockOutline.Mesh = st.Commit();
+            }
         }
 
         _blockOutline.GlobalPosition = chunk.GlobalPosition +
             new Vector3(cell.X, cell.Y, cell.Z);
         _blockOutline.Visible = true;
+    }
+
+    private Mesh BuildVoxelMaskOutline(byte mask)
+    {
+        var faceEdges = new Dictionary<string, (Vector3I A, Vector3I B, int Count)>();
+
+        bool Occupied(int x, int y, int z)
+        {
+            if (x < 0 || x > 1 || y < 0 || y > 1 || z < 0 || z > 1)
+                return false;
+            int bit = x + z * 2 + y * 4;
+            return (mask & (1 << bit)) != 0;
+        }
+
+        void AddFace(int axis, int plane, Vector3I[] corners)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3I a = corners[i];
+                Vector3I b = corners[(i + 1) % 4];
+                string pa = $"{a.X},{a.Y},{a.Z}";
+                string pb = $"{b.X},{b.Y},{b.Z}";
+                string edge = string.CompareOrdinal(pa, pb) < 0
+                    ? $"{axis}:{plane}:{pa}:{pb}"
+                    : $"{axis}:{plane}:{pb}:{pa}";
+                if (faceEdges.TryGetValue(edge, out var existing))
+                    faceEdges[edge] = (existing.A, existing.B, existing.Count + 1);
+                else
+                    faceEdges[edge] = (a, b, 1);
+            }
+        }
+
+        for (int bit = 0; bit < 8; bit++)
+        {
+            if ((mask & (1 << bit)) == 0)
+                continue;
+            int x = bit & 1;
+            int z = (bit >> 1) & 1;
+            int y = (bit >> 2) & 1;
+
+            if (!Occupied(x - 1, y, z))
+                AddFace(0, x, new[] { new Vector3I(x,y,z), new Vector3I(x,y+1,z), new Vector3I(x,y+1,z+1), new Vector3I(x,y,z+1) });
+            if (!Occupied(x + 1, y, z))
+                AddFace(0, x + 1, new[] { new Vector3I(x+1,y,z+1), new Vector3I(x+1,y+1,z+1), new Vector3I(x+1,y+1,z), new Vector3I(x+1,y,z) });
+            if (!Occupied(x, y - 1, z))
+                AddFace(1, y, new[] { new Vector3I(x,y,z), new Vector3I(x+1,y,z), new Vector3I(x+1,y,z+1), new Vector3I(x,y,z+1) });
+            if (!Occupied(x, y + 1, z))
+                AddFace(1, y + 1, new[] { new Vector3I(x,y+1,z+1), new Vector3I(x+1,y+1,z+1), new Vector3I(x+1,y+1,z), new Vector3I(x,y+1,z) });
+            if (!Occupied(x, y, z - 1))
+                AddFace(2, z, new[] { new Vector3I(x+1,y,z), new Vector3I(x,y,z), new Vector3I(x,y+1,z), new Vector3I(x+1,y+1,z) });
+            if (!Occupied(x, y, z + 1))
+                AddFace(2, z + 1, new[] { new Vector3I(x,y,z+1), new Vector3I(x+1,y,z+1), new Vector3I(x+1,y+1,z+1), new Vector3I(x,y+1,z+1) });
+        }
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Lines);
+        var emittedEdges = new HashSet<string>();
+        foreach (var entry in faceEdges.Values)
+        {
+            if (entry.Count != 1)
+                continue;
+            Vector3I a = entry.A;
+            Vector3I b = entry.B;
+            string pa = $"{a.X},{a.Y},{a.Z}";
+            string pb = $"{b.X},{b.Y},{b.Z}";
+            string key = string.CompareOrdinal(pa, pb) < 0 ? $"{pa}:{pb}" : $"{pb}:{pa}";
+            if (!emittedEdges.Add(key))
+                continue;
+            st.AddVertex(new Vector3(a.X * 0.5f, a.Y * 0.5f, a.Z * 0.5f));
+            st.AddVertex(new Vector3(b.X * 0.5f, b.Y * 0.5f, b.Z * 0.5f));
+        }
+        return st.Commit();
     }
 
     private bool IsPlayerTouchingWeb()
@@ -692,14 +817,23 @@ public partial class Player : CharacterBody3D
         }
 
         var gm = GameModeManager.Instance;
+        var col = _rayCast.GetCollider() as Node;
 
-        if (gm != null && gm.IsStory)
+        // Item displays are simple item frames: one hit returns the exact
+        // displayed item immediately, even in locked Story mode.
+        if (TryBreakPlacedItemDisplayAtCrosshair())
         {
             ResetBreak();
             return;
         }
 
-        var col = _rayCast.GetCollider() as Node;
+        // Story mode keeps ordinary block damage locked, but permits gravel
+        // to be mined with a shovel as requested.
+        if (gm != null && gm.IsStory && !IsStoryShovelGravelTarget())
+        {
+            ResetBreak();
+            return;
+        }
 
         // ---------------------------------------------------------
         // MELON
@@ -1325,6 +1459,16 @@ else if (b.BlockId is "crate" or "barrel")
                 if (remainingCrosses > 0)
                     SpawnItemDrop("death_cross", remainingCrosses, dropWorldPos, customName: crossName);
             }
+            else if (b.BlockId == "item_display")
+            {
+                string displayedItemId = GetPlacedDisplayItemId(b);
+                if (!string.IsNullOrEmpty(displayedItemId))
+                {
+                    int remaining = AddItemToInventory(displayedItemId, 1);
+                    if (remaining > 0)
+                        SpawnItemDrop(displayedItemId, remaining, dropWorldPos);
+                }
+            }
             else if (silkTouchCanCollect)
             {
                 if (!string.IsNullOrEmpty(drop) && dropCount > 0)
@@ -1563,6 +1707,287 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 Mathf.FloorToInt(tPos.Z)
             )
         );
+    }
+
+    private bool IsStoryShovelGravelTarget()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding() || _inventory?.Slots == null)
+            return false;
+        InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+        if (selected == null || selected.IsEmpty ||
+            ToolDefinition.GetToolType(selected.ItemId) != ToolDefinition.ToolType.Shovel)
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+            return false;
+
+        Vector3 inside = _rayCast.GetCollisionPoint() -
+            _rayCast.GetCollisionNormal() * 0.001f;
+        Vector3 local = inside - chunk.GlobalPosition;
+        Vector3I cell = new(
+            Mathf.FloorToInt(local.X),
+            Mathf.FloorToInt(local.Y),
+            Mathf.FloorToInt(local.Z));
+        return chunk.GetBlock(cell.X, cell.Y, cell.Z).BlockId == "gravel";
+    }
+
+    private bool TryBreakPlacedItemDisplayAtCrosshair()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding())
+            return false;
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+            return false;
+
+        Vector3 local = _rayCast.GetCollisionPoint() - chunk.GlobalPosition;
+        if (!TryFindItemDisplayAtPoint(chunk, local, out Vector3I cell, out BlockState block))
+            return false;
+
+        Vector3I world = new(
+            chunk.ChunkPosition.X * Chunk.SIZE + cell.X,
+            chunk.ChunkPosition.Y * Chunk.HEIGHT + cell.Y,
+            chunk.ChunkPosition.Z * Chunk.SIZE + cell.Z);
+        string itemId = GetPlacedDisplayItemId(block);
+        int? durability = TryGetPlacedDisplayInt(block, "display:durability:", out int storedDurability)
+            ? storedDurability : null;
+        int ammo = TryGetPlacedDisplayInt(block, "display:ammo:", out int storedAmmo)
+            ? storedAmmo : 0;
+        string customName = GetPlacedDisplayString(block, "display:name:");
+        ChunkManager.Instance?.SetBlockAtWorld(world, BlockState.Air);
+        if (!string.IsNullOrEmpty(itemId))
+        {
+            int remaining = AddItemToInventory(itemId, 1, durability, customName, ammo);
+            if (remaining > 0)
+            {
+                var pickup = new ItemPickup
+                {
+                    ItemId = itemId,
+                    Count = remaining,
+                    CurrentDurability = durability ?? 0,
+                    CustomName = customName,
+                    AmmoInMagazine = ammo,
+                    TossVelocity = Vector3.Up * 1.2f
+                };
+                Node parent = GetTree().CurrentScene ?? GetTree().Root;
+                parent.AddChild(pickup);
+                pickup.GlobalPosition = new Vector3(world.X + 0.5f, world.Y + 0.1f, world.Z + 0.5f);
+            }
+        }
+        _worldStats?.RecordBlockBroken();
+        ShowFeedback("Picked up " +
+            (ItemRegistry.Instance?.GetItem(itemId)?.DisplayName ?? itemId));
+        return true;
+    }
+
+    private bool TryFindItemDisplayAtPoint(
+        Chunk chunk,
+        Vector3 localPoint,
+        out Vector3I foundCell,
+        out BlockState foundBlock)
+    {
+        foundCell = default;
+        foundBlock = BlockState.Air;
+        Vector3I baseCell = new(
+            Mathf.FloorToInt(localPoint.X),
+            Mathf.FloorToInt(localPoint.Y),
+            Mathf.FloorToInt(localPoint.Z));
+
+        const float inset = 0.125f;
+        const float tolerance = 0.05f;
+        for (int dx = -1; dx <= 1; dx++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            Vector3I candidate = baseCell + new Vector3I(dx, dy, dz);
+            if (candidate.X < 0 || candidate.X >= Chunk.SIZE ||
+                candidate.Y < 0 || candidate.Y >= Chunk.HEIGHT ||
+                candidate.Z < 0 || candidate.Z >= Chunk.SIZE)
+                continue;
+
+            BlockState block = chunk.GetBlock(candidate.X, candidate.Y, candidate.Z);
+            if (block.BlockId != "item_display")
+                continue;
+
+            int planePixels = TryGetPlacedDisplayInt(block, "display:plane_pixels:", out int parsed)
+                ? parsed : 1;
+            float plane = candidate.Y + planePixels / 16f;
+            bool onPlane;
+            switch (block.Rotation)
+            {
+                case 0:
+                case 1:
+                    onPlane = Mathf.Abs(localPoint.Y - plane) <= tolerance &&
+                        localPoint.X >= candidate.X + inset - tolerance &&
+                        localPoint.X <= candidate.X + 1f - inset + tolerance &&
+                        localPoint.Z >= candidate.Z + inset - tolerance &&
+                        localPoint.Z <= candidate.Z + 1f - inset + tolerance;
+                    break;
+                case 2:
+                case 3:
+                    plane = candidate.Z + planePixels / 16f;
+                    onPlane = Mathf.Abs(localPoint.Z - plane) <= tolerance &&
+                        localPoint.X >= candidate.X + inset - tolerance &&
+                        localPoint.X <= candidate.X + 1f - inset + tolerance &&
+                        localPoint.Y >= candidate.Y + inset - tolerance &&
+                        localPoint.Y <= candidate.Y + 1f - inset + tolerance;
+                    break;
+                default:
+                    plane = candidate.X + planePixels / 16f;
+                    onPlane = Mathf.Abs(localPoint.X - plane) <= tolerance &&
+                        localPoint.Y >= candidate.Y + inset - tolerance &&
+                        localPoint.Y <= candidate.Y + 1f - inset + tolerance &&
+                        localPoint.Z >= candidate.Z + inset - tolerance &&
+                        localPoint.Z <= candidate.Z + 1f - inset + tolerance;
+                    break;
+            }
+
+            if (!onPlane)
+                continue;
+            foundCell = candidate;
+            foundBlock = block;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool TryGetPlacedDisplayInt(BlockState block, string prefix, out int value)
+    {
+        value = 0;
+        if (block.Features == null)
+            return false;
+        foreach (string feature in block.Features)
+        {
+            if (!string.IsNullOrEmpty(feature) &&
+                feature.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(feature.Substring(prefix.Length), out value))
+                return true;
+        }
+        return false;
+    }
+
+    private static string GetPlacedDisplayString(BlockState block, string prefix)
+    {
+        if (block.Features == null)
+            return "";
+        foreach (string feature in block.Features)
+        {
+            if (!string.IsNullOrEmpty(feature) &&
+                feature.StartsWith(prefix, StringComparison.Ordinal))
+                return Uri.UnescapeDataString(feature.Substring(prefix.Length));
+        }
+        return "";
+    }
+
+    private static string GetPlacedDisplayItemId(BlockState block)
+    {
+        if (block.Features == null)
+            return "";
+        foreach (string feature in block.Features)
+        {
+            const string prefix = "display:item:";
+            if (!string.IsNullOrEmpty(feature) &&
+                feature.StartsWith(prefix, StringComparison.Ordinal))
+                return feature.Substring(prefix.Length);
+        }
+        return "";
+    }
+
+    private bool TryPlaceHeldItemDisplay()
+    {
+        if (_rayCast == null || !_rayCast.IsColliding() ||
+            _inventory?.Slots == null || IsMounted)
+            return false;
+
+        int selectedIndex = MainInvSize + _selectedSlot;
+        if (selectedIndex < 0 || selectedIndex >= _inventory.Slots.Length)
+            return false;
+        InventorySlot selected = _inventory.Slots[selectedIndex];
+        if (selected == null || selected.IsEmpty)
+            return false;
+
+        Node collider = _rayCast.GetCollider() as Node;
+        if (collider == null || !collider.HasMeta("chunk"))
+            return false;
+        Chunk chunk = collider.GetMeta("chunk").AsGodotObject() as Chunk;
+        if (chunk == null)
+            return false;
+
+        Vector3 normal = _rayCast.GetCollisionNormal();
+        Vector3 hitPoint = _rayCast.GetCollisionPoint();
+        // Nudge into the neighboring cell so custom shapes whose face lies
+        // inside a block still place on the correct side at exact boundaries.
+        Vector3 targetPoint = hitPoint + normal * 0.951f;
+        Vector3I targetCell = new(
+            Mathf.FloorToInt(targetPoint.X),
+            Mathf.FloorToInt(targetPoint.Y),
+            Mathf.FloorToInt(targetPoint.Z));
+
+        ChunkManager manager = ChunkManager.Instance;
+        if (manager == null || !manager.GetBlockAtWorld(targetCell).IsAir() ||
+            IsActorOccupyingBlockCell(targetCell))
+            return false;
+
+        byte face = normal.Y > 0.5f ? (byte)0
+            : normal.Y < -0.5f ? (byte)1
+            : normal.Z < -0.5f ? (byte)2
+            : normal.Z > 0.5f ? (byte)3
+            : normal.X > 0.5f ? (byte)4
+            : (byte)5;
+
+        string itemId = selected.ItemId;
+        float supportPlane = face switch
+        {
+            0 => hitPoint.Y + 1f / 16f,
+            1 => hitPoint.Y - 1f / 16f,
+            2 => hitPoint.Z - 1f / 16f,
+            3 => hitPoint.Z + 1f / 16f,
+            4 => hitPoint.X + 1f / 16f,
+            _ => hitPoint.X - 1f / 16f
+        };
+        int targetAxis = face switch
+        {
+            0 or 1 => targetCell.Y,
+            2 or 3 => targetCell.Z,
+            _ => targetCell.X
+        };
+        int planePixels = Mathf.RoundToInt((supportPlane - targetAxis) * 16f);
+
+        var displayFeatures = new List<string>
+        {
+            "display:item:" + itemId,
+            "display:plane_pixels:" + planePixels.ToString()
+        };
+        if (selected.CurrentDurability > 0)
+            displayFeatures.Add("display:durability:" + selected.CurrentDurability);
+        if (selected.AmmoInMagazine > 0)
+            displayFeatures.Add("display:ammo:" + selected.AmmoInMagazine);
+        if (!string.IsNullOrEmpty(selected.CustomName))
+            displayFeatures.Add("display:name:" + Uri.EscapeDataString(selected.CustomName));
+
+        manager.SetBlockAtWorld(targetCell, new BlockState
+        {
+            BlockId = "item_display",
+            BitMask = 0xFF,
+            Rotation = face,
+            LayerHeight = 16,
+            Features = displayFeatures.ToArray()
+        });
+
+        selected.Count--;
+        if (selected.Count <= 0)
+            selected.Clear();
+        FireChanged();
+
+        string displayName = ItemRegistry.Instance?.GetItem(itemId)?.DisplayName ?? itemId;
+        ShowFeedback("Placed " + displayName);
+        return true;
     }
 
     // Shovel right-click converts grass or dirt into a path surface.
