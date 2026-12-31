@@ -3415,6 +3415,9 @@ public Vector3 GetWorldSpawnPosition()
                     new BlockState { BlockId = decorId, BitMask = 0xFF });
             }
         }
+        if (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest9x9)
+            SpawnJungleLeafBushes(chunk, chunkPos);
+
     }
 
     private void SpawnFlintOnSand(Chunk chunk, Vector3I chunkPos)
@@ -3467,8 +3470,6 @@ public Vector3 GetWorldSpawnPosition()
             });
         }
 
-        if (WorldType == WorldGenType.Normal || WorldType == WorldGenType.ChunkTest9x9)
-            SpawnJungleLeafBushes(chunk, chunkPos);
     }
 
     private void SpawnForagePlantPatches(
