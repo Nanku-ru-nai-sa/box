@@ -1134,6 +1134,7 @@ void fragment() {
 
         bool hasPlantTargets = false;
         bool hasNonAirBlocks = false;
+        bool hasItemDisplayBlocks = false;
         var blockResourceCache = new Dictionary<string, BlockResource>();
         List<(Vector3 Position, int LightLevel)> lightSources =
             _lightsDirty ? new List<(Vector3 Position, int LightLevel)>() : null;
@@ -1151,6 +1152,8 @@ void fragment() {
                         continue;
 
                     hasNonAirBlocks = true;
+                    if (block.BlockId == "item_display")
+                        hasItemDisplayBlocks = true;
 
                     if (!blockResourceCache.TryGetValue(
                             block.BlockId,
@@ -1582,7 +1585,11 @@ void fragment() {
             _lightsDirty = false;
         }
 
-        RebuildPlacedItemDisplayModels();
+        // Avoid a second full 16x16x16 scan on every chunk rebuild.
+        // Only chunks that currently have, or previously had, item displays
+        // need the separate held-model instances refreshed.
+        if (hasItemDisplayBlocks || _itemDisplayRoot.GetChildCount() > 0)
+            RebuildPlacedItemDisplayModels();
 
         IsGenerated = true;
         _isDirty = retryEmptyRenderMesh;
