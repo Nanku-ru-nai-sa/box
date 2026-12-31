@@ -5615,23 +5615,15 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
 
     private bool TryGetWorldSpawn(out Vector3 spawn)
     {
-        spawn = new Vector3(0f, 110f, 0f);
+        spawn = Vector3.Zero;
         ChunkManager cm = ChunkManager.Instance;
         if (cm == null)
             return false;
 
-        // The world origin is the designated spawn column; resolve its actual
-        // surface so terrain-height changes do not leave spawn underground.
-        for (int y = 287; y >= 0; y--)
-        {
-            BlockState ground = cm.GetBlockAtWorld(new Vector3I(0, y, 0));
-            if (!ground.IsAir() && ground.BlockId != "water" && ground.BlockId != "water_spring")
-            {
-                spawn = new Vector3(0f, y + 2.1f, 0f);
-                return true;
-            }
-        }
-
+        // The world origin is the designated spawn column. Query terrain
+        // directly so /tp spawn also works when the origin chunk is unloaded.
+        int surfaceY = cm.GetSurfaceHeightAtWorld(0, 0);
+        spawn = new Vector3(0f, surfaceY + 2.1f, 0f);
         return true;
     }
 
