@@ -37,7 +37,7 @@ public partial class Player
             return false;
 
         int index = (int)(GD.Randi() % (uint)MagicEightBallResponses.Length);
-        ShowFeedback("Magic 8 Ball: " + MagicEightBallResponses[index]);
+        ShowInteractionHint("Magic 8 Ball: " + MagicEightBallResponses[index]);
         return true;
     }
 
@@ -66,7 +66,6 @@ public partial class Player
         projectile.Configure(this, start, forward, ItemRegistry.Instance?.GetItem("boomerang")?.Icon);
         Node parent = GetTree().CurrentScene ?? GetTree().Root;
         parent.AddChild(projectile);
-        projectile.GlobalPosition = start;
         return true;
     }
 }
