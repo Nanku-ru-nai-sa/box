@@ -3,6 +3,9 @@ using System;
 
 public partial class Player
 {
+    private CanvasLayer _magicEightBallHintLayer;
+    private BitmapFontLabel _magicEightBallHintLabel;
+
     private static readonly string[] MagicEightBallResponses =
     {
         "It is certain.",
@@ -37,8 +40,47 @@ public partial class Player
             return false;
 
         int index = (int)(GD.Randi() % (uint)MagicEightBallResponses.Length);
-        ShowFeedback("Magic 8 Ball: " + MagicEightBallResponses[index]);
+        ShowMagicEightBallHint(MagicEightBallResponses[index]);
         return true;
+    }
+
+    private void ShowMagicEightBallHint(string message)
+    {
+        if (_magicEightBallHintLayer == null)
+        {
+            _magicEightBallHintLayer = new CanvasLayer { Name = "MagicEightBallHelperText", Layer = 49 };
+            GetTree().Root.AddChild(_magicEightBallHintLayer);
+            _magicEightBallHintLabel = new BitmapFontLabel
+            {
+                Name = "MagicEightBallResponse",
+                Text = "",
+                PixelScale = 2,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                AnchorLeft = 0.5f,
+                AnchorRight = 0.5f,
+                AnchorTop = 1f,
+                AnchorBottom = 1f,
+                OffsetLeft = -360f,
+                OffsetRight = 360f,
+                OffsetTop = -142f,
+                OffsetBottom = -112f
+            };
+            _magicEightBallHintLayer.AddChild(_magicEightBallHintLabel);
+        }
+
+        _magicEightBallHintLabel.Text = message;
+        _magicEightBallHintLabel.FontColor =
+            SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+        _magicEightBallHintLayer.Visible = true;
+        Tween tween = CreateTween();
+        tween.TweenInterval(3.5f);
+        tween.TweenCallback(Callable.From(() =>
+        {
+            if (_magicEightBallHintLayer != null && GodotObject.IsInstanceValid(_magicEightBallHintLayer))
+                _magicEightBallHintLayer.Visible = false;
+        }));
     }
 
     private bool TryThrowBoomerang()
