@@ -1797,29 +1797,68 @@ void fragment() {
         {
             state.PrizeMesh.Mesh = null;
             state.PrizeMesh.MaterialOverride = null;
+            state.PrizeMesh.Scale = Vector3.One;
             state.PrizePivot.Visible = false;
             return;
         }
 
         ItemResource item = ItemRegistry.Instance?.GetItem(itemId);
-        Texture2D texture = item?.Icon;
-        if (texture == null)
+        BlockResource block = null;
+        string placedBlockId = item?.PlacesBlockId;
+        if (string.IsNullOrWhiteSpace(placedBlockId) &&
+            BlockRegistry.Instance?.BlockExists(itemId) == true)
         {
-            BlockResource block = BlockRegistry.Instance?.GetBlock(itemId);
-            texture = block?.TextureSide ?? block?.TextureTop;
+            placedBlockId = itemId;
         }
 
-        if (texture == null)
+        if (!string.IsNullOrWhiteSpace(placedBlockId))
+            block = BlockRegistry.Instance?.GetBlock(placedBlockId);
+
+        Texture2D texture = item?.Icon ??
+            block?.TextureSide ??
+            block?.TextureTop;
+
+        Mesh prizeModel = null;
+        Vector3 modelScale = Vector3.One;
+
+        // Show actual 3D gun models instead of a flat icon when the prize is
+        // one of the currently modelled firearms.
+        if (itemId is "pistol" or "smg")
         {
-            state.PrizeMesh.Mesh = HeldItemModelBuilder.BuildBlockCube(
-                new Vector3(0.28f, 0.28f, 0.28f));
+            string gunPath = $"res://Assets/Models/Custom/guns/{itemId}.json";
+            prizeModel = HeldItemModelBuilder.BuildCustomModelMesh(gunPath, out _);
+            modelScale = new Vector3(0.32f, 0.32f, 0.32f);
+        }
+
+        // Placeable blocks use their Blockbench geometry when available;
+        // ordinary blocks become a small textured voxel rather than a flat card.
+        if (prizeModel == null && block != null &&
+            !string.IsNullOrWhiteSpace(block.CustomModelPath))
+        {
+            prizeModel = HeldItemModelBuilder.BuildCustomModelMesh(
+                block.CustomModelPath, out _);
+            modelScale = new Vector3(0.28f, 0.28f, 0.28f);
+        }
+
+        if (prizeModel == null && block != null)
+        {
+            prizeModel = HeldItemModelBuilder.BuildBlockCube(
+                new Vector3(0.38f, 0.38f, 0.38f));
+        }
+
+        if (prizeModel != null)
+        {
+            state.PrizeMesh.Mesh = prizeModel;
+            state.PrizeMesh.Scale = modelScale;
             state.PrizeMesh.MaterialOverride = new StandardMaterial3D
             {
-                AlbedoColor = new Color(0.9f, 0.8f, 0.45f),
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+                AlbedoTexture = texture,
+                AlbedoColor = texture == null ? new Color(0.9f, 0.8f, 0.45f) : Colors.White,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor
             };
         }
-        else
+        else if (texture != null)
         {
             float aspect = texture.GetHeight() > 0
                 ? (float)texture.GetWidth() / texture.GetHeight()
@@ -1828,11 +1867,23 @@ void fragment() {
             float height = aspect >= 1f ? 0.48f / aspect : 0.48f;
             state.PrizeMesh.Mesh = HeldItemModelBuilder.BuildVoxelSprite(
                 texture, width, height, 0.08f);
+            state.PrizeMesh.Scale = Vector3.One;
             state.PrizeMesh.MaterialOverride = new StandardMaterial3D
             {
                 AlbedoTexture = texture,
                 TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
                 Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor
+            };
+        }
+        else
+        {
+            state.PrizeMesh.Mesh = HeldItemModelBuilder.BuildBlockCube(
+                new Vector3(0.28f, 0.28f, 0.28f));
+            state.PrizeMesh.Scale = Vector3.One;
+            state.PrizeMesh.MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.9f, 0.8f, 0.45f),
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
             };
         }
 
