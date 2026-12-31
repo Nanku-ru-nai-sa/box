@@ -125,6 +125,70 @@ public partial class Player
                localPosition.Z >= 0 && localPosition.Z < Chunk.SIZE;
     }
 
+    private bool TryFindMysteryBoxTargetAtHit(
+        Chunk chunk,
+        Vector3 worldHitPoint,
+        out Vector3I localTarget)
+    {
+        localTarget = Vector3I.Zero;
+        if (chunk == null || !GodotObject.IsInstanceValid(chunk))
+            return false;
+
+        Vector3 chunkOrigin = chunk.GlobalPosition;
+        Vector3 localHit = worldHitPoint - chunkOrigin;
+        int approximateX = Mathf.FloorToInt(localHit.X);
+        int approximateY = Mathf.FloorToInt(localHit.Y);
+        int approximateZ = Mathf.FloorToInt(localHit.Z);
+
+        float bestDistanceSquared = float.MaxValue;
+        bool found = false;
+
+        for (int y = Mathf.Max(0, approximateY - 1);
+             y <= Mathf.Min(Chunk.HEIGHT - 1, approximateY + 1); y++)
+        for (int x = Mathf.Max(0, approximateX - 2);
+             x <= Mathf.Min(Chunk.SIZE - 1, approximateX + 2); x++)
+        for (int z = Mathf.Max(0, approximateZ - 2);
+             z <= Mathf.Min(Chunk.SIZE - 1, approximateZ + 2); z++)
+        {
+            BlockState candidate = chunk.GetBlock(x, y, z);
+            if (candidate.BlockId != ContainerManager.MysteryBoxBlockId)
+                continue;
+
+            Vector3 relative = worldHitPoint -
+                (chunkOrigin + new Vector3(x, y, z));
+
+            // Invert the same quarter-turn mapping used by Chunk's
+            // custom-model mesher, so the original [-14..30] X footprint
+            // and [2..14] Z footprint remain selectable after rotation.
+            Vector2 point = new(relative.X, relative.Z);
+            Vector2 modelPoint = candidate.Rotation % 4 switch
+            {
+                1 => new Vector2(point.Y, 1f - point.X),
+                2 => new Vector2(1f - point.X, 1f - point.Y),
+                3 => new Vector2(1f - point.Y, point.X),
+                _ => point
+            };
+
+            bool insideModelFootprint =
+                modelPoint.X >= -0.95f && modelPoint.X <= 1.95f &&
+                modelPoint.Y >= 0.05f && modelPoint.Y <= 0.95f &&
+                relative.Y >= -0.05f && relative.Y <= 0.60f;
+            if (!insideModelFootprint)
+                continue;
+
+            Vector3 center = new(x + 0.5f, y + 0.28f, z + 0.5f);
+            float distanceSquared = worldHitPoint.DistanceSquared(chunkOrigin + center);
+            if (distanceSquared >= bestDistanceSquared)
+                continue;
+
+            bestDistanceSquared = distanceSquared;
+            localTarget = new Vector3I(x, y, z);
+            found = true;
+        }
+
+        return found;
+    }
+
     // E starts the Story-mode spin. The existing right-click block interaction
     // also routes here for players used to opening containers with the mouse.
     private bool TryBeginMysteryBoxSpinHold()
