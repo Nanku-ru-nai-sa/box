@@ -4531,8 +4531,10 @@ private void AddQuadCropped(
         BlockState block,
         int x, int y, int z)
     {
-        const float inset = 0.125f;
-        const float halfThickness = 0.015f;
+        // Hit geometry covers the same 16x16x1px footprint as the
+        // shared held-item sprite mesh, including its full one-pixel depth.
+        const float inset = 0f;
+        const float halfThickness = 1f / 32f;
         float plane = GetItemDisplayPlanePixels(block) / 16f;
         Vector3 min;
         Vector3 max;
