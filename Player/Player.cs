@@ -36,12 +36,9 @@ public partial class Player : CharacterBody3D
     private Node3D _playerModelParts;
     private Node3D _bonesModel;
     private Node3D _playerHeadPivot;
-    private readonly Dictionary<MeshInstance3D, uint> _playerHeadOriginalLayers = new();
-    private readonly Dictionary<Light3D, uint> _playerHeadOriginalLightCullMasks = new();
-    private Camera3D _playerHeadVisibilityCamera;
-    private uint _playerHeadOriginalCameraCullMask;
-    private bool _playerHeadRenderLayerHidden;
-    private bool _playerHeadRenderLayerStateInitialized;
+    private readonly Dictionary<MeshInstance3D, GeometryInstance3D.ShadowCastingSetting> _playerHeadOriginalCastShadowSettings = new();
+    private bool _playerHeadShadowsOnly;
+    private bool _playerHeadShadowStateInitialized;
     private Vector3 _playerHeadCenterOffset = new(0f, 0.25f, 0f);
     private Node3D _playerUpperBodyPivot;
     private readonly List<GeometryInstance3D> _firstPersonBodyLegVisuals = new();
@@ -701,26 +698,22 @@ public bool IsMounted =>
                 facePart.Reparent(_playerHeadPivot, true);
         }
 
-        // Keep the head and face meshes renderable so Light3D can continue
-        // drawing their shadows. First-person hiding is camera-specific and
-        // is handled by a dedicated visual layer, not Visible=false.
+        // Keep the head pivot visible. First-person hides only the head's
+        // surface while preserving its shadow through CastShadow=ShadowsOnly.
         _playerHeadPivot.Visible = true;
-        if (_playerHeadVisibilityCamera != null &&
-            GodotObject.IsInstanceValid(_playerHeadVisibilityCamera))
-            _playerHeadVisibilityCamera.CullMask = _playerHeadOriginalCameraCullMask;
-        foreach (var oldLayer in _playerHeadOriginalLayers)
+        foreach (var oldSetting in _playerHeadOriginalCastShadowSettings)
         {
-            if (oldLayer.Key != null && GodotObject.IsInstanceValid(oldLayer.Key))
-                oldLayer.Key.Layers = oldLayer.Value;
+            if (oldSetting.Key != null && GodotObject.IsInstanceValid(oldSetting.Key))
+                oldSetting.Key.CastShadow = oldSetting.Value;
         }
-        _playerHeadOriginalLayers.Clear();
+        _playerHeadOriginalCastShadowSettings.Clear();
         foreach (Node node in _playerHeadPivot.FindChildren("*", "MeshInstance3D", true, false))
         {
             if (node is MeshInstance3D mesh && mesh.Mesh != null)
-                _playerHeadOriginalLayers[mesh] = mesh.Layers;
+                _playerHeadOriginalCastShadowSettings[mesh] = mesh.CastShadow;
         }
-        _playerHeadRenderLayerStateInitialized = false;
-        _playerHeadVisibilityCamera = null;
+        _playerHeadShadowsOnly = false;
+        _playerHeadShadowStateInitialized = false;
     }
 
     private void UpdatePlayerHeadLook()
@@ -817,94 +810,27 @@ public bool IsMounted =>
         _playerCamera.Position = ToLocal(GetPlayerHeadCenterWorldPosition());
     }
 
-    private void SetPlayerHeadShadowLayerOnLights(bool enabled)
+    private void UpdateFirstPersonHeadShadowVisibility()
     {
-        const uint FirstPersonHeadLayer = 1u << 1;
-
-        if (enabled)
-        {
-            // The head is moved to its own render layer so the first-person
-            // camera cannot see it. Lights must include that layer as well,
-            // otherwise it disappears from the player's cast shadow.
-            foreach (Node node in GetTree().Root.FindChildren("*", "Light3D", true, false))
-            {
-                if (node is not Light3D light || !GodotObject.IsInstanceValid(light))
-                    continue;
-
-                if (!_playerHeadOriginalLightCullMasks.ContainsKey(light))
-                    _playerHeadOriginalLightCullMasks[light] = light.LightCullMask;
-
-                light.LightCullMask |= FirstPersonHeadLayer;
-            }
-        }
-        else
-        {
-            foreach (var pair in _playerHeadOriginalLightCullMasks)
-            {
-                if (pair.Key != null && GodotObject.IsInstanceValid(pair.Key))
-                    pair.Key.LightCullMask = pair.Value;
-            }
-
-            _playerHeadOriginalLightCullMasks.Clear();
-        }
-    }
-
-    private void UpdateFirstPersonHeadCameraVisibility(Camera3D camera)
-    {
-        if (camera == null || !GodotObject.IsInstanceValid(camera))
+        // Do not move the head to a camera-culled layer: Godot also culls that
+        // mesh from shadow rendering. Keep it on its normal layer and render
+        // only its shadow while the local player is in first person.
+        bool shadowsOnly = _cameraMode == 0;
+        if (_playerHeadShadowStateInitialized && _playerHeadShadowsOnly == shadowsOnly)
             return;
 
-        if (_playerHeadVisibilityCamera != camera)
+        foreach (var pair in _playerHeadOriginalCastShadowSettings)
         {
-            // Restore a previous camera before binding this one, if the
-            // player model/camera was recreated while the scene was active.
-            if (_playerHeadVisibilityCamera != null &&
-                GodotObject.IsInstanceValid(_playerHeadVisibilityCamera))
-                _playerHeadVisibilityCamera.CullMask = _playerHeadOriginalCameraCullMask;
+            if (pair.Key == null || !GodotObject.IsInstanceValid(pair.Key))
+                continue;
 
-            _playerHeadVisibilityCamera = camera;
-            _playerHeadOriginalCameraCullMask = camera.CullMask;
-            _playerHeadRenderLayerStateInitialized = false;
+            pair.Key.CastShadow = shadowsOnly
+                ? GeometryInstance3D.ShadowCastingSetting.ShadowsOnly
+                : pair.Value;
         }
 
-        bool hideFromFirstPerson = _cameraMode == 0;
-        if (_playerHeadRenderLayerStateInitialized &&
-            _playerHeadRenderLayerHidden == hideFromFirstPerson)
-            return;
-
-        const uint FirstPersonHeadLayer = 1u << 1;
-        if (hideFromFirstPerson)
-        {
-            SetPlayerHeadShadowLayerOnLights(true);
-
-            foreach (var pair in _playerHeadOriginalLayers)
-            {
-                if (pair.Key == null || !GodotObject.IsInstanceValid(pair.Key))
-                    continue;
-
-                // The mesh stays visible to the renderer and lights, but is
-                // moved off the player's normal camera layer.
-                pair.Key.Layers = FirstPersonHeadLayer;
-            }
-
-            camera.CullMask = _playerHeadOriginalCameraCullMask & ~FirstPersonHeadLayer;
-        }
-        else
-        {
-            SetPlayerHeadShadowLayerOnLights(false);
-
-            foreach (var pair in _playerHeadOriginalLayers)
-            {
-                if (pair.Key == null || !GodotObject.IsInstanceValid(pair.Key))
-                    continue;
-                pair.Key.Layers = pair.Value;
-            }
-
-            camera.CullMask = _playerHeadOriginalCameraCullMask;
-        }
-
-        _playerHeadRenderLayerHidden = hideFromFirstPerson;
-        _playerHeadRenderLayerStateInitialized = true;
+        _playerHeadShadowsOnly = shadowsOnly;
+        _playerHeadShadowStateInitialized = true;
     }
 
     private void UpdateCameraModeTransform()
@@ -913,7 +839,7 @@ public bool IsMounted =>
         if (camera == null)
             return;
 
-        UpdateFirstPersonHeadCameraVisibility(camera);
+        UpdateFirstPersonHeadShadowVisibility();
 
         if (_cameraMode == 0)
         {
