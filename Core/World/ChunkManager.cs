@@ -2667,6 +2667,7 @@ public Vector3 GetWorldSpawnPosition()
     private IEnumerable<bool> GenerateChunkSteps(Chunk chunk, Vector3I chunkPos)
     {
         const int bedrockHeight = 4;
+        int voxelsSinceYield = 0;
 
         for (int x = 0; x < Chunk.SIZE; x++)
         {
@@ -2956,7 +2957,8 @@ public Vector3 GetWorldSpawnPosition()
                     }
 
                     chunk.SetBlockInternal(x, y, z, block);
-                    yield return true;
+                    if ((++voxelsSinceYield & 31) == 0)
+                        yield return true;
                 }
             }
         }
