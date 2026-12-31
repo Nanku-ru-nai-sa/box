@@ -130,6 +130,22 @@ private void CloseCrateOnly()
 
         blockId = block.BlockId;
 
+        // The Mystery Box model spans several voxel widths. When the ray hits
+        // one of its overhanging faces, the hit point can floor into a
+        // neighboring cell; resolve it back to the owning Mystery Box block.
+        if (blockId != ContainerManager.MysteryBoxBlockId &&
+            TryFindMysteryBoxTargetAtHit(
+                chunk,
+                _rayCast.GetCollisionPoint(),
+                out Vector3I mysteryBoxLocal))
+        {
+            blockPosition = new Vector3I(
+                Mathf.FloorToInt(chunk.GlobalPosition.X) + mysteryBoxLocal.X,
+                Mathf.FloorToInt(chunk.GlobalPosition.Y) + mysteryBoxLocal.Y,
+                Mathf.FloorToInt(chunk.GlobalPosition.Z) + mysteryBoxLocal.Z);
+            blockId = ContainerManager.MysteryBoxBlockId;
+        }
+
         return true;
     }
 
