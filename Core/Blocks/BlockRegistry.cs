@@ -25,6 +25,7 @@ public partial class BlockRegistry : Node
     {
         Instance = this;
         RegisterBlocks();
+        RegisterMaterialShapeVariants();
         GD.Print($"BlockRegistry loaded {_blocks.Count} blocks.");
     }
 
@@ -1000,7 +1001,8 @@ Register(root);
             Register(shape);
         }
 
-        RegisterChiseledShape("stairs", "Wooden Stairs", planksTex);
+        RegisterChiseledShape("stairs", "Wooden Steps", planksTex);
+        RegisterChiseledShape("steps", "Wooden Steps", planksTex);
         RegisterChiseledShape("slab", "Wooden Slab", planksTex);
 
         // Perk machines use their existing 14x32x14 Blockbench models and
@@ -1257,6 +1259,70 @@ Register(root);
         pile.TextureBottom = topTexture;
         pile.Drops = new[] { dropItemId };
         Register(pile);
+    }
+
+    // Create material-preserving slab and step variants from every ordinary
+    // full solid block. The variants retain the source block's six face
+    // textures and physical properties; their 2x2x2 BlockState mask provides
+    // the actual half-block or step geometry.
+    private void RegisterMaterialShapeVariants()
+    {
+        var sourceBlocks = new List<BlockResource>(_blocks.Values);
+        foreach (BlockResource source in sourceBlocks)
+        {
+            if (source == null || !source.IsSolid || source.IsLiquid ||
+                source.IsCustomShape || source.IsCross || source.IsFire ||
+                source.IsFence || source.IsFlatGround || source.IsThinItem)
+                continue;
+
+            string id = source.BlockId ?? "";
+            if (string.IsNullOrWhiteSpace(id) ||
+                id is "air" or "item_display" or "grass_slab" or "slab" or "stairs" or "steps" ||
+                id.StartsWith("farmland_", StringComparison.Ordinal) ||
+                id.StartsWith("crop_", StringComparison.Ordinal) ||
+                id.EndsWith("_slab", StringComparison.Ordinal) ||
+                id.EndsWith("_steps", StringComparison.Ordinal))
+                continue;
+
+            RegisterMaterialShapeVariant(source, "_slab", "Slab");
+            RegisterMaterialShapeVariant(source, "_steps", "Steps");
+        }
+    }
+
+    private void RegisterMaterialShapeVariant(BlockResource source, string suffix, string shapeName)
+    {
+        string id = source.BlockId + suffix;
+        if (_blocks.ContainsKey(id))
+            return;
+
+        var shape = new BlockResource
+        {
+            BlockId = id,
+            DisplayName = source.DisplayName + " " + shapeName,
+            TextureTop = source.TextureTop,
+            TextureSide = source.TextureSide,
+            TextureBottom = source.TextureBottom,
+            TextureFront = source.TextureFront,
+            TextureFrontLit = source.TextureFrontLit,
+            TextureSideLeft = source.TextureSideLeft,
+            TextureSideRight = source.TextureSideRight,
+            CanChisel = true,
+            IsSolid = source.IsSolid,
+            IsTransparent = source.IsTransparent,
+            CanRotate = source.CanRotate,
+            IsAxisOrientedLog = source.IsAxisOrientedLog,
+            CanHaveFeatures = source.CanHaveFeatures,
+            GrassCanGrow = source.GrassCanGrow,
+            SoundBreak = source.SoundBreak,
+            SoundPlace = source.SoundPlace,
+            SoundFootstep = source.SoundFootstep,
+            Drops = new[] { source.BlockId },
+            Hardness = source.Hardness,
+            Slipperiness = source.Slipperiness,
+            LightLevel = source.LightLevel,
+            IsFlammable = source.IsFlammable
+        };
+        Register(shape);
     }
 
     private void Register(BlockResource block)
