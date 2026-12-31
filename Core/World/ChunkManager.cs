@@ -111,8 +111,8 @@ public partial class ChunkManager : Node3D
     // stutters on expensive chunks (lots of cave/ore/tree work) or wastes
     // time on cheap ones (mostly air). A time budget adapts to both and to
     // whatever machine it's running on.
-    private const double ChunkMsBudgetStreaming = 10.0;  // larger slice after the surface scan was reduced to coarse density-lattice steps
-    private const double ChunkMsBudgetInitial   = 40.0;  // per frame during the initial load screen - higher because there's a loading screen covering it anyway
+    private const double ChunkMsBudgetStreaming = 14.0;  // spend a little more frame time keeping nearby terrain ahead of fast movement
+    private const double ChunkMsBudgetInitial   = 55.0;  // per frame during the initial load screen - higher because there's a loading screen covering it anyway
 
     private const int WaterLevel = 100;
     private const int NaturalSpringMaxY = WaterLevel - 20; // rare cave springs are restricted to lower caves; ocean water uses the actual seabed
@@ -2338,8 +2338,8 @@ public Vector2? LoadPlayerLook()
         // Preserve the broad calm plains buffer and let only elevated
         // regions develop full mountain amplitude.
         float flatBaseline = WaterLevel;
-        float mountainGateStart = flatBaseline + 3f;
-        float mountainGateEnd = flatBaseline + 15f;
+        float mountainGateStart = flatBaseline + 4.5f;
+        float mountainGateEnd = flatBaseline + 17.5f;
         float mountainT = Mathf.Clamp(
             (heightCenter - mountainGateStart) /
             (mountainGateEnd - mountainGateStart), 0f, 1f);
@@ -2348,8 +2348,8 @@ public Vector2? LoadPlayerLook()
 
         // Broad Alpha/Beta mountain regions add height only where the
         // mountain gate is active, not along coastlines and plains.
-        bool isBetaMountainsArea = column.MountainAreaSample > -0.45f;
-        const float betaMountainsBonus = 64f;
+        bool isBetaMountainsArea = column.MountainAreaSample > -0.125f;
+        const float betaMountainsBonus = 56f;
         float areaBonus = isBetaMountainsArea ? betaMountainsBonus * mountainT : 0f;
         heightCenter += areaBonus;
 
@@ -2382,11 +2382,11 @@ public Vector2? LoadPlayerLook()
                 ? upper
                 : Mathf.Lerp(lower, upper, selector);
 
-        const float shapeAmplitude = 108f;
+        const float shapeAmplitude = 102f;
         float distanceAboveCenter = worldY - heightCenter;
         if (distanceAboveCenter < 0f)
             distanceAboveCenter *= 4f;
-        const float heightStretch = 0.27f;
+        const float heightStretch = 0.285f;
         float calmness = distanceAboveCenter * heightStretch;
         float density = shape * shapeAmplitude * mountainFactor -
                         calmness / 1.5f;
@@ -2397,15 +2397,15 @@ public Vector2? LoadPlayerLook()
 
         float cliff = GetWrappedNoise3D(
             _cliffNoise, worldX, worldY * 0.3f, worldZ);
-        if (Mathf.Abs(cliff) > 0.44f)
-            density += cliff * shapeAmplitude * 0.40f * mountainFactor;
+        if (Mathf.Abs(cliff) > 0.55f)
+            density += cliff * shapeAmplitude * 0.34f * mountainFactor;
 
         float overhang = GetWrappedNoise3D(
             _overhangNoise, worldX, worldY, worldZ);
         float surfaceCloseness = Mathf.Clamp(
             1f - Mathf.Abs(density) / 70f, 0f, 1f);
         float overhangFactor = Mathf.Lerp(0.3f, 1f, mountainT);
-        density += overhang * 44f * surfaceCloseness * overhangFactor;
+        density += overhang * 36f * surfaceCloseness * overhangFactor;
 
         // Keep a solid ocean-bed floor so deep basins do not become endless
         // water columns. The cave pass still runs after interpolation.
@@ -3513,7 +3513,8 @@ public Vector3 GetWorldSpawnPosition()
                 ? chunk.GetBlock(x, localY, z)
                 : GetBlockAtWorld(new Vector3I(worldX, surfaceY, worldZ));
             string surfaceId = surfaceBlock.BlockId;
-            if (surfaceId != "sand" && surfaceId != "wet_sand1" && surfaceId != "wet_sand2")
+            if ((surfaceId != "sand" && surfaceId != "wet_sand1" && surfaceId != "wet_sand2") ||
+                surfaceBlock.BitMask != 0xFF)
                 continue;
             if (!chunk.GetBlock(x, displayLocalY, z).IsAir())
                 continue;
@@ -3629,7 +3630,8 @@ public Vector3 GetWorldSpawnPosition()
                 int localSurfaceY = surfaceY - chunkPos.Y * Chunk.HEIGHT;
                 if (localSurfaceY < 0 || localSurfaceY >= Chunk.HEIGHT - 1)
                     continue;
-                if (chunk.GetBlock(x, localSurfaceY, z).BlockId != "sand")
+                BlockState sandSurface = chunk.GetBlock(x, localSurfaceY, z);
+                if (sandSurface.BlockId != "sand" || sandSurface.BitMask != 0xFF)
                     continue;
 
                 // Generate only the single sprout. TreeGrowth owns the later
