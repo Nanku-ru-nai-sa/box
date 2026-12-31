@@ -4635,7 +4635,41 @@ private void AddQuadCropped(
                 break;
         }
 
-        AddQuad(GetOrCreateSurface(surfaces, texture), vertices);
+        // Give the display plane a true one-pixel 3D extrusion, matching
+        // the thin pixel geometry used by held item models instead of a
+        // paper-flat billboard. Keep the artwork at 12x12 pixels inside the
+        // 16x16 world-block footprint.
+        Vector3 normal = block.Rotation switch
+        {
+            0 => Vector3.Up,
+            1 => Vector3.Down,
+            2 => Vector3.Back,
+            3 => Vector3.Forward,
+            4 => Vector3.Left,
+            _ => Vector3.Right
+        };
+        const float thickness = 1f / 16f;
+        Vector3 offset = normal * (thickness * 0.5f);
+        Vector3[] front = new Vector3[4];
+        Vector3[] back = new Vector3[4];
+        for (int i = 0; i < 4; i++)
+        {
+            front[i] = vertices[i] + offset;
+            back[i] = vertices[i] - offset;
+        }
+        AddQuad(GetOrCreateSurface(surfaces, texture), front);
+        AddQuad(GetOrCreateSurface(surfaces, texture), new[]
+        {
+            back[3], back[2], back[1], back[0]
+        });
+        for (int i = 0; i < 4; i++)
+        {
+            int next = (i + 1) % 4;
+            AddQuad(GetOrCreateSurface(surfaces, texture), new[]
+            {
+                front[i], front[next], back[next], back[i]
+            });
+        }
     }
 
     private static bool IsLayeredGroundBlock(BlockState block)
