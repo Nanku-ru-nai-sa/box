@@ -4431,6 +4431,10 @@ private void AddQuadCropped(
         unchecked
         {
             string blockId = block.BlockId ?? string.Empty;
+            // Legacy generated grass slabs used a separate ID. Normalize
+            // it to grass_block as well as the new material shape suffixes.
+            if (blockId == "grass_slab")
+                blockId = "grass_block";
             // Shape variants inherit the exact texture variant of their
             // source material at this world coordinate.
             if (blockId.EndsWith("_slab", StringComparison.Ordinal))
@@ -5188,6 +5192,7 @@ private void AddQuadCropped(
                     ? _blocks[blockX, blockY, blockZ].BlockId
                     : "";
             bool isGrassMaterial = faceBlockId == "grass_block" ||
+                faceBlockId == "grass_slab" ||
                 (!string.IsNullOrEmpty(faceBlockId) &&
                  faceBlockId.StartsWith("grass_block_", StringComparison.Ordinal));
             bool grassLowerTier = isGrassMaterial && blockX >= 0 && blockX < SIZE &&
