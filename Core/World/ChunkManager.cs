@@ -2322,59 +2322,88 @@ public Vector2? LoadPlayerLook()
             return cached;
 
         NormalColumnNoise column = GetNormalColumnNoise(worldX, worldZ);
-        float temperature = Mathf.Clamp((column.BiomeTemp + 1f) * 0.5f, 0f, 1f);
-        float humidity = Mathf.Clamp((column.BiomeHumidity + 1f) * 0.5f, 0f, 1f);
-        float climateChaos = 1f - Mathf.Pow(1f - temperature * humidity, 4f);
 
-        // Beta 1.7.3 depth shaping. Its depth field is transformed before
-        // it moves the terrain centre: negative depth values flatten broad
-        // ocean basins, while the positive tail lifts land into higher ranges.
-        float depth0 = column.DepthSample;
-        float depth1 = depth0 < 0f ? -0.3f * depth0 : depth0;
-        float depth2 = 3f * depth1 - 2f;
-        float depth3 = depth2 < 0f
-            ? Mathf.Clamp(depth2, -1f, 0f) / 5.6f
-            : Mathf.Min(depth2, 1f) / 8f;
-        float heightCenter = WaterLevel + depth3 * 72f;
+        // Keep the broad Beta-style per-column height field, but shape the
+        // normalized FastNoiseLite output with a power curve rather than
+        // applying Beta's raw depth remap directly. The raw remap compressed
+        // almost every column to roughly Y87, below our Y84 ocean cutoff.
+        float depthSample = column.DepthSample;
+        float depthShaped = Mathf.Sign(depthSample) *
+                            Mathf.Pow(Mathf.Abs(depthSample), 1.3f);
+        float depth = depthShaped < 0f ? depthShaped * 0.55f : depthShaped;
+        float heightCenterSwing =
+            GetBaseBiome(worldX, worldZ) == Biome.Jungle ? 92f : 46f;
+        float heightCenter = WaterLevel + depth * heightCenterSwing;
 
-        // Beta's continentalness/stretch is climate-modulated. Negative
-        // depth forces the stretch to its ocean minimum, which keeps the
-        // seabed broad and gentle instead of making every ocean a mountain range.
-        float continentalnessNoise = Mathf.Clamp(
-            (column.MountainAreaSample + 1f) * 0.5f * climateChaos, 0f, 1f);
-        float continentalness = depth2 < 0f
-            ? 0f
-            : 0.5f + continentalnessNoise;
-        float stretch = Mathf.Max(0.45f, continentalness);
+        // Preserve the broad calm plains buffer and let only elevated
+        // regions develop full mountain amplitude.
+        float flatBaseline = WaterLevel;
+        float mountainGateStart = flatBaseline + 6f;
+        float mountainGateEnd = flatBaseline + 20f;
+        float mountainT = Mathf.Clamp(
+            (heightCenter - mountainGateStart) /
+            (mountainGateEnd - mountainGateStart), 0f, 1f);
+        mountainT = mountainT * mountainT * (3f - 2f * mountainT);
+        float mountainFactor = Mathf.Lerp(0.15f, 1f, mountainT);
 
-        // The Beta selector is deliberately allowed outside 0..1. Outside
-        // its narrow transition band it chooses one complete landscape field;
-        // the prior 0..1 clamp blended low/high at nearly every sample and
-        // washed the terrain into smooth, repetitive hills.
-        float low = GetWrappedNoise3D(_lowNoise, worldX, worldY, worldZ);
-        float high = GetWrappedNoise3D(_highNoise, worldX, worldY, worldZ);
-        float selectorNoise = GetWrappedNoise3D(_selectorNoise, worldX, worldY, worldZ);
-        float selector = (selectorNoise * 20f / 10f + 1f) * 0.5f;
-        float terrainShape = selector < 0f
-            ? low
-            : selector > 1f
-                ? high
-                : Mathf.Lerp(low, high, selector);
+        // Broad Alpha/Beta mountain regions add height only where the
+        // mountain gate is active, not along coastlines and plains.
+        bool isBetaMountainsArea = column.MountainAreaSample > 0.2f;
+        const float betaMountainsBonus = 40f;
+        float areaBonus = isBetaMountainsArea ? betaMountainsBonus * mountainT : 0f;
+        heightCenter += areaBonus;
 
-        // worldY is in blocks, whereas Beta's density lattice is sampled
-        // every eight blocks: 12 density units per lattice step is 1.5
-        // units per world block. The four-times-lower-side falloff is retained.
-        float verticalDistance = (worldY - heightCenter) * (1.5f / stretch);
-        if (verticalDistance < 0f)
-            verticalDistance *= 4f;
-        float density = terrainShape * 100f - verticalDistance;
+        float temperature = column.BiomeTemp * 0.5f + 0.5f;
+        float humidity = column.BiomeHumidity * 0.5f + 0.5f;
+        float chaos = Mathf.Clamp(
+            1.5f - Mathf.Pow(1f - humidity * temperature, 4f),
+            1.1f, 1.5f);
 
-        // Do not clamp the density below a fixed ocean-floor Y. The
-        // terrain field itself determines the seabed; water is filled only
-        // above that column's true surface during voxel generation.
+        // Blend the lower and upper 3D fields with a separate main field.
+        // Sampling the two terrain fields at half vertical scale keeps the
+        // large formations coherent through the 8-block density lattice.
+        float lower = GetWrappedNoise3D(
+            _lowNoise, worldX, worldY * 0.5f, worldZ);
+        float upper = GetWrappedNoise3D(
+            _highNoise, worldX, worldY * 0.5f, worldZ);
+        float main = Mathf.Clamp(
+            GetWrappedNoise3D(_selectorNoise, worldX, worldY, worldZ) * 0.5f + 0.5f,
+            0f, 1f);
+        float shape = Mathf.Lerp(lower, upper, main);
 
-        // Round high peaks toward a Beta-like dome instead of cutting them
-        // off flat. The extended ceiling leaves room for the rare tall ranges.
+        const float shapeAmplitude = 85f;
+        float distanceAboveCenter = worldY - heightCenter;
+        if (distanceAboveCenter < 0f)
+            distanceAboveCenter *= 4f;
+        const float heightStretch = 0.34f;
+        float calmness = distanceAboveCenter * heightStretch;
+        float density = shape * shapeAmplitude * mountainFactor -
+                        calmness / 1.5f;
+
+        // Warm, humid regions get a little extra local roughness without
+        // reducing the height potential of colder or drier regions.
+        density += (chaos - 1.1f) * 10f * mountainFactor;
+
+        float cliff = GetWrappedNoise3D(
+            _cliffNoise, worldX, worldY * 0.3f, worldZ);
+        if (Mathf.Abs(cliff) > 0.72f)
+            density += cliff * shapeAmplitude * 0.22f * mountainFactor;
+
+        float overhang = GetWrappedNoise3D(
+            _overhangNoise, worldX, worldY, worldZ);
+        float surfaceCloseness = Mathf.Clamp(
+            1f - Mathf.Abs(density) / 70f, 0f, 1f);
+        float overhangFactor = Mathf.Lerp(0.3f, 1f, mountainT);
+        density += overhang * 20f * surfaceCloseness * overhangFactor;
+
+        // Keep a solid ocean-bed floor so deep basins do not become endless
+        // water columns. The cave pass still runs after interpolation.
+        const int seaFloorLimit = WaterLevel - 20;
+        if (worldY < seaFloorLimit)
+            density = Mathf.Max(density, 0.3f);
+
+        // Rounded upper terrain cap; the density lattice still allows rare
+        // tall mountain ranges while guaranteeing clear air above Y232.
         const float taperStart = 190f;
         const float terrainCeiling = 232f;
         if (worldY > taperStart)
