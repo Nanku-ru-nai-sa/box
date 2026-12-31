@@ -2467,7 +2467,7 @@ public Vector2? LoadPlayerLook()
         if (IsNormalTerrainWorld)
         {
             // The underlying Beta field is linear between 8-block lattice
-            // planes. Use its unc arved endpoint values to skip intervals
+            // planes. Use its uncarved endpoint values to skip intervals
             // that cannot contain terrain, then refine candidate intervals
             // with GetDensity so surface-opening caves remain accurate.
             int upperY = effectiveSearchTop;
@@ -2580,7 +2580,7 @@ public Vector2? LoadPlayerLook()
                 }
                 else
                 {
-                    // A fully negative pair in the unc arved linear density
+                    // A fully negative pair in the uncarved linear density
                     // field cannot hide solid terrain between these planes.
                     yield return -1;
                 }
