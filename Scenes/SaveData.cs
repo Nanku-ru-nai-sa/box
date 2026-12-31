@@ -28,6 +28,8 @@ public class CharacterMeta
     public string LockedKeepInventory { get; set; } = "Off";
 
     public Dictionary<string, float[]> WorldPositions { get; set; } = new();
+    // Home coordinates are character-specific and keyed by world ID.
+    public Dictionary<string, float[]> WorldHomes { get; set; } = new();
 }
 
 public class WorldMeta
