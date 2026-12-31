@@ -37,6 +37,7 @@ public partial class Player : CharacterBody3D
     private Node3D _bonesModel;
     private Node3D _playerHeadPivot;
     private readonly Dictionary<MeshInstance3D, uint> _playerHeadOriginalLayers = new();
+    private readonly Dictionary<Light3D, uint> _playerHeadOriginalLightCullMasks = new();
     private Camera3D _playerHeadVisibilityCamera;
     private uint _playerHeadOriginalCameraCullMask;
     private bool _playerHeadRenderLayerHidden;
@@ -816,6 +817,38 @@ public bool IsMounted =>
         _playerCamera.Position = ToLocal(GetPlayerHeadCenterWorldPosition());
     }
 
+    private void SetPlayerHeadShadowLayerOnLights(bool enabled)
+    {
+        const uint FirstPersonHeadLayer = 1u << 1;
+
+        if (enabled)
+        {
+            // The head is moved to its own render layer so the first-person
+            // camera cannot see it. Lights must include that layer as well,
+            // otherwise it disappears from the player's cast shadow.
+            foreach (Node node in GetTree().Root.FindChildren("*", "Light3D", true, false))
+            {
+                if (node is not Light3D light || !GodotObject.IsInstanceValid(light))
+                    continue;
+
+                if (!_playerHeadOriginalLightCullMasks.ContainsKey(light))
+                    _playerHeadOriginalLightCullMasks[light] = light.CullMask;
+
+                light.CullMask |= FirstPersonHeadLayer;
+            }
+        }
+        else
+        {
+            foreach (var pair in _playerHeadOriginalLightCullMasks)
+            {
+                if (pair.Key != null && GodotObject.IsInstanceValid(pair.Key))
+                    pair.Key.CullMask = pair.Value;
+            }
+
+            _playerHeadOriginalLightCullMasks.Clear();
+        }
+    }
+
     private void UpdateFirstPersonHeadCameraVisibility(Camera3D camera)
     {
         if (camera == null || !GodotObject.IsInstanceValid(camera))
@@ -842,6 +875,8 @@ public bool IsMounted =>
         const uint FirstPersonHeadLayer = 1u << 1;
         if (hideFromFirstPerson)
         {
+            SetPlayerHeadShadowLayerOnLights(true);
+
             foreach (var pair in _playerHeadOriginalLayers)
             {
                 if (pair.Key == null || !GodotObject.IsInstanceValid(pair.Key))
@@ -856,6 +891,8 @@ public bool IsMounted =>
         }
         else
         {
+            SetPlayerHeadShadowLayerOnLights(false);
+
             foreach (var pair in _playerHeadOriginalLayers)
             {
                 if (pair.Key == null || !GodotObject.IsInstanceValid(pair.Key))
