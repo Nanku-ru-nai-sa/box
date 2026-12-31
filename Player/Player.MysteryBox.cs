@@ -188,7 +188,7 @@ public partial class Player
         _mysteryBoxTimer = 0f;
         _mysteryBoxNextRollTime = 0.75f;
         _mysteryBoxHoldTimer = 0f;
-        _mysteryBoxInteractReleased = !Input.IsActionPressed("interact");
+        _mysteryBoxInteractReleased = false;
         _mysteryBoxPhase = MysteryBoxPhase.Rolling;
         _mysteryBoxRandom.Randomize();
 
@@ -217,7 +217,7 @@ public partial class Player
         if (_mysteryBoxPrizePool.Count == 0)
             return null;
 
-        int index = _mysteryBoxRandom.RandiRange(0, _mysteryBoxPrizePool.Count - 1);
+        int index = (int)_mysteryBoxRandom.RandiRange(0, _mysteryBoxPrizePool.Count - 1);
         return _mysteryBoxPrizePool[index];
     }
 
@@ -412,7 +412,7 @@ public partial class Player
             SpawnItemDrop(
                 _mysteryBoxSelectedPrize.ItemId,
                 remaining,
-                GlobalPosition + Vector3.Up);
+                (Vector3)_mysteryBoxWorldPosition + new Vector3(0.5f, 1.0f, 0.5f));
         }
 
         FireChanged();
