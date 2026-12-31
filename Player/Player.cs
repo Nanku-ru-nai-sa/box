@@ -35,6 +35,11 @@ public partial class Player : CharacterBody3D
     private Node3D _playerModelParts;
     private Node3D _bonesModel;
     private Node3D _playerHeadPivot;
+    private readonly Dictionary<MeshInstance3D, uint> _playerHeadOriginalLayers = new();
+    private Camera3D _playerHeadVisibilityCamera;
+    private uint _playerHeadOriginalCameraCullMask;
+    private bool _playerHeadRenderLayerHidden;
+    private bool _playerHeadRenderLayerStateInitialized;
     private Vector3 _playerHeadCenterOffset = new(0f, 0.25f, 0f);
     private Node3D _playerUpperBodyPivot;
     private readonly List<GeometryInstance3D> _firstPersonBodyLegVisuals = new();
@@ -693,6 +698,19 @@ public bool IsMounted =>
             if (facePart != null && IsInstanceValid(facePart))
                 facePart.Reparent(_playerHeadPivot, true);
         }
+
+        // Keep the head and face meshes renderable so Light3D can continue
+        // drawing their shadows. First-person hiding is camera-specific and
+        // is handled by a dedicated visual layer, not Visible=false.
+        _playerHeadPivot.Visible = true;
+        _playerHeadOriginalLayers.Clear();
+        foreach (Node node in _playerHeadPivot.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (node is MeshInstance3D mesh && mesh.Mesh != null)
+                _playerHeadOriginalLayers[mesh] = mesh.Layers;
+        }
+        _playerHeadRenderLayerStateInitialized = false;
+        _playerHeadVisibilityCamera = null;
     }
 
     private void UpdatePlayerHeadLook()
@@ -765,11 +783,8 @@ public bool IsMounted =>
         if (_bonesModel != null)
             _bonesModel.Visible = false;
 
-        // Hide only this player's head and attached face/ears in first-person.
-        // Other player instances keep their own visibility state unchanged.
-        if (_playerHeadPivot != null && IsInstanceValid(_playerHeadPivot))
-            _playerHeadPivot.Visible = _cameraMode != 0;
-
+        // Keep the head meshes active for lighting/shadows. The camera's
+        // cull mask excludes the dedicated head layer only in first-person.
         UpdateCameraModeTransform();
     }
 
@@ -792,11 +807,67 @@ public bool IsMounted =>
         _playerCamera.Position = ToLocal(GetPlayerHeadCenterWorldPosition());
     }
 
+    private void UpdateFirstPersonHeadCameraVisibility(Camera3D camera)
+    {
+        if (camera == null || !GodotObject.IsInstanceValid(camera))
+            return;
+
+        if (_playerHeadVisibilityCamera != camera)
+        {
+            // Restore a previous camera before binding this one, if the
+            // player model/camera was recreated while the scene was active.
+            if (_playerHeadVisibilityCamera != null &&
+                GodotObject.IsInstanceValid(_playerHeadVisibilityCamera))
+                _playerHeadVisibilityCamera.CullMask = _playerHeadOriginalCameraCullMask;
+
+            _playerHeadVisibilityCamera = camera;
+            _playerHeadOriginalCameraCullMask = camera.CullMask;
+            _playerHeadRenderLayerStateInitialized = false;
+        }
+
+        bool hideFromFirstPerson = _cameraMode == 0;
+        if (_playerHeadRenderLayerStateInitialized &&
+            _playerHeadRenderLayerHidden == hideFromFirstPerson)
+            return;
+
+        const uint FirstPersonHeadLayer = 1u << 1;
+        if (hideFromFirstPerson)
+        {
+            foreach (var pair in _playerHeadOriginalLayers)
+            {
+                if (pair.Key == null || !GodotObject.IsInstanceValid(pair.Key))
+                    continue;
+
+                // The mesh stays visible to the renderer and lights, but is
+                // moved off the player's normal camera layer.
+                pair.Key.Layers = FirstPersonHeadLayer;
+            }
+
+            camera.CullMask = _playerHeadOriginalCameraCullMask & ~FirstPersonHeadLayer;
+        }
+        else
+        {
+            foreach (var pair in _playerHeadOriginalLayers)
+            {
+                if (pair.Key == null || !GodotObject.IsInstanceValid(pair.Key))
+                    continue;
+                pair.Key.Layers = pair.Value;
+            }
+
+            camera.CullMask = _playerHeadOriginalCameraCullMask;
+        }
+
+        _playerHeadRenderLayerHidden = hideFromFirstPerson;
+        _playerHeadRenderLayerStateInitialized = true;
+    }
+
     private void UpdateCameraModeTransform()
     {
         Camera3D camera = _playerCamera?.GetCamera();
         if (camera == null)
             return;
+
+        UpdateFirstPersonHeadCameraVisibility(camera);
 
         if (_cameraMode == 0)
         {
