@@ -1544,7 +1544,7 @@ public Vector2? LoadPlayerLook()
                     ? Mathf.Abs(activePos.Z - playerChunk.Z)
                     : Mathf.Abs(WrappedChunkDelta(activePos.Z, playerChunk.Z))) > horizontalLoadRadius + 1 ||
                 (isChunkTest
-                    ? activePos.Y < 0 || activePos.Y >= 13
+                    ? activePos.Y < 0 || activePos.Y >= 15
                     : activePos.Y < centerChunkY - lowerChunkRadius - 1 ||
                       activePos.Y > centerChunkY + VerticalRenderDistance + 1))
             {
@@ -1564,7 +1564,7 @@ public Vector2? LoadPlayerLook()
         InitialLoadTargetCount = 0;
 
         int minY = isChunkTest ? 0 : Mathf.Max(0, centerChunkY - lowerChunkRadius);
-        int maxY = isChunkTest ? 12 : Mathf.Min(17, centerChunkY + VerticalRenderDistance);
+        int maxY = isChunkTest ? 14 : Mathf.Min(17, centerChunkY + VerticalRenderDistance);
 
         for (int x = -horizontalLoadRadius; x <= horizontalLoadRadius; x++)
         {
@@ -1644,7 +1644,7 @@ public Vector2? LoadPlayerLook()
                 ? Mathf.Abs(pos.Z - playerChunk.Z)
                 : Mathf.Abs(WrappedChunkDelta(pos.Z, playerChunk.Z))) > horizontalLoadRadius + 2 ||
             (isChunkTest
-                ? pos.Y < 0 || pos.Y >= 13
+                ? pos.Y < 0 || pos.Y >= 15
                 : pos.Y < centerChunkY - lowerChunkRadius - 2 ||
                   pos.Y > centerChunkY + VerticalRenderDistance + 2));
 
@@ -1692,7 +1692,7 @@ public Vector2? LoadPlayerLook()
 
             if (isChunkTest)
             {
-                if (Mathf.Abs(dx) > ChunkTestHorizontalRadius || Mathf.Abs(dz) > ChunkTestHorizontalRadius || pos.Y < 0 || pos.Y >= 13)
+                if (Mathf.Abs(dx) > ChunkTestHorizontalRadius || Mathf.Abs(dz) > ChunkTestHorizontalRadius || pos.Y < 0 || pos.Y >= 15)
                     toUnload.Add(pos);
                 continue;
             }
@@ -1855,15 +1855,14 @@ public Vector2? LoadPlayerLook()
 
     private bool IsChunkGuaranteedEmpty(Vector3I chunkPos)
     {
-        // Normal terrain has a hard stop line at Y=208, and water ends far
-        // below it, so chunk Y=13 and above are always air.
+        // Normal terrain tapers to air by Y232, so chunk Y=15 and above are empty.
         if (WorldType == WorldGenType.ChunkTest9x9)
             return chunkPos.X < _lastPlayerChunk.X - ChunkTestHorizontalRadius || chunkPos.X > _lastPlayerChunk.X + ChunkTestHorizontalRadius ||
                    chunkPos.Z < _lastPlayerChunk.Z - ChunkTestHorizontalRadius || chunkPos.Z > _lastPlayerChunk.Z + ChunkTestHorizontalRadius ||
-                   chunkPos.Y < 0 || chunkPos.Y >= 13;
+                   chunkPos.Y < 0 || chunkPos.Y >= 15;
 
         if (IsNormalTerrainWorld)
-            return chunkPos.Y >= 13;
+            return chunkPos.Y >= 15;
 
         if (WorldType == WorldGenType.Flat)
             return chunkPos.Y != Mathf.FloorToInt((float)FlatGroundHeight / Chunk.HEIGHT);
