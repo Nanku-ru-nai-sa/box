@@ -3614,6 +3614,7 @@ public Vector3 GetWorldSpawnPosition()
                 ? chunk.GetBlock(x, localY, z)
                 : GetBlockAtWorld(new Vector3I(chunkBaseX + x, surfaceY, chunkBaseZ + z));
             if (surfaceBlock.BlockId != "grass_block" ||
+                !surfaceBlock.IsFullBlock() ||
                 !chunk.GetBlock(x, slabLocalY, z).IsAir())
                 continue;
 
