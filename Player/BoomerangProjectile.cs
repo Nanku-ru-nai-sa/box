@@ -14,6 +14,7 @@ public partial class BoomerangProjectile : Node3D
     private float _outboundDistance;
     private float _age;
     private float _spin;
+    private float _pickupScanTimer;
     private const float FlightSpeed = 18f;
     private const float MaximumOutboundDistance = 18f;
     private const float ReturnCatchDistance = 0.7f;
@@ -86,6 +87,7 @@ public partial class BoomerangProjectile : Node3D
         }
 
         _spin += dt * (_returning ? 38f : 48f);
+        _pickupScanTimer -= dt;
         if (_visual != null)
             _visual.Rotation = new Vector3(0f, 0f, _spin);
 
@@ -141,19 +143,22 @@ public partial class BoomerangProjectile : Node3D
         Mob mob = collider as Mob ?? collider?.GetParent() as Mob;
         if (mob != null && GodotObject.IsInstanceValid(mob))
         {
-            mob.TakeDamage(4f, GlobalPosition, _owner);
+            if (_hitMobs.Add(mob.GetInstanceId()))
+                mob.TakeDamage(4f, GlobalPosition, _owner);
             return;
         }
 
         // Pickups are non-physics Node3D objects, so they are collected by
         // checking their distance to the swept projectile path instead.
         _returning = true;
+        _hitMobs.Clear();
     }
 
     private void CollectNearbyPickups()
     {
-        if (GetTree() == null)
+        if (GetTree() == null || _pickupScanTimer > 0f)
             return;
+        _pickupScanTimer = 0.08f;
         foreach (Node node in GetTree().GetNodesInGroup("world_item_pickups"))
         {
             if (node is not ItemPickup pickup || !GodotObject.IsInstanceValid(pickup))
