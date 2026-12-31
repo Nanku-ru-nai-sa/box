@@ -4607,7 +4607,11 @@ private void AddQuadCropped(
             if (item == null)
                 continue;
 
-            Texture2D texture = HeldItemModelBuilder.FindItemTexture(itemId) ?? item.Icon;
+            bool isInventorySpriteItem =
+                string.Equals(itemId, "oak_door", StringComparison.OrdinalIgnoreCase);
+            Texture2D texture = isInventorySpriteItem
+                ? item.Icon ?? HeldItemModelBuilder.FindItemTexture(itemId)
+                : HeldItemModelBuilder.FindItemTexture(itemId) ?? item.Icon;
             if (texture == null)
                 continue;
 
@@ -4621,16 +4625,16 @@ private void AddQuadCropped(
             BlockResource heldBlock = !string.IsNullOrEmpty(item.PlacesBlockId)
                 ? BlockRegistry.Instance?.GetBlock(item.PlacesBlockId)
                 : null;
-            bool ordinaryHeldBlock = heldBlock != null &&
+            bool ordinaryHeldBlock = !isInventorySpriteItem && heldBlock != null &&
                 heldBlock.IsSolid && !heldBlock.IsCustomShape &&
                 !heldBlock.IsCross && !heldBlock.IsFlatGround &&
                 !heldBlock.IsThinItem && !heldBlock.IsFence &&
                 !heldBlock.IsLiquid;
 
-            string authoredModelPath =
-                itemId is "pistol" or "smg"
+            string authoredModelPath = !isInventorySpriteItem &&
+                (itemId is "pistol" or "smg")
                     ? $"res://Assets/Models/Custom/guns/{itemId}.json"
-                    : heldBlock != null &&
+                    : !isInventorySpriteItem && heldBlock != null &&
                       heldBlock.BlockId != "ladder" &&
                       !string.IsNullOrWhiteSpace(heldBlock.CustomModelPath)
                         ? heldBlock.CustomModelPath
