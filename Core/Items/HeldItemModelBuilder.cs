@@ -443,7 +443,8 @@ public static class HeldItemModelBuilder
             Box(7,y,0,9,y+3,6);
             Box(7,y,10,9,y+3,16);
         }
-        return st.Commit();
+        _fenceMesh = st.Commit();
+        return _fenceMesh;
     }
 
 
