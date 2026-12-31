@@ -4418,6 +4418,18 @@ public override void _UnhandledInput(InputEvent @event)
         if (_chatOpen)
             return;
 
+        if (IsGameActionKey("toggle_fog", key, Key.G))
+        {
+            SettingsManager settings = SettingsManager.Instance;
+            if (settings != null)
+            {
+                settings.SetFogEnabled(!settings.FogEnabled);
+                ShowFeedback(settings.FogEnabled ? "Classic fog enabled." : "Classic fog disabled.");
+            }
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         // Prevent held keys from repeatedly toggling menus.
         if (key.Echo)
             return;
