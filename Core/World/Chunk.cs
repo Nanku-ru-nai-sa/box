@@ -4738,13 +4738,32 @@ private void AddQuadCropped(
                 !heldBlock.IsThinItem && !heldBlock.IsFence &&
                 !heldBlock.IsLiquid;
 
-            if (ordinaryHeldBlock)
+            string authoredModelPath =
+                itemId is "pistol" or "smg"
+                    ? $"res://Assets/Models/Custom/guns/{itemId}.json"
+                    : heldBlock != null &&
+                      heldBlock.BlockId != "ladder" &&
+                      !string.IsNullOrWhiteSpace(heldBlock.CustomModelPath)
+                        ? heldBlock.CustomModelPath
+                        : "";
+
+            bool reverseAuthoredSides =
+                itemId == "juggernog" ||
+                (heldBlock != null && heldBlock.BlockId.EndsWith("_machine", StringComparison.OrdinalIgnoreCase));
+
+            if (!string.IsNullOrWhiteSpace(authoredModelPath) &&
+                Godot.FileAccess.FileExists(authoredModelPath))
+            {
+                texture = item.Icon ?? heldBlock?.TextureSide ?? texture;
+                mesh = HeldItemModelBuilder.BuildCustomModelMesh(
+                    authoredModelPath, out _, reverseAuthoredSides);
+            }
+            else if (ordinaryHeldBlock)
             {
                 Texture2D blockTexture = heldBlock.TextureSide ?? heldBlock.TextureTop ?? texture;
                 texture = HeldItemModelBuilder.CropTextureCenter(blockTexture, 2, 2) ?? texture;
                 mesh = HeldItemModelBuilder.BuildBlockCube(
                     new Vector3(2f, 2f, 2f) / 16f);
-                depth = 2f / 16f;
             }
             else
             {
@@ -4785,15 +4804,18 @@ private void AddQuadCropped(
 
             float plane = Mathf.Clamp(GetItemDisplayPlanePixels(state), 0, 16) / 16f;
             Vector3 localPosition = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
-            float halfDepth = depth * 0.5f;
+            // The authored/pixel mesh's front-most vertex is at local Zmin.
+            // Offset the object origin so that very face sits exactly on the
+            // one-pixel stand-off plane, whatever the model's actual depth.
+            float frontZ = mesh.GetAabb().Position.Z;
             switch (face)
             {
-                case 0: localPosition.Y = y + plane - halfDepth; break;
-                case 1: localPosition.Y = y + plane + halfDepth; break;
-                case 2: localPosition.Z = z + plane + halfDepth; break;
-                case 3: localPosition.Z = z + plane - halfDepth; break;
-                case 4: localPosition.X = x + plane - halfDepth; break;
-                default: localPosition.X = x + plane + halfDepth; break;
+                case 0: localPosition.Y = y + plane + frontZ; break;
+                case 1: localPosition.Y = y + plane - frontZ; break;
+                case 2: localPosition.Z = z + plane - frontZ; break;
+                case 3: localPosition.Z = z + plane + frontZ; break;
+                case 4: localPosition.X = x + plane + frontZ; break;
+                default: localPosition.X = x + plane - frontZ; break;
             }
 
             var visual = new MeshInstance3D
