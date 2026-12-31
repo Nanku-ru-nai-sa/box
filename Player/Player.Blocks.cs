@@ -1342,7 +1342,7 @@ if (b.BlockId == "kiln")
 {
     DropKilnContents(brokenWorldPosition);
 }
-else if (b.BlockId is "crate" or "barrel")
+else if (b.BlockId is "crate" or "barrel" or "mysterybox")
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
@@ -1516,7 +1516,8 @@ if (!silkTouchCanCollect && b.BlockId == "kiln")
 {
     DropKilnContents(brokenWorldPosition);
 }
-else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
+else if (!silkTouchCanCollect &&
+         (b.BlockId is "crate" or "barrel" or "mysterybox"))
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
@@ -3278,6 +3279,9 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             else if (containers != null && blockId == ContainerManager.BarrelBlockId)
                 _creativePickedContainerContents[_selectedSlot] =
                     CloneInventorySlots(containers.GetBarrelSlots(sourceWorldPosition));
+            else if (containers != null && blockId == ContainerManager.MysteryBoxBlockId)
+                _creativePickedContainerContents[_selectedSlot] =
+                    CloneInventorySlots(containers.GetMysteryBoxSlots(sourceWorldPosition));
 
             SelectHotbarSlot(_selectedSlot);
             FireChanged();
