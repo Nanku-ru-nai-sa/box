@@ -1316,7 +1316,7 @@ Register(root);
             SoundBreak = source.SoundBreak,
             SoundPlace = source.SoundPlace,
             SoundFootstep = source.SoundFootstep,
-            Drops = new[] { source.BlockId },
+            Drops = new[] { id },
             Hardness = source.Hardness,
             Slipperiness = source.Slipperiness,
             LightLevel = source.LightLevel,
