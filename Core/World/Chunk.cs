@@ -4633,9 +4633,8 @@ private void AddQuadCropped(
             Mesh mesh = null;
             const float spriteDepth = 1f / 16f;
 
-            // Mirror the exact held-item branch order. Special hand models
-            // (guns, fences, kindling, ladders and authored cuboids) share
-            // their mesh builders rather than falling back to a flat icon.
+            // Match the held-item branch order so custom silhouettes, UV
+            // crops, and special models are identical between hand and world.
             if (itemId is "pistol" or "smg")
             {
                 texture = item.Icon;
@@ -4704,6 +4703,8 @@ private void AddQuadCropped(
                     texture = HeldItemModelBuilder.CropTextureCenter(source, 2, 2);
                 }
 
+                // This is the same fallback used by the hand renderer when
+                // an authored custom model is unavailable.
                 if (!isKindling && mesh == null)
                 {
                     Vector3 heldSize = useCustomShape
@@ -4758,53 +4759,8 @@ private void AddQuadCropped(
 
             float plane = Mathf.Clamp(GetItemDisplayPlanePixels(state), 0, 16) / 16f;
             Vector3 localPosition = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
-            // Match the held model geometry exactly: align the mesh's
-            // frontmost local-Z surface with the one-pixel display offset.
-            float frontZ = mesh.GetAabb().Position.Z;
-            switch (face)
-            {
-                case 0: localPosition.Y = y + plane + frontZ; break;
-                case 1: localPosition.Y = y + plane - frontZ; break;
-                case 2: localPosition.Z = z + plane - frontZ; break;
-                case 3: localPosition.Z = z + plane + frontZ; break;
-                case 4: localPosition.X = x + plane + frontZ; break;
-                default: localPosition.X = x + plane - frontZ; break;
-            }
-            if (mesh == null)
-                continue;
-
-            var material = new StandardMaterial3D
-            {
-                AlbedoTexture = texture,
-                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
-                AlphaScissorThreshold = 0.5f,
-                Roughness = 1f,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled
-            };
-
-            byte face = state.Rotation;
-            Vector3 normal = face switch
-            {
-                0 => Vector3.Up,
-                1 => Vector3.Down,
-                2 => Vector3.Forward,
-                3 => Vector3.Back,
-                4 => Vector3.Right,
-                _ => Vector3.Left
-            };
-            Vector3 localUp = Mathf.Abs(normal.Y) > 0.5f
-                ? (normal.Y > 0f ? Vector3.Back : Vector3.Forward)
-                : Vector3.Up;
-            Vector3 localZ = -normal;
-            Vector3 localX = localUp.Cross(localZ).Normalized();
-            var basis = new Basis(localX, localUp, localZ);
-
-            float plane = Mathf.Clamp(GetItemDisplayPlanePixels(state), 0, 16) / 16f;
-            Vector3 localPosition = new Vector3(x + 0.5f, y + 0.5f, z + 0.5f);
-            // The authored/pixel mesh's front-most vertex is at local Zmin.
-            // Offset the object origin so that very face sits exactly on the
-            // one-pixel stand-off plane, whatever the model's actual depth.
+            // Align the actual frontmost mesh vertex with the one-pixel
+            // stand-off plane, even for asymmetric authored/fence/ladder meshes.
             float frontZ = mesh.GetAabb().Position.Z;
             switch (face)
             {
