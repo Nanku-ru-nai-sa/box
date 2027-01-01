@@ -1840,8 +1840,9 @@ void fragment() {
         if (Godot.FileAccess.FileExists(gunPath))
         {
             prizeModel = HeldItemModelBuilder.BuildCustomModelMesh(gunPath, out _);
-            if (prizeModel != null)
-                state.PrizeMesh.RotationDegrees = item?.HeldModelRotationDegrees ?? Vector3.Zero;
+            // Mystery Box prizes keep the original display orientation.
+            // Held-item gun rotations are only for first-person weapon models.
+            state.PrizeMesh.RotationDegrees = Vector3.Zero;
         }
         else
         {
@@ -1945,7 +1946,7 @@ void fragment() {
                     : 0f;
                 state.PrizePivot.Position = new Vector3(
                     0f, state.PrizeHeight + bob, 0f);
-                float spinSpeed = state.Spinning ? 5.5f : 2.0f;
+                float spinSpeed = state.Spinning ? 2.75f : 1.0f;
                 state.PrizePivot.Rotation = new Vector3(
                     0f, state.Clock * spinSpeed, 0f);
             }
