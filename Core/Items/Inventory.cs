@@ -94,6 +94,25 @@ public partial class Inventory : Node
         return GetItemCount(itemId) >= count;
     }
 
+    // Expand for temporary capacity perks while preserving slot state.
+    public void ExpandSlots(int desiredSlotCount)
+    {
+        if (desiredSlotCount <= (Slots?.Length ?? 0))
+            return;
+
+        InventorySlot[] expanded = new InventorySlot[desiredSlotCount];
+        int oldLength = Slots?.Length ?? 0;
+        if (oldLength > 0)
+            Array.Copy(Slots, expanded, oldLength);
+
+        for (int i = oldLength; i < expanded.Length; i++)
+            expanded[i] = new InventorySlot();
+
+        Slots = expanded;
+        SlotCount = desiredSlotCount;
+        OnInventoryChanged?.Invoke();
+    }
+
     // === NEW ===
 
     // Adds a freshly-crafted tool into the first empty slot. Tools never

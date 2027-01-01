@@ -378,6 +378,7 @@ public bool IsMounted =>
         GetTree().Root.CallDeferred("add_child", _breakOverlay);
 
         BuildHotbarHUD();
+        BuildPerkHud();
         BuildInventoryScreen();
         BuildCursorPanel();
         BuildCraftingPanel();
@@ -2627,6 +2628,9 @@ public bool IsMounted =>
     UpdateModelTuner();
     UpdateMysteryBoxInteraction((float)delta);
     UpdateMysteryBoxSpin((float)delta);
+    UpdatePerkDrink((float)delta);
+    if (_perkHudLayer != null)
+        _perkHudLayer.Visible = _hudVisible && !_inventoryOpen;
     UpdateGunReload((float)delta);
     UpdateGunAmmoPrompt((float)delta);
     UpdateGunRecoil((float)delta);
@@ -2832,6 +2836,12 @@ public bool IsMounted =>
         UpdateDeathRagdollPresentation(dt);
         return;
     }
+    if (_isDowned)
+    {
+        UpdateDownedState(dt);
+        return;
+    }
+    UpdateDownedReviveInteraction(dt);
     ResolvePendingFirstPersonCameraPosition();
     Vector3 statsFrameStartPosition = GlobalPosition;
     if (Input.IsActionJustPressed("toggle_sneak"))
@@ -4316,8 +4326,11 @@ public override void _UnhandledInput(InputEvent @event)
 
                 if (mb.Pressed && TryFireGameGun())
                 {
-                    _isFiringSmg = IsSmgSelected() && HasSelectedGunAmmoForFire();
-                    _smgFireTimer = SmgFireInterval;
+                    _isFiringSmg = (IsSmgSelected() || HasPerk("perk_double_tap")) &&
+                        HasSelectedGunAmmoForFire();
+                    _smgFireTimer = TryGetSelectedFirearm(out _, out ItemResource heldGun)
+                        ? GetPerkFireInterval(heldGun.FireIntervalSeconds)
+                        : SmgFireInterval;
                     _isBreaking = false;
                     ResetBreak();
                     return;
@@ -4343,9 +4356,16 @@ public override void _UnhandledInput(InputEvent @event)
                 }
             }
 
-            // Right mouse: harvest special mature crops, mount, interact, or place.
+            // Right mouse: drink held perk bottles before other interactions.
             if (mb.ButtonIndex == MouseButton.Right && mb.Pressed)
             {
+                if (TryStartPerkDrink())
+                {
+                    _isPlacing = false;
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+
                 if (TryUseMagicEightBall() || TryThrowBoomerang())
                 {
                     _isPlacing = false;
@@ -4756,6 +4776,10 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
 
             if (_statsHudLayer != null)
                 _statsHudLayer.Visible = _hudVisible && !_inventoryOpen;
+            if (_perkHudLayer != null)
+                _perkHudLayer.Visible = _hudVisible && !_inventoryOpen;
+            if (_perkHudLayer != null)
+                _perkHudLayer.Visible = _hudVisible && !_inventoryOpen;
         }
 
         // =====================================================
@@ -6418,18 +6442,53 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
         Vector3? sourcePosition = null,
         string damageCause = null)
     {
-        if (_stats == null ||
-            _stats.IsDead)
+        if (_stats == null || _stats.IsDead || amount <= 0f)
+            return;
+
+        if (_isDowned)
         {
+            _downedTimer = Mathf.Max(0f, _downedTimer - Mathf.Max(1f, amount * 2f));
             return;
         }
-
-        if (amount <= 0f)
-            return;
 
         _lastDamageCause = string.IsNullOrWhiteSpace(damageCause)
             ? "Unknown"
             : damageCause;
+
+        if (HasPerk("perk_phd_flopper"))
+        {
+            string cause = _lastDamageCause.ToLowerInvariant();
+            if (cause.Contains("fall"))
+            {
+                TriggerFlopperBlast(amount);
+                return;
+            }
+            if (IsFlopperProtectedDamage(_lastDamageCause))
+                return;
+        }
+
+        bool lethalHit = amount >= _stats.Health;
+        if (lethalHit && TryConsumeSoloQuickRevive())
+            return;
+
+        if (lethalHit && CanEnterDownedState())
+        {
+            CaptureTombstoneSnapshot();
+            _stats.SetHealth(1f);
+            BeginDownedState();
+            if (sourcePosition.HasValue)
+            {
+                Vector3 awayFromSource = GlobalPosition - sourcePosition.Value;
+                awayFromSource.Y = 0f;
+                if (awayFromSource.LengthSquared() > 0.0001f)
+                    ApplyDamageImpulse(awayFromSource.Normalized(), 0.6f, 0.3f);
+            }
+            return;
+        }
+
+        if (lethalHit)
+            CaptureTombstoneSnapshot();
+
         _stats.TakeDamage(amount);
         if (!_stats.IsDead)
         {
@@ -6443,6 +6502,9 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
                 if (awayFromSource.LengthSquared() > 0.0001f)
                     ApplyDamageImpulse(awayFromSource.Normalized(), 1.2f, 0.8f);
             }
+
+            if (HasPerk("perk_widows_wine"))
+                TriggerWidowsWineWave();
         }
     }
 

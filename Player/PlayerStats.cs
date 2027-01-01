@@ -134,6 +134,31 @@ public partial class PlayerStats : Node
             Die();
     }
 
+    // Set health directly for downed/revive transitions and effects.
+    public void SetHealth(float value)
+    {
+        if (IsDead)
+            return;
+        Health = Mathf.Clamp(value, 0f, MaxHealth);
+        EmitSignal(SignalName.HealthChanged, Health, MaxHealth);
+        if (Health <= 0f)
+            Die();
+    }
+
+    public void ForceDeath()
+    {
+        if (!IsDead)
+            Die();
+    }
+
+    public void SetStamina(float value)
+    {
+        if (IsDead)
+            return;
+        Stamina = Mathf.Clamp(value, 0f, MaxStamina);
+        EmitSignal(SignalName.StaminaChanged, Stamina, MaxStamina);
+    }
+
     // Use stamina - returns false if not enough
     public bool UseStamina(float amount)
     {

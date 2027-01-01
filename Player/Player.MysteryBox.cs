@@ -507,10 +507,10 @@ public partial class Player
     {
         // The roulette cycles quickly, then visibly slows as it approaches
         // the final prize, matching the Black Ops 2 Mystery Box feel.
-        if (elapsed < 3.6f) return 0.13f;
-        if (elapsed < 5.2f) return 0.18f;
-        if (elapsed < 6.5f) return 0.27f;
-        return 0.42f;
+        if (elapsed < 3.6f) return 0.26f;
+        if (elapsed < 5.2f) return 0.36f;
+        if (elapsed < 6.5f) return 0.54f;
+        return 0.84f;
     }
 
     private InventorySlot PickMysteryBoxPrize()

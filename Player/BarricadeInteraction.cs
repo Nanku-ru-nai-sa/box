@@ -344,7 +344,7 @@ public partial class Player : CharacterBody3D
             return;
         }
 
-        _barricadeHoldTimer += delta;
+        _barricadeHoldTimer += delta * (HasPerk("perk_speed_cola") ? 2f : 1f);
         if (_barricadeProgressBar != null)
             _barricadeProgressBar.Value =
                 Mathf.Clamp(_barricadeHoldTimer / BarricadeRepairHoldSeconds, 0f, 1f);

@@ -42,7 +42,9 @@ public partial class Player : CharacterBody3D
     private void OnContainerSlotInput(InputEvent ev, int containerIndex)
     {
         if (!_inventoryOpen || !_containerOpen) return;
-        HandleSlotInput(ev, TotalSlots + containerIndex);
+        HandleSlotInput(
+            ev,
+            TotalSlots + (HasPerk("perk_mule_kick") ? 1 : 0) + containerIndex);
     }
 
     private void HandleSlotInput(InputEvent ev, int slotIndex)
@@ -460,13 +462,15 @@ public partial class Player : CharacterBody3D
         // the crate and the player's inventory.
         if (_containerOpen && IsContainerSlot(slotIndex))
         {
-            MoveSlotContents(src, 0, TotalSlots);
+            int playerSlotEnd = TotalSlots + (HasPerk("perk_mule_kick") ? 1 : 0);
+            MoveSlotContents(src, 0, playerSlotEnd);
             return;
         }
 
         if (_containerOpen && !IsContainerSlot(slotIndex))
         {
-            MoveSlotContents(src, TotalSlots, GetUiSlotCount());
+            int firstContainerSlot = TotalSlots + (HasPerk("perk_mule_kick") ? 1 : 0);
+            MoveSlotContents(src, firstContainerSlot, GetUiSlotCount());
             return;
         }
 
@@ -1187,6 +1191,10 @@ public partial class Player : CharacterBody3D
             return;
 
         cm.LoadInventory(_inventory);
+        if (!HasPerk("perk_mule_kick") &&
+            _inventory?.Slots != null && _inventory.Slots.Length > TotalSlots)
+            MoveMuleKickSlotBackIntoInventory();
+
         cm.LoadPlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
         _survivalProgression?.CheckInventory();
 

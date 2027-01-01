@@ -1022,8 +1022,13 @@ public partial class Player : CharacterBody3D
                     this
                 );
 
-                // All hand-held weapons lose durability on a successful hit.
                 ToolDefinition.ToolType heldType = ToolDefinition.GetToolType(mobHeldItemId);
+                if (HasPerk("perk_widows_wine") &&
+                    (heldType is ToolDefinition.ToolType.Sword or
+                        ToolDefinition.ToolType.Dagger or ToolDefinition.ToolType.Club))
+                    TriggerWidowsWineWave();
+
+                // All hand-held weapons lose durability on a successful hit.
                 if (heldType is ToolDefinition.ToolType.Sword or
                     ToolDefinition.ToolType.Dagger or ToolDefinition.ToolType.Club)
                     DamageHeldToolDurability(1);

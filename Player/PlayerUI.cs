@@ -20,6 +20,8 @@ public partial class Player : CharacterBody3D
     private BitmapFontLabel _inventoryXpLabel;
     private float _xpHudBarWidth;
     private float _inventoryXpBarWidth;
+    private Panel _muleKickSlotPanel;
+    private BitmapFontLabel _muleKickSlotLabel;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -260,6 +262,8 @@ public partial class Player : CharacterBody3D
             mainH +
             sectionGap +
             SlotSize +
+            SlotGap +
+            SlotSize +
             pad;
 
         _inventoryScreen = new Panel();
@@ -488,6 +492,29 @@ public partial class Player : CharacterBody3D
         }
 
         _inventoryScreen.AddChild(hotbarRow);
+
+        // One extra pouch slot appears while Mule Kick is active.
+        _muleKickSlotPanel = MakeSlotPanel(SlotSize);
+        _muleKickSlotPanel.Position = new Vector2(
+            pad + gridW / 2f - SlotSize / 2f,
+            topPad + mainH + sectionGap + SlotSize + SlotGap);
+        _muleKickSlotPanel.AddChild(MakeSlotTexRect());
+        _muleKickSlotPanel.AddChild(MakeCountLabel(10));
+        _muleKickSlotLabel = _muleKickSlotPanel.GetChild<BitmapFontLabel>(1);
+        _muleKickSlotPanel.GuiInput += (InputEvent ev) => OnInvSlotInput(ev, TotalSlots);
+        _muleKickSlotPanel.MouseEntered += () =>
+        {
+            _hoveredInventorySlotIndex = TotalSlots;
+            OnSlotMouseEntered(TotalSlots);
+        };
+        _muleKickSlotPanel.MouseExited += () =>
+        {
+            if (_hoveredInventorySlotIndex == TotalSlots)
+                _hoveredInventorySlotIndex = -1;
+            _invTooltip?.HideTooltip();
+        };
+        _muleKickSlotPanel.Visible = false;
+        _inventoryScreen.AddChild(_muleKickSlotPanel);
 
         // Tooltip goes last so it renders above every slot.
         _invTooltip = new ItemTooltip();
@@ -2143,6 +2170,22 @@ private Control GetSlotControl(int slotIndex)
             _invHotbarLabels[i].Text = t;
             _hotbarLabels[i].FontColor = slotCountColor;
             _invHotbarLabels[i].FontColor = slotCountColor;
+        }
+
+        if (_muleKickSlotPanel != null)
+        {
+            bool muleKickActive = HasPerk("perk_mule_kick");
+            _muleKickSlotPanel.Visible = muleKickActive;
+            InventorySlot muleSlot = muleKickActive && _inventory.Slots.Length > TotalSlots
+                ? _inventory.Slots[TotalSlots]
+                : null;
+            SetPixelIcon(
+                _muleKickSlotPanel.GetChild<TextureRect>(0),
+                muleSlot == null || muleSlot.IsEmpty
+                    ? null
+                    : GetItemIcon(muleSlot.ItemId, muleSlot.Count));
+            _muleKickSlotLabel.Text = GetSlotCounterText(muleSlot, out Color muleCountColor);
+            _muleKickSlotLabel.FontColor = muleCountColor;
         }
 
         var sel =

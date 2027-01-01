@@ -2335,6 +2335,7 @@ private void RollAppearance()
         UpdateMobFallAndVoidDamage(dt);
         UpdateFireDamage(dt);
         UpdateWebContact(dt);
+        UpdatePerkWebSlow(dt);
 
         bool bombFusing = UpdateBombBehavior(dt);
 
@@ -2910,7 +2911,8 @@ private void RollAppearance()
         float dt,
         ref Vector3 velocity)
     {
-        float movementSpeed = _cachedWebContact ? MoveSpeed * 0.5f : MoveSpeed;
+        float movementSpeed = (_cachedWebContact ? MoveSpeed * 0.5f : MoveSpeed) *
+            GetPerkWebMovementMultiplier();
         _navigationRetryTimer = Mathf.Max(0f, _navigationRetryTimer - dt);
 
         if (_isSleeping)

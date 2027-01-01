@@ -793,6 +793,13 @@ public partial class ChunkManager : Node3D
         string json = file.GetAsText();
         var parsed = Json.ParseString(json).AsGodotArray();
 
+        // Mule Kick temporarily expands a player's inventory. Its perk is not
+        // saved between sessions, so load the saved extra slot first; the
+        // Player then returns its contents to ordinary slots (or drops them
+        // if the base inventory is completely full).
+        if (parsed.Count > inventory.Slots.Length)
+            inventory.ExpandSlots(parsed.Count);
+
         for (int i = 0; i < parsed.Count && i < inventory.Slots.Length; i++)
         {
             var entry = parsed[i].AsGodotDictionary();

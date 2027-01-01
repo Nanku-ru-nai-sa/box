@@ -16,18 +16,18 @@ public partial class Player
     private static readonly Dictionary<string, PerkMachineOffer> PerkMachineOffers =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            ["juggernog"] = new() { DisplayName = "Juggernog", ItemId = "perk_juggernog", Price = 250, FallbackTint = new Color(0.88f, 0.16f, 0.12f) },
+            ["juggernog"] = new() { DisplayName = "Juggernaut", ItemId = "perk_juggernog", Price = 250, FallbackTint = new Color(0.88f, 0.16f, 0.12f) },
             ["quick_revive_machine"] = new() { DisplayName = "Quick Revive", ItemId = "perk_quick_revive", Price = 150, FallbackTint = new Color(0.18f, 0.48f, 0.95f) },
             ["speed_cola_machine"] = new() { DisplayName = "Speed Cola", ItemId = "perk_speed_cola", Price = 300, FallbackTint = new Color(0.2f, 0.8f, 0.35f) },
             ["double_tap_machine"] = new() { DisplayName = "Double Tap", ItemId = "perk_double_tap", Price = 200, FallbackTint = new Color(0.95f, 0.75f, 0.12f) },
-            ["staminup_machine"] = new() { DisplayName = "Stamin-Up", ItemId = "perk_stamin-up", Price = 200, FallbackTint = new Color(0.95f, 0.48f, 0.12f) },
-            ["phd_flopper_machine"] = new() { DisplayName = "PHD Flopper", ItemId = "perk_phd_flopper", Price = 200, FallbackTint = new Color(0.58f, 0.2f, 0.88f) },
-            ["deadshot_machine"] = new() { DisplayName = "Deadshot Daiquiri", ItemId = "perk_deadshot_daiquiri", Price = 150, FallbackTint = new Color(0.82f, 0.16f, 0.2f) },
+            ["staminup_machine"] = new() { DisplayName = "Stamina Up", ItemId = "perk_stamin-up", Price = 200, FallbackTint = new Color(0.95f, 0.48f, 0.12f) },
+            ["phd_flopper_machine"] = new() { DisplayName = "Flopper", ItemId = "perk_phd_flopper", Price = 200, FallbackTint = new Color(0.58f, 0.2f, 0.88f) },
+            ["deadshot_machine"] = new() { DisplayName = "Deadshot", ItemId = "perk_deadshot_daiquiri", Price = 150, FallbackTint = new Color(0.82f, 0.16f, 0.2f) },
             ["mule_kick_machine"] = new() { DisplayName = "Mule Kick", ItemId = "perk_mule_kick", Price = 400, FallbackTint = new Color(0.95f, 0.52f, 0.12f) },
             ["electric_cherry_machine"] = new() { DisplayName = "Electric Cherry", ItemId = "perk_electric_cherry", Price = 200, FallbackTint = new Color(0.72f, 0.18f, 0.82f) },
             ["tombstone_machine"] = new() { DisplayName = "Tombstone", ItemId = "perk_tombstone", Price = 200, FallbackTint = new Color(0.16f, 0.28f, 0.72f) },
-            ["vulture_aid_machine"] = new() { DisplayName = "Vulture Aid", ItemId = "perk_vulture_aid", Price = 300, FallbackTint = new Color(0.25f, 0.62f, 0.2f) },
-            ["widows_wine_machine"] = new() { DisplayName = "Widow's Wine", ItemId = "perk_widows_wine", Price = 400, FallbackTint = new Color(0.42f, 0.16f, 0.72f) }
+            ["widows_wine_machine"] = new() { DisplayName = "Widow's Wine", ItemId = "perk_widows_wine", Price = 400, FallbackTint = new Color(0.42f, 0.16f, 0.72f) },
+            ["der_wunderfizz_machine"] = new() { DisplayName = "Wonderfix", ItemId = "perk_wonderfix_random", Price = 250, FallbackTint = new Color(0.42f, 0.46f, 0.82f) }
         };
 
     private const float PerkMachineHoldSeconds = 0.8f;
@@ -366,8 +366,12 @@ public partial class Player
         if (offer == null || _survivalProgression == null)
             return;
 
-        EnsurePerkItem(offer.ItemId);
-        if (!CanReceivePerkItem(offer.ItemId))
+        string purchasedItemId = string.Equals(
+            offer.ItemId, "perk_wonderfix_random", StringComparison.OrdinalIgnoreCase)
+            ? PickWonderfixPerkItem()
+            : offer.ItemId;
+        EnsurePerkItem(purchasedItemId);
+        if (!CanReceivePerkItem(purchasedItemId))
         {
             ShowFeedback("Inventory Full");
             return;
@@ -379,7 +383,7 @@ public partial class Player
             return;
         }
 
-        int remaining = AddItemToInventory(offer.ItemId, 1);
+        int remaining = AddItemToInventory(purchasedItemId, 1);
         if (remaining > 0)
         {
             // Defensive rollback: the capacity check above should make this
@@ -390,7 +394,12 @@ public partial class Player
         }
 
         FireChanged();
-        ShowFeedback($"Purchased {offer.DisplayName}");
+        string prizeName = ItemRegistry.Instance?.GetItem(purchasedItemId)?.DisplayName ?? offer.DisplayName;
+        ShowFeedback(string.Equals(offer.ItemId, "perk_wonderfix_random", StringComparison.OrdinalIgnoreCase)
+            ? $"Wonderfix: {prizeName}"
+            : $"Purchased {offer.DisplayName}");
+        if (string.Equals(offer.ItemId, "perk_wonderfix_random", StringComparison.OrdinalIgnoreCase))
+            RegisterWonderfixMachinePurchase(_perkMachineHoldPosition);
     }
 
     private void CancelPerkMachineHold()

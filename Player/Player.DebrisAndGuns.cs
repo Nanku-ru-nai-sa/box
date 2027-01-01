@@ -304,7 +304,8 @@ public partial class Player : CharacterBody3D
     {
         if (!_isFiringSmg) return;
         bool canContinue = Input.IsMouseButtonPressed(MouseButton.Left) &&
-            IsSmgSelected() && HasSelectedGunAmmoForFire() &&
+            (IsSmgSelected() || HasPerk("perk_double_tap")) &&
+            TryGetSelectedFirearm(out _, out _) && HasSelectedGunAmmoForFire() &&
             !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             _stats?.IsDead != true && !IsMounted &&
@@ -315,7 +316,8 @@ public partial class Player : CharacterBody3D
         }
 
         float interval = TryGetSelectedFirearm(out _, out ItemResource weapon)
-            ? Mathf.Max(0.04f, weapon.FireIntervalSeconds) : SmgFireInterval;
+            ? GetPerkFireInterval(Mathf.Max(0.04f, weapon.FireIntervalSeconds))
+            : SmgFireInterval;
         _smgFireTimer -= delta;
         if (_smgFireTimer <= 0f)
         {
@@ -360,7 +362,11 @@ public partial class Player : CharacterBody3D
         {
             end = hit["position"].AsVector3();
             if (hit["collider"].AsGodotObject() is Mob mob && mob.Health > 0)
-                mob.TakeDamage(weapon.FireDamage, GlobalPosition, this);
+            {
+                float damage = weapon.FireDamage *
+                    (HasPerk("perk_double_tap") ? 2f : 1f);
+                mob.TakeDamage(damage, GlobalPosition, this);
+            }
         }
 
         var tracer = new MeshInstance3D
@@ -391,13 +397,14 @@ public partial class Player : CharacterBody3D
         _gunRecoilElapsed = 0f;
         _gunRecoilDuration = Mathf.Max(0.075f, weapon.FireIntervalSeconds * 1.45f);
         _gunRecoilActive = true; _gunEmptyShakeActive = false;
+        float recoilScale = HasPerk("perk_deadshot_daiquiri") ? 0.1f : 1f;
         _gunRecoilPositionKick = new Vector3(
-            0f, weapon.RecoilKickBack * 0.35f, weapon.RecoilKickBack);
+            0f, weapon.RecoilKickBack * 0.35f, weapon.RecoilKickBack) * recoilScale;
         _gunRecoilRotationKick = new Vector3(
-            -weapon.RecoilPitchDegrees, 0f, weapon.RecoilRollDegrees);
+            -weapon.RecoilPitchDegrees, 0f, weapon.RecoilRollDegrees) * recoilScale;
         _playerCamera?.PlayGunRecoil(
-            Mathf.DegToRad(weapon.RecoilPitchDegrees * 0.65f),
-            Mathf.DegToRad(weapon.RecoilRollDegrees * 0.45f));
+            Mathf.DegToRad(weapon.RecoilPitchDegrees * 0.65f * recoilScale),
+            Mathf.DegToRad(weapon.RecoilRollDegrees * 0.45f * recoilScale));
     }
 
     private void TriggerGunEmptyShake()
@@ -459,7 +466,9 @@ public partial class Player : CharacterBody3D
         }
         _isReloadingGun = true; _gunReloadItemId = weapon.ItemId;
         _gunReloadElapsed = 0f;
-        _gunReloadDuration = Mathf.Max(0.25f, weapon.ReloadDurationSeconds);
+        _gunReloadDuration = Mathf.Max(
+            0.25f,
+            weapon.ReloadDurationSeconds * (HasPerk("perk_speed_cola") ? 0.5f : 1f));
         _gunReloadArmBlend = 0f;
         _isFiringSmg = false; _smgFireTimer = 0f;
         return true;
@@ -488,9 +497,15 @@ public partial class Player : CharacterBody3D
         int missing = Mathf.Max(0, weapon.MagazineSize - slot.AmmoInMagazine);
         int requested = Mathf.Min(missing, GetAmmoReserveCount(weapon.AmmoTypeId));
         int loaded = requested > 0 ? _inventory.RemoveItem(weapon.AmmoTypeId, requested) : 0;
+        float completedReloadDuration = _gunReloadDuration;
         slot.AmmoInMagazine = Mathf.Clamp(slot.AmmoInMagazine + loaded, 0, weapon.MagazineSize);
         CancelGunReload(); FireChanged();
-        if (loaded > 0) ShowFeedback("Reloaded " + loaded + ".");
+        if (loaded > 0)
+        {
+            if (HasPerk("perk_electric_cherry"))
+                TriggerElectricCherry(missing, completedReloadDuration);
+            ShowFeedback("Reloaded " + loaded + ".");
+        }
     }
 
     private CanvasLayer _gunReloadPromptLayer;

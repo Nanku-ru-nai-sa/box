@@ -48,6 +48,7 @@ private void CloseCrateOnly()
     private int GetUiSlotCount()
     {
         return TotalSlots +
+            (HasPerk("perk_mule_kick") ? 1 : 0) +
             (_containerOpen ? _activeContainerSlots.Count : 0);
     }
 
@@ -59,7 +60,11 @@ private void CloseCrateOnly()
         if (index < TotalSlots)
             return _inventory.Slots[index];
 
-        int containerIndex = index - TotalSlots;
+        if (index == TotalSlots && HasPerk("perk_mule_kick") &&
+            _inventory?.Slots != null && _inventory.Slots.Length > TotalSlots)
+            return _inventory.Slots[TotalSlots];
+
+        int containerIndex = index - TotalSlots - (HasPerk("perk_mule_kick") ? 1 : 0);
 
         if (!_containerOpen ||
             containerIndex < 0 ||
@@ -73,8 +78,9 @@ private void CloseCrateOnly()
 
     private bool IsContainerSlot(int index)
     {
+        int firstContainerSlot = TotalSlots + (HasPerk("perk_mule_kick") ? 1 : 0);
         return _containerOpen &&
-            index >= TotalSlots &&
+            index >= firstContainerSlot &&
             index < GetUiSlotCount();
     }
 
