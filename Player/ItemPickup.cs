@@ -1047,7 +1047,7 @@ public partial class ItemPickup : Node3D
                 // Ease toward the stable face/coin/tool pose while the body
                 // is still moving. No terminal rotation snap is used.
                 float alignWeight = 1f - Mathf.Exp(-3.8f * dt);
-                Basis resting = new Basis(_restRotation);
+                Basis resting = Basis.FromEuler(_restRotation);
                 _visual.Basis = _visual.Basis.Orthonormalized()
                     .Slerp(resting, alignWeight).Orthonormalized();
 

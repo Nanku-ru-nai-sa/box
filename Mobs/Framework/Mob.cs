@@ -35,7 +35,7 @@ public partial class Mob : CharacterBody3D
     private static readonly List<Mob> ActiveMobInstances = new();
     private static readonly List<Mob> ActiveSimulationMobs = new();
     private static readonly List<Node3D> LodPlayers = new();
-    private static readonly List<(Mob Mob, float DistanceSquared, bool NeedsSimulation)> LodCandidates = new();
+    private static readonly List<(Mob Mob, float DistanceSquared, bool NeedsSimulation, bool Essential)> LodCandidates = new();
     private static Timer _mobLodScheduler;
 
     private const int HighCrowdSimulationBudget = 96;
@@ -158,11 +158,16 @@ public partial class Mob : CharacterBody3D
                 continue;
             }
 
-            LodCandidates.Add((mob, distanceSquared, needsSimulation));
+            LodCandidates.Add((mob, distanceSquared, needsSimulation, essential));
         }
 
         LodCandidates.Sort(static (a, b) =>
-            a.DistanceSquared.CompareTo(b.DistanceSquared));
+        {
+            int essentialOrder = b.Essential.CompareTo(a.Essential);
+            return essentialOrder != 0
+                ? essentialOrder
+                : a.DistanceSquared.CompareTo(b.DistanceSquared);
+        });
 
         int livingCount = LodCandidates.Count;
         int simulationBudget = livingCount > 1024
@@ -183,11 +188,15 @@ public partial class Mob : CharacterBody3D
         for (int i = 0; i < LodCandidates.Count; i++)
         {
             var candidate = LodCandidates[i];
-            bool render = i < renderBudget;
-            bool simulate = candidate.NeedsSimulation && simulated < simulationBudget;
+            bool render = i < renderBudget || candidate.Essential;
+            // Essential movement/state transitions bypass the crowd budget;
+            // ordinary nearby mobs share the capped simulation slots.
+            bool simulate = candidate.Essential ||
+                (candidate.NeedsSimulation && simulated < simulationBudget);
             if (simulate)
             {
-                simulated++;
+                if (!candidate.Essential)
+                    simulated++;
                 ActiveSimulationMobs.Add(candidate.Mob);
             }
             candidate.Mob.ApplyScheduledLod(simulate, render || simulate);
