@@ -547,9 +547,9 @@ if (_openedContainerBlockId == ContainerManager.BarrelBlockId)
 }
 else if (_openedContainerBlockId == ContainerManager.MysteryBoxBlockId)
 {
-    // The mystery-box prize pool is always a 3-column by 12-row grid.
-    columns = 3;
-    rows = 12;
+    // The Mystery Box prize pool is a wide 12-column by 3-row grid.
+    columns = 12;
+    rows = 3;
 }
 else
 {
@@ -585,17 +585,13 @@ else
     bool isMysteryBox = _openedContainerBlockId == ContainerManager.MysteryBoxBlockId;
     if (isMysteryBox)
     {
-        // The tall 3x12 prize pool sits left of the normal inventory so all
-        // twelve rows remain on-screen rather than extending beyond the top.
-        float inventoryGridWidth =
-            HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
-        float inventoryPanelWidth = inventoryGridWidth + 32f;
-        float inventoryLeft = -inventoryPanelWidth * 0.5f;
-
-        _containerPanel.OffsetLeft = inventoryLeft - panelWidth - 18f;
-        _containerPanel.OffsetRight = inventoryLeft - 18f;
-        _containerPanel.OffsetTop = -panelHeight * 0.5f;
-        _containerPanel.OffsetBottom = panelHeight * 0.5f;
+        // A wide, shallow prize pool sits above the normal inventory.
+        // Centering it avoids pushing the wider 12-column panel off-screen.
+        _containerPanel.OffsetLeft = -panelWidth * 0.5f;
+        _containerPanel.OffsetRight = panelWidth * 0.5f;
+        _containerPanel.OffsetTop =
+            -190f - panelHeight + InventoryVerticalShift;
+        _containerPanel.OffsetBottom = -190f + InventoryVerticalShift;
     }
     else
     {
@@ -620,7 +616,7 @@ else
         _openedContainerBlockId == ContainerManager.BarrelBlockId
             ? "Barrel"
             : isMysteryBox
-                ? "Mystery Box Prize Pool"
+                ? "Mystery Box"
                 : "Crate";
 
     _containerTitle.AnchorLeft = 0.5f;
