@@ -441,12 +441,11 @@ public partial class Player
         }
     }
 
-    // Called by TryOpenCrate only when the target is a Mystery Box in Story mode.
-    // Create/Survival modes use the ordinary 3x12 inventory UI to edit its pool.
+    // Called after a successful hold-to-buy. Create/Survival modes use the
+    // ordinary 12x3 inventory UI to edit the prize pool.
     private bool TryStartMysteryBoxSpin(Vector3I worldPosition)
     {
-        // Consume interaction attempts while this sequence is already running.
-        // A fresh E press during PrizeReady is interpreted as the take hold.
+        // Do not start another purchase while this box is already animating.
         if (_mysteryBoxPhase != MysteryBoxPhase.Idle)
             return true;
 
@@ -610,7 +609,6 @@ public partial class Player
                         _mysteryBoxSelectedPrize.ItemId, false, true);
                     _mysteryBoxPhase = MysteryBoxPhase.PrizeReady;
                     _mysteryBoxTimer = 0f;
-                    _mysteryBoxHoldTimer = 0f;
                 }
                 break;
 
