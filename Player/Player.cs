@@ -2625,6 +2625,7 @@ public bool IsMounted =>
     public override void _Process(double delta)
 {
     UpdateModelTuner();
+    UpdateMysteryBoxInteraction((float)delta);
     UpdateMysteryBoxSpin((float)delta);
     UpdateGunReload((float)delta);
     UpdateGunAmmoPrompt((float)delta);
@@ -4149,6 +4150,17 @@ public override void _UnhandledInput(InputEvent @event)
         return;
     }
 
+    if (@event is InputEventKey mysteryBoxEUp &&
+        !mysteryBoxEUp.Pressed &&
+        IsGameActionKey("interact", mysteryBoxEUp, Key.E) &&
+        _mysteryBoxEHandled)
+    {
+        _mysteryBoxEHandled = false;
+        CancelMysteryBoxPurchaseHold();
+        GetViewport().SetInputAsHandled();
+        return;
+    }
+
     if (@event is InputEventKey wallBuyEUp &&
         !wallBuyEUp.Pressed &&
         IsGameActionKey("interact", wallBuyEUp, Key.E) &&
@@ -4587,6 +4599,7 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
 
             if (!_inventoryOpen && !_containerOpen && TryBeginMysteryBoxSpinHold())
             {
+                _mysteryBoxEHandled = true;
                 GetViewport().SetInputAsHandled();
                 return;
             }
