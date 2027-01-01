@@ -237,6 +237,7 @@ public partial class Player
             (Vector3)_mysteryBoxWorldPosition + new Vector3(0.5f, 0.5f, 0.5f);
 
         return !menuOpen &&
+            _stats?.IsDead != true &&
             GlobalPosition.DistanceTo(boxCenter) <= CrateCloseRange;
     }
 
@@ -365,8 +366,9 @@ public partial class Player
         if (GameModeManager.Instance?.IsStory != true ||
             _mysteryBoxPhase != MysteryBoxPhase.Idle)
         {
-            if (!_mysteryBoxBuyHoldPending)
-                RefreshMysteryBoxPurchasePrompt(false);
+            if (_mysteryBoxBuyHoldPending)
+                CancelMysteryBoxPurchaseHold();
+            RefreshMysteryBoxPurchasePrompt(false);
             return;
         }
 
