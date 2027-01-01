@@ -1792,6 +1792,7 @@ void fragment() {
             state.PrizeMesh.Mesh = null;
             state.PrizeMesh.MaterialOverride = null;
             state.PrizeMesh.Scale = Vector3.One;
+            state.PrizeMesh.RotationDegrees = Vector3.Zero;
             state.PrizePivot.Visible = false;
             return;
         }
@@ -1826,6 +1827,12 @@ void fragment() {
         if (Godot.FileAccess.FileExists(gunPath))
         {
             prizeModel = HeldItemModelBuilder.BuildCustomModelMesh(gunPath, out _);
+            if (prizeModel != null)
+                state.PrizeMesh.RotationDegrees = item?.HeldModelRotationDegrees ?? Vector3.Zero;
+        }
+        else
+        {
+            state.PrizeMesh.RotationDegrees = Vector3.Zero;
         }
 
         // Authored Blockbench block/item models also keep their original
