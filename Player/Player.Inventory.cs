@@ -1191,8 +1191,10 @@ public partial class Player : CharacterBody3D
             return;
 
         cm.LoadInventory(_inventory);
-        if (!HasPerk("perk_mule_kick") &&
-            _inventory?.Slots != null && _inventory.Slots.Length > TotalSlots)
+        // Older saves used one extra inventory pouch slot for Mule Kick.
+        // The perk now adds a hotbar slot instead, so migrate any legacy
+        // pouch contents regardless of whether the saved perk is still active.
+        if (_inventory?.Slots != null && _inventory.Slots.Length > TotalSlots)
             MoveMuleKickSlotBackIntoInventory();
 
         cm.LoadPlayerUiState(_craftingPanel, _equipmentPanel, _creativePickedBlockStates, _creativePickedContainerContents);
