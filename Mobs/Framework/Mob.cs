@@ -30,18 +30,19 @@ public enum MobBehaviorType
 
 public partial class Mob : CharacterBody3D
 {
-    // Total mobs currently inside the scene tree. Used to scale simulation
-    // work globally without every mob scanning the "mobs" group each frame.
-    public static int ActiveMobCount { get; private set; }
+    // Shared mob registry avoids allocating GetNodesInGroup arrays during
+    // repeated herd/target searches as the population grows.
+    private static readonly List<Mob> ActiveMobInstances = new();
+    public static int ActiveMobCount => ActiveMobInstances.Count;
 
     public static int CrowdPhysicsRate
     {
         get
         {
             int count = ActiveMobCount;
-            if (count > 128) return 15;
-            if (count > 64) return 20;
-            if (count > 24) return 24;
+            if (count > 128) return 12;
+            if (count > 64) return 15;
+            if (count > 24) return 20;
             if (count > 8) return 30;
             return 60;
         }
@@ -49,12 +50,13 @@ public partial class Mob : CharacterBody3D
 
     public override void _EnterTree()
     {
-        ActiveMobCount++;
+        if (!ActiveMobInstances.Contains(this))
+            ActiveMobInstances.Add(this);
     }
 
     public override void _ExitTree()
     {
-        ActiveMobCount = Mathf.Max(0, ActiveMobCount - 1);
+        ActiveMobInstances.Remove(this);
     }
     // =========================================================
     // MOB DEFINITION
@@ -320,19 +322,19 @@ private float _stepTargetY = 0f;
     private static float GetMobAiThinkInterval()
     {
         int count = ActiveMobCount;
-        if (count > 128) return 0.85f;
-        if (count > 64) return 0.65f;
-        if (count > 24) return 0.50f;
-        if (count > 8) return 0.35f;
+        if (count > 128) return 1.10f;
+        if (count > 64) return 0.85f;
+        if (count > 24) return 0.60f;
+        if (count > 8) return 0.38f;
         return 0.22f;
     }
 
     private static float GetMobVisualUpdateInterval()
     {
         int count = ActiveMobCount;
-        if (count > 128) return 0.16f;
-        if (count > 64) return 0.13f;
-        if (count > 24) return 0.10f;
+        if (count > 128) return 0.20f;
+        if (count > 64) return 0.16f;
+        if (count > 24) return 0.12f;
         return 0.0833f;
     }
 
@@ -3836,16 +3838,9 @@ private void RollAppearance()
             alertRange *
             alertRange;
 
-        foreach (Node node in
-                 GetTree().GetNodesInGroup("mobs"))
+        foreach (Mob other in ActiveMobInstances)
         {
-            if (node == this)
-                continue;
-
-            if (node is not Mob other)
-                continue;
-
-            if (!IsInstanceValid(other))
+            if (other == this || !GodotObject.IsInstanceValid(other))
                 continue;
 
             if (other.Health <= 0f)
@@ -3927,16 +3922,9 @@ private void RollAppearance()
 
         if (IsBeefalo())
         {
-            foreach (Node node in
-                     GetTree().GetNodesInGroup("mobs"))
+            foreach (Mob otherMob in ActiveMobInstances)
             {
-                if (node == this)
-                    continue;
-
-                if (node is not Mob otherMob)
-                    continue;
-
-                if (!IsInstanceValid(otherMob))
+                if (otherMob == this || !GodotObject.IsInstanceValid(otherMob))
                     continue;
 
                 if (otherMob.Health <= 0f)
@@ -3989,13 +3977,9 @@ private void RollAppearance()
             return;
         }
 
-        foreach (Node node in
-                 GetTree().GetNodesInGroup("mobs"))
+        foreach (Mob other in ActiveMobInstances)
         {
-            if (node == this)
-                continue;
-
-            if (node is not Mob other)
+            if (other == this || !GodotObject.IsInstanceValid(other))
                 continue;
 
             if (!other.IsBreedingReady())
@@ -4011,9 +3995,8 @@ private void RollAppearance()
             if (other.Gender == Gender)
                 continue;
 
-            if (GlobalPosition.DistanceTo(
-                    other.GlobalPosition) >
-                BreedSearchRadius)
+            if (GlobalPosition.DistanceSquaredTo(other.GlobalPosition) >
+                BreedSearchRadius * BreedSearchRadius)
             {
                 continue;
             }
@@ -5881,6 +5864,15 @@ private void RollAppearance()
     private void Die()
     {
         RestoreNormalSpeed();
+
+        if (GameModeManager.Instance?.IsStory == true)
+        {
+            _hasMovementTarget = false;
+            _hostileTarget = null;
+            SpawnDrops();
+            QueueFree();
+            return;
+        }
 
         _hasMovementTarget =
             false;

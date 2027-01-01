@@ -4276,7 +4276,7 @@ public override void _UnhandledInput(InputEvent @event)
             if (mb.ButtonIndex == MouseButton.WheelDown && mb.Pressed)
             {
                 SelectHotbarSlot(
-                    (_selectedSlot + 1) % HotbarSize
+                    (_selectedSlot + 1) % GetVisibleHotbarSlotCount()
                 );
                 return;
             }
@@ -4284,7 +4284,7 @@ public override void _UnhandledInput(InputEvent @event)
             if (mb.ButtonIndex == MouseButton.WheelUp && mb.Pressed)
             {
                 SelectHotbarSlot(
-                    (_selectedSlot - 1 + HotbarSize) % HotbarSize
+                    (_selectedSlot - 1 + GetVisibleHotbarSlotCount()) % GetVisibleHotbarSlotCount()
                 );
                 return;
             }
@@ -4850,7 +4850,7 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
     private void SelectHotbarSlot(int slot)
     {
         if (slot < 0 ||
-            slot >= HotbarSize)
+            slot >= GetVisibleHotbarSlotCount())
             return;
 
         _selectedSlot =
@@ -6355,6 +6355,7 @@ if (IsGameActionKey("pause_menu", key, Key.Escape))
         {
             SetFlying(false);
         }
+        RefreshHotbarLayout();
     }
 
     private void ToggleFly()

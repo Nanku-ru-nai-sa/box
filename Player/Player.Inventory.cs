@@ -44,7 +44,7 @@ public partial class Player : CharacterBody3D
         if (!_inventoryOpen || !_containerOpen) return;
         HandleSlotInput(
             ev,
-            TotalSlots + (HasPerk("perk_mule_kick") ? 1 : 0) + containerIndex);
+            TotalSlots + containerIndex);
     }
 
     private void HandleSlotInput(InputEvent ev, int slotIndex)
@@ -462,14 +462,14 @@ public partial class Player : CharacterBody3D
         // the crate and the player's inventory.
         if (_containerOpen && IsContainerSlot(slotIndex))
         {
-            int playerSlotEnd = TotalSlots + (HasPerk("perk_mule_kick") ? 1 : 0);
+            int playerSlotEnd = TotalSlots;
             MoveSlotContents(src, 0, playerSlotEnd);
             return;
         }
 
         if (_containerOpen && !IsContainerSlot(slotIndex))
         {
-            int firstContainerSlot = TotalSlots + (HasPerk("perk_mule_kick") ? 1 : 0);
+            int firstContainerSlot = TotalSlots;
             MoveSlotContents(src, firstContainerSlot, GetUiSlotCount());
             return;
         }
@@ -1160,7 +1160,7 @@ public partial class Player : CharacterBody3D
         // Hotbar.
         for (int i = 0; i < HotbarSize; i++)
         {
-            if (_invHotbarSlots[i] == null)
+            if (_invHotbarSlots[i] == null || !_invHotbarSlots[i].Visible)
                 continue;
 
             if (new Rect2(

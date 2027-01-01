@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 // A physical item drop that appears in the world when a block is broken,
 // or when the player manually drops an item with Q.
@@ -95,6 +96,9 @@ public partial class ItemPickup : Node3D
     private const string CelestialTexturePath =
         "res://Assets/Textures/Celestial/{0}.png";
 
+    private static readonly HashSet<string> MissingTextureWarnings =
+        new(StringComparer.OrdinalIgnoreCase);
+
 
     // ============================================================
     // VISUAL SETTINGS
@@ -111,6 +115,9 @@ public partial class ItemPickup : Node3D
 
     private float _dropSize;
     private float _rollRadius;
+    private float _dropDepth = 1f / 16f;
+    private Vector3 _restRotation = Vector3.Zero;
+    private bool _isToolDrop;
 
     private Vector3 _velocity;
     private Vector3 _angularVelocity;
@@ -168,6 +175,11 @@ public partial class ItemPickup : Node3D
 
 
         Texture2D sourceTexture = null;
+        ItemResource itemResource = ItemRegistry.Instance?.GetItem(ItemId);
+        _isToolDrop = itemResource != null &&
+            (itemResource.HasDurability || itemResource.IsChisel ||
+             !string.IsNullOrWhiteSpace(itemResource.ToolType) ||
+             itemResource.MagazineSize > 0);
 
 
         // --------------------------------------------------------
@@ -237,208 +249,130 @@ public partial class ItemPickup : Node3D
             if (!string.IsNullOrWhiteSpace(itemPath))
             {
                 _isBlock = false;
-
-                sourceTexture =
-                    ResourceLoader.Load<Texture2D>(
-                        itemPath
-                    );
-
-                GD.Print(
-                    $"[ItemPickup] Loaded item texture: {itemPath}"
-                );
+                sourceTexture = ResourceLoader.Load<Texture2D>(itemPath);
+                GD.Print($"[ItemPickup] Loaded item texture: {itemPath}");
             }
-
-
-            // ----------------------------------------------------
-            // 3. CELESTIAL FALLBACK
-            // ----------------------------------------------------
-
-            else if (sourceTexture == null && ResourceLoader.Exists(celestialPath))
+            else
             {
-                _isBlock = false;
-
-                sourceTexture =
-                    ResourceLoader.Load<Texture2D>(
-                        celestialPath
-                    );
-
-                GD.Print(
-                    $"[ItemPickup] Loaded celestial texture: {celestialPath}"
-                );
-            }
-
-
-            // ----------------------------------------------------
-            // 4. NOTHING FOUND
-            // ----------------------------------------------------
-
-            else if (sourceTexture == null)
-            {
-                _isBlock = false;
-                sourceTexture = null;
-
-                GD.PrintErr(
-                    $"[ItemPickup] Could not find texture for item '{ItemId}'."
-                );
-
-                GD.PrintErr(
-                    $"[ItemPickup] Checked block:"
-                );
-
-                GD.PrintErr(
-                    $"  {blockPath}"
-                );
-
-                GD.PrintErr(
-                    $"[ItemPickup] Searched recursively:"
-                );
-
-                GD.PrintErr(
-                    $"  {ItemTextureRoot}/"
-                );
-
-                GD.PrintErr(
-                    $"[ItemPickup] Checked celestial:"
-                );
-
-                GD.PrintErr(
-                    $"  {celestialPath}"
-                );
+                string gunTexturePath = $"res://Assets/Models/Custom/guns/{ItemId}.png";
+                if (ResourceLoader.Exists(gunTexturePath))
+                {
+                    _isBlock = false;
+                    sourceTexture = ResourceLoader.Load<Texture2D>(gunTexturePath);
+                }
+                else if (itemResource?.Icon != null)
+                {
+                    _isBlock = false;
+                    sourceTexture = itemResource.Icon;
+                }
+                else if (ResourceLoader.Exists(celestialPath))
+                {
+                    _isBlock = false;
+                    sourceTexture = ResourceLoader.Load<Texture2D>(celestialPath);
+                    GD.Print($"[ItemPickup] Loaded celestial texture: {celestialPath}");
+                }
+                else
+                {
+                    _isBlock = false;
+                    if (MissingTextureWarnings.Add(ItemId ?? ""))
+                        GD.PushWarning($"[ItemPickup] No pickup texture found for '{ItemId}'. Searched Blocks, Items, gun artwork, registered icon, and Celestial.");
+                }
             }
         }
 
 
         // --------------------------------------------------------
-        // CROP TEXTURE
+        // PICKUP ART AND FOOTPRINT
         // --------------------------------------------------------
 
-        // Bamboo is a long, narrow item icon. Cropping its centre into
-        // a 4x4 patch cuts off most of the actual item, so keep the full art.
         Texture2D croppedTexture =
             isBambooItem && sourceTexture != null
                 ? sourceTexture
                 : CropCenter(sourceTexture, CropPixels);
-
-
-        // --------------------------------------------------------
-        // WORK OUT PICKUP SIZE
-        // --------------------------------------------------------
-
-        int sourceResolution =
-            sourceTexture != null
-                ? sourceTexture.GetWidth()
-                : 16;
-
-        float pixelSize =
-            1f /
-            Mathf.Max(
-                1,
-                sourceResolution
-            );
-
-        _dropSize =
-            CropPixels *
-            pixelSize;
-
-        _rollRadius =
-            _dropSize *
-            0.5f;
-
-
-        // --------------------------------------------------------
-        // MATERIAL
-        // --------------------------------------------------------
-
-        var mat =
-            new StandardMaterial3D();
-
-        // Ordinary drops retain their existing compact crop. Special throws
-        // such as a tomato can opt into the complete item sprite.
-        mat.AlbedoTexture = !_isBlock && UseFullItemTexture
+        Texture2D visualTexture = (_isToolDrop || UseFullItemTexture)
             ? sourceTexture
             : croppedTexture;
 
-        mat.TextureFilter =
-            BaseMaterial3D.TextureFilterEnum.Nearest;
-
-
-        // Non-block items use transparency.
-        if (!_isBlock)
-        {
-            mat.Transparency =
-                BaseMaterial3D.TransparencyEnum.AlphaScissor;
-
-            mat.AlphaScissorThreshold =
-                0.5f;
-        }
-
-
-        // --------------------------------------------------------
-        // CREATE VISUAL
-        // --------------------------------------------------------
-
-        Mesh pickupMesh;
         if (_isBlock)
         {
-            // Blocks keep their existing small dropped-block cube.
+            int sourceResolution = sourceTexture != null ? sourceTexture.GetWidth() : 16;
+            _dropSize = CropPixels / (float)Mathf.Max(1, sourceResolution);
+            _dropDepth = _dropSize;
+        }
+        else
+        {
+            _dropSize = _isToolDrop ? 1f : 0.25f;
+            _dropDepth = _isToolDrop ? 1f / 16f : 1f / 32f;
+        }
+
+        _rollRadius = Mathf.Max(0.01f, _dropSize * 0.5f);
+        var mat = new StandardMaterial3D
+        {
+            AlbedoTexture = _isBlock ? croppedTexture : visualTexture,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest
+        };
+        if (!_isBlock)
+        {
+            mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+            mat.AlphaScissorThreshold = 0.5f;
+        }
+
+        Mesh pickupMesh;
+        float itemWidth = 0f;
+        float itemHeight = 0f;
+        if (_isBlock)
+        {
+            // Preserve the existing small cube representation for full blocks.
             pickupMesh = BuildUniformFaceCube(_dropSize);
         }
-        else if (sourceTexture != null)
+        else if (visualTexture != null)
         {
-            // Non-block drops use the same full-resolution extruded pixel-art
-            // model as held items. Each source pixel is one world pixel;
-            // depth remains exactly one pixel.
-            float itemWidth = sourceTexture.GetWidth() * (1f / 16f);
-            float itemHeight = sourceTexture.GetHeight() * (1f / 16f);
+            float targetLongestEdge = _isToolDrop ? 1f : 0.25f;
+            float scale = targetLongestEdge /
+                Mathf.Max(visualTexture.GetWidth(), visualTexture.GetHeight());
+            itemWidth = visualTexture.GetWidth() * scale;
+            itemHeight = visualTexture.GetHeight() * scale;
             pickupMesh = BuildItemVoxelMesh(
-                sourceTexture, itemWidth, itemHeight, 1f / 16f);
-            _dropSize = Mathf.Max(itemWidth, itemHeight);
+                visualTexture, itemWidth, itemHeight, _dropDepth);
         }
         else
         {
             pickupMesh = BuildUniformFaceCube(_dropSize);
         }
 
-        _rollRadius = Mathf.Max(0.01f, _dropSize * 0.5f);
-        _visual = new MeshInstance3D();
-        _visual.Mesh = pickupMesh;
-        _restHeight = _dropSize * 0.5f;
-
-        _visual.MaterialOverride =
-            mat;
-
-        _visual.Position =
-            new Vector3(
-                0,
-                _restHeight,
-                0
-            );
-
-        AddChild(_visual);
-
-
-        // --------------------------------------------------------
-        // RANDOMIZATION
-        // --------------------------------------------------------
-
-        var rng =
-            new RandomNumberGenerator();
-
-        rng.Randomize();
-
-
-        if (!_isBlock)
+        _visual = new MeshInstance3D
         {
-            _visual.RotationDegrees =
-                new Vector3(
-                    0,
-                    rng.RandfRange(
-                        0f,
-                        360f
-                    ),
-                    0
-                );
+            Mesh = pickupMesh,
+            MaterialOverride = mat
+        };
+
+        var rng = new RandomNumberGenerator();
+        rng.Randomize();
+        float yaw = rng.RandfRange(0f, Mathf.Tau);
+        if (_isToolDrop && !_isBlock)
+        {
+            // Full-size tools rest at a shallow angle, like the beach flint model.
+            _restRotation = new Vector3(Mathf.DegToRad(78f), yaw,
+                rng.RandfRange(-0.06f, 0.06f));
+            float tilt = _restRotation.X;
+            _restHeight = itemHeight * 0.5f * Mathf.Cos(tilt) +
+                          _dropDepth * 0.5f * Mathf.Sin(tilt) + 0.012f;
         }
+        else if (!_isBlock)
+        {
+            // Compact non-tool drops settle flat like a coin.
+            _restRotation = new Vector3(Mathf.Pi * 0.5f, yaw, 0f);
+            _restHeight = _dropDepth * 0.5f + 0.006f;
+        }
+        else
+        {
+            _restRotation = Vector3.Zero;
+            _restHeight = _dropSize * 0.5f;
+        }
+
+        _visual.Rotation = _restRotation;
+        _visual.Position = new Vector3(0f, _restHeight, 0f);
+        AddChild(_visual);
 
 
         // --------------------------------------------------------
@@ -1040,14 +974,24 @@ public partial class ItemPickup : Node3D
                     }
                     else
                     {
-                        _velocity =
-                            Vector3.Zero;
-
-                        _angularVelocity =
-                            Vector3.Zero;
-
-                        _settled =
-                            true;
+                        _velocity = Vector3.Zero;
+                        _angularVelocity = Vector3.Zero;
+                        if (_isBlock)
+                        {
+                            // Let a cube finish with a face aligned to the floor,
+                            // like a d6 that has stopped rolling.
+                            Vector3 euler = _visual.Rotation;
+                            float quarterTurn = Mathf.Pi * 0.5f;
+                            _visual.Rotation = new Vector3(
+                                Mathf.Round(euler.X / quarterTurn) * quarterTurn,
+                                Mathf.Round(euler.Y / quarterTurn) * quarterTurn,
+                                Mathf.Round(euler.Z / quarterTurn) * quarterTurn);
+                        }
+                        else
+                        {
+                            _visual.Rotation = _restRotation;
+                        }
+                        _settled = true;
                     }
                 }
             }

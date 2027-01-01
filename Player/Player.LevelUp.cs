@@ -221,7 +221,7 @@ public partial class Player : CharacterBody3D
         if (_survivalProgression == null || _stats == null)
             return;
 
-        if (!_survivalProgression.RemoveHighestAllocatedPip(out PlayerStats.StatType lostStat))
+        if (!_survivalProgression.RemoveRandomAllocatedPip(out PlayerStats.StatType lostStat))
             return;
 
         _stats.RemoveAllocatedPip(lostStat);

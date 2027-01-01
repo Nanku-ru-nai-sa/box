@@ -12,6 +12,8 @@ public partial class Player : CharacterBody3D
     private BitmapFontLabel _debrisPriceLabel;
     private BitmapFontLabel _debrisCurrencyLabel;
     private bool _isFiringSmg;
+    private readonly RandomNumberGenerator _gunTraceRng = new();
+    private bool _gunTraceRngInitialized;
     private float _smgFireTimer;
     private const float SmgFireInterval = 0.10f;
     private bool _isReloadingGun;
@@ -352,42 +354,62 @@ public partial class Player : CharacterBody3D
         TriggerGunRecoil(weapon);
         if (_rayCast == null || _playerCamera?.GetCamera() is not Camera3D camera)
             return true;
-        Vector3 origin = camera.GlobalPosition;
-        Vector3 direction = -camera.GlobalTransform.Basis.Z;
-        Vector3 end = origin + direction * 48f;
-        var query = PhysicsRayQueryParameters3D.Create(origin, end, _rayCast.CollisionMask);
-        query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
-        if (hit.Count > 0)
+        if (!_gunTraceRngInitialized)
         {
-            end = hit["position"].AsVector3();
-            if (hit["collider"].AsGodotObject() is Mob mob && mob.Health > 0)
-            {
-                float damage = weapon.FireDamage *
-                    (HasPerk("perk_double_tap") ? 2f : 1f);
-                mob.TakeDamage(damage, GlobalPosition, this);
-            }
+            _gunTraceRng.Randomize();
+            _gunTraceRngInitialized = true;
         }
 
-        var tracer = new MeshInstance3D
+        Vector3 origin = camera.GlobalPosition;
+        int projectileCount = HasPerk("perk_double_tap") ? 2 : 1;
+        Node scene = GetTree().CurrentScene;
+        for (int projectile = 0; projectile < projectileCount; projectile++)
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.035f, 0.18f) },
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-        };
-        tracer.MaterialOverride = new StandardMaterial3D
-        {
-            AlbedoColor = Colors.Black,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-        };
-        GetTree().CurrentScene.AddChild(tracer);
-        Vector3 muzzle = origin + direction * 0.7f +
-            camera.GlobalTransform.Basis.X * 0.18f - Vector3.Up * 0.12f;
-        tracer.GlobalPosition = muzzle;
-        if (muzzle.DistanceSquaredTo(end) > 0.001f) tracer.LookAt(end, Vector3.Up);
-        var tween = tracer.CreateTween();
-        tween.TweenProperty(tracer, "global_position", end,
-            Math.Max(0.04, muzzle.DistanceTo(end) / 85.0));
-        tween.TweenCallback(Callable.From(() => tracer.QueueFree()));
+            Vector3 direction = (
+                -camera.GlobalTransform.Basis.Z +
+                camera.GlobalTransform.Basis.X * _gunTraceRng.RandfRange(-0.004f, 0.004f) +
+                camera.GlobalTransform.Basis.Y * _gunTraceRng.RandfRange(-0.004f, 0.004f)
+            ).Normalized();
+            Vector3 end = origin + direction * 48f;
+            var query = PhysicsRayQueryParameters3D.Create(origin, end, _rayCast.CollisionMask);
+            query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+            var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
+            if (hit.Count > 0)
+            {
+                end = hit["position"].AsVector3();
+                GodotObject collider = hit["collider"].AsGodotObject();
+                if (collider is Mob mob && mob.Health > 0f)
+                    mob.TakeDamage(weapon.FireDamage, GlobalPosition, this);
+                else if (collider is MobRagdoll corpse && GodotObject.IsInstanceValid(corpse))
+                {
+                    if (!corpse.DestroyFromProjectile())
+                        corpse.TakeHit(direction * 2f + Vector3.Up * 0.25f);
+                }
+            }
+
+            if (scene == null)
+                continue;
+            var tracer = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.035f, 0.18f) },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            tracer.MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = Colors.Black,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            scene.AddChild(tracer);
+            Vector3 muzzle = origin + direction * 0.7f +
+                camera.GlobalTransform.Basis.X * 0.18f - Vector3.Up * 0.12f;
+            tracer.GlobalPosition = muzzle;
+            if (muzzle.DistanceSquaredTo(end) > 0.001f)
+                tracer.LookAt(end, Vector3.Up);
+            var tween = tracer.CreateTween();
+            tween.TweenProperty(tracer, "global_position", end,
+                Math.Max(0.04, muzzle.DistanceTo(end) / 85.0));
+            tween.TweenCallback(Callable.From(() => tracer.QueueFree()));
+        }
         return true;
     }
 

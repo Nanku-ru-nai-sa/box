@@ -20,8 +20,8 @@ public partial class Player : CharacterBody3D
     private BitmapFontLabel _inventoryXpLabel;
     private float _xpHudBarWidth;
     private float _inventoryXpBarWidth;
-    private Panel _muleKickSlotPanel;
-    private BitmapFontLabel _muleKickSlotLabel;
+    private HBoxContainer _hotbarHudContainer;
+    private int _lastVisibleHotbarCount = -1;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -39,6 +39,7 @@ public partial class Player : CharacterBody3D
         float totalWidth = HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
 
         var container = new HBoxContainer();
+        _hotbarHudContainer = container;
         container.AnchorLeft   = 0.5f;
         container.AnchorRight  = 0.5f;
         container.AnchorTop    = 1.0f;
@@ -176,6 +177,7 @@ public partial class Player : CharacterBody3D
 
         // Added after the container so it renders above the slots.
         _hotbarLayer.CallDeferred("add_child", _hotbarTooltip);
+        RefreshHotbarLayout();
     }
 
     private void OnExperienceBarGuiInput(InputEvent @event)
@@ -257,14 +259,10 @@ public partial class Player : CharacterBody3D
             gridW +
             pad * 2f;
 
+        // Keep the panel ending at the single hotbar row. The old hidden
+        // Mule Kick pouch reserved another row and lowered the bottom edge.
         float totalH =
-            topPad +
-            mainH +
-            sectionGap +
-            SlotSize +
-            SlotGap +
-            SlotSize +
-            pad;
+            topPad + mainH + sectionGap + SlotSize + pad;
 
         _inventoryScreen = new Panel();
 
@@ -493,35 +491,15 @@ public partial class Player : CharacterBody3D
 
         _inventoryScreen.AddChild(hotbarRow);
 
-        // One extra pouch slot appears while Mule Kick is active.
-        _muleKickSlotPanel = MakeSlotPanel(SlotSize);
-        _muleKickSlotPanel.Position = new Vector2(
-            pad + gridW / 2f - SlotSize / 2f,
-            topPad + mainH + sectionGap + SlotSize + SlotGap);
-        _muleKickSlotPanel.AddChild(MakeSlotTexRect());
-        _muleKickSlotPanel.AddChild(MakeCountLabel(10));
-        _muleKickSlotLabel = _muleKickSlotPanel.GetChild<BitmapFontLabel>(1);
-        _muleKickSlotPanel.GuiInput += (InputEvent ev) => OnInvSlotInput(ev, TotalSlots);
-        _muleKickSlotPanel.MouseEntered += () =>
-        {
-            _hoveredInventorySlotIndex = TotalSlots;
-            OnSlotMouseEntered(TotalSlots);
-        };
-        _muleKickSlotPanel.MouseExited += () =>
-        {
-            if (_hoveredInventorySlotIndex == TotalSlots)
-                _hoveredInventorySlotIndex = -1;
-            _invTooltip?.HideTooltip();
-        };
-        _muleKickSlotPanel.Visible = false;
-        _inventoryScreen.AddChild(_muleKickSlotPanel);
-
         // Tooltip goes last so it renders above every slot.
         _invTooltip = new ItemTooltip();
 
         _inventoryScreen.AddChild(_invTooltip);
 
         _inventoryScreen.Visible = false;
+        // The inventory hotbar controls have just been created; reapply mode visibility.
+        _lastVisibleHotbarCount = -1;
+        RefreshHotbarLayout();
 
         _inventoryLayer.CallDeferred(
             "add_child",
@@ -2134,8 +2112,70 @@ private Control GetSlotControl(int slotIndex)
         return slot.Count > 1 ? slot.Count.ToString() : "";
     }
 
+    private int GetVisibleHotbarSlotCount()
+    {
+        int visible = GameModeManager.Instance?.IsStory == true ? 3 : HotbarSize;
+        if (HasPerk("perk_mule_kick"))
+            visible++;
+        return Mathf.Clamp(visible, 1, HotbarSize);
+    }
+
+    private void RefreshHotbarLayout()
+    {
+        int visible = GetVisibleHotbarSlotCount();
+        if (_lastVisibleHotbarCount == visible)
+            return;
+        _lastVisibleHotbarCount = visible;
+
+        for (int i = 0; i < HotbarSize; i++)
+        {
+            bool show = i < visible;
+            if (_hotbarSlots[i] != null)
+                _hotbarSlots[i].Visible = show;
+            if (_invHotbarSlots[i] != null)
+                _invHotbarSlots[i].Visible = show;
+        }
+
+        float width = visible * SlotSize + (visible - 1) * SlotGap;
+        if (_hotbarHudContainer != null)
+        {
+            _hotbarHudContainer.OffsetLeft = -width * 0.5f;
+            _hotbarHudContainer.OffsetRight = width * 0.5f;
+        }
+        _xpHudBarWidth = width;
+        if (_xpProgressBar != null)
+        {
+            _xpProgressBar.OffsetLeft = -width * 0.5f;
+            _xpProgressBar.OffsetRight = width * 0.5f;
+        }
+        if (_xpHudFill != null)
+            _xpHudFill.OffsetLeft = -width * 0.5f;
+        if (_xpHudHoverArea != null)
+        {
+            _xpHudHoverArea.OffsetLeft = -width * 0.5f;
+            _xpHudHoverArea.OffsetRight = width * 0.5f;
+        }
+        if (_xpHudLabel != null)
+        {
+            _xpHudLabel.OffsetLeft = width * 0.5f - 64f;
+            _xpHudLabel.OffsetRight = width * 0.5f;
+        }
+
+        if (_selectedSlot >= visible)
+            _selectedSlot = visible - 1;
+        RefreshExperienceBar();
+        UpdateHotbarSelectionBorder();
+        if (_inventory?.Slots != null && _inventory.Slots.Length > MainInvSize + _selectedSlot)
+        {
+            InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+            _selectedBlockId = selected == null || selected.IsEmpty ? "" : selected.ItemId;
+            UpdateHeldItemVisual();
+        }
+    }
+
     private void RefreshAllSlotVisuals()
     {
+        RefreshHotbarLayout();
         for (int i = 0; i < MainInvSize; i++)
         {
             var s =
@@ -2172,22 +2212,6 @@ private Control GetSlotControl(int slotIndex)
             _invHotbarLabels[i].FontColor = slotCountColor;
         }
 
-        if (_muleKickSlotPanel != null)
-        {
-            bool muleKickActive = HasPerk("perk_mule_kick");
-            _muleKickSlotPanel.Visible = muleKickActive;
-            InventorySlot muleSlot = muleKickActive && _inventory.Slots.Length > TotalSlots
-                ? _inventory.Slots[TotalSlots]
-                : null;
-            SetPixelIcon(
-                _muleKickSlotPanel.GetChild<TextureRect>(0),
-                muleSlot == null || muleSlot.IsEmpty
-                    ? null
-                    : GetItemIcon(muleSlot.ItemId, muleSlot.Count));
-            _muleKickSlotLabel.Text = GetSlotCounterText(muleSlot, out Color muleCountColor);
-            _muleKickSlotLabel.FontColor = muleCountColor;
-        }
-
         var sel =
             _inventory.Slots[
                 MainInvSize + _selectedSlot
@@ -2220,6 +2244,9 @@ private Control GetSlotControl(int slotIndex)
                 selected
                     ? 3
                     : 2;
+
+            if (_hotbarSlots[i] == null || _invHotbarSlots[i] == null)
+                continue;
 
             _hotbarSlots[i]
                 .AddThemeStyleboxOverride(

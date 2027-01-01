@@ -2415,7 +2415,8 @@ private void AddCustomModelFaces(
                 vertices,
                 faceUv,
                 uvRotation,
-                invertVerticalUv: isKindling);
+                invertVerticalUv: isKindling,
+                invertHorizontalUv: isPerkMachine && sourceFace == FaceDirection.North);
         }
     }
 }
@@ -2486,7 +2487,8 @@ private void AddCustomModelQuad(
     Vector3[] vertices,
     Vector4 pixelUv,
     int rotationDegrees,
-    bool invertVerticalUv = false)
+    bool invertVerticalUv = false,
+    bool invertHorizontalUv = false)
 {
     float u1 = pixelUv.X / 16f;
     float u2 = pixelUv.Z / 16f;
@@ -2532,6 +2534,10 @@ private void AddCustomModelQuad(
         for (int i = 0; i < uvs.Length; i++)
             uvs[i] = originalUvs[(i + turns) % 4];
     }
+
+    if (invertHorizontalUv)
+        for (int i = 0; i < uvs.Length; i++)
+            uvs[i].X = uMin + uMax - uvs[i].X;
 
     surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
     surface.SetUV(uvs[1]); surface.AddVertex(vertices[1]);

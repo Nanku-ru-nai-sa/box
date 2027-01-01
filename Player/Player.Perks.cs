@@ -111,13 +111,16 @@ public partial class Player
         foreach (string perkId in _activePerks)
         {
             ItemResource item = EnsurePerkItem(perkId);
-            if (item?.Icon == null)
+            Texture2D machineIcon = GetPerkMachineHudTexture(perkId);
+            if (machineIcon == null)
+                machineIcon = item?.Icon;
+            if (machineIcon == null)
                 continue;
 
             _perkHudRow.AddChild(new TextureRect
             {
                 Name = perkId,
-                Texture = item.Icon,
+                Texture = machineIcon,
                 CustomMinimumSize = new Vector2(34f, 34f),
                 ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
@@ -128,6 +131,29 @@ public partial class Player
         }
 
         _perkHudRow.Visible = _activePerks.Count > 0 && _hudVisible;
+    }
+
+    private Texture2D GetPerkMachineHudTexture(string perkId)
+    {
+        string textureName = perkId?.ToLowerInvariant() switch
+        {
+            "perk_juggernog" => "juggernog",
+            "perk_speed_cola" => "speed_cola",
+            "perk_quick_revive" => "quick_revive",
+            "perk_stamin-up" => "staminup",
+            "perk_double_tap" => "double_tap",
+            "perk_phd_flopper" => "phd_flopper",
+            "perk_deadshot_daiquiri" => "deadshot_daiquiri",
+            "perk_mule_kick" => "mule_kick",
+            "perk_tombstone" => "tombstone",
+            "perk_electric_cherry" => "electric_cherry",
+            "perk_widows_wine" => "widows_wine",
+            _ => ""
+        };
+        if (string.IsNullOrEmpty(textureName))
+            return null;
+        string path = $"res://Assets/Textures/Items/vending/{textureName}.png";
+        return ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
     }
 
     private bool TryStartPerkDrink()
@@ -261,8 +287,7 @@ public partial class Player
                 SprintSpeed *= 1.07f;
                 break;
             case "perk_mule_kick":
-                _inventory?.ExpandSlots(TotalSlots + 1);
-                UpdateMuleKickSlotUI();
+                RefreshHotbarLayout();
                 break;
         }
 
@@ -289,10 +314,9 @@ public partial class Player
                 SprintSpeed /= 1.07f;
                 break;
             case "perk_mule_kick":
-                if (!_tombstoneSnapshotValid)
-                    MoveMuleKickSlotBackIntoInventory();
-                if (_muleKickSlotPanel != null)
-                    _muleKickSlotPanel.Visible = false;
+                // The extra Story hotbar slot is a regular saved slot; hiding it
+                // must not move or delete its contents.
+                RefreshHotbarLayout();
                 break;
         }
     }
@@ -303,8 +327,7 @@ public partial class Player
             RemovePerkEffect(perkId);
         _activePerks.Clear();
         CancelPerkDrink();
-        if (_muleKickSlotPanel != null)
-            _muleKickSlotPanel.Visible = false;
+        RefreshHotbarLayout();
         RefreshPerkHud();
         if (_inventory != null)
             FireChanged();
@@ -312,10 +335,7 @@ public partial class Player
 
     private void UpdateMuleKickSlotUI()
     {
-        if (_muleKickSlotPanel != null)
-            _muleKickSlotPanel.Visible = HasPerk("perk_mule_kick");
-        if (_inventory != null && _inventory.Slots.Length > TotalSlots)
-            FireChanged();
+        RefreshHotbarLayout();
     }
 
     private void MoveMuleKickSlotBackIntoInventory()
@@ -397,11 +417,49 @@ public partial class Player
         const float radius = 3.25f;
         foreach (Node node in GetTree().GetNodesInGroup("mobs"))
         {
-            if (node is Mob mob && mob.Health > 0f &&
-                GlobalPosition.DistanceTo(mob.GlobalPosition) <= radius)
-                mob.ApplyPerkWebSlow(3f, 0.75f);
+            if (node is not Mob mob || mob.Health <= 0f ||
+                GlobalPosition.DistanceTo(mob.GlobalPosition) > radius)
+                continue;
+            mob.ApplyPerkWebSlow(3f, 0.75f);
+            SpawnWidowsWineWeb(mob);
         }
-        SpawnPerkBurst(new Color(0.62f, 0.28f, 0.9f, 0.42f), radius);
+    }
+
+    private void SpawnWidowsWineWeb(Mob mob)
+    {
+        if (mob == null || !GodotObject.IsInstanceValid(mob))
+            return;
+        Node scene = GetTree().CurrentScene;
+        const string texturePath = "res://Assets/Textures/Blocks/web.png";
+        Texture2D texture = ResourceLoader.Exists(texturePath)
+            ? ResourceLoader.Load<Texture2D>(texturePath)
+            : null;
+        if (scene == null || texture == null)
+            return;
+
+        var web = new MeshInstance3D
+        {
+            Name = "WidowsWineWeb",
+            Mesh = new PlaneMesh { Size = new Vector2(1.4f, 1.4f) },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        web.MaterialOverride = new StandardMaterial3D
+        {
+            AlbedoTexture = texture,
+            AlbedoColor = new Color(0.9f, 0.9f, 1f, 0.95f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+            AlphaScissorThreshold = 0.08f,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled
+        };
+        scene.AddChild(web);
+        web.GlobalPosition = mob.GlobalPosition + Vector3.Up * 0.025f;
+        GetTree().CreateTimer(3f).Timeout += () =>
+        {
+            if (GodotObject.IsInstanceValid(web))
+                web.QueueFree();
+        };
     }
 
     private void SpawnPerkBurst(Color color, float radius)
