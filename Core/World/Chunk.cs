@@ -2114,6 +2114,86 @@ private static List<CustomModelElement> LoadCustomModelElements(string path)
     return elements;
 }
 
+private void AddMysteryBoxTargetBox(
+    SurfaceTool surface,
+    int x,
+    int y,
+    int z,
+    int rotation)
+{
+    if (surface == null)
+        return;
+
+    // Match the authored Mystery Box model footprint: 44px wide,
+    // 12px deep, and 9px tall. Rotate the footprint around its owning
+    // voxel in the same quarter-turn steps as the visible model.
+    Vector2[] corners =
+    {
+        new Vector2(-14f / 16f, 2f / 16f),
+        new Vector2(30f / 16f, 2f / 16f),
+        new Vector2(30f / 16f, 14f / 16f),
+        new Vector2(-14f / 16f, 14f / 16f)
+    };
+
+    int turns = ((rotation % 4) + 4) % 4;
+    float minX = float.MaxValue;
+    float maxX = float.MinValue;
+    float minZ = float.MaxValue;
+    float maxZ = float.MinValue;
+
+    foreach (Vector2 corner in corners)
+    {
+        Vector2 point = corner;
+        for (int turn = 0; turn < turns; turn++)
+            point = new Vector2(1f - point.Y, point.X);
+
+        minX = Mathf.Min(minX, point.X);
+        maxX = Mathf.Max(maxX, point.X);
+        minZ = Mathf.Min(minZ, point.Y);
+        maxZ = Mathf.Max(maxZ, point.Y);
+    }
+
+    float bottomY = y;
+    float topY = y + 9f / 16f;
+    float left = x + minX;
+    float right = x + maxX;
+    float front = z + minZ;
+    float back = z + maxZ;
+
+    // Selection-only closed AABB. This surface is assigned to the
+    // non-solid raycast target layer, not the player movement collider.
+    AddQuad(surface, new[]
+    {
+        new Vector3(left, topY, front), new Vector3(right, topY, front),
+        new Vector3(right, topY, back), new Vector3(left, topY, back)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(left, bottomY, back), new Vector3(right, bottomY, back),
+        new Vector3(right, bottomY, front), new Vector3(left, bottomY, front)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(left, bottomY, front), new Vector3(right, bottomY, front),
+        new Vector3(right, topY, front), new Vector3(left, topY, front)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(right, bottomY, back), new Vector3(left, bottomY, back),
+        new Vector3(left, topY, back), new Vector3(right, topY, back)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(left, bottomY, back), new Vector3(left, bottomY, front),
+        new Vector3(left, topY, front), new Vector3(left, topY, back)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(right, bottomY, front), new Vector3(right, bottomY, back),
+        new Vector3(right, topY, back), new Vector3(right, topY, front)
+    });
+}
+
 private static void AddMysteryBoxCollisionFloor(
     SurfaceTool surface,
     int x,
