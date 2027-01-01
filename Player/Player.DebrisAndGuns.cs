@@ -365,10 +365,14 @@ public partial class Player : CharacterBody3D
         Node scene = GetTree().CurrentScene;
         for (int projectile = 0; projectile < projectileCount; projectile++)
         {
+            float pairSide = projectileCount == 2
+                ? (projectile == 0 ? -1f : 1f)
+                : 0f;
             Vector3 direction = (
                 -camera.GlobalTransform.Basis.Z +
-                camera.GlobalTransform.Basis.X * _gunTraceRng.RandfRange(-0.004f, 0.004f) +
-                camera.GlobalTransform.Basis.Y * _gunTraceRng.RandfRange(-0.004f, 0.004f)
+                camera.GlobalTransform.Basis.X *
+                    (pairSide * 0.0045f + _gunTraceRng.RandfRange(-0.0008f, 0.0008f)) +
+                camera.GlobalTransform.Basis.Y * _gunTraceRng.RandfRange(-0.0008f, 0.0008f)
             ).Normalized();
             Vector3 end = origin + direction * 48f;
             var query = PhysicsRayQueryParameters3D.Create(origin, end, _rayCast.CollisionMask);
@@ -401,7 +405,8 @@ public partial class Player : CharacterBody3D
             };
             scene.AddChild(tracer);
             Vector3 muzzle = origin + direction * 0.7f +
-                camera.GlobalTransform.Basis.X * 0.18f - Vector3.Up * 0.12f;
+                camera.GlobalTransform.Basis.X * (0.18f + pairSide * 0.008f) -
+                Vector3.Up * 0.12f;
             tracer.GlobalPosition = muzzle;
             if (muzzle.DistanceSquaredTo(end) > 0.001f)
                 tracer.LookAt(end, Vector3.Up);

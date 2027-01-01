@@ -117,6 +117,7 @@ public partial class ItemPickup : Node3D
     private float _rollRadius;
     private float _dropDepth = 1f / 16f;
     private Vector3 _restRotation = Vector3.Zero;
+    private float _restAlignment;
     private bool _isToolDrop;
 
     private Vector3 _velocity;
@@ -285,13 +286,14 @@ public partial class ItemPickup : Node3D
         // PICKUP ART AND FOOTPRINT
         // --------------------------------------------------------
 
-        Texture2D croppedTexture =
-            isBambooItem && sourceTexture != null
-                ? sourceTexture
-                : CropCenter(sourceTexture, CropPixels);
-        Texture2D visualTexture = (_isToolDrop || UseFullItemTexture)
-            ? sourceTexture
-            : croppedTexture;
+        // Only block pickups need a cropped face texture for their cubes.
+        // Ordinary flat items retain the original full-resolution texture.
+        Texture2D croppedTexture = _isBlock
+            ? CropCenter(sourceTexture, CropPixels)
+            : sourceTexture;
+        // Every non-block pickup uses its complete item-model artwork.
+        // The full image is scaled to the compact campfire display footprint.
+        Texture2D visualTexture = sourceTexture;
 
         if (_isBlock)
         {
@@ -370,8 +372,16 @@ public partial class ItemPickup : Node3D
             _restHeight = _dropSize * 0.5f;
         }
 
-        _visual.Rotation = _restRotation;
-        _visual.Position = new Vector3(0f, _restHeight, 0f);
+        // Start at a randomized airborne attitude; the body tumbles from
+        // the moment it is thrown rather than being pre-aligned to the floor.
+        _visual.Rotation = new Vector3(
+            rng.RandfRange(-Mathf.Pi, Mathf.Pi),
+            rng.RandfRange(0f, Mathf.Tau),
+            rng.RandfRange(-Mathf.Pi, Mathf.Pi));
+
+        // GlobalPosition already includes the support offset (_restHeight).
+        // A second local half-height offset caused the old 2-pixel hover gap.
+        _visual.Position = Vector3.Zero;
         AddChild(_visual);
 
 
@@ -436,6 +446,17 @@ public partial class ItemPickup : Node3D
                 TwistMin,
                 TwistMax
             );
+
+        // Choose a random d6-like resting face; this is eased into rather
+        // than applied as a last-frame snap.
+        if (_isBlock)
+        {
+            const float quarterTurn = Mathf.Pi * 0.5f;
+            _restRotation = new Vector3(
+                rng.RandiRange(0, 3) * quarterTurn,
+                rng.RandiRange(0, 3) * quarterTurn,
+                rng.RandiRange(0, 3) * quarterTurn);
+        }
     }
 
 
@@ -931,6 +952,7 @@ public partial class ItemPickup : Node3D
                 _velocity *
                 dt;
 
+            bool grounded = false;
 
             if (cm != null)
             {
@@ -961,37 +983,16 @@ public partial class ItemPickup : Node3D
                         : 1f;
                     nextPos.Y = belowCoord.Y + supportHeight + _restHeight;
 
-
-                    if (
-                        Mathf.Abs(
-                            _velocity.Y
-                        ) > BounceSettleSpeed
-                    )
+                    if (Mathf.Abs(_velocity.Y) > BounceSettleSpeed)
                     {
-                        _velocity.Y =
-                            -_velocity.Y *
-                            Bounciness;
+                        // Keep the small bounce, and let the object keep
+                        // tumbling until it has actually landed.
+                        _velocity.Y = -_velocity.Y * Bounciness;
                     }
                     else
                     {
-                        _velocity = Vector3.Zero;
-                        _angularVelocity = Vector3.Zero;
-                        if (_isBlock)
-                        {
-                            // Let a cube finish with a face aligned to the floor,
-                            // like a d6 that has stopped rolling.
-                            Vector3 euler = _visual.Rotation;
-                            float quarterTurn = Mathf.Pi * 0.5f;
-                            _visual.Rotation = new Vector3(
-                                Mathf.Round(euler.X / quarterTurn) * quarterTurn,
-                                Mathf.Round(euler.Y / quarterTurn) * quarterTurn,
-                                Mathf.Round(euler.Z / quarterTurn) * quarterTurn);
-                        }
-                        else
-                        {
-                            _visual.Rotation = _restRotation;
-                        }
-                        _settled = true;
+                        _velocity.Y = 0f;
+                        grounded = true;
                     }
                 }
             }
@@ -1017,73 +1018,58 @@ public partial class ItemPickup : Node3D
             }
 
             // ----------------------------------------------------
-            // BLOCK ROLL
+            // CONTINUOUS ROLL / TUMBLE
             // ----------------------------------------------------
 
-            if (_isBlock)
+            Vector3 horizontalVelocity = new(_velocity.X, 0f, _velocity.Z);
+            float horizontalSpeed = horizontalVelocity.Length();
+
+            if (horizontalSpeed > 0.008f)
             {
-                Vector3 horizVel =
-                    new Vector3(
-                        _velocity.X,
-                        0f,
-                        _velocity.Z
-                    );
-
-                float hSpeed =
-                    horizVel.Length();
-
-
-                if (hSpeed > 0.01f)
-                {
-                    Vector3 axis =
-                        Vector3.Up
-                            .Cross(
-                                horizVel
-                            )
-                            .Normalized();
-
-                    float rollAngle =
-                        (
-                            hSpeed /
-                            _rollRadius
-                        ) *
-                        dt;
-
-                    _visual.Basis =
-                        new Basis(
-                            axis,
-                            rollAngle
-                        ) *
-                        _visual.Basis;
-                }
+                Vector3 rollAxis = Vector3.Up.Cross(horizontalVelocity).Normalized();
+                float rollAngle = horizontalSpeed / Mathf.Max(0.01f, _rollRadius) * dt;
+                _visual.Basis = new Basis(rollAxis, rollAngle) * _visual.Basis;
             }
 
+            float twistSpeed = _angularVelocity.Length();
+            if (twistSpeed > 0.008f)
+                _visual.Basis = new Basis(_angularVelocity / twistSpeed, twistSpeed * dt) * _visual.Basis;
 
-            // ----------------------------------------------------
-            // RANDOM TWIST
-            // ----------------------------------------------------
-
-            float twistSpeed =
-                _angularVelocity.Length();
-
-
-            if (twistSpeed > 0.01f)
+            if (grounded)
             {
-                _visual.Basis =
-                    new Basis(
-                        _angularVelocity.Normalized(),
-                        twistSpeed * dt
-                    ) *
-                    _visual.Basis;
+                // Rolling friction fades the last horizontal and angular
+                // momentum over time, rather than zeroing it at first contact.
+                float linearFriction = Mathf.Exp(-5.5f * dt);
+                _velocity.X *= linearFriction;
+                _velocity.Z *= linearFriction;
+                _angularVelocity *= Mathf.Exp(-8f * dt);
 
+                // Ease toward the stable face/coin/tool pose while the body
+                // is still moving. No terminal rotation snap is used.
+                float alignWeight = 1f - Mathf.Exp(-3.8f * dt);
+                Basis resting = new Basis(_restRotation);
+                _visual.Basis = _visual.Basis.Orthonormalized()
+                    .Slerp(resting, alignWeight).Orthonormalized();
 
-                _angularVelocity *=
-                    Mathf.Max(
-                        0f,
-                        1f -
-                        TwistDrag *
-                        dt
-                    );
+                float remainingLinear = new Vector2(_velocity.X, _velocity.Z).Length();
+                if (remainingLinear < 0.025f &&
+                    _angularVelocity.LengthSquared() < 0.0025f)
+                {
+                    _velocity.X = 0f;
+                    _velocity.Z = 0f;
+                    _angularVelocity = Vector3.Zero;
+                    _restAlignment = Mathf.Min(1f, _restAlignment + dt * 2f);
+                    if (_restAlignment >= 0.98f)
+                        _settled = true;
+                }
+                else
+                {
+                    _restAlignment = 0f;
+                }
+            }
+            else
+            {
+                _angularVelocity *= Mathf.Exp(-0.7f * dt);
             }
         }
 

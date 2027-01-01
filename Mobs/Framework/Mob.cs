@@ -33,17 +33,29 @@ public partial class Mob : CharacterBody3D
     // Shared mob registry avoids allocating GetNodesInGroup arrays during
     // repeated herd/target searches as the population grows.
     private static readonly List<Mob> ActiveMobInstances = new();
+    private static readonly List<Mob> ActiveSimulationMobs = new();
+    private static readonly List<Node3D> LodPlayers = new();
+    private static readonly List<(Mob Mob, float DistanceSquared, bool NeedsSimulation)> LodCandidates = new();
+    private static Timer _mobLodScheduler;
+
+    private const int HighCrowdSimulationBudget = 96;
+    private const int MediumCrowdSimulationBudget = 128;
+    private const int LowCrowdSimulationBudget = 192;
+    private const int HighCrowdRenderBudget = 320;
+    private const int MediumCrowdRenderBudget = 512;
+    private const float MobRenderWakeDistanceSquared = 96f * 96f;
+
     public static int ActiveMobCount => ActiveMobInstances.Count;
 
     public static int CrowdPhysicsRate
     {
         get
         {
-            int count = ActiveMobCount;
-            if (count > 128) return 12;
-            if (count > 64) return 15;
-            if (count > 24) return 20;
-            if (count > 8) return 30;
+            int count = ActiveSimulationMobs.Count;
+            if (count > 128) return 15;
+            if (count > 64) return 24;
+            if (count > 24) return 30;
+            if (count > 8) return 45;
             return 60;
         }
     }
@@ -52,11 +64,163 @@ public partial class Mob : CharacterBody3D
     {
         if (!ActiveMobInstances.Contains(this))
             ActiveMobInstances.Add(this);
+        EnsureMobLodScheduler(GetTree());
     }
 
     public override void _ExitTree()
     {
         ActiveMobInstances.Remove(this);
+        ActiveSimulationMobs.Remove(this);
+        if (ActiveMobInstances.Count == 0)
+        {
+            if (_mobLodScheduler != null && GodotObject.IsInstanceValid(_mobLodScheduler))
+            {
+                _mobLodScheduler.Stop();
+                _mobLodScheduler.QueueFree();
+            }
+            _mobLodScheduler = null;
+            ActiveSimulationMobs.Clear();
+            LodPlayers.Clear();
+            LodCandidates.Clear();
+        }
+    }
+
+    private static void EnsureMobLodScheduler(SceneTree tree)
+    {
+        if (_mobLodScheduler != null && GodotObject.IsInstanceValid(_mobLodScheduler))
+            return;
+
+        _mobLodScheduler = new Timer
+        {
+            Name = "MobLodScheduler",
+            WaitTime = 0.35,
+            OneShot = false
+        };
+        tree.Root.AddChild(_mobLodScheduler);
+        _mobLodScheduler.Timeout += UpdateMobLodBudget;
+        _mobLodScheduler.Start();
+    }
+
+    private static void UpdateMobLodBudget()
+    {
+        if (ActiveMobInstances.Count == 0 ||
+            _mobLodScheduler == null ||
+            !GodotObject.IsInstanceValid(_mobLodScheduler))
+            return;
+
+        SceneTree tree = _mobLodScheduler.GetTree();
+        LodPlayers.Clear();
+        foreach (Node node in tree.GetNodesInGroup("player"))
+        {
+            if (node is not Node3D player || !GodotObject.IsInstanceValid(player))
+                continue;
+            if (player is Player playerCharacter &&
+                playerCharacter.GetStats()?.IsDead == true)
+                continue;
+            LodPlayers.Add(player);
+        }
+
+        ChunkManager chunkManager = ChunkManager.Instance;
+        LodCandidates.Clear();
+        foreach (Mob mob in ActiveMobInstances)
+        {
+            if (mob == null || !GodotObject.IsInstanceValid(mob) || mob._health <= 0f)
+                continue;
+
+            Vector3I blockPosition = new(
+                Mathf.FloorToInt(mob.GlobalPosition.X),
+                Mathf.FloorToInt(mob.GlobalPosition.Y),
+                Mathf.FloorToInt(mob.GlobalPosition.Z));
+            if (chunkManager != null && mob.GlobalPosition.Y >= 0f &&
+                !chunkManager.IsWorldPositionLoaded(blockPosition))
+            {
+                mob.ApplyScheduledLod(false, false);
+                continue;
+            }
+
+            float distanceSquared = 0f;
+            if (LodPlayers.Count > 0)
+            {
+                distanceSquared = float.MaxValue;
+                foreach (Node3D player in LodPlayers)
+                    distanceSquared = Mathf.Min(distanceSquared,
+                        mob.GlobalPosition.DistanceSquaredTo(player.GlobalPosition));
+            }
+
+            bool essential = mob.IsMounted || !mob._hasLanded ||
+                mob._isDayDespawning || mob._isBreeding || mob._knockbackTimer > 0f ||
+                mob.GlobalPosition.Y < 0f;
+            bool needsSimulation = essential ||
+                distanceSquared <= MobSimulationSleepDistanceSquared;
+            if (!essential && distanceSquared > MobRenderWakeDistanceSquared)
+            {
+                mob.ApplyScheduledLod(false, false);
+                continue;
+            }
+
+            LodCandidates.Add((mob, distanceSquared, needsSimulation));
+        }
+
+        LodCandidates.Sort(static (a, b) =>
+            a.DistanceSquared.CompareTo(b.DistanceSquared));
+
+        int livingCount = LodCandidates.Count;
+        int simulationBudget = livingCount > 1024
+            ? HighCrowdSimulationBudget
+            : livingCount > 512
+                ? MediumCrowdSimulationBudget
+                : livingCount > 256
+                    ? LowCrowdSimulationBudget
+                    : livingCount;
+        int renderBudget = livingCount > 1024
+            ? HighCrowdRenderBudget
+            : livingCount > 512
+                ? MediumCrowdRenderBudget
+                : livingCount;
+
+        ActiveSimulationMobs.Clear();
+        int simulated = 0;
+        for (int i = 0; i < LodCandidates.Count; i++)
+        {
+            var candidate = LodCandidates[i];
+            bool render = i < renderBudget;
+            bool simulate = candidate.NeedsSimulation && simulated < simulationBudget;
+            if (simulate)
+            {
+                simulated++;
+                ActiveSimulationMobs.Add(candidate.Mob);
+            }
+            candidate.Mob.ApplyScheduledLod(simulate, render || simulate);
+        }
+    }
+
+    private uint _lodOriginalCollisionLayer;
+    private uint _lodOriginalCollisionMask;
+    private bool _lodOriginalVisible = true;
+    private bool _lodStateCaptured;
+    private bool _lodSimulating = true;
+    private bool _lodRendering = true;
+
+    private void ApplyScheduledLod(bool simulate, bool render)
+    {
+        if (!_lodStateCaptured || _health <= 0f)
+            return;
+
+        if (_lodSimulating != simulate)
+        {
+            if (!simulate)
+                Velocity = Vector3.Zero;
+            CollisionLayer = simulate ? _lodOriginalCollisionLayer : 0;
+            CollisionMask = simulate ? _lodOriginalCollisionMask : 0;
+            SetPhysicsProcess(simulate);
+            _lodSimulating = simulate;
+        }
+
+        if (_lodRendering != render)
+        {
+            Visible = _lodOriginalVisible && render;
+            _lodRendering = render;
+        }
     }
     // =========================================================
     // MOB DEFINITION
@@ -283,22 +447,8 @@ private float _stepTargetY = 0f;
 
     private Node3D _player;
 
-    // Distant landed mobs are parked until the player approaches again.
-    // _Process keeps a very cheap, low-frequency wake check running while
-    // their expensive physics/AI/animation work is disabled.
-    private float _distanceLodTimer = 0f;
-    private bool _pausedForDistance = false;
-    private uint _distanceLodOriginalCollisionLayer;
-    private uint _distanceLodOriginalCollisionMask;
-
-    // A mob belongs to the chunk containing its world position. When that
-    // chunk streams out, hide and park the mob until the chunk is loaded
-    // again so it cannot float visibly over missing terrain.
-    private float _chunkLoadCheckTimer = 0f;
-    private bool _pausedForChunk = false;
-    private bool _chunkPauseOriginalVisible = true;
-    private uint _chunkPauseOriginalCollisionLayer;
-    private uint _chunkPauseOriginalCollisionMask;
+    // Mob distance, chunk residency, and crowd simulation are managed by
+    // the shared scheduler above; individual mobs do not run wake checks.
 
     // Scale mob work as crowds grow. Nearby mobs retain frequent movement,
     // while larger populations share fewer physics, AI and rig-update steps.
@@ -321,25 +471,24 @@ private float _stepTargetY = 0f;
 
     private static float GetMobAiThinkInterval()
     {
-        int count = ActiveMobCount;
-        if (count > 128) return 1.10f;
-        if (count > 64) return 0.85f;
-        if (count > 24) return 0.60f;
-        if (count > 8) return 0.38f;
+        int count = ActiveSimulationMobs.Count;
+        if (count > 128) return 0.60f;
+        if (count > 64) return 0.40f;
+        if (count > 24) return 0.30f;
+        if (count > 8) return 0.24f;
         return 0.22f;
     }
 
     private static float GetMobVisualUpdateInterval()
     {
-        int count = ActiveMobCount;
-        if (count > 128) return 0.20f;
-        if (count > 64) return 0.16f;
-        if (count > 24) return 0.12f;
+        int count = ActiveSimulationMobs.Count;
+        if (count > 128) return 0.14f;
+        if (count > 64) return 0.10f;
+        if (count > 24) return 0.0833f;
         return 0.0833f;
     }
 
     private const float MobSimulationSleepDistanceSquared = 64f * 64f;
-    private const float MobSimulationWakeDistanceSquared = 56f * 56f;
 
     private Node3D _threat;
 
@@ -651,13 +800,14 @@ private float _stepTargetY = 0f;
     public override void _Ready()
     {
         AddToGroup("mobs");
+        // Crowd distance/visibility checks run once in the shared scheduler.
+        SetProcess(false);
 
         _rng.Randomize();
 
         // Desynchronize periodic work so a whole herd does not think,
         // animate, or run distance checks on the same frame.
         _aiThinkTimer = _rng.RandfRange(0f, GetMobAiThinkInterval());
-        _distanceLodTimer = _rng.RandfRange(0f, 0.5f);
         _visualUpdateTimer = _rng.RandfRange(0f, GetMobVisualUpdateInterval());
 
         LoadDefinition();
@@ -676,6 +826,10 @@ private float _stepTargetY = 0f;
         BuildHealthBar();
 
         CreateCollision();
+        _lodOriginalCollisionLayer = CollisionLayer;
+        _lodOriginalCollisionMask = CollisionMask;
+        _lodOriginalVisible = Visible;
+        _lodStateCaptured = true;
         UpdateHealthBarPosition();
 
         _burningEffect = new BurningEffect { Name = "BurningEffect" };
@@ -2163,119 +2317,8 @@ private void RollAppearance()
     // PHYSICS PROCESS
     // =========================================================
 
-    public override void _Process(double delta)
-    {
-        // Never freeze a creature in the void. If it falls below bedrock,
-        // keep physics active so the existing void-damage rule can finish it
-        // instead of leaving an invisible, permanently counted mob parked
-        // in an unloaded vertical chunk.
-        bool belowVoid = GlobalPosition.Y < 0f;
-        if (belowVoid && _pausedForChunk)
-        {
-            _pausedForChunk = false;
-            Visible = _chunkPauseOriginalVisible;
-            CollisionLayer = _chunkPauseOriginalCollisionLayer;
-            CollisionMask = _chunkPauseOriginalCollisionMask;
-            SetPhysicsProcess(!_pausedForDistance);
-        }
-
-        if (!belowVoid)
-            _chunkLoadCheckTimer -= (float)delta;
-        if (!belowVoid && _chunkLoadCheckTimer <= 0f)
-        {
-            _chunkLoadCheckTimer = 0.5f;
-            ChunkManager chunkManager = ChunkManager.Instance;
-
-            if (chunkManager != null)
-            {
-                Vector3I mobBlockPosition = new Vector3I(
-                    Mathf.FloorToInt(GlobalPosition.X),
-                    Mathf.FloorToInt(GlobalPosition.Y),
-                    Mathf.FloorToInt(GlobalPosition.Z)
-                );
-                bool mobChunkLoaded = chunkManager.IsWorldPositionLoaded(mobBlockPosition);
-
-                if (!mobChunkLoaded && !_pausedForChunk)
-                {
-                    _pausedForChunk = true;
-                    _chunkPauseOriginalVisible = Visible;
-                    _chunkPauseOriginalCollisionLayer = CollisionLayer;
-                    _chunkPauseOriginalCollisionMask = CollisionMask;
-
-                    Visible = false;
-                    CollisionLayer = 0;
-                    CollisionMask = 0;
-                    SetPhysicsProcess(false);
-                }
-                else if (mobChunkLoaded && _pausedForChunk)
-                {
-                    _pausedForChunk = false;
-                    Visible = _chunkPauseOriginalVisible;
-                    CollisionLayer = _chunkPauseOriginalCollisionLayer;
-                    CollisionMask = _chunkPauseOriginalCollisionMask;
-                    SetPhysicsProcess(!_pausedForDistance);
-                }
-            }
-        }
-
-        // Keep this inexpensive check active while parked; no AI, physics,
-        // collision, or rendering runs until the owning chunk returns.
-        if (_pausedForChunk)
-            return;
-
-        if (!_pausedForDistance &&
-            (IsMounted || _health <= 0f || !_hasLanded || _isDayDespawning || _isBreeding))
-            return;
-
-        _distanceLodTimer -= (float)delta;
-        if (_distanceLodTimer > 0f)
-            return;
-
-        _distanceLodTimer = 0.5f;
-
-        if (_player == null || !GodotObject.IsInstanceValid(_player))
-        {
-            _player = GetTree().GetFirstNodeInGroup("player") as Node3D;
-
-            if (_player == null)
-            {
-                var found = GetTree().Root.FindChild("player", true, false);
-                _player = found as Node3D;
-            }
-        }
-
-        if (_player == null || !GodotObject.IsInstanceValid(_player))
-            return;
-
-        float distanceSquared = GlobalPosition.DistanceSquaredTo(_player.GlobalPosition);
-
-        if (!_pausedForDistance &&
-            !IsMounted &&
-            _health > 0f &&
-            _hasLanded &&
-            !_isDayDespawning &&
-            !_isBreeding &&
-            distanceSquared > MobSimulationSleepDistanceSquared)
-        {
-            _pausedForDistance = true;
-            Velocity = Vector3.Zero;
-
-            _distanceLodOriginalCollisionLayer = CollisionLayer;
-            _distanceLodOriginalCollisionMask = CollisionMask;
-            CollisionLayer = 0;
-            CollisionMask = 0;
-
-            SetPhysicsProcess(false);
-        }
-        else if (_pausedForDistance &&
-                 distanceSquared < MobSimulationWakeDistanceSquared)
-        {
-            _pausedForDistance = false;
-            CollisionLayer = _distanceLodOriginalCollisionLayer;
-            CollisionMask = _distanceLodOriginalCollisionMask;
-            SetPhysicsProcess(true);
-        }
-    }
+    // Distance and crowd LOD is handled by the shared MobLodScheduler.
+    // SetProcess(false) avoids one per-frame callback for every entity.
 
     public override void _PhysicsProcess(double delta)
     {
@@ -3838,7 +3881,7 @@ private void RollAppearance()
             alertRange *
             alertRange;
 
-        foreach (Mob other in ActiveMobInstances)
+        foreach (Mob other in ActiveSimulationMobs)
         {
             if (other == this || !GodotObject.IsInstanceValid(other))
                 continue;
@@ -3922,7 +3965,7 @@ private void RollAppearance()
 
         if (IsBeefalo())
         {
-            foreach (Mob otherMob in ActiveMobInstances)
+            foreach (Mob otherMob in ActiveSimulationMobs)
             {
                 if (otherMob == this || !GodotObject.IsInstanceValid(otherMob))
                     continue;
@@ -3977,7 +4020,7 @@ private void RollAppearance()
             return;
         }
 
-        foreach (Mob other in ActiveMobInstances)
+        foreach (Mob other in ActiveSimulationMobs)
         {
             if (other == this || !GodotObject.IsInstanceValid(other))
                 continue;

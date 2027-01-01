@@ -19,6 +19,8 @@ public partial class Player
     private float _perkDrinkTimer;
     private int _perkDrinkSlotIndex = -1;
     private string _perkDrinkItemId = "";
+    private Transform3D _perkDrinkHeldBaseTransform = Transform3D.Identity;
+    private bool _hasPerkDrinkHeldBaseTransform;
     private bool _isDowned;
     private float _downedTimer;
     private Player _reviveTarget;
@@ -194,6 +196,13 @@ public partial class Player
         _perkDrinkTimer = 0f;
         _perkDrinkSlotIndex = slotIndex;
         _perkDrinkItemId = slot.ItemId;
+        _hasPerkDrinkHeldBaseTransform = false;
+        EnsureHeldItemRoot();
+        if (_heldItemRoot != null && GodotObject.IsInstanceValid(_heldItemRoot))
+        {
+            _perkDrinkHeldBaseTransform = _heldItemRoot.Transform;
+            _hasPerkDrinkHeldBaseTransform = true;
+        }
         if (_perkDrinkProgress != null)
         {
             _perkDrinkProgress.Value = 0f;
@@ -232,6 +241,7 @@ public partial class Player
         _perkDrinkTimer += delta;
         if (_perkDrinkProgress != null)
             _perkDrinkProgress.Value = Mathf.Clamp(_perkDrinkTimer / PerkDrinkSeconds, 0f, 1f);
+        UpdatePerkDrinkBottleWiggle();
         if (_perkDrinkTimer < PerkDrinkSeconds)
             return;
 
@@ -250,8 +260,33 @@ public partial class Player
         ShowFeedback($"Drank {displayName}");
     }
 
+    private void UpdatePerkDrinkBottleWiggle()
+    {
+        if (!_hasPerkDrinkHeldBaseTransform ||
+            _heldItemRoot == null ||
+            !GodotObject.IsInstanceValid(_heldItemRoot))
+            return;
+
+        // Small repeating wrist roll and lift, applied only to the item pivot.
+        float t = _perkDrinkTimer;
+        Transform3D pose = _perkDrinkHeldBaseTransform;
+        pose.Origin = pose.Origin + new Vector3(
+            Mathf.Sin(t * 15f) * 0.008f,
+            Mathf.Abs(Mathf.Sin(t * 7.5f)) * 0.012f,
+            0f);
+        pose.Basis = _perkDrinkHeldBaseTransform.Basis *
+            new Basis(Vector3.Forward, Mathf.Sin(t * 15f) * 0.085f) *
+            new Basis(Vector3.Right, Mathf.Sin(t * 7.5f) * 0.04f);
+        _heldItemRoot.Transform = pose;
+    }
+
     private void CancelPerkDrink()
     {
+        if (_hasPerkDrinkHeldBaseTransform &&
+            _heldItemRoot != null &&
+            GodotObject.IsInstanceValid(_heldItemRoot))
+            _heldItemRoot.Transform = _perkDrinkHeldBaseTransform;
+        _hasPerkDrinkHeldBaseTransform = false;
         _perkDrinkPending = false;
         _perkDrinkTimer = 0f;
         _perkDrinkSlotIndex = -1;
