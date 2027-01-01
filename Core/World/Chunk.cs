@@ -1406,6 +1406,19 @@ void fragment() {
                             hasBarricadeCollisionGeometry = true;
                         }
 
+                        if (block.BlockId == ContainerManager.MysteryBoxBlockId &&
+                            rebuildCollision &&
+                            plantTargetSurface != null)
+                        {
+                            // The Mystery Box model extends beyond its owning
+                            // voxel. Add a layer-2 target covering the complete
+                            // visible footprint so the player can aim at its
+                            // front and sides, not only the top collision floor.
+                            AddMysteryBoxTargetBox(
+                                plantTargetSurface, x, y, z, block.Rotation);
+                            hasPlantTargets = true;
+                        }
+
                         // Cookable items sit on four small positions over
                         // the top layer of the crossed logs.
                         if (CampfireUtils.IsKindling(block))
