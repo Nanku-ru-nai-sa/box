@@ -2124,8 +2124,9 @@ private static void AddMysteryBoxCollisionFloor(
     if (surface == null)
         return;
 
-    // Collision-only floor under the visible recessed interior. This keeps
-    // the custom model walkable while its rendered top face remains removed.
+    // Collision-only floor just beneath the authored top rim. The
+    // original ring texture remains visible while the recessed interior
+    // still has a stable surface beneath it.
     Vector2[] corners =
     {
         new Vector2(-0.83f, 0.83f),
