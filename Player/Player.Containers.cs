@@ -170,7 +170,9 @@ private void CloseCrateOnly()
     if (blockId == ContainerManager.MysteryBoxBlockId &&
         GameModeManager.Instance?.IsStory == true)
     {
-        return TryStartMysteryBoxSpin(position);
+        // Story-mode Mystery Boxes are purchased with E, not opened by
+        // right-clicking like ordinary containers.
+        return true;
     }
 
     List<InventorySlot> slots;
