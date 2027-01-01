@@ -1808,42 +1808,42 @@ void fragment() {
         if (!string.IsNullOrWhiteSpace(placedBlockId))
             block = BlockRegistry.Instance?.GetBlock(placedBlockId);
 
-        Texture2D texture = item?.Icon ??
-            block?.TextureSide ??
-            block?.TextureTop;
+        // Resolve non-block art through the exact same recursive texture
+        // lookup used by held items (including tools stored in subfolders).
+        Texture2D heldItemTexture = HeldItemModelBuilder.FindItemTexture(itemId);
+        bool isSpriteBlock = block != null &&
+            (block.IsCross || block.IsFlatGround || block.IsThinItem);
+        Texture2D texture = isSpriteBlock
+            ? (heldItemTexture ?? item?.Icon ?? block.TextureSide ?? block.TextureTop)
+            : (item?.Icon ?? block?.TextureSide ?? block?.TextureTop ?? heldItemTexture);
 
         Mesh prizeModel = null;
         Vector3 modelScale = Vector3.One;
 
-        // Any item with a matching authored gun model uses that 3D model,
-        // so adding another weapon model to this folder automatically makes
-        // it available to the Mystery Box roulette.
+        // Use an authored 3D gun model whenever one exists, at the same
+        // unscaled model size used by the held-item renderer.
         string gunPath = $"res://Assets/Models/Custom/guns/{itemId}.json";
         if (Godot.FileAccess.FileExists(gunPath))
         {
             prizeModel = HeldItemModelBuilder.BuildCustomModelMesh(gunPath, out _);
-            modelScale = new Vector3(0.32f, 0.32f, 0.32f);
         }
 
-        // Placeable blocks use their Blockbench geometry when available;
-        // ordinary blocks become a small textured voxel rather than a flat card.
+        // Authored Blockbench block/item models also keep their original
+        // model-unit proportions; do not shrink them to a generic token size.
         if (prizeModel == null && block != null &&
             !string.IsNullOrWhiteSpace(block.CustomModelPath))
         {
             prizeModel = HeldItemModelBuilder.BuildCustomModelMesh(
                 block.CustomModelPath, out _);
-            modelScale = new Vector3(0.28f, 0.28f, 0.28f);
         }
 
-        if (prizeModel == null && block != null &&
+        // Ordinary full block items display as a full 16-pixel cube.
+        if (prizeModel == null && block != null && !isSpriteBlock &&
             !block.IsCustomShape &&
             !block.IsFence &&
-            !block.IsCross &&
-            !block.IsFire &&
-            !block.IsThinItem)
+            !block.IsFire)
         {
-            prizeModel = HeldItemModelBuilder.BuildBlockCube(
-                new Vector3(0.38f, 0.38f, 0.38f));
+            prizeModel = HeldItemModelBuilder.BuildBlockCube(Vector3.One);
         }
 
         if (prizeModel != null)
@@ -1855,24 +1855,29 @@ void fragment() {
                 AlbedoTexture = texture,
                 AlbedoColor = texture == null ? new Color(0.9f, 0.8f, 0.45f) : Colors.White,
                 TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
             };
         }
         else if (texture != null)
         {
-            float aspect = texture.GetHeight() > 0
-                ? (float)texture.GetWidth() / texture.GetHeight()
-                : 1f;
-            float width = aspect >= 1f ? 0.48f : 0.48f * aspect;
-            float height = aspect >= 1f ? 0.48f / aspect : 0.48f;
+            // Match Player.HeldItems.cs: one world unit per 16 pixels and
+            // exactly one texture pixel of depth. A 16x16 icon becomes a
+            // true 16x16x1-pixel prism instead of a squashed 7-8px sprite.
+            float pixelSize = 1f / 16f;
+            float width = texture.GetWidth() * pixelSize;
+            float height = texture.GetHeight() * pixelSize;
             state.PrizeMesh.Mesh = HeldItemModelBuilder.BuildVoxelSprite(
-                texture, width, height, 0.08f);
+                texture, width, height, pixelSize);
             state.PrizeMesh.Scale = Vector3.One;
             state.PrizeMesh.MaterialOverride = new StandardMaterial3D
             {
                 AlbedoTexture = texture,
                 TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
-                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
             };
         }
         else
