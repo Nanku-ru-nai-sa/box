@@ -14,7 +14,7 @@ public partial class Player
 
     private const int MysteryBoxSpinCost = 100;
     private const float MysteryBoxRollDuration = 7.4f;
-    private const float MysteryBoxPrizeHoldDuration = 0.45f;
+    private const float MysteryBoxBuyHoldSeconds = 0.8f;
     private const float MysteryBoxPrizeWindow = 10.0f;
     private const float MysteryBoxLowerDuration = 1.8f;
     private const float MysteryBoxCloseDuration = 0.9f;
@@ -28,13 +28,20 @@ public partial class Player
     private readonly RandomNumberGenerator _mysteryBoxRandom = new();
     private float _mysteryBoxTimer;
     private float _mysteryBoxNextRollTime;
-    private float _mysteryBoxHoldTimer;
-    private bool _mysteryBoxInteractReleased;
+    private bool _mysteryBoxBuyHoldPending;
+    private bool _mysteryBoxEHandled;
+    private float _mysteryBoxBuyHoldTimer;
+    private Vector3I _mysteryBoxBuyHoldPosition;
     private CanvasLayer _mysteryBoxPromptLayer;
     private HBoxContainer _mysteryBoxPromptRow;
     private BitmapFontLabel _mysteryBoxPromptLabel;
     private BitmapFontLabel _mysteryBoxKeyLabel;
-    private BitmapFontLabel _mysteryBoxActionLabel;
+    private BitmapFontLabel _mysteryBoxForLabel;
+    private BitmapFontLabel _mysteryBoxItemLabel;
+    private BitmapFontLabel _mysteryBoxCostsLabel;
+    private BitmapFontLabel _mysteryBoxPriceLabel;
+    private BitmapFontLabel _mysteryBoxCurrencyLabel;
+    private ProgressBar _mysteryBoxProgressBar;
 
     private void BuildMysteryBoxPromptUi()
     {
@@ -44,7 +51,7 @@ public partial class Player
         _mysteryBoxPromptLayer = new CanvasLayer
         {
             Name = "MysteryBoxPromptLayer",
-            Layer = 45
+            Layer = 48
         };
         AddChild(_mysteryBoxPromptLayer);
 
@@ -56,43 +63,76 @@ public partial class Player
             Visible = false
         };
         _mysteryBoxPromptRow.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        _mysteryBoxPromptRow.Position = new Vector2(-270f, -158f);
-        _mysteryBoxPromptRow.Size = new Vector2(540f, 34f);
-        _mysteryBoxPromptRow.AddThemeConstantOverride("separation", 7);
+        _mysteryBoxPromptRow.Position = new Vector2(-420f, -158f);
+        _mysteryBoxPromptRow.Size = new Vector2(840f, 34f);
+        _mysteryBoxPromptRow.AddThemeConstantOverride("separation", 8);
         _mysteryBoxPromptLayer.AddChild(_mysteryBoxPromptRow);
 
-        _mysteryBoxPromptLabel = new BitmapFontLabel
-        {
-            Name = "MysteryBoxPrompt",
-            Text = "Hold",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
-        _mysteryBoxPromptLabel.AddThemeFontSizeOverride("font_size", 18);
+        _mysteryBoxPromptLabel = CreateMysteryBoxPromptLabel(
+            "MysteryBoxPrompt", "Hold");
         _mysteryBoxPromptRow.AddChild(_mysteryBoxPromptLabel);
 
-        _mysteryBoxKeyLabel = new BitmapFontLabel
-        {
-            Name = "MysteryBoxPromptKey",
-            Text = "E",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        };
-        _mysteryBoxKeyLabel.AddThemeFontSizeOverride("font_size", 18);
+        _mysteryBoxKeyLabel = CreateMysteryBoxPromptLabel(
+            "MysteryBoxKey", "E");
         _mysteryBoxPromptRow.AddChild(_mysteryBoxKeyLabel);
 
-        _mysteryBoxActionLabel = new BitmapFontLabel
+        _mysteryBoxForLabel = CreateMysteryBoxPromptLabel(
+            "MysteryBoxFor", "to buy");
+        _mysteryBoxPromptRow.AddChild(_mysteryBoxForLabel);
+
+        _mysteryBoxItemLabel = CreateMysteryBoxPromptLabel(
+            "MysteryBoxItem", "");
+        _mysteryBoxItemLabel.Visible = false;
+        _mysteryBoxPromptRow.AddChild(_mysteryBoxItemLabel);
+
+        _mysteryBoxCostsLabel = CreateMysteryBoxPromptLabel(
+            "MysteryBoxCosts", "[Costs:");
+        _mysteryBoxPromptRow.AddChild(_mysteryBoxCostsLabel);
+
+        _mysteryBoxPriceLabel = CreateMysteryBoxPromptLabel(
+            "MysteryBoxPrice", MysteryBoxSpinCost.ToString());
+        _mysteryBoxPromptRow.AddChild(_mysteryBoxPriceLabel);
+
+        _mysteryBoxCurrencyLabel = CreateMysteryBoxPromptLabel(
+            "MysteryBoxCurrency", "XP]");
+        _mysteryBoxPromptRow.AddChild(_mysteryBoxCurrencyLabel);
+
+        _mysteryBoxProgressBar = new ProgressBar
         {
-            Name = "MysteryBoxPromptAction",
-            Text = "to take item",
+            Name = "MysteryBoxPurchaseProgress",
+            MinValue = 0,
+            MaxValue = 1,
+            Value = 0,
+            ShowPercentage = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _mysteryBoxProgressBar.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _mysteryBoxProgressBar.Position = new Vector2(-90f, -122f);
+        _mysteryBoxProgressBar.Size = new Vector2(180f, 7f);
+        _mysteryBoxProgressBar.AddThemeStyleboxOverride(
+            "background",
+            new StyleBoxFlat { BgColor = new Color(0.08f, 0.08f, 0.08f, 0.95f) });
+        _mysteryBoxProgressBar.AddThemeStyleboxOverride(
+            "fill",
+            new StyleBoxFlat { BgColor = new Color(0.58f, 0.78f, 0.34f, 1f) });
+        _mysteryBoxPromptLayer.AddChild(_mysteryBoxProgressBar);
+    }
+
+    private static BitmapFontLabel CreateMysteryBoxPromptLabel(
+        string name,
+        string text)
+    {
+        var label = new BitmapFontLabel
+        {
+            Name = name,
+            Text = text,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
-        _mysteryBoxActionLabel.AddThemeFontSizeOverride("font_size", 18);
-        _mysteryBoxPromptRow.AddChild(_mysteryBoxActionLabel);
+        label.AddThemeFontSizeOverride("font_size", 18);
+        return label;
     }
 
     private bool TryGetMysteryBoxChunk(
@@ -200,13 +240,22 @@ public partial class Player
             GlobalPosition.DistanceTo(boxCenter) <= CrateCloseRange;
     }
 
-    // E starts the Story-mode spin. Once a prize is waiting, E is accepted
-    // anywhere within the box's interaction range, without needing to aim at
-    // the narrow collision faces around its overhanging model.
+    // E starts a held purchase while the prize is idle. Once the roulette
+    // has stopped, a single fresh E press takes the displayed prize.
     private bool TryBeginMysteryBoxSpinHold()
     {
         if (GameModeManager.Instance?.IsStory != true)
             return false;
+
+        if (_mysteryBoxPhase == MysteryBoxPhase.PrizeReady)
+        {
+            if (!IsPlayerInMysteryBoxTakeRange())
+                return false;
+
+            AwardMysteryBoxPrize();
+            BeginMysteryBoxClosing();
+            return true;
+        }
 
         if (_mysteryBoxPhase != MysteryBoxPhase.Idle)
             return IsPlayerInMysteryBoxTakeRange();
@@ -215,7 +264,181 @@ public partial class Player
             blockId != ContainerManager.MysteryBoxBlockId)
             return false;
 
-        return TryStartMysteryBoxSpin(position);
+        Vector3 boxCenter = (Vector3)position + new Vector3(0.5f, 0.5f, 0.5f);
+        if (GlobalPosition.DistanceTo(boxCenter) > CrateCloseRange)
+            return false;
+
+        BuildMysteryBoxPromptUi();
+
+        List<InventorySlot> slots =
+            ContainerManager.Instance?.GetMysteryBoxSlots(position);
+        bool hasPrize = false;
+        if (slots != null)
+        {
+            foreach (InventorySlot slot in slots)
+            {
+                if (slot != null && !slot.IsEmpty && slot.Count > 0)
+                {
+                    hasPrize = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasPrize)
+        {
+            ShowFeedback("The Mystery Box is empty. Add prizes in Create mode.");
+            return true;
+        }
+
+        if (_survivalProgression == null ||
+            _survivalProgression.ExperienceProgress < MysteryBoxSpinCost)
+        {
+            ShowFeedback($"Need {MysteryBoxSpinCost} XP");
+            return true;
+        }
+
+        _mysteryBoxBuyHoldPending = true;
+        _mysteryBoxBuyHoldTimer = 0f;
+        _mysteryBoxBuyHoldPosition = position;
+        if (_mysteryBoxProgressBar != null)
+        {
+            _mysteryBoxProgressBar.Value = 0f;
+            _mysteryBoxProgressBar.Visible = true;
+        }
+
+        return true;
+    }
+
+    private void CancelMysteryBoxPurchaseHold()
+    {
+        _mysteryBoxBuyHoldPending = false;
+        _mysteryBoxBuyHoldTimer = 0f;
+        if (_mysteryBoxProgressBar != null)
+        {
+            _mysteryBoxProgressBar.Value = 0f;
+            _mysteryBoxProgressBar.Visible = false;
+        }
+    }
+
+    private void RefreshMysteryBoxPurchasePrompt(bool visible)
+    {
+        if (_mysteryBoxPromptRow == null)
+            return;
+
+        if (!visible || _mysteryBoxPhase != MysteryBoxPhase.Idle)
+        {
+            if (!_mysteryBoxBuyHoldPending)
+                _mysteryBoxPromptRow.Visible = false;
+            return;
+        }
+
+        Color textColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
+        Color keyColor = new Color(1f, 0.8f, 0.3f);
+        bool canAfford = _survivalProgression != null &&
+            _survivalProgression.ExperienceProgress >= MysteryBoxSpinCost;
+
+        _mysteryBoxPromptLabel.Text = "Hold";
+        _mysteryBoxKeyLabel.Text =
+            KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
+        _mysteryBoxForLabel.Text = "to buy";
+        _mysteryBoxItemLabel.Visible = false;
+        _mysteryBoxCostsLabel.Visible = true;
+        _mysteryBoxPriceLabel.Visible = true;
+        _mysteryBoxCurrencyLabel.Visible = true;
+
+        _mysteryBoxPromptLabel.FontColor = textColor;
+        _mysteryBoxKeyLabel.FontColor = keyColor;
+        _mysteryBoxForLabel.FontColor = textColor;
+        _mysteryBoxCostsLabel.FontColor = textColor;
+        _mysteryBoxPriceLabel.Text = MysteryBoxSpinCost.ToString();
+        _mysteryBoxPriceLabel.FontColor =
+            canAfford ? textColor : new Color(1f, 0.16f, 0.16f);
+        _mysteryBoxCurrencyLabel.FontColor = textColor;
+        _mysteryBoxPromptRow.Visible = true;
+        if (_mysteryBoxProgressBar != null)
+            _mysteryBoxProgressBar.Visible = _mysteryBoxBuyHoldPending;
+    }
+
+    private void UpdateMysteryBoxInteraction(float delta)
+    {
+        if (GameModeManager.Instance?.IsStory != true ||
+            _mysteryBoxPhase != MysteryBoxPhase.Idle)
+        {
+            if (!_mysteryBoxBuyHoldPending)
+                RefreshMysteryBoxPurchasePrompt(false);
+            return;
+        }
+
+        bool hasTarget = TryGetTargetBlock(
+            out Vector3I aimedPosition,
+            out string aimedBlockId);
+
+        Vector3 targetCenter = hasTarget
+            ? (Vector3)aimedPosition + new Vector3(0.5f, 0.5f, 0.5f)
+            : Vector3.Zero;
+        bool canInteract = hasTarget &&
+            aimedBlockId == ContainerManager.MysteryBoxBlockId &&
+            GlobalPosition.DistanceTo(targetCenter) <= CrateCloseRange &&
+            !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
+            !_chatOpen && _pauseMenu?.IsOpen != true &&
+            _stats?.IsDead != true;
+
+        if (!_mysteryBoxBuyHoldPending)
+        {
+            if (canInteract)
+            {
+                BuildMysteryBoxPromptUi();
+                RefreshMysteryBoxPurchasePrompt(true);
+            }
+            else
+            {
+                RefreshMysteryBoxPurchasePrompt(false);
+            }
+            return;
+        }
+
+        if (!canInteract ||
+            aimedPosition != _mysteryBoxBuyHoldPosition ||
+            !Input.IsActionPressed("interact"))
+        {
+            CancelMysteryBoxPurchaseHold();
+            RefreshMysteryBoxPurchasePrompt(canInteract);
+            return;
+        }
+
+        Vector2 movement = Input.GetVector(
+            "move_left", "move_right", "move_forward", "move_back");
+        if (movement.LengthSquared() > 0.001f ||
+            Input.IsActionPressed("jump") ||
+            Velocity.LengthSquared() > 0.15f)
+        {
+            CancelMysteryBoxPurchaseHold();
+            return;
+        }
+
+        if (_survivalProgression == null ||
+            _survivalProgression.ExperienceProgress < MysteryBoxSpinCost)
+        {
+            _mysteryBoxBuyHoldTimer = 0f;
+            if (_mysteryBoxProgressBar != null)
+                _mysteryBoxProgressBar.Value = 0f;
+            RefreshMysteryBoxPurchasePrompt(true);
+            return;
+        }
+
+        _mysteryBoxBuyHoldTimer += delta;
+        if (_mysteryBoxProgressBar != null)
+            _mysteryBoxProgressBar.Value =
+                Mathf.Clamp(_mysteryBoxBuyHoldTimer / MysteryBoxBuyHoldSeconds, 0f, 1f);
+
+        RefreshMysteryBoxPurchasePrompt(true);
+        if (_mysteryBoxBuyHoldTimer >= MysteryBoxBuyHoldSeconds)
+        {
+            Vector3I purchasePosition = _mysteryBoxBuyHoldPosition;
+            CancelMysteryBoxPurchaseHold();
+            TryStartMysteryBoxSpin(purchasePosition);
+        }
     }
 
     // Called by TryOpenCrate only when the target is a Mystery Box in Story mode.
@@ -266,8 +489,6 @@ public partial class Player
         _mysteryBoxSelectedPrize = null;
         _mysteryBoxTimer = 0f;
         _mysteryBoxNextRollTime = 0.75f;
-        _mysteryBoxHoldTimer = 0f;
-        _mysteryBoxInteractReleased = false;
         _mysteryBoxPhase = MysteryBoxPhase.Rolling;
         _mysteryBoxRandom.Randomize();
 
@@ -312,17 +533,25 @@ public partial class Player
         }
 
         Color textColor = SettingsManager.Instance?.HoverTextColor ?? Colors.Black;
-        _mysteryBoxPromptLabel.Text = "Hold";
+        _mysteryBoxPromptLabel.Text = "Press";
         _mysteryBoxPromptLabel.FontColor = textColor;
         _mysteryBoxKeyLabel.Text =
             KeybindsManager.Instance?.GetCombinedKeyLabel("interact") ?? "E";
         _mysteryBoxKeyLabel.FontColor = new Color(1f, 0.8f, 0.3f);
+        _mysteryBoxForLabel.Text = "to take";
+        _mysteryBoxForLabel.FontColor = textColor;
 
         string itemName = ItemRegistry.Instance?.GetItem(_mysteryBoxSelectedPrize.ItemId)?.DisplayName;
         if (string.IsNullOrWhiteSpace(itemName))
             itemName = _mysteryBoxSelectedPrize.ItemId.Replace('_', ' ');
-        _mysteryBoxActionLabel.Text = $"to take {itemName}";
-        _mysteryBoxActionLabel.FontColor = textColor;
+        _mysteryBoxItemLabel.Text = itemName;
+        _mysteryBoxItemLabel.FontColor = textColor;
+        _mysteryBoxItemLabel.Visible = true;
+        _mysteryBoxCostsLabel.Visible = false;
+        _mysteryBoxPriceLabel.Visible = false;
+        _mysteryBoxCurrencyLabel.Visible = false;
+        if (_mysteryBoxProgressBar != null)
+            _mysteryBoxProgressBar.Visible = false;
         _mysteryBoxPromptRow.Visible = true;
     }
 
@@ -348,10 +577,6 @@ public partial class Player
             CancelMysteryBoxSpin(_mysteryBoxWorldPosition);
             return;
         }
-
-        bool interactPressed = Input.IsActionPressed("interact");
-        if (!_mysteryBoxInteractReleased && !interactPressed)
-            _mysteryBoxInteractReleased = true;
 
         _mysteryBoxTimer += delta;
 
@@ -393,21 +618,6 @@ public partial class Player
             {
                 bool canTake = IsPlayerInMysteryBoxTakeRange();
                 RefreshMysteryBoxPrompt(canTake);
-
-                if (_mysteryBoxInteractReleased && canTake && interactPressed)
-                {
-                    _mysteryBoxHoldTimer += delta;
-                    if (_mysteryBoxHoldTimer >= MysteryBoxPrizeHoldDuration)
-                    {
-                        AwardMysteryBoxPrize();
-                        BeginMysteryBoxClosing();
-                        return;
-                    }
-                }
-                else
-                {
-                    _mysteryBoxHoldTimer = 0f;
-                }
 
                 if (_mysteryBoxTimer >= MysteryBoxPrizeWindow)
                     BeginMysteryBoxLowering();
@@ -516,7 +726,6 @@ public partial class Player
         _mysteryBoxSelectedPrize = null;
         _mysteryBoxTimer = 0f;
         _mysteryBoxNextRollTime = 0f;
-        _mysteryBoxHoldTimer = 0f;
-        _mysteryBoxInteractReleased = false;
+        CancelMysteryBoxPurchaseHold();
     }
 }
