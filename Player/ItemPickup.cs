@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 // A physical item drop that appears in the world when a block is broken,
 // or when the player manually drops an item with Q.
@@ -95,6 +96,9 @@ public partial class ItemPickup : Node3D
     private const string CelestialTexturePath =
         "res://Assets/Textures/Celestial/{0}.png";
 
+    private static readonly HashSet<string> MissingTextureWarnings =
+        new(StringComparer.OrdinalIgnoreCase);
+
 
     // ============================================================
     // VISUAL SETTINGS
@@ -111,6 +115,10 @@ public partial class ItemPickup : Node3D
 
     private float _dropSize;
     private float _rollRadius;
+    private float _dropDepth = 1f / 16f;
+    private Vector3 _restRotation = Vector3.Zero;
+    private float _restAlignment;
+    private bool _isToolDrop;
 
     private Vector3 _velocity;
     private Vector3 _angularVelocity;
@@ -168,6 +176,11 @@ public partial class ItemPickup : Node3D
 
 
         Texture2D sourceTexture = null;
+        ItemResource itemResource = ItemRegistry.Instance?.GetItem(ItemId);
+        _isToolDrop = itemResource != null &&
+            (itemResource.HasDurability || itemResource.IsChisel ||
+             !string.IsNullOrWhiteSpace(itemResource.ToolType) ||
+             itemResource.MagazineSize > 0);
 
 
         // --------------------------------------------------------
@@ -237,208 +250,139 @@ public partial class ItemPickup : Node3D
             if (!string.IsNullOrWhiteSpace(itemPath))
             {
                 _isBlock = false;
-
-                sourceTexture =
-                    ResourceLoader.Load<Texture2D>(
-                        itemPath
-                    );
-
-                GD.Print(
-                    $"[ItemPickup] Loaded item texture: {itemPath}"
-                );
+                sourceTexture = ResourceLoader.Load<Texture2D>(itemPath);
+                GD.Print($"[ItemPickup] Loaded item texture: {itemPath}");
             }
-
-
-            // ----------------------------------------------------
-            // 3. CELESTIAL FALLBACK
-            // ----------------------------------------------------
-
-            else if (sourceTexture == null && ResourceLoader.Exists(celestialPath))
+            else
             {
-                _isBlock = false;
-
-                sourceTexture =
-                    ResourceLoader.Load<Texture2D>(
-                        celestialPath
-                    );
-
-                GD.Print(
-                    $"[ItemPickup] Loaded celestial texture: {celestialPath}"
-                );
-            }
-
-
-            // ----------------------------------------------------
-            // 4. NOTHING FOUND
-            // ----------------------------------------------------
-
-            else if (sourceTexture == null)
-            {
-                _isBlock = false;
-                sourceTexture = null;
-
-                GD.PrintErr(
-                    $"[ItemPickup] Could not find texture for item '{ItemId}'."
-                );
-
-                GD.PrintErr(
-                    $"[ItemPickup] Checked block:"
-                );
-
-                GD.PrintErr(
-                    $"  {blockPath}"
-                );
-
-                GD.PrintErr(
-                    $"[ItemPickup] Searched recursively:"
-                );
-
-                GD.PrintErr(
-                    $"  {ItemTextureRoot}/"
-                );
-
-                GD.PrintErr(
-                    $"[ItemPickup] Checked celestial:"
-                );
-
-                GD.PrintErr(
-                    $"  {celestialPath}"
-                );
+                string gunTexturePath = $"res://Assets/Models/Custom/guns/{ItemId}.png";
+                if (ResourceLoader.Exists(gunTexturePath))
+                {
+                    _isBlock = false;
+                    sourceTexture = ResourceLoader.Load<Texture2D>(gunTexturePath);
+                }
+                else if (itemResource?.Icon != null)
+                {
+                    _isBlock = false;
+                    sourceTexture = itemResource.Icon;
+                }
+                else if (ResourceLoader.Exists(celestialPath))
+                {
+                    _isBlock = false;
+                    sourceTexture = ResourceLoader.Load<Texture2D>(celestialPath);
+                    GD.Print($"[ItemPickup] Loaded celestial texture: {celestialPath}");
+                }
+                else
+                {
+                    _isBlock = false;
+                    if (MissingTextureWarnings.Add(ItemId ?? ""))
+                        GD.PushWarning($"[ItemPickup] No pickup texture found for '{ItemId}'. Searched Blocks, Items, gun artwork, registered icon, and Celestial.");
+                }
             }
         }
 
 
         // --------------------------------------------------------
-        // CROP TEXTURE
+        // PICKUP ART AND FOOTPRINT
         // --------------------------------------------------------
 
-        // Bamboo is a long, narrow item icon. Cropping its centre into
-        // a 4x4 patch cuts off most of the actual item, so keep the full art.
-        Texture2D croppedTexture =
-            isBambooItem && sourceTexture != null
-                ? sourceTexture
-                : CropCenter(sourceTexture, CropPixels);
+        // Only block pickups need a cropped face texture for their cubes.
+        // Ordinary flat items retain the original full-resolution texture.
+        Texture2D croppedTexture = _isBlock
+            ? CropCenter(sourceTexture, CropPixels)
+            : sourceTexture;
+        // Every non-block pickup uses its complete item-model artwork.
+        // The full image is scaled to the compact campfire display footprint.
+        Texture2D visualTexture = sourceTexture;
 
-
-        // --------------------------------------------------------
-        // WORK OUT PICKUP SIZE
-        // --------------------------------------------------------
-
-        int sourceResolution =
-            sourceTexture != null
-                ? sourceTexture.GetWidth()
-                : 16;
-
-        float pixelSize =
-            1f /
-            Mathf.Max(
-                1,
-                sourceResolution
-            );
-
-        _dropSize =
-            CropPixels *
-            pixelSize;
-
-        _rollRadius =
-            _dropSize *
-            0.5f;
-
-
-        // --------------------------------------------------------
-        // MATERIAL
-        // --------------------------------------------------------
-
-        var mat =
-            new StandardMaterial3D();
-
-        // Ordinary drops retain their existing compact crop. Special throws
-        // such as a tomato can opt into the complete item sprite.
-        mat.AlbedoTexture = !_isBlock && UseFullItemTexture
-            ? sourceTexture
-            : croppedTexture;
-
-        mat.TextureFilter =
-            BaseMaterial3D.TextureFilterEnum.Nearest;
-
-
-        // Non-block items use transparency.
-        if (!_isBlock)
-        {
-            mat.Transparency =
-                BaseMaterial3D.TransparencyEnum.AlphaScissor;
-
-            mat.AlphaScissorThreshold =
-                0.5f;
-        }
-
-
-        // --------------------------------------------------------
-        // CREATE VISUAL
-        // --------------------------------------------------------
-
-        Mesh pickupMesh;
         if (_isBlock)
         {
-            // Blocks keep their existing small dropped-block cube.
+            int sourceResolution = sourceTexture != null ? sourceTexture.GetWidth() : 16;
+            _dropSize = CropPixels / (float)Mathf.Max(1, sourceResolution);
+            _dropDepth = _dropSize;
+        }
+        else
+        {
+            _dropSize = _isToolDrop ? 1f : 0.25f;
+            _dropDepth = _isToolDrop ? 1f / 16f : 1f / 32f;
+        }
+
+        _rollRadius = Mathf.Max(0.01f, _dropSize * 0.5f);
+        var mat = new StandardMaterial3D
+        {
+            AlbedoTexture = _isBlock ? croppedTexture : visualTexture,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest
+        };
+        if (!_isBlock)
+        {
+            mat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+            mat.AlphaScissorThreshold = 0.5f;
+        }
+
+        Mesh pickupMesh;
+        float itemWidth = 0f;
+        float itemHeight = 0f;
+        if (_isBlock)
+        {
+            // Preserve the existing small cube representation for full blocks.
             pickupMesh = BuildUniformFaceCube(_dropSize);
         }
-        else if (sourceTexture != null)
+        else if (visualTexture != null)
         {
-            // Non-block drops use the same full-resolution extruded pixel-art
-            // model as held items. Each source pixel is one world pixel;
-            // depth remains exactly one pixel.
-            float itemWidth = sourceTexture.GetWidth() * (1f / 16f);
-            float itemHeight = sourceTexture.GetHeight() * (1f / 16f);
+            float targetLongestEdge = _isToolDrop ? 1f : 0.25f;
+            float scale = targetLongestEdge /
+                Mathf.Max(visualTexture.GetWidth(), visualTexture.GetHeight());
+            itemWidth = visualTexture.GetWidth() * scale;
+            itemHeight = visualTexture.GetHeight() * scale;
             pickupMesh = BuildItemVoxelMesh(
-                sourceTexture, itemWidth, itemHeight, 1f / 16f);
-            _dropSize = Mathf.Max(itemWidth, itemHeight);
+                visualTexture, itemWidth, itemHeight, _dropDepth);
         }
         else
         {
             pickupMesh = BuildUniformFaceCube(_dropSize);
         }
 
-        _rollRadius = Mathf.Max(0.01f, _dropSize * 0.5f);
-        _visual = new MeshInstance3D();
-        _visual.Mesh = pickupMesh;
-        _restHeight = _dropSize * 0.5f;
-
-        _visual.MaterialOverride =
-            mat;
-
-        _visual.Position =
-            new Vector3(
-                0,
-                _restHeight,
-                0
-            );
-
-        AddChild(_visual);
-
-
-        // --------------------------------------------------------
-        // RANDOMIZATION
-        // --------------------------------------------------------
-
-        var rng =
-            new RandomNumberGenerator();
-
-        rng.Randomize();
-
-
-        if (!_isBlock)
+        _visual = new MeshInstance3D
         {
-            _visual.RotationDegrees =
-                new Vector3(
-                    0,
-                    rng.RandfRange(
-                        0f,
-                        360f
-                    ),
-                    0
-                );
+            Mesh = pickupMesh,
+            MaterialOverride = mat
+        };
+
+        var rng = new RandomNumberGenerator();
+        rng.Randomize();
+        float yaw = rng.RandfRange(0f, Mathf.Tau);
+        if (_isToolDrop && !_isBlock)
+        {
+            // Full-size tools rest at a shallow angle, like the beach flint model.
+            _restRotation = new Vector3(Mathf.DegToRad(78f), yaw,
+                rng.RandfRange(-0.06f, 0.06f));
+            float tilt = _restRotation.X;
+            _restHeight = itemHeight * 0.5f * Mathf.Cos(tilt) +
+                          _dropDepth * 0.5f * Mathf.Sin(tilt) + 0.012f;
         }
+        else if (!_isBlock)
+        {
+            // Compact non-tool drops settle flat like a coin.
+            _restRotation = new Vector3(Mathf.Pi * 0.5f, yaw, 0f);
+            _restHeight = _dropDepth * 0.5f + 0.006f;
+        }
+        else
+        {
+            _restRotation = Vector3.Zero;
+            _restHeight = _dropSize * 0.5f;
+        }
+
+        // Start at a randomized airborne attitude; the body tumbles from
+        // the moment it is thrown rather than being pre-aligned to the floor.
+        _visual.Rotation = new Vector3(
+            rng.RandfRange(-Mathf.Pi, Mathf.Pi),
+            rng.RandfRange(0f, Mathf.Tau),
+            rng.RandfRange(-Mathf.Pi, Mathf.Pi));
+
+        // GlobalPosition already includes the support offset (_restHeight).
+        // A second local half-height offset caused the old 2-pixel hover gap.
+        _visual.Position = Vector3.Zero;
+        AddChild(_visual);
 
 
         // --------------------------------------------------------
@@ -502,6 +446,17 @@ public partial class ItemPickup : Node3D
                 TwistMin,
                 TwistMax
             );
+
+        // Choose a random d6-like resting face; this is eased into rather
+        // than applied as a last-frame snap.
+        if (_isBlock)
+        {
+            const float quarterTurn = Mathf.Pi * 0.5f;
+            _restRotation = new Vector3(
+                rng.RandiRange(0, 3) * quarterTurn,
+                rng.RandiRange(0, 3) * quarterTurn,
+                rng.RandiRange(0, 3) * quarterTurn);
+        }
     }
 
 
@@ -997,6 +952,7 @@ public partial class ItemPickup : Node3D
                 _velocity *
                 dt;
 
+            bool grounded = false;
 
             if (cm != null)
             {
@@ -1027,27 +983,16 @@ public partial class ItemPickup : Node3D
                         : 1f;
                     nextPos.Y = belowCoord.Y + supportHeight + _restHeight;
 
-
-                    if (
-                        Mathf.Abs(
-                            _velocity.Y
-                        ) > BounceSettleSpeed
-                    )
+                    if (Mathf.Abs(_velocity.Y) > BounceSettleSpeed)
                     {
-                        _velocity.Y =
-                            -_velocity.Y *
-                            Bounciness;
+                        // Keep the small bounce, and let the object keep
+                        // tumbling until it has actually landed.
+                        _velocity.Y = -_velocity.Y * Bounciness;
                     }
                     else
                     {
-                        _velocity =
-                            Vector3.Zero;
-
-                        _angularVelocity =
-                            Vector3.Zero;
-
-                        _settled =
-                            true;
+                        _velocity.Y = 0f;
+                        grounded = true;
                     }
                 }
             }
@@ -1073,73 +1018,58 @@ public partial class ItemPickup : Node3D
             }
 
             // ----------------------------------------------------
-            // BLOCK ROLL
+            // CONTINUOUS ROLL / TUMBLE
             // ----------------------------------------------------
 
-            if (_isBlock)
+            Vector3 horizontalVelocity = new(_velocity.X, 0f, _velocity.Z);
+            float horizontalSpeed = horizontalVelocity.Length();
+
+            if (horizontalSpeed > 0.008f)
             {
-                Vector3 horizVel =
-                    new Vector3(
-                        _velocity.X,
-                        0f,
-                        _velocity.Z
-                    );
-
-                float hSpeed =
-                    horizVel.Length();
-
-
-                if (hSpeed > 0.01f)
-                {
-                    Vector3 axis =
-                        Vector3.Up
-                            .Cross(
-                                horizVel
-                            )
-                            .Normalized();
-
-                    float rollAngle =
-                        (
-                            hSpeed /
-                            _rollRadius
-                        ) *
-                        dt;
-
-                    _visual.Basis =
-                        new Basis(
-                            axis,
-                            rollAngle
-                        ) *
-                        _visual.Basis;
-                }
+                Vector3 rollAxis = Vector3.Up.Cross(horizontalVelocity).Normalized();
+                float rollAngle = horizontalSpeed / Mathf.Max(0.01f, _rollRadius) * dt;
+                _visual.Basis = new Basis(rollAxis, rollAngle) * _visual.Basis;
             }
 
+            float twistSpeed = _angularVelocity.Length();
+            if (twistSpeed > 0.008f)
+                _visual.Basis = new Basis(_angularVelocity / twistSpeed, twistSpeed * dt) * _visual.Basis;
 
-            // ----------------------------------------------------
-            // RANDOM TWIST
-            // ----------------------------------------------------
-
-            float twistSpeed =
-                _angularVelocity.Length();
-
-
-            if (twistSpeed > 0.01f)
+            if (grounded)
             {
-                _visual.Basis =
-                    new Basis(
-                        _angularVelocity.Normalized(),
-                        twistSpeed * dt
-                    ) *
-                    _visual.Basis;
+                // Rolling friction fades the last horizontal and angular
+                // momentum over time, rather than zeroing it at first contact.
+                float linearFriction = Mathf.Exp(-5.5f * dt);
+                _velocity.X *= linearFriction;
+                _velocity.Z *= linearFriction;
+                _angularVelocity *= Mathf.Exp(-8f * dt);
 
+                // Ease toward the stable face/coin/tool pose while the body
+                // is still moving. No terminal rotation snap is used.
+                float alignWeight = 1f - Mathf.Exp(-3.8f * dt);
+                Basis resting = Basis.FromEuler(_restRotation);
+                _visual.Basis = _visual.Basis.Orthonormalized()
+                    .Slerp(resting, alignWeight).Orthonormalized();
 
-                _angularVelocity *=
-                    Mathf.Max(
-                        0f,
-                        1f -
-                        TwistDrag *
-                        dt
-                    );
+                float remainingLinear = new Vector2(_velocity.X, _velocity.Z).Length();
+                if (remainingLinear < 0.025f &&
+                    _angularVelocity.LengthSquared() < 0.0025f)
+                {
+                    _velocity.X = 0f;
+                    _velocity.Z = 0f;
+                    _angularVelocity = Vector3.Zero;
+                    _restAlignment = Mathf.Min(1f, _restAlignment + dt * 2f);
+                    if (_restAlignment >= 0.98f)
+                        _settled = true;
+                }
+                else
+                {
+                    _restAlignment = 0f;
+                }
+            }
+            else
+            {
+                _angularVelocity *= Mathf.Exp(-0.7f * dt);
             }
         }
 

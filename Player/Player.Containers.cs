@@ -11,6 +11,8 @@ public partial class Player
 
    private Vector3I _openedCratePosition;
 private string _openedContainerBlockId = "";
+private Chunk _openedMysteryBoxChunk;
+private Vector3I _openedMysteryBoxLocalPosition;
 
     // These are live references to the slots owned by ContainerManager.
     private List<InventorySlot> _activeContainerSlots = new();
@@ -46,6 +48,7 @@ private void CloseCrateOnly()
     private int GetUiSlotCount()
     {
         return TotalSlots +
+            (HasPerk("perk_mule_kick") ? 1 : 0) +
             (_containerOpen ? _activeContainerSlots.Count : 0);
     }
 
@@ -57,7 +60,11 @@ private void CloseCrateOnly()
         if (index < TotalSlots)
             return _inventory.Slots[index];
 
-        int containerIndex = index - TotalSlots;
+        if (index == TotalSlots && HasPerk("perk_mule_kick") &&
+            _inventory?.Slots != null && _inventory.Slots.Length > TotalSlots)
+            return _inventory.Slots[TotalSlots];
+
+        int containerIndex = index - TotalSlots - (HasPerk("perk_mule_kick") ? 1 : 0);
 
         if (!_containerOpen ||
             containerIndex < 0 ||
@@ -71,8 +78,9 @@ private void CloseCrateOnly()
 
     private bool IsContainerSlot(int index)
     {
+        int firstContainerSlot = TotalSlots + (HasPerk("perk_mule_kick") ? 1 : 0);
         return _containerOpen &&
-            index >= TotalSlots &&
+            index >= firstContainerSlot &&
             index < GetUiSlotCount();
     }
 
@@ -128,6 +136,22 @@ private void CloseCrateOnly()
 
         blockId = block.BlockId;
 
+        // The Mystery Box model spans several voxel widths. When the ray hits
+        // one of its overhanging faces, the hit point can floor into a
+        // neighboring cell; resolve it back to the owning Mystery Box block.
+        if (blockId != ContainerManager.MysteryBoxBlockId &&
+            TryFindMysteryBoxTargetAtHit(
+                chunk,
+                _rayCast.GetCollisionPoint(),
+                out Vector3I mysteryBoxLocal))
+        {
+            blockPosition = new Vector3I(
+                Mathf.FloorToInt(chunk.GlobalPosition.X) + mysteryBoxLocal.X,
+                Mathf.FloorToInt(chunk.GlobalPosition.Y) + mysteryBoxLocal.Y,
+                Mathf.FloorToInt(chunk.GlobalPosition.Z) + mysteryBoxLocal.Z);
+            blockId = ContainerManager.MysteryBoxBlockId;
+        }
+
         return true;
     }
 
@@ -149,6 +173,14 @@ private void CloseCrateOnly()
     if (manager == null)
         return false;
 
+    if (blockId == ContainerManager.MysteryBoxBlockId &&
+        GameModeManager.Instance?.IsStory == true)
+    {
+        // Story-mode Mystery Boxes are purchased with E, not opened by
+        // right-clicking like ordinary containers.
+        return true;
+    }
+
     List<InventorySlot> slots;
 
     if (blockId == ContainerManager.CrateBlockId)
@@ -160,6 +192,10 @@ private void CloseCrateOnly()
     {
         manager.RegisterBarrel(position);
         slots = manager.GetBarrelSlots(position);
+    }
+    else if (blockId == ContainerManager.MysteryBoxBlockId)
+    {
+        slots = manager.GetMysteryBoxSlots(position);
     }
     else
     {
@@ -175,6 +211,14 @@ private void CloseCrateOnly()
     _openedCratePosition = position;
     _openedContainerBlockId = blockId;
     _activeContainerSlots = slots;
+
+    if (blockId == ContainerManager.MysteryBoxBlockId &&
+        TryGetMysteryBoxChunk(position, out Chunk mysteryChunk, out Vector3I mysteryLocal))
+    {
+        _openedMysteryBoxChunk = mysteryChunk;
+        _openedMysteryBoxLocalPosition = mysteryLocal;
+        mysteryChunk.SetMysteryBoxVisualState(mysteryLocal, true, "", false, false);
+    }
 
     OpenContainerWindow();
 
@@ -232,6 +276,15 @@ private void CloseCrateOnly()
         return;
 
     ReturnHeldItemSafely();
+
+    if (_openedContainerBlockId == ContainerManager.MysteryBoxBlockId &&
+        _openedMysteryBoxChunk != null &&
+        GodotObject.IsInstanceValid(_openedMysteryBoxChunk))
+    {
+        _openedMysteryBoxChunk.SetMysteryBoxVisualState(
+            _openedMysteryBoxLocalPosition, false, "", false, false);
+    }
+    _openedMysteryBoxChunk = null;
 
     // Remove the crate section and restore the normal inventory layout.
     RemoveContainerWindowFromInventory();
@@ -416,6 +469,11 @@ private void DropContainerContents(
     else if (blockId == ContainerManager.BarrelBlockId)
     {
         contents = manager.RemoveBarrel(worldPosition);
+    }
+    else if (blockId == ContainerManager.MysteryBoxBlockId)
+    {
+        CancelMysteryBoxSpin(worldPosition);
+        contents = manager.RemoveMysteryBox(worldPosition);
     }
     else
     {

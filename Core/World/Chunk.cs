@@ -32,6 +32,8 @@ public partial class Chunk : Node3D
     private MeshInstance3D _meshInstance;
     private MeshInstance3D _transparentMeshInstance;
     private Node3D _itemDisplayRoot;
+    private Node3D _mysteryBoxVisualRoot;
+    private readonly Dictionary<Vector3I, MysteryBoxVisualState> _mysteryBoxVisuals = new();
     private StaticBody3D _collisionBody;
     private readonly List<OmniLight3D> _blockLights = new();
 
@@ -42,6 +44,21 @@ public partial class Chunk : Node3D
     // Plant interaction targets = layer 2.
     private const uint WorldCollisionLayer = 1;
     private const uint PlantTargetCollisionLayer = 2;
+
+    private sealed class MysteryBoxVisualState
+    {
+        public Node3D Root;
+        public Node3D LidPivot;
+        public Node3D PrizePivot;
+        public MeshInstance3D PrizeMesh;
+        public string ItemId = "";
+        public bool LidOpen;
+        public bool PrizeRaised;
+        public bool Spinning;
+        public float LidAngle;
+        public float PrizeHeight = -0.2f;
+        public float Clock;
+    }
 
     public Vector3I ChunkPosition { get; private set; }
     public bool IsGenerated { get; private set; } = false;
@@ -94,6 +111,9 @@ public partial class Chunk : Node3D
 
         _itemDisplayRoot = new Node3D { Name = "PlacedItemModels" };
         AddChild(_itemDisplayRoot);
+
+        _mysteryBoxVisualRoot = new Node3D { Name = "MysteryBoxVisuals" };
+        AddChild(_mysteryBoxVisualRoot);
     }
 
     public void SetChunkManager(ChunkManager chunkManager)
@@ -562,6 +582,8 @@ public partial class Chunk : Node3D
 
         if (!IsGenerated)
             return;
+
+        UpdateMysteryBoxVisuals((float)delta);
 
         if (_randomTicksEnabled)
         {
@@ -1135,6 +1157,7 @@ void fragment() {
         bool hasPlantTargets = false;
         bool hasNonAirBlocks = false;
         bool hasItemDisplayBlocks = false;
+        bool hasMysteryBoxes = false;
         var blockResourceCache = new Dictionary<string, BlockResource>();
         List<(Vector3 Position, int LightLevel)> lightSources =
             _lightsDirty ? new List<(Vector3 Position, int LightLevel)>() : null;
@@ -1154,6 +1177,8 @@ void fragment() {
                     hasNonAirBlocks = true;
                     if (block.BlockId == "item_display")
                         hasItemDisplayBlocks = true;
+                    if (block.BlockId == ContainerManager.MysteryBoxBlockId)
+                        hasMysteryBoxes = true;
 
                     if (!blockResourceCache.TryGetValue(
                             block.BlockId,
@@ -1369,6 +1394,29 @@ void fragment() {
                         else
                         {
                             AddCustomShapeFaces(surfaces, block, resource, x, y, z);
+                        }
+
+                        if (block.BlockId == ContainerManager.MysteryBoxBlockId &&
+                            rebuildCollision &&
+                            barricadeCollisionSurface != null)
+                        {
+                            AddMysteryBoxCollisionFloor(
+                                barricadeCollisionSurface,
+                                x, y, z, block.Rotation);
+                            hasBarricadeCollisionGeometry = true;
+                        }
+
+                        if (block.BlockId == ContainerManager.MysteryBoxBlockId &&
+                            rebuildCollision &&
+                            plantTargetSurface != null)
+                        {
+                            // The Mystery Box model extends beyond its owning
+                            // voxel. Add a layer-2 target covering the complete
+                            // visible footprint so the player can aim at its
+                            // front and sides, not only the top collision floor.
+                            AddMysteryBoxTargetBox(
+                                plantTargetSurface, x, y, z, block.Rotation);
+                            hasPlantTargets = true;
                         }
 
                         // Cookable items sit on four small positions over
@@ -1591,9 +1639,318 @@ void fragment() {
         if (hasItemDisplayBlocks || _itemDisplayRoot.GetChildCount() > 0)
             RebuildPlacedItemDisplayModels();
 
+        if (hasMysteryBoxes || _mysteryBoxVisuals.Count > 0)
+            RebuildMysteryBoxVisuals();
+
         IsGenerated = true;
         _isDirty = retryEmptyRenderMesh;
         _meshRebuildCooldown = MeshRebuildMinInterval;
+    }
+
+    public void SetMysteryBoxVisualState(
+        Vector3I localPosition,
+        bool lidOpen,
+        string displayItemId,
+        bool spinning,
+        bool prizeRaised = true)
+    {
+        if (localPosition.X < 0 || localPosition.X >= SIZE ||
+            localPosition.Y < 0 || localPosition.Y >= HEIGHT ||
+            localPosition.Z < 0 || localPosition.Z >= SIZE)
+            return;
+
+        if (!_mysteryBoxVisuals.TryGetValue(localPosition, out MysteryBoxVisualState state))
+        {
+            RebuildMysteryBoxVisuals();
+            if (!_mysteryBoxVisuals.TryGetValue(localPosition, out state))
+                return;
+        }
+
+        state.LidOpen = lidOpen;
+        state.Spinning = spinning;
+        state.PrizeRaised = prizeRaised;
+
+        string itemId = displayItemId ?? "";
+        if (!string.Equals(state.ItemId, itemId, StringComparison.Ordinal))
+        {
+            state.ItemId = itemId;
+            UpdateMysteryBoxPrizeMesh(state, itemId);
+        }
+    }
+
+    private void RebuildMysteryBoxVisuals()
+    {
+        if (_mysteryBoxVisualRoot == null ||
+            !GodotObject.IsInstanceValid(_mysteryBoxVisualRoot))
+            return;
+
+        var found = new HashSet<Vector3I>();
+        for (int x = 0; x < SIZE; x++)
+        for (int y = 0; y < HEIGHT; y++)
+        for (int z = 0; z < SIZE; z++)
+        {
+            BlockState block = _blocks[x, y, z];
+            if (block.BlockId != ContainerManager.MysteryBoxBlockId)
+                continue;
+
+            Vector3I local = new(x, y, z);
+            found.Add(local);
+
+            if (!_mysteryBoxVisuals.TryGetValue(local, out MysteryBoxVisualState state))
+            {
+                state = CreateMysteryBoxVisual(local);
+                if (state != null)
+                    _mysteryBoxVisuals[local] = state;
+            }
+
+            if (state?.Root != null && GodotObject.IsInstanceValid(state.Root))
+            {
+                state.Root.Position = new Vector3(x + 0.5f, y, z + 0.5f);
+                state.Root.Rotation = new Vector3(
+                    0f, -(block.Rotation % 4) * Mathf.Pi * 0.5f, 0f);
+            }
+        }
+
+        var removed = new List<Vector3I>();
+        foreach (var entry in _mysteryBoxVisuals)
+        {
+            if (!found.Contains(entry.Key))
+                removed.Add(entry.Key);
+        }
+
+        foreach (Vector3I local in removed)
+        {
+            MysteryBoxVisualState state = _mysteryBoxVisuals[local];
+            if (state?.Root != null && GodotObject.IsInstanceValid(state.Root))
+                state.Root.QueueFree();
+            _mysteryBoxVisuals.Remove(local);
+        }
+    }
+
+    private MysteryBoxVisualState CreateMysteryBoxVisual(Vector3I localPosition)
+    {
+        var state = new MysteryBoxVisualState();
+        state.Root = new Node3D
+        {
+            Name = $"MysteryBox_{localPosition.X}_{localPosition.Y}_{localPosition.Z}",
+            Position = new Vector3(
+                localPosition.X + 0.5f,
+                localPosition.Y,
+                localPosition.Z + 0.5f)
+        };
+
+        BlockResource block = BlockRegistry.Instance?.GetBlock(
+            ContainerManager.MysteryBoxBlockId);
+        if (block != null)
+            state.Root.Rotation = new Vector3(
+                0f, -(GetBlock(localPosition.X, localPosition.Y, localPosition.Z).Rotation % 4) *
+                    Mathf.Pi * 0.5f, 0f);
+
+        _mysteryBoxVisualRoot.AddChild(state.Root);
+
+        state.LidPivot = new Node3D
+        {
+            Name = "AnimatedLidPivot",
+            Position = new Vector3(0f, 8.5f / 16f, 0.375f)
+        };
+
+        string lidModelPath = "res://Assets/Models/Custom/mystery_lid.json";
+        Mesh lidMesh = HeldItemModelBuilder.BuildCustomModelMesh(lidModelPath, out _);
+        if (lidMesh != null)
+        {
+            var lidVisual = new MeshInstance3D
+            {
+                Name = "AnimatedMysteryLid",
+                Mesh = lidMesh,
+                Position = new Vector3(0f, 0f, -0.375f)
+            };
+
+            Texture2D texture = block?.TextureSide ?? block?.TextureTop;
+            if (texture != null)
+            {
+                lidVisual.MaterialOverride = new StandardMaterial3D
+                {
+                    AlbedoTexture = texture,
+                    TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest
+                };
+            }
+
+            state.LidPivot.AddChild(lidVisual);
+        }
+
+        state.Root.AddChild(state.LidPivot);
+
+        state.PrizePivot = new Node3D
+        {
+            Name = "MysteryPrizePivot",
+            Position = new Vector3(0f, state.PrizeHeight, 0f)
+        };
+        state.PrizeMesh = new MeshInstance3D { Name = "MysteryPrizeModel" };
+        state.PrizePivot.AddChild(state.PrizeMesh);
+        state.PrizePivot.Visible = false;
+        state.Root.AddChild(state.PrizePivot);
+
+        return state;
+    }
+
+    private void UpdateMysteryBoxPrizeMesh(
+        MysteryBoxVisualState state,
+        string itemId)
+    {
+        if (state?.PrizeMesh == null || !GodotObject.IsInstanceValid(state.PrizeMesh))
+            return;
+
+        if (string.IsNullOrWhiteSpace(itemId))
+        {
+            state.PrizeMesh.Mesh = null;
+            state.PrizeMesh.MaterialOverride = null;
+            state.PrizeMesh.Scale = Vector3.One;
+            state.PrizeMesh.RotationDegrees = Vector3.Zero;
+            state.PrizePivot.Visible = false;
+            return;
+        }
+
+        ItemResource item = ItemRegistry.Instance?.GetItem(itemId);
+        BlockResource block = null;
+        string placedBlockId = item?.PlacesBlockId;
+        if (string.IsNullOrWhiteSpace(placedBlockId) &&
+            BlockRegistry.Instance?.BlockExists(itemId) == true)
+        {
+            placedBlockId = itemId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(placedBlockId))
+            block = BlockRegistry.Instance?.GetBlock(placedBlockId);
+
+        // Resolve non-block art through the exact same recursive texture
+        // lookup used by held items (including tools stored in subfolders).
+        Texture2D heldItemTexture = HeldItemModelBuilder.FindItemTexture(itemId);
+        bool isSpriteBlock = block != null &&
+            (block.IsCross || block.IsFlatGround || block.IsThinItem);
+        Texture2D texture = isSpriteBlock
+            ? (heldItemTexture ?? item?.Icon ?? block.TextureSide ?? block.TextureTop)
+            : (item?.Icon ?? block?.TextureSide ?? block?.TextureTop ?? heldItemTexture);
+
+        Mesh prizeModel = null;
+        Vector3 modelScale = Vector3.One;
+
+        // Use an authored 3D gun model whenever one exists, at the same
+        // unscaled model size used by the held-item renderer.
+        string gunPath = $"res://Assets/Models/Custom/guns/{itemId}.json";
+        if (Godot.FileAccess.FileExists(gunPath))
+        {
+            prizeModel = HeldItemModelBuilder.BuildCustomModelMesh(gunPath, out _);
+            // Mystery Box prizes keep the original display orientation.
+            // Held-item gun rotations are only for first-person weapon models.
+            state.PrizeMesh.RotationDegrees = Vector3.Zero;
+        }
+        else
+        {
+            state.PrizeMesh.RotationDegrees = Vector3.Zero;
+        }
+
+        // Authored Blockbench block/item models also keep their original
+        // model-unit proportions; do not shrink them to a generic token size.
+        if (prizeModel == null && block != null &&
+            !string.IsNullOrWhiteSpace(block.CustomModelPath))
+        {
+            prizeModel = HeldItemModelBuilder.BuildCustomModelMesh(
+                block.CustomModelPath, out _);
+        }
+
+        // Ordinary full block items display as a full 16-pixel cube.
+        if (prizeModel == null && block != null && !isSpriteBlock &&
+            !block.IsCustomShape &&
+            !block.IsFence &&
+            !block.IsFire)
+        {
+            prizeModel = HeldItemModelBuilder.BuildBlockCube(Vector3.One);
+        }
+
+        if (prizeModel != null)
+        {
+            state.PrizeMesh.Mesh = prizeModel;
+            state.PrizeMesh.Scale = modelScale;
+            state.PrizeMesh.MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoTexture = texture,
+                AlbedoColor = texture == null ? new Color(0.9f, 0.8f, 0.45f) : Colors.White,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            };
+        }
+        else if (texture != null)
+        {
+            // Match Player.HeldItems.cs: one world unit per 16 pixels and
+            // exactly one texture pixel of depth. A 16x16 icon becomes a
+            // true 16x16x1-pixel prism instead of a squashed 7-8px sprite.
+            float pixelSize = 1f / 16f;
+            float width = texture.GetWidth() * pixelSize;
+            float height = texture.GetHeight() * pixelSize;
+            state.PrizeMesh.Mesh = HeldItemModelBuilder.BuildVoxelSprite(
+                texture, width, height, pixelSize);
+            state.PrizeMesh.Scale = Vector3.One;
+            state.PrizeMesh.MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoTexture = texture,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+                AlphaScissorThreshold = 0.5f,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            };
+        }
+        else
+        {
+            state.PrizeMesh.Mesh = HeldItemModelBuilder.BuildBlockCube(
+                new Vector3(0.28f, 0.28f, 0.28f));
+            state.PrizeMesh.Scale = Vector3.One;
+            state.PrizeMesh.MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.9f, 0.8f, 0.45f),
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+        }
+
+        state.PrizePivot.Visible = state.PrizeMesh.Mesh != null;
+    }
+
+    private void UpdateMysteryBoxVisuals(float delta)
+    {
+        if (_mysteryBoxVisuals.Count == 0)
+            return;
+
+        foreach (MysteryBoxVisualState state in _mysteryBoxVisuals.Values)
+        {
+            if (state == null || state.Root == null ||
+                !GodotObject.IsInstanceValid(state.Root))
+                continue;
+
+            state.Clock += delta;
+            float targetLidAngle = state.LidOpen ? 1.9f : 0f;
+            state.LidAngle = Mathf.MoveToward(
+                state.LidAngle, targetLidAngle, delta * 2.8f);
+            state.LidPivot.Rotation = new Vector3(state.LidAngle, 0f, 0f);
+
+            float targetPrizeHeight = state.PrizeRaised ? 0.95f : -0.28f;
+            float prizeSpeed = state.PrizeRaised ? 1.35f : 0.72f;
+            state.PrizeHeight = Mathf.MoveToward(
+                state.PrizeHeight, targetPrizeHeight, delta * prizeSpeed);
+
+            if (state.PrizeMesh.Mesh != null)
+            {
+                state.PrizePivot.Visible = state.PrizeHeight > -0.12f;
+                float bob = state.PrizeRaised
+                    ? Mathf.Sin(state.Clock * 3.4f) * 0.035f
+                    : 0f;
+                state.PrizePivot.Position = new Vector3(
+                    0f, state.PrizeHeight + bob, 0f);
+                float spinSpeed = state.Spinning ? 2.75f : 1.0f;
+                state.PrizePivot.Rotation = new Vector3(
+                    0f, state.Clock * spinSpeed, 0f);
+            }
+        }
     }
 
     // Recreate dynamic point lights from blocks in this chunk.
@@ -1758,6 +2115,131 @@ private static List<CustomModelElement> LoadCustomModelElements(string path)
     return elements;
 }
 
+private void AddMysteryBoxTargetBox(
+    SurfaceTool surface,
+    int x,
+    int y,
+    int z,
+    int rotation)
+{
+    if (surface == null)
+        return;
+
+    // Match the authored Mystery Box model footprint: 44px wide,
+    // 12px deep, and 9px tall. Rotate the footprint around its owning
+    // voxel in the same quarter-turn steps as the visible model.
+    Vector2[] corners =
+    {
+        new Vector2(-14f / 16f, 2f / 16f),
+        new Vector2(30f / 16f, 2f / 16f),
+        new Vector2(30f / 16f, 14f / 16f),
+        new Vector2(-14f / 16f, 14f / 16f)
+    };
+
+    int turns = ((rotation % 4) + 4) % 4;
+    float minX = float.MaxValue;
+    float maxX = float.MinValue;
+    float minZ = float.MaxValue;
+    float maxZ = float.MinValue;
+
+    foreach (Vector2 corner in corners)
+    {
+        Vector2 point = corner;
+        for (int turn = 0; turn < turns; turn++)
+            point = new Vector2(1f - point.Y, point.X);
+
+        minX = Mathf.Min(minX, point.X);
+        maxX = Mathf.Max(maxX, point.X);
+        minZ = Mathf.Min(minZ, point.Y);
+        maxZ = Mathf.Max(maxZ, point.Y);
+    }
+
+    float bottomY = y;
+    float topY = y + 9f / 16f;
+    float left = x + minX;
+    float right = x + maxX;
+    float front = z + minZ;
+    float back = z + maxZ;
+
+    // Selection-only closed AABB. This surface is assigned to the
+    // non-solid raycast target layer, not the player movement collider.
+    AddQuad(surface, new[]
+    {
+        new Vector3(left, topY, front), new Vector3(right, topY, front),
+        new Vector3(right, topY, back), new Vector3(left, topY, back)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(left, bottomY, back), new Vector3(right, bottomY, back),
+        new Vector3(right, bottomY, front), new Vector3(left, bottomY, front)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(left, bottomY, front), new Vector3(right, bottomY, front),
+        new Vector3(right, topY, front), new Vector3(left, topY, front)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(right, bottomY, back), new Vector3(left, bottomY, back),
+        new Vector3(left, topY, back), new Vector3(right, topY, back)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(left, bottomY, back), new Vector3(left, bottomY, front),
+        new Vector3(left, topY, front), new Vector3(left, topY, back)
+    });
+    AddQuad(surface, new[]
+    {
+        new Vector3(right, bottomY, front), new Vector3(right, bottomY, back),
+        new Vector3(right, topY, back), new Vector3(right, topY, front)
+    });
+}
+
+private static void AddMysteryBoxCollisionFloor(
+    SurfaceTool surface,
+    int x,
+    int y,
+    int z,
+    int rotation)
+{
+    if (surface == null)
+        return;
+
+    // Collision-only floor just beneath the authored top rim. The
+    // original ring texture remains visible while the recessed interior
+    // still has a stable surface beneath it.
+    Vector2[] corners =
+    {
+        new Vector2(-0.83f, 0.83f),
+        new Vector2(1.83f, 0.83f),
+        new Vector2(1.83f, 0.17f),
+        new Vector2(-0.83f, 0.17f)
+    };
+
+    int turns = ((rotation % 4) + 4) % 4;
+    for (int i = 0; i < corners.Length; i++)
+    {
+        Vector2 point = corners[i];
+        for (int turn = 0; turn < turns; turn++)
+            point = new Vector2(1f - point.Y, point.X);
+        corners[i] = point;
+    }
+
+    float floorY = y + 7.92f / 16f;
+    Vector3 a = new(x + corners[0].X, floorY, z + corners[0].Y);
+    Vector3 b = new(x + corners[1].X, floorY, z + corners[1].Y);
+    Vector3 c = new(x + corners[2].X, floorY, z + corners[2].Y);
+    Vector3 d = new(x + corners[3].X, floorY, z + corners[3].Y);
+
+    // Upward-facing winding for the two collision triangles.
+    surface.AddVertex(a);
+    surface.AddVertex(b);
+    surface.AddVertex(c);
+    surface.AddVertex(a);
+    surface.AddVertex(c);
+    surface.AddVertex(d);
+}
+
 private void AddCustomModelFaces(
     Dictionary<Texture2D, SurfaceTool> surfaces,
     BlockState block,
@@ -1773,6 +2255,14 @@ private void AddCustomModelFaces(
     // the count always removes the topmost logs first.
     List<CustomModelElement> drawElements = elements;
     int visibleElementCount = elements.Count;
+
+    // The Mystery Box's upper cuboid is a separate rotating lid. Keep only
+    // the base in the static chunk mesh; the lid is rendered by the animated
+    // visual root above so it can pivot without rebuilding the chunk.
+    if (resource.BlockId == ContainerManager.MysteryBoxBlockId &&
+        visibleElementCount > 1)
+        visibleElementCount--;
+
     if (CampfireUtils.IsKindling(block))
     {
         drawElements = new List<CustomModelElement>(elements);
@@ -1925,7 +2415,8 @@ private void AddCustomModelFaces(
                 vertices,
                 faceUv,
                 uvRotation,
-                invertVerticalUv: isKindling);
+                invertVerticalUv: isKindling,
+                invertHorizontalUv: isPerkMachine && sourceFace == FaceDirection.North);
         }
     }
 }
@@ -1996,7 +2487,8 @@ private void AddCustomModelQuad(
     Vector3[] vertices,
     Vector4 pixelUv,
     int rotationDegrees,
-    bool invertVerticalUv = false)
+    bool invertVerticalUv = false,
+    bool invertHorizontalUv = false)
 {
     float u1 = pixelUv.X / 16f;
     float u2 = pixelUv.Z / 16f;
@@ -2042,6 +2534,10 @@ private void AddCustomModelQuad(
         for (int i = 0; i < uvs.Length; i++)
             uvs[i] = originalUvs[(i + turns) % 4];
     }
+
+    if (invertHorizontalUv)
+        for (int i = 0; i < uvs.Length; i++)
+            uvs[i].X = uMin + uMax - uvs[i].X;
 
     surface.SetUV(uvs[0]); surface.AddVertex(vertices[0]);
     surface.SetUV(uvs[1]); surface.AddVertex(vertices[1]);
@@ -2408,6 +2904,11 @@ private bool IsFenceAtWorld(int worldX, int worldY, int worldZ)
     if (world == null)
         return false;
     BlockState neighbor = world.GetBlockAtWorld(new Vector3I(worldX, worldY, worldZ));
+    // Unloaded neighboring chunks can return a default BlockState whose
+    // BlockId is null. Treat that as empty instead of looking it up.
+    if (neighbor.IsAir() || string.IsNullOrWhiteSpace(neighbor.BlockId))
+        return false;
+
     return BlockRegistry.Instance?.GetBlock(neighbor.BlockId)?.IsFence == true;
 }
 

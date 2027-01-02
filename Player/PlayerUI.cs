@@ -20,6 +20,8 @@ public partial class Player : CharacterBody3D
     private BitmapFontLabel _inventoryXpLabel;
     private float _xpHudBarWidth;
     private float _inventoryXpBarWidth;
+    private HBoxContainer _hotbarHudContainer;
+    private int _lastVisibleHotbarCount = -1;
     // =========================================================================
     // HOTBAR HUD
     // =========================================================================
@@ -37,6 +39,7 @@ public partial class Player : CharacterBody3D
         float totalWidth = HotbarSize * SlotSize + (HotbarSize - 1) * SlotGap;
 
         var container = new HBoxContainer();
+        _hotbarHudContainer = container;
         container.AnchorLeft   = 0.5f;
         container.AnchorRight  = 0.5f;
         container.AnchorTop    = 1.0f;
@@ -174,6 +177,7 @@ public partial class Player : CharacterBody3D
 
         // Added after the container so it renders above the slots.
         _hotbarLayer.CallDeferred("add_child", _hotbarTooltip);
+        RefreshHotbarLayout();
     }
 
     private void OnExperienceBarGuiInput(InputEvent @event)
@@ -255,12 +259,10 @@ public partial class Player : CharacterBody3D
             gridW +
             pad * 2f;
 
+        // Keep the panel ending at the single hotbar row. The old hidden
+        // Mule Kick pouch reserved another row and lowered the bottom edge.
         float totalH =
-            topPad +
-            mainH +
-            sectionGap +
-            SlotSize +
-            pad;
+            topPad + mainH + sectionGap + SlotSize + pad;
 
         _inventoryScreen = new Panel();
 
@@ -495,6 +497,9 @@ public partial class Player : CharacterBody3D
         _inventoryScreen.AddChild(_invTooltip);
 
         _inventoryScreen.Visible = false;
+        // The inventory hotbar controls have just been created; reapply mode visibility.
+        _lastVisibleHotbarCount = -1;
+        RefreshHotbarLayout();
 
         _inventoryLayer.CallDeferred(
             "add_child",
@@ -545,6 +550,12 @@ if (_openedContainerBlockId == ContainerManager.BarrelBlockId)
     columns = 4;
     rows = 4;
 }
+else if (_openedContainerBlockId == ContainerManager.MysteryBoxBlockId)
+{
+    // The Mystery Box prize pool is a wide 12-column by 3-row grid.
+    columns = 12;
+    rows = 3;
+}
 else
 {
     // Preserve the existing connected crate layout.
@@ -576,13 +587,25 @@ else
     _containerPanel.AnchorTop = 0.5f;
     _containerPanel.AnchorBottom = 0.5f;
 
-    _containerPanel.OffsetLeft = -panelWidth / 2f;
-    _containerPanel.OffsetRight = panelWidth / 2f;
-
-    _containerPanel.OffsetTop =
-        -190f - panelHeight + InventoryVerticalShift;
-
-    _containerPanel.OffsetBottom = -190f + InventoryVerticalShift;
+    bool isMysteryBox = _openedContainerBlockId == ContainerManager.MysteryBoxBlockId;
+    if (isMysteryBox)
+    {
+        // A wide, shallow prize pool sits above the normal inventory.
+        // Centering it avoids pushing the wider 12-column panel off-screen.
+        _containerPanel.OffsetLeft = -panelWidth * 0.5f;
+        _containerPanel.OffsetRight = panelWidth * 0.5f;
+        _containerPanel.OffsetTop =
+            -190f - panelHeight + InventoryVerticalShift;
+        _containerPanel.OffsetBottom = -190f + InventoryVerticalShift;
+    }
+    else
+    {
+        _containerPanel.OffsetLeft = -panelWidth / 2f;
+        _containerPanel.OffsetRight = panelWidth / 2f;
+        _containerPanel.OffsetTop =
+            -190f - panelHeight + InventoryVerticalShift;
+        _containerPanel.OffsetBottom = -190f + InventoryVerticalShift;
+    }
 
     _containerPanel.AddThemeStyleboxOverride(
         "panel",
@@ -595,24 +618,33 @@ else
     // Crate heading OUTSIDE the panel.
     _containerTitle = new BitmapFontLabel();
     _containerTitle.Text =
-    _openedContainerBlockId == ContainerManager.BarrelBlockId
-        ? "Barrel"
-        : "Crate";
+        _openedContainerBlockId == ContainerManager.BarrelBlockId
+            ? "Barrel"
+            : isMysteryBox
+                ? "Mystery Box"
+                : "Crate";
 
     _containerTitle.AnchorLeft = 0.5f;
     _containerTitle.AnchorRight = 0.5f;
     _containerTitle.AnchorTop = 0.5f;
     _containerTitle.AnchorBottom = 0.5f;
 
-    _containerTitle.OffsetLeft = -panelWidth / 2f;
-    _containerTitle.OffsetRight = panelWidth / 2f;
+    _containerTitle.OffsetLeft = _containerPanel.OffsetLeft;
+    _containerTitle.OffsetRight = _containerPanel.OffsetRight;
 
-    // Match the Craft panel title position.
-    _containerTitle.OffsetTop =
-        -190f - panelHeight - 14f + InventoryVerticalShift;
-
-    _containerTitle.OffsetBottom =
-        -190f - panelHeight + InventoryVerticalShift;
+    // Keep the title aligned with the top edge of its own panel.
+    if (isMysteryBox)
+    {
+        _containerTitle.OffsetTop = -panelHeight * 0.5f - 22f;
+        _containerTitle.OffsetBottom = -panelHeight * 0.5f - 8f;
+    }
+    else
+    {
+        _containerTitle.OffsetTop =
+            -190f - panelHeight - 14f + InventoryVerticalShift;
+        _containerTitle.OffsetBottom =
+            -190f - panelHeight + InventoryVerticalShift;
+    }
 
     _containerTitle.HorizontalAlignment =
         HorizontalAlignment.Left;
@@ -2080,8 +2112,70 @@ private Control GetSlotControl(int slotIndex)
         return slot.Count > 1 ? slot.Count.ToString() : "";
     }
 
+    private int GetVisibleHotbarSlotCount()
+    {
+        int visible = GameModeManager.Instance?.IsStory == true ? 3 : HotbarSize;
+        if (HasPerk("perk_mule_kick"))
+            visible++;
+        return Mathf.Clamp(visible, 1, HotbarSize);
+    }
+
+    private void RefreshHotbarLayout()
+    {
+        int visible = GetVisibleHotbarSlotCount();
+        if (_lastVisibleHotbarCount == visible)
+            return;
+        _lastVisibleHotbarCount = visible;
+
+        for (int i = 0; i < HotbarSize; i++)
+        {
+            bool show = i < visible;
+            if (_hotbarSlots[i] != null)
+                _hotbarSlots[i].Visible = show;
+            if (_invHotbarSlots[i] != null)
+                _invHotbarSlots[i].Visible = show;
+        }
+
+        float width = visible * SlotSize + (visible - 1) * SlotGap;
+        if (_hotbarHudContainer != null)
+        {
+            _hotbarHudContainer.OffsetLeft = -width * 0.5f;
+            _hotbarHudContainer.OffsetRight = width * 0.5f;
+        }
+        _xpHudBarWidth = width;
+        if (_xpProgressBar != null)
+        {
+            _xpProgressBar.OffsetLeft = -width * 0.5f;
+            _xpProgressBar.OffsetRight = width * 0.5f;
+        }
+        if (_xpHudFill != null)
+            _xpHudFill.OffsetLeft = -width * 0.5f;
+        if (_xpHudHoverArea != null)
+        {
+            _xpHudHoverArea.OffsetLeft = -width * 0.5f;
+            _xpHudHoverArea.OffsetRight = width * 0.5f;
+        }
+        if (_xpHudLabel != null)
+        {
+            _xpHudLabel.OffsetLeft = width * 0.5f - 64f;
+            _xpHudLabel.OffsetRight = width * 0.5f;
+        }
+
+        if (_selectedSlot >= visible)
+            _selectedSlot = visible - 1;
+        RefreshExperienceBar();
+        UpdateHotbarSelectionBorder();
+        if (_inventory?.Slots != null && _inventory.Slots.Length > MainInvSize + _selectedSlot)
+        {
+            InventorySlot selected = _inventory.Slots[MainInvSize + _selectedSlot];
+            _selectedBlockId = selected == null || selected.IsEmpty ? "" : selected.ItemId;
+            UpdateHeldItemVisual();
+        }
+    }
+
     private void RefreshAllSlotVisuals()
     {
+        RefreshHotbarLayout();
         for (int i = 0; i < MainInvSize; i++)
         {
             var s =
@@ -2150,6 +2244,9 @@ private Control GetSlotControl(int slotIndex)
                 selected
                     ? 3
                     : 2;
+
+            if (_hotbarSlots[i] == null || _invHotbarSlots[i] == null)
+                continue;
 
             _hotbarSlots[i]
                 .AddThemeStyleboxOverride(

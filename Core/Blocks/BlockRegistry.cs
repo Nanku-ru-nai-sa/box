@@ -97,6 +97,7 @@ public partial class BlockRegistry : Node
         var toolBenchTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/tool_bench.png");
         var crateTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/crate.png");
         var barrelTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/barrel.png");
+        var mysteryBoxTex = ResourceLoader.Load<Texture2D>("res://Assets/Models/Custom/mystery.png");
         var kilnFrontTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/kiln.png");
         var kilnLitTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/kiln_lit.png");
         var kilnSideTex = ResourceLoader.Load<Texture2D>("res://Assets/Textures/Blocks/kiln_side.png");
@@ -600,6 +601,24 @@ barrel.TextureBottom = barrelTex;
 barrel.Drops = new[] { "barrel" };
 Register(barrel);
 
+        var mysteryBox = new BlockResource();
+        mysteryBox.BlockId = "mysterybox";
+        mysteryBox.DisplayName = "Mystery Box";
+        mysteryBox.IsSolid = true;
+        mysteryBox.CanChisel = false;
+        mysteryBox.CanRotate = true;
+        mysteryBox.CanHaveFeatures = false;
+        mysteryBox.GrassCanGrow = false;
+        mysteryBox.Hardness = 1.5f;
+        mysteryBox.IsCustomShape = true;
+        mysteryBox.CustomShapeSize = new Vector3(1f, 9f / 16f, 12f / 16f);
+        mysteryBox.CustomModelPath = "res://Assets/Models/Custom/mystery.json";
+        mysteryBox.TextureTop = mysteryBoxTex;
+        mysteryBox.TextureSide = mysteryBoxTex;
+        mysteryBox.TextureBottom = mysteryBoxTex;
+        mysteryBox.Drops = new[] { "mysterybox" };
+        Register(mysteryBox);
+
         var root = new BlockResource();
 root.BlockId = "root";
 root.DisplayName = "Roots";
@@ -1027,6 +1046,8 @@ Register(root);
             machine.Hardness = 2.0f;
             machine.IsCustomShape = true;
             machine.CustomShapeSize = new Vector3(14f / 16f, 2f, 14f / 16f);
+            // Use the same dynamic warm point light and range as a torch.
+            machine.LightLevel = 14;
             machine.CustomModelPath = modelPath;
             machine.TextureTop = machineTexture;
             machine.TextureSide = machineTexture;
@@ -1333,6 +1354,11 @@ Register(root);
 
     public BlockResource GetBlock(string blockId)
     {
+        // Default BlockState values (for example, an unloaded neighbor) can
+        // have a null BlockId. Dictionary<TKey, TValue> rejects null keys.
+        if (string.IsNullOrWhiteSpace(blockId))
+            return null;
+
         if (_blocks.TryGetValue(blockId, out BlockResource block))
             return block;
 

@@ -130,6 +130,23 @@ public partial class MobRagdoll : RigidBody3D
         SetMeta("mob_corpse", true);
     }
 
+    public bool DestroyFromProjectile()
+    {
+        if (_persistent || _sourceMob == null || !GodotObject.IsInstanceValid(_sourceMob))
+            return false;
+
+        if (!_lootReleased)
+        {
+            _sourceMob.ReleaseCorpseDrops();
+            _lootReleased = true;
+        }
+
+        _sourceMob.QueueFree();
+        _sourceMob = null;
+        QueueFree();
+        return true;
+    }
+
     public void TakeHit(Vector3 impulse)
     {
         if (!_lootReleased && _sourceMob != null && GodotObject.IsInstanceValid(_sourceMob))

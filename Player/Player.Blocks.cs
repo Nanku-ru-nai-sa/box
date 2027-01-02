@@ -1022,8 +1022,13 @@ public partial class Player : CharacterBody3D
                     this
                 );
 
-                // All hand-held weapons lose durability on a successful hit.
                 ToolDefinition.ToolType heldType = ToolDefinition.GetToolType(mobHeldItemId);
+                if (HasPerk("perk_widows_wine") &&
+                    (heldType is ToolDefinition.ToolType.Sword or
+                        ToolDefinition.ToolType.Dagger or ToolDefinition.ToolType.Club))
+                    TriggerWidowsWineWave();
+
+                // All hand-held weapons lose durability on a successful hit.
                 if (heldType is ToolDefinition.ToolType.Sword or
                     ToolDefinition.ToolType.Dagger or ToolDefinition.ToolType.Club)
                     DamageHeldToolDurability(1);
@@ -1342,7 +1347,7 @@ if (b.BlockId == "kiln")
 {
     DropKilnContents(brokenWorldPosition);
 }
-else if (b.BlockId is "crate" or "barrel")
+else if (b.BlockId is "crate" or "barrel" or "mysterybox")
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
@@ -1516,7 +1521,8 @@ if (!silkTouchCanCollect && b.BlockId == "kiln")
 {
     DropKilnContents(brokenWorldPosition);
 }
-else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
+else if (!silkTouchCanCollect &&
+         (b.BlockId is "crate" or "barrel" or "mysterybox"))
 {
     DropContainerContents(brokenWorldPosition, b.BlockId);
 }
@@ -2984,7 +2990,11 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             return;
         }
 
-        Chunk targetChunk = cm.GetChunk(cm.WorldToChunk(worldTarget));
+        Vector3I targetCell = new Vector3I(
+            Mathf.FloorToInt(worldTarget.X),
+            Mathf.FloorToInt(worldTarget.Y),
+            Mathf.FloorToInt(worldTarget.Z));
+        Chunk targetChunk = cm.GetOrCreateChunkForEditAtWorld(targetCell);
         if (targetChunk == null) return;
 
         Vector3 localPosition = worldTarget - targetChunk.GlobalPosition;
@@ -3006,7 +3016,7 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
                 groundCell.X, groundCell.Y, groundCell.Z
             );
 
-            Chunk groundChunk = cm.GetChunk(cm.WorldToChunk(groundWorld));
+            Chunk groundChunk = cm.GetOrCreateChunkForEditAtWorld(groundCell);
             if (groundChunk == null)
             {
                 if (isClover)
@@ -3278,6 +3288,9 @@ else if (!silkTouchCanCollect && (b.BlockId is "crate" or "barrel"))
             else if (containers != null && blockId == ContainerManager.BarrelBlockId)
                 _creativePickedContainerContents[_selectedSlot] =
                     CloneInventorySlots(containers.GetBarrelSlots(sourceWorldPosition));
+            else if (containers != null && blockId == ContainerManager.MysteryBoxBlockId)
+                _creativePickedContainerContents[_selectedSlot] =
+                    CloneInventorySlots(containers.GetMysteryBoxSlots(sourceWorldPosition));
 
             SelectHotbarSlot(_selectedSlot);
             FireChanged();

@@ -51,6 +51,7 @@ if (_campfirePromptLabel != null)
     _campfirePromptLabel.Visible = false;
 
 _deathHandled = true;
+HandlePerkDeath();
 ApplyDeathPipPenalty();
 
 // Remember exactly where the player died.
@@ -393,6 +394,9 @@ if (_stats != null)
 {
     _stats.ResetAfterDeath();
 }
+RestoreTombstoneAfterDeath();
+_isDowned = false;
+_downedTimer = 0f;
 
 // Start with the original world spawn, then use the saved lit campfire
 // checkpoint only while the exact pile is still burning.

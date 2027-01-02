@@ -19,6 +19,8 @@ public const int SlotsPerCrate = 4;
 
 public const string BarrelBlockId = "barrel";
 public const int SlotsPerBarrel = 16;
+public const string MysteryBoxBlockId = "mysterybox";
+public const int SlotsPerMysteryBox = 36;
     private readonly Dictionary<Vector3I, List<InventorySlot>> _containers = new();
 
     private static readonly Vector3I[] Directions =
@@ -152,6 +154,15 @@ public const int SlotsPerBarrel = 16;
     return true;
 }
 
+public bool RegisterMysteryBox(Vector3I worldPosition)
+{
+    if (!IsMysteryBoxBlock(worldPosition))
+        return false;
+
+    EnsureContainerRecord(worldPosition, SlotsPerMysteryBox);
+    return true;
+}
+
     private void EnsureContainerRecord(
     Vector3I position,
     int slotCount = SlotsPerCrate)
@@ -202,6 +213,22 @@ public const int SlotsPerBarrel = 16;
     BlockState block = _chunkManager.GetBlockAtWorld(position);
 
     return block.BlockId == BarrelBlockId && !block.IsAir();
+}
+
+private bool IsMysteryBoxBlock(Vector3I position)
+{
+    if (_chunkManager == null)
+    {
+        _chunkManager = GetTree().Root.FindChild(
+            "ChunkManager", true, false
+        ) as ChunkManager;
+    }
+
+    if (_chunkManager == null)
+        return false;
+
+    BlockState block = _chunkManager.GetBlockAtWorld(position);
+    return block.BlockId == MysteryBoxBlockId && !block.IsAir();
 }
 
     // --------------------------------------------------------
@@ -357,6 +384,40 @@ public List<InventorySlot> GetBarrelSlots(Vector3I worldPosition)
     return _containers[worldPosition];
 }
 
+public List<InventorySlot> GetMysteryBoxSlots(Vector3I worldPosition)
+{
+    if (!RegisterMysteryBox(worldPosition))
+        return new List<InventorySlot>();
+
+    return _containers[worldPosition];
+}
+
+public List<InventorySlot> RemoveMysteryBox(Vector3I worldPosition)
+{
+    var contents = new List<InventorySlot>();
+    if (_containers.TryGetValue(worldPosition, out List<InventorySlot> slots))
+    {
+        foreach (InventorySlot slot in slots)
+        {
+            if (slot == null || slot.IsEmpty)
+                continue;
+
+            contents.Add(new InventorySlot
+            {
+                ItemId = slot.ItemId,
+                Count = slot.Count,
+                CurrentDurability = slot.CurrentDurability,
+                CustomName = slot.CustomName,
+                AmmoInMagazine = slot.AmmoInMagazine
+            });
+        }
+    }
+
+    _containers.Remove(worldPosition);
+    SaveContainers();
+    return contents;
+}
+
 // Replace a newly placed creative-copied container's storage with a
 // snapshot from the source block. The snapshot is cloned so the two
 // containers remain independent after placement.
@@ -377,6 +438,12 @@ public void SetContainerContents(
         if (!RegisterBarrel(worldPosition))
             return;
         destination = GetBarrelSlots(worldPosition);
+    }
+    else if (blockId == MysteryBoxBlockId)
+    {
+        if (!RegisterMysteryBox(worldPosition))
+            return;
+        destination = GetMysteryBoxSlots(worldPosition);
     }
     else
     {

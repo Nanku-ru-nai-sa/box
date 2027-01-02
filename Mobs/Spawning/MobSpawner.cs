@@ -57,6 +57,8 @@ public partial class MobSpawner : Node3D
 
     private readonly Dictionary<string, MobDefinition> _definitionCache =
         new Dictionary<string, MobDefinition>();
+    private readonly HashSet<string> _spawnPositionWarningLogged =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
 
     // ---------------------------------------------------------
@@ -256,37 +258,46 @@ public partial class MobSpawner : Node3D
                 continue;
 
 
-            // -------------------------------------------------
-            // SPAWN GROUP
-            // -------------------------------------------------
-
-            for (
-                int i = 0;
-                i < groupSize;
-                i++)
+            // Validate a spawn coordinate before committing to the chosen species.
+            Vector3 firstSpawnPosition = FindSpawnPosition(definition);
+            if (firstSpawnPosition == Vector3.Inf)
             {
-                Vector3 spawnPosition =
-                    FindSpawnPosition(
-                        definition
-                    );
-
-                if (spawnPosition ==
-                    Vector3.Inf)
+                string originalId = definition.id;
+                if (!TryFindFallbackSpawnPosition(
+                        definitionPath, totalMobCount, totalMobCap,
+                        out string replacementPath, out MobDefinition replacementDefinition,
+                        out firstSpawnPosition))
                 {
-                    GD.Print(
-                        $"[MobSpawner] Could not find " +
-                        $"spawn position for " +
-                        $"{definition.displayName}"
-                    );
-
-                    break;
+                    if (_spawnPositionWarningLogged.Add(originalId))
+                        GD.Print($"[MobSpawner] No suitable natural surface currently available for {definition.displayName}; suppressing repeats.");
+                    continue;
                 }
 
-                SpawnMob(
-                    definitionPath,
-                    spawnPosition
-                );
+                definitionPath = replacementPath;
+                definition = replacementDefinition;
+                currentCount = CountMobsForDefinition(definition.id);
+                availableSlots = Mathf.Min(
+                    Mathf.Max(0, definition.spawning.maxWorldCount - currentCount),
+                    totalMobCap - totalMobCount);
+                int fallbackGroupSize = _rng.RandiRange(
+                    definition.spawning.minGroupSize, definition.spawning.maxGroupSize);
+                groupSize = Mathf.Min(fallbackGroupSize,
+                    Mathf.Min(availableSlots, Mathf.Max(1, definition.spawning.maxGroupSize)));
+                if (groupSize <= 0)
+                    continue;
+            }
 
+            // The first coordinate is already validated. Continue the group
+            // only while additional matching ground samples are available.
+            for (int i = 0; i < groupSize; i++)
+            {
+                Vector3 spawnPosition = i == 0
+                    ? firstSpawnPosition
+                    : FindSpawnPosition(definition);
+                if (spawnPosition == Vector3.Inf)
+                    break;
+
+                SpawnMob(definitionPath, spawnPosition);
                 totalMobCount++;
             }
 
@@ -982,7 +993,7 @@ public partial class MobSpawner : Node3D
 
         // Each definition gets several ground probes. A single unlucky sample
         // should not cancel an entire spawn tick in hilly terrain.
-        for (int attempt = 0; attempt < 12; attempt++)
+        for (int attempt = 0; attempt < 16; attempt++)
         {
             float angle = _rng.RandfRange(0f, Mathf.Tau);
             Vector3 direction = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
@@ -1046,6 +1057,47 @@ public partial class MobSpawner : Node3D
         }
 
         return Vector3.Inf;
+    }
+
+    private bool TryFindFallbackSpawnPosition(
+        string excludedDefinitionPath,
+        int totalMobCount,
+        int totalMobCap,
+        out string fallbackPath,
+        out MobDefinition fallbackDefinition,
+        out Vector3 spawnPosition)
+    {
+        fallbackPath = null;
+        fallbackDefinition = null;
+        spawnPosition = Vector3.Inf;
+        if (DaytimeDefinitionPaths == null || DaytimeDefinitionPaths.Length == 0 ||
+            totalMobCount >= totalMobCap)
+            return false;
+
+        int start = _rng.RandiRange(0, DaytimeDefinitionPaths.Length - 1);
+        for (int offset = 0; offset < DaytimeDefinitionPaths.Length; offset++)
+        {
+            string candidatePath = DaytimeDefinitionPaths[
+                (start + offset) % DaytimeDefinitionPaths.Length];
+            if (string.Equals(candidatePath, excludedDefinitionPath, StringComparison.OrdinalIgnoreCase) ||
+                !_definitionCache.TryGetValue(candidatePath, out MobDefinition candidate) ||
+                candidate?.spawning == null || !candidate.spawning.enabled ||
+                !IsCurrentSeasonAllowed(candidate.spawning))
+                continue;
+
+            if (CountMobsForDefinition(candidate.id) >= candidate.spawning.maxWorldCount)
+                continue;
+
+            Vector3 candidatePosition = FindSpawnPosition(candidate);
+            if (candidatePosition == Vector3.Inf)
+                continue;
+
+            fallbackPath = candidatePath;
+            fallbackDefinition = candidate;
+            spawnPosition = candidatePosition;
+            return true;
+        }
+        return false;
     }
 
     private bool IsDarkForHostileSpawn()

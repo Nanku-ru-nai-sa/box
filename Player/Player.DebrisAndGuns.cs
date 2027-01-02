@@ -12,6 +12,8 @@ public partial class Player : CharacterBody3D
     private BitmapFontLabel _debrisPriceLabel;
     private BitmapFontLabel _debrisCurrencyLabel;
     private bool _isFiringSmg;
+    private readonly RandomNumberGenerator _gunTraceRng = new();
+    private bool _gunTraceRngInitialized;
     private float _smgFireTimer;
     private const float SmgFireInterval = 0.10f;
     private bool _isReloadingGun;
@@ -304,7 +306,8 @@ public partial class Player : CharacterBody3D
     {
         if (!_isFiringSmg) return;
         bool canContinue = Input.IsMouseButtonPressed(MouseButton.Left) &&
-            IsSmgSelected() && HasSelectedGunAmmoForFire() &&
+            (IsSmgSelected() || HasPerk("perk_double_tap")) &&
+            TryGetSelectedFirearm(out _, out _) && HasSelectedGunAmmoForFire() &&
             !_inventoryOpen && !_containerOpen && !_creativeMenuOpen &&
             !_chatOpen && _pauseMenu?.IsOpen != true &&
             _stats?.IsDead != true && !IsMounted &&
@@ -315,7 +318,8 @@ public partial class Player : CharacterBody3D
         }
 
         float interval = TryGetSelectedFirearm(out _, out ItemResource weapon)
-            ? Mathf.Max(0.04f, weapon.FireIntervalSeconds) : SmgFireInterval;
+            ? GetPerkFireInterval(Mathf.Max(0.04f, weapon.FireIntervalSeconds))
+            : SmgFireInterval;
         _smgFireTimer -= delta;
         if (_smgFireTimer <= 0f)
         {
@@ -350,38 +354,67 @@ public partial class Player : CharacterBody3D
         TriggerGunRecoil(weapon);
         if (_rayCast == null || _playerCamera?.GetCamera() is not Camera3D camera)
             return true;
-        Vector3 origin = camera.GlobalPosition;
-        Vector3 direction = -camera.GlobalTransform.Basis.Z;
-        Vector3 end = origin + direction * 48f;
-        var query = PhysicsRayQueryParameters3D.Create(origin, end, _rayCast.CollisionMask);
-        query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
-        if (hit.Count > 0)
+        if (!_gunTraceRngInitialized)
         {
-            end = hit["position"].AsVector3();
-            if (hit["collider"].AsGodotObject() is Mob mob && mob.Health > 0)
-                mob.TakeDamage(weapon.FireDamage, GlobalPosition, this);
+            _gunTraceRng.Randomize();
+            _gunTraceRngInitialized = true;
         }
 
-        var tracer = new MeshInstance3D
+        Vector3 origin = camera.GlobalPosition;
+        int projectileCount = HasPerk("perk_double_tap") ? 2 : 1;
+        Node scene = GetTree().CurrentScene;
+        for (int projectile = 0; projectile < projectileCount; projectile++)
         {
-            Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.035f, 0.18f) },
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-        };
-        tracer.MaterialOverride = new StandardMaterial3D
-        {
-            AlbedoColor = Colors.Black,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-        };
-        GetTree().CurrentScene.AddChild(tracer);
-        Vector3 muzzle = origin + direction * 0.7f +
-            camera.GlobalTransform.Basis.X * 0.18f - Vector3.Up * 0.12f;
-        tracer.GlobalPosition = muzzle;
-        if (muzzle.DistanceSquaredTo(end) > 0.001f) tracer.LookAt(end, Vector3.Up);
-        var tween = tracer.CreateTween();
-        tween.TweenProperty(tracer, "global_position", end,
-            Math.Max(0.04, muzzle.DistanceTo(end) / 85.0));
-        tween.TweenCallback(Callable.From(() => tracer.QueueFree()));
+            float pairSide = projectileCount == 2
+                ? (projectile == 0 ? -1f : 1f)
+                : 0f;
+            Vector3 direction = (
+                -camera.GlobalTransform.Basis.Z +
+                camera.GlobalTransform.Basis.X *
+                    (pairSide * 0.0045f + _gunTraceRng.RandfRange(-0.0008f, 0.0008f)) +
+                camera.GlobalTransform.Basis.Y * _gunTraceRng.RandfRange(-0.0008f, 0.0008f)
+            ).Normalized();
+            Vector3 end = origin + direction * 48f;
+            var query = PhysicsRayQueryParameters3D.Create(origin, end, _rayCast.CollisionMask);
+            query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
+            var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
+            if (hit.Count > 0)
+            {
+                end = hit["position"].AsVector3();
+                GodotObject collider = hit["collider"].AsGodotObject();
+                if (collider is Mob mob && mob.Health > 0f)
+                    mob.TakeDamage(weapon.FireDamage, GlobalPosition, this);
+                else if (collider is MobRagdoll corpse && GodotObject.IsInstanceValid(corpse))
+                {
+                    if (!corpse.DestroyFromProjectile())
+                        corpse.TakeHit(direction * 2f + Vector3.Up * 0.25f);
+                }
+            }
+
+            if (scene == null)
+                continue;
+            var tracer = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.035f, 0.18f) },
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            tracer.MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = Colors.Black,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            scene.AddChild(tracer);
+            Vector3 muzzle = origin + direction * 0.7f +
+                camera.GlobalTransform.Basis.X * (0.18f + pairSide * 0.008f) -
+                Vector3.Up * 0.12f;
+            tracer.GlobalPosition = muzzle;
+            if (muzzle.DistanceSquaredTo(end) > 0.001f)
+                tracer.LookAt(end, Vector3.Up);
+            var tween = tracer.CreateTween();
+            tween.TweenProperty(tracer, "global_position", end,
+                Math.Max(0.04, muzzle.DistanceTo(end) / 85.0));
+            tween.TweenCallback(Callable.From(() => tracer.QueueFree()));
+        }
         return true;
     }
 
@@ -391,13 +424,14 @@ public partial class Player : CharacterBody3D
         _gunRecoilElapsed = 0f;
         _gunRecoilDuration = Mathf.Max(0.075f, weapon.FireIntervalSeconds * 1.45f);
         _gunRecoilActive = true; _gunEmptyShakeActive = false;
+        float recoilScale = HasPerk("perk_deadshot_daiquiri") ? 0.1f : 1f;
         _gunRecoilPositionKick = new Vector3(
-            0f, weapon.RecoilKickBack * 0.35f, weapon.RecoilKickBack);
+            0f, weapon.RecoilKickBack * 0.35f, weapon.RecoilKickBack) * recoilScale;
         _gunRecoilRotationKick = new Vector3(
-            -weapon.RecoilPitchDegrees, 0f, weapon.RecoilRollDegrees);
+            -weapon.RecoilPitchDegrees, 0f, weapon.RecoilRollDegrees) * recoilScale;
         _playerCamera?.PlayGunRecoil(
-            Mathf.DegToRad(weapon.RecoilPitchDegrees * 0.65f),
-            Mathf.DegToRad(weapon.RecoilRollDegrees * 0.45f));
+            Mathf.DegToRad(weapon.RecoilPitchDegrees * 0.65f * recoilScale),
+            Mathf.DegToRad(weapon.RecoilRollDegrees * 0.45f * recoilScale));
     }
 
     private void TriggerGunEmptyShake()
@@ -459,7 +493,9 @@ public partial class Player : CharacterBody3D
         }
         _isReloadingGun = true; _gunReloadItemId = weapon.ItemId;
         _gunReloadElapsed = 0f;
-        _gunReloadDuration = Mathf.Max(0.25f, weapon.ReloadDurationSeconds);
+        _gunReloadDuration = Mathf.Max(
+            0.25f,
+            weapon.ReloadDurationSeconds * (HasPerk("perk_speed_cola") ? 0.5f : 1f));
         _gunReloadArmBlend = 0f;
         _isFiringSmg = false; _smgFireTimer = 0f;
         return true;
@@ -488,9 +524,15 @@ public partial class Player : CharacterBody3D
         int missing = Mathf.Max(0, weapon.MagazineSize - slot.AmmoInMagazine);
         int requested = Mathf.Min(missing, GetAmmoReserveCount(weapon.AmmoTypeId));
         int loaded = requested > 0 ? _inventory.RemoveItem(weapon.AmmoTypeId, requested) : 0;
+        float completedReloadDuration = _gunReloadDuration;
         slot.AmmoInMagazine = Mathf.Clamp(slot.AmmoInMagazine + loaded, 0, weapon.MagazineSize);
         CancelGunReload(); FireChanged();
-        if (loaded > 0) ShowFeedback("Reloaded " + loaded + ".");
+        if (loaded > 0)
+        {
+            if (HasPerk("perk_electric_cherry"))
+                TriggerElectricCherry(missing, completedReloadDuration);
+            ShowFeedback("Reloaded " + loaded + ".");
+        }
     }
 
     private CanvasLayer _gunReloadPromptLayer;

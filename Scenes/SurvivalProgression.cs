@@ -308,24 +308,29 @@ public partial class SurvivalProgression : Node
 
     public void ClearLevel() => SetLevel(1);
 
-    // Death removes one pip from the stat with the largest allocation count.
-    // Allocations never fall below the original three pips per stat.
-    public bool RemoveHighestAllocatedPip(out PlayerStats.StatType stat)
+    // Death removes one random extra pip, choosing among stat types that
+    // currently have an allocation above the three starting pips.
+    public bool RemoveRandomAllocatedPip(out PlayerStats.StatType stat)
     {
-        int highest = Math.Max(HealthPips, Math.Max(ManaPips, StaminaPips));
-        if (highest <= 0)
+        int eligible = (HealthPips > 0 ? 1 : 0) +
+                       (ManaPips > 0 ? 1 : 0) +
+                       (StaminaPips > 0 ? 1 : 0);
+        if (eligible <= 0)
         {
             stat = PlayerStats.StatType.Health;
             return false;
         }
 
-        // Stable tie order: HP, then MP, then SP.
-        if (HealthPips == highest)
+        var rng = new RandomNumberGenerator();
+        rng.Randomize();
+        int choice = rng.RandiRange(0, eligible - 1);
+
+        if (HealthPips > 0 && choice-- == 0)
         {
             stat = PlayerStats.StatType.Health;
             HealthPips--;
         }
-        else if (ManaPips == highest)
+        else if (ManaPips > 0 && choice-- == 0)
         {
             stat = PlayerStats.StatType.Mana;
             ManaPips--;

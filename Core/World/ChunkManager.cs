@@ -793,6 +793,13 @@ public partial class ChunkManager : Node3D
         string json = file.GetAsText();
         var parsed = Json.ParseString(json).AsGodotArray();
 
+        // Mule Kick temporarily expands a player's inventory. Its perk is not
+        // saved between sessions, so load the saved extra slot first; the
+        // Player then returns its contents to ordinary slots (or drops them
+        // if the base inventory is completely full).
+        if (parsed.Count > inventory.Slots.Length)
+            inventory.ExpandSlots(parsed.Count);
+
         for (int i = 0; i < parsed.Count && i < inventory.Slots.Length; i++)
         {
             var entry = parsed[i].AsGodotDictionary();
@@ -1473,6 +1480,30 @@ public Vector2? LoadPlayerLook()
         return _chunks.TryGetValue(chunkPosition, out Chunk chunk)
             ? chunk
             : null;
+    }
+
+    // Normal placement needs a Chunk instance so it can build a block's local
+    // voxel coordinates and call Chunk.SetBlock(). Empty chunks in the active
+    // view window are tracked only by coordinate to avoid allocating hundreds
+    // of empty voxel arrays. Materialize one of those chunks only when the
+    // player is actually editing inside it.
+    public Chunk GetOrCreateChunkForEditAtWorld(Vector3I worldPosition)
+    {
+        worldPosition = NormalizeWorldBlockPosition(worldPosition);
+        Vector3I chunkPosition = WorldToChunk(new Vector3(
+            worldPosition.X,
+            worldPosition.Y,
+            worldPosition.Z));
+
+        if (_chunks.TryGetValue(chunkPosition, out Chunk loadedChunk))
+            return loadedChunk;
+
+        // Only materialize chunks already known to be empty in the active
+        // streaming window. Do not create arbitrary chunks outside that window.
+        if (!_knownEmptyChunks.Remove(chunkPosition))
+            return null;
+
+        return CreateEmptyChunkForEdit(chunkPosition);
     }
 
     public int GetSurfaceHeightAtWorld(int worldX, int worldZ) =>
@@ -2802,10 +2833,15 @@ public Vector3 GetWorldSpawnPosition()
                         // request.
                         block = new BlockState { BlockId = "bedrock", BitMask = 0xFF };
                     }
-                    else if (worldY < bedrockHeight && WorldType != WorldGenType.Flat)
+                    else if (worldY < bedrockHeight &&
+                             WorldType != WorldGenType.Flat &&
+                             WorldType != WorldGenType.OneBlock)
                     {
-                        // Continuous bottom seal: Y0 is always bedrock.
-                        // Y1-3 mix bedrock only with the lowest stone layer.
+                        // Continuous bottom seal for terrain worlds only:
+                        // Y0 is bedrock and Y1-3 mix bedrock/deepstone.
+                        // One Block must skip this fallback entirely; its
+                        // density function intentionally creates exactly one
+                        // grass voxel at the origin and air everywhere else.
                         float bedrockNoise = GetWrappedNoise3D(_oreNoise, worldX, worldY, worldZ);
                         block = worldY == 0 || bedrockNoise > 0f
                             ? new BlockState { BlockId = "bedrock", BitMask = 0xFF }
