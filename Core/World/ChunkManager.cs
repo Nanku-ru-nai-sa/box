@@ -2809,10 +2809,15 @@ public Vector3 GetWorldSpawnPosition()
                         // request.
                         block = new BlockState { BlockId = "bedrock", BitMask = 0xFF };
                     }
-                    else if (worldY < bedrockHeight && WorldType != WorldGenType.Flat)
+                    else if (worldY < bedrockHeight &&
+                             WorldType != WorldGenType.Flat &&
+                             WorldType != WorldGenType.OneBlock)
                     {
-                        // Continuous bottom seal: Y0 is always bedrock.
-                        // Y1-3 mix bedrock only with the lowest stone layer.
+                        // Continuous bottom seal for terrain worlds only:
+                        // Y0 is bedrock and Y1-3 mix bedrock/deepstone.
+                        // One Block must skip this fallback entirely; its
+                        // density function intentionally creates exactly one
+                        // grass voxel at the origin and air everywhere else.
                         float bedrockNoise = GetWrappedNoise3D(_oreNoise, worldX, worldY, worldZ);
                         block = worldY == 0 || bedrockNoise > 0f
                             ? new BlockState { BlockId = "bedrock", BitMask = 0xFF }
