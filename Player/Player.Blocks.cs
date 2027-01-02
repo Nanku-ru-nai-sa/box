@@ -2990,7 +2990,11 @@ else if (!silkTouchCanCollect &&
             return;
         }
 
-        Chunk targetChunk = cm.GetChunk(cm.WorldToChunk(worldTarget));
+        Vector3I targetCell = new Vector3I(
+            Mathf.FloorToInt(worldTarget.X),
+            Mathf.FloorToInt(worldTarget.Y),
+            Mathf.FloorToInt(worldTarget.Z));
+        Chunk targetChunk = cm.GetOrCreateChunkForEditAtWorld(targetCell);
         if (targetChunk == null) return;
 
         Vector3 localPosition = worldTarget - targetChunk.GlobalPosition;
@@ -3012,7 +3016,7 @@ else if (!silkTouchCanCollect &&
                 groundCell.X, groundCell.Y, groundCell.Z
             );
 
-            Chunk groundChunk = cm.GetChunk(cm.WorldToChunk(groundWorld));
+            Chunk groundChunk = cm.GetOrCreateChunkForEditAtWorld(groundCell);
             if (groundChunk == null)
             {
                 if (isClover)
