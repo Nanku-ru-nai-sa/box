@@ -586,7 +586,7 @@ public partial class MainMenu : Control
 
         var mapName = new BitmapFontLabel
         {
-            Text = "MAP 01  //  CUSTOM MAP",
+            Text = "MAP 01  //  CUSTOM",
             HorizontalAlignment = HorizontalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
@@ -645,7 +645,7 @@ public partial class MainMenu : Control
 
         var customMapLabel = new BitmapFontLabel
         {
-            Text = "YOUR CUSTOM MAP",
+            Text = "CUSTOM MAP",
             HorizontalAlignment = HorizontalAlignment.Left
         };
         customMapLabel.AddThemeFontSizeOverride("font_size", 25);
@@ -656,7 +656,7 @@ public partial class MainMenu : Control
         {
             Text = ResourceLoader.Exists(ZombiesMapScenePath)
                 ? "MAP READY"
-                : "MAP UNDER CONSTRUCTION",
+                : "BUILD IN PROGRESS",
             HorizontalAlignment = HorizontalAlignment.Left
         };
         _zombiesMapStatusLabel.AddThemeFontSizeOverride("font_size", 15);
@@ -667,16 +667,26 @@ public partial class MainMenu : Control
                 : new Color(0.82f, 0.58f, 0.27f));
         details.AddChild(_zombiesMapStatusLabel);
 
-        var description = new BitmapFontLabel
+        var description = new VBoxContainer();
+        description.AddThemeConstantOverride("separation", 4);
+        foreach (string descriptionLine in new[]
         {
-            Text = "Survive as long as you can. Fight through waves of undead, earn points, and unlock more of the map.",
-            AutowrapMode = TextServer.AutowrapMode.Word,
-            CustomMinimumSize = new Vector2(0f, 95f),
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        description.AddThemeFontSizeOverride("font_size", 14);
-        description.AddThemeColorOverride("font_color", new Color(0.68f, 0.68f, 0.66f));
+            "SURVIVE THE WAVES",
+            "EARN POINTS",
+            "UNLOCK NEW AREAS"
+        })
+        {
+            var descriptionLabel = new BitmapFontLabel
+            {
+                Text = descriptionLine,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            descriptionLabel.AddThemeFontSizeOverride("font_size", 14);
+            descriptionLabel.AddThemeColorOverride(
+                "font_color",
+                new Color(0.68f, 0.68f, 0.66f));
+            description.AddChild(descriptionLabel);
+        }
         details.AddChild(description);
 
         var modeLabel = new BitmapFontLabel
@@ -714,9 +724,8 @@ public partial class MainMenu : Control
         {
             var pendingLabel = new BitmapFontLabel
             {
-                Text = "THE MAP WILL BE CONNECTED AFTER THE BUILD IS FINISHED.",
-                HorizontalAlignment = HorizontalAlignment.Center,
-                AutowrapMode = TextServer.AutowrapMode.Word
+                Text = "MAP SCENE NOT ADDED YET",
+                HorizontalAlignment = HorizontalAlignment.Center
             };
             pendingLabel.AddThemeFontSizeOverride("font_size", 11);
             pendingLabel.AddThemeColorOverride("font_color", new Color(0.55f, 0.53f, 0.49f));
