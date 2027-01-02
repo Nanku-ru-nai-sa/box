@@ -1482,6 +1482,30 @@ public Vector2? LoadPlayerLook()
             : null;
     }
 
+    // Normal placement needs a Chunk instance so it can build a block's local
+    // voxel coordinates and call Chunk.SetBlock(). Empty chunks in the active
+    // view window are tracked only by coordinate to avoid allocating hundreds
+    // of empty voxel arrays. Materialize one of those chunks only when the
+    // player is actually editing inside it.
+    public Chunk GetOrCreateChunkForEditAtWorld(Vector3I worldPosition)
+    {
+        worldPosition = NormalizeWorldBlockPosition(worldPosition);
+        Vector3I chunkPosition = WorldToChunk(new Vector3(
+            worldPosition.X,
+            worldPosition.Y,
+            worldPosition.Z));
+
+        if (_chunks.TryGetValue(chunkPosition, out Chunk loadedChunk))
+            return loadedChunk;
+
+        // Only materialize chunks already known to be empty in the active
+        // streaming window. Do not create arbitrary chunks outside that window.
+        if (!_knownEmptyChunks.Remove(chunkPosition))
+            return null;
+
+        return CreateEmptyChunkForEdit(chunkPosition);
+    }
+
     public int GetSurfaceHeightAtWorld(int worldX, int worldZ) =>
         GetSurfaceHeight(worldX, worldZ);
 
