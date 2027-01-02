@@ -8,6 +8,8 @@ using System.Collections.Generic;
 public partial class MainMenu : Control
 {
     private const string GameScene = "res://Scenes/Test.tscn";
+    // This dedicated map scene will be added when the first custom map is packaged.
+    private const string ZombiesMapScenePath = "res://Scenes/Zombies/Map01.tscn";
 
     // Adventures
     private const string AdventuresTexturePath = "res://Assets/Textures/Adventures/";
@@ -49,6 +51,9 @@ public partial class MainMenu : Control
     private VBoxContainer _newWorldOptionsPanel;
     private VBoxContainer _newCharacterOptionsPanel;
     private Control _adventuresPanel;
+    private Control _zombiesPanel;
+    private Button _zombiesStartButton;
+    private BitmapFontLabel _zombiesMapStatusLabel;
 
     private VBoxContainer _worldListContainer;
     private VBoxContainer _characterListContainer;
@@ -190,6 +195,11 @@ public partial class MainMenu : Control
         _adventuresPanel = BuildAdventuresPanel();
         AddChild(_adventuresPanel);
         _adventuresPanel.Visible = false;
+
+        // Zombies map selection
+        _zombiesPanel = BuildZombiesPanel();
+        AddChild(_zombiesPanel);
+        _zombiesPanel.Visible = false;
 
         RefreshCharacterPanel();
     }
@@ -439,9 +449,311 @@ public partial class MainMenu : Control
 
     private void OnZombiesPressed()
     {
-        GD.Print("[Adventures] Zombies selected.");
+        _adventuresPanel.Visible = false;
+        _zombiesPanel.Visible = true;
+        SetMainScreenVisible(false);
+        _zombiesPanel.MoveToFront();
+    }
 
-        // Zombies game connection goes here.
+    // ── Zombies ──────────────────────────────────────────────────────────────
+
+    private Control BuildZombiesPanel()
+    {
+        var root = new VBoxContainer
+        {
+            Name = "ZombiesMenuPanel"
+        };
+
+        root.AnchorLeft = 0.5f;
+        root.AnchorRight = 0.5f;
+        root.AnchorTop = 0.5f;
+        root.AnchorBottom = 0.5f;
+        root.OffsetLeft = -510f;
+        root.OffsetRight = 510f;
+        root.OffsetTop = -330f;
+        root.OffsetBottom = 330f;
+        root.AddThemeConstantOverride("separation", 16);
+
+        var header = new VBoxContainer();
+        header.AddThemeConstantOverride("separation", 3);
+
+        var title = new BitmapFontLabel
+        {
+            Text = "ZOMBIES",
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        title.AddThemeFontSizeOverride("font_size", 42);
+        title.AddThemeColorOverride("font_color", new Color(0.88f, 0.84f, 0.73f));
+        header.AddChild(title);
+
+        var subtitle = new BitmapFontLabel
+        {
+            Text = "ROUND-BASED SURVIVAL",
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        subtitle.AddThemeFontSizeOverride("font_size", 13);
+        subtitle.AddThemeColorOverride("font_color", new Color(0.64f, 0.58f, 0.47f));
+        header.AddChild(subtitle);
+        root.AddChild(header);
+
+        var divider = new ColorRect
+        {
+            Color = new Color(0.43f, 0.31f, 0.21f, 1f),
+            CustomMinimumSize = new Vector2(0f, 2f),
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        root.AddChild(divider);
+
+        var selectLabel = new BitmapFontLabel
+        {
+            Text = "SELECT A MAP",
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        selectLabel.AddThemeFontSizeOverride("font_size", 18);
+        selectLabel.AddThemeColorOverride("font_color", new Color(0.82f, 0.78f, 0.68f));
+        root.AddChild(selectLabel);
+
+        var contentRow = new HBoxContainer();
+        contentRow.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        contentRow.AddThemeConstantOverride("separation", 22);
+
+        // One selectable map card for the first custom Zombies map.
+        var mapCard = new BitmapFontButton
+        {
+            Text = "",
+            ClipText = false,
+            CustomMinimumSize = new Vector2(560f, 390f),
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill
+        };
+        mapCard.AddThemeStyleboxOverride(
+            "normal",
+            new StyleBoxFlat
+            {
+                BgColor = new Color(0.075f, 0.075f, 0.075f, 1f),
+                BorderColor = new Color(0.48f, 0.34f, 0.21f, 1f),
+                BorderWidthLeft = 2,
+                BorderWidthTop = 2,
+                BorderWidthRight = 2,
+                BorderWidthBottom = 2
+            });
+        mapCard.AddThemeStyleboxOverride(
+            "hover",
+            new StyleBoxFlat
+            {
+                BgColor = new Color(0.11f, 0.095f, 0.075f, 1f),
+                BorderColor = new Color(0.78f, 0.58f, 0.29f, 1f),
+                BorderWidthLeft = 2,
+                BorderWidthTop = 2,
+                BorderWidthRight = 2,
+                BorderWidthBottom = 2
+            });
+
+        var cardContent = new VBoxContainer
+        {
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        cardContent.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        cardContent.AddThemeConstantOverride("separation", 6);
+
+        var imageMargin = new MarginContainer
+        {
+            CustomMinimumSize = new Vector2(0f, 285f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        imageMargin.AddThemeConstantOverride("margin_left", 12);
+        imageMargin.AddThemeConstantOverride("margin_right", 12);
+        imageMargin.AddThemeConstantOverride("margin_top", 12);
+        imageMargin.AddThemeConstantOverride("margin_bottom", 4);
+
+        var mapImage = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+
+        string previewPath = AdventuresTexturePath + "Zombies.png";
+        if (ResourceLoader.Exists(previewPath))
+            mapImage.Texture = GD.Load<Texture2D>(previewPath);
+        if (mapImage.Texture == null)
+            SetAdventurePlaceholder(mapImage, "MAP PREVIEW\nCOMING SOON");
+
+        imageMargin.AddChild(mapImage);
+        cardContent.AddChild(imageMargin);
+
+        var mapName = new BitmapFontLabel
+        {
+            Text = "MAP 01  //  CUSTOM MAP",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        mapName.AddThemeFontSizeOverride("font_size", 22);
+        mapName.AddThemeColorOverride("font_color", new Color(0.9f, 0.84f, 0.69f));
+        cardContent.AddChild(mapName);
+
+        var selectedLabel = new BitmapFontLabel
+        {
+            Text = "SELECTED",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        selectedLabel.AddThemeFontSizeOverride("font_size", 13);
+        selectedLabel.AddThemeColorOverride("font_color", new Color(0.72f, 0.56f, 0.29f));
+        cardContent.AddChild(selectedLabel);
+
+        mapCard.AddChild(cardContent);
+        contentRow.AddChild(mapCard);
+
+        // Map information and the solo launch action.
+        var detailsPanel = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(360f, 0f),
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill
+        };
+        detailsPanel.AddThemeStyleboxOverride(
+            "panel",
+            new StyleBoxFlat
+            {
+                BgColor = new Color(0.055f, 0.055f, 0.055f, 1f),
+                BorderColor = new Color(0.25f, 0.22f, 0.18f, 1f),
+                BorderWidthLeft = 1,
+                BorderWidthTop = 1,
+                BorderWidthRight = 1,
+                BorderWidthBottom = 1
+            });
+
+        var detailsMargin = new MarginContainer();
+        detailsMargin.AddThemeConstantOverride("margin_left", 18);
+        detailsMargin.AddThemeConstantOverride("margin_right", 18);
+        detailsMargin.AddThemeConstantOverride("margin_top", 18);
+        detailsMargin.AddThemeConstantOverride("margin_bottom", 18);
+
+        var details = new VBoxContainer();
+        details.AddThemeConstantOverride("separation", 14);
+
+        var detailsHeading = new BitmapFontLabel
+        {
+            Text = "MAP DETAILS",
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        detailsHeading.AddThemeFontSizeOverride("font_size", 18);
+        detailsHeading.AddThemeColorOverride("font_color", new Color(0.82f, 0.78f, 0.68f));
+        details.AddChild(detailsHeading);
+
+        var customMapLabel = new BitmapFontLabel
+        {
+            Text = "YOUR CUSTOM MAP",
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        customMapLabel.AddThemeFontSizeOverride("font_size", 25);
+        customMapLabel.AddThemeColorOverride("font_color", new Color(0.9f, 0.84f, 0.69f));
+        details.AddChild(customMapLabel);
+
+        _zombiesMapStatusLabel = new BitmapFontLabel
+        {
+            Text = ResourceLoader.Exists(ZombiesMapScenePath)
+                ? "MAP READY"
+                : "MAP UNDER CONSTRUCTION",
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        _zombiesMapStatusLabel.AddThemeFontSizeOverride("font_size", 15);
+        _zombiesMapStatusLabel.AddThemeColorOverride(
+            "font_color",
+            ResourceLoader.Exists(ZombiesMapScenePath)
+                ? new Color(0.48f, 0.78f, 0.42f)
+                : new Color(0.82f, 0.58f, 0.27f));
+        details.AddChild(_zombiesMapStatusLabel);
+
+        var description = new BitmapFontLabel
+        {
+            Text = "Survive as long as you can. Fight through waves of undead, earn points, and unlock more of the map.",
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            CustomMinimumSize = new Vector2(0f, 95f),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        description.AddThemeFontSizeOverride("font_size", 14);
+        description.AddThemeColorOverride("font_color", new Color(0.68f, 0.68f, 0.66f));
+        details.AddChild(description);
+
+        var modeLabel = new BitmapFontLabel
+        {
+            Text = "GAME MODE",
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        modeLabel.AddThemeFontSizeOverride("font_size", 13);
+        modeLabel.AddThemeColorOverride("font_color", new Color(0.58f, 0.55f, 0.49f));
+        details.AddChild(modeLabel);
+
+        var soloLabel = new BitmapFontLabel
+        {
+            Text = "SOLO",
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        soloLabel.AddThemeFontSizeOverride("font_size", 21);
+        soloLabel.AddThemeColorOverride("font_color", new Color(0.9f, 0.84f, 0.69f));
+        details.AddChild(soloLabel);
+
+        var actionSpacer = new Control
+        {
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        details.AddChild(actionSpacer);
+
+        _zombiesStartButton = MakeButton("START SOLO");
+        _zombiesStartButton.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _zombiesStartButton.Disabled = !ResourceLoader.Exists(ZombiesMapScenePath);
+        _zombiesStartButton.Pressed += StartZombiesMap;
+        details.AddChild(_zombiesStartButton);
+
+        if (!ResourceLoader.Exists(ZombiesMapScenePath))
+        {
+            var pendingLabel = new BitmapFontLabel
+            {
+                Text = "THE MAP WILL BE CONNECTED AFTER THE BUILD IS FINISHED.",
+                HorizontalAlignment = HorizontalAlignment.Center,
+                AutowrapMode = TextServer.AutowrapMode.Word
+            };
+            pendingLabel.AddThemeFontSizeOverride("font_size", 11);
+            pendingLabel.AddThemeColorOverride("font_color", new Color(0.55f, 0.53f, 0.49f));
+            details.AddChild(pendingLabel);
+        }
+
+        detailsMargin.AddChild(details);
+        detailsPanel.AddChild(detailsMargin);
+        contentRow.AddChild(detailsPanel);
+        root.AddChild(contentRow);
+
+        var bottomRow = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center
+        };
+        var backButton = MakeButton("BACK");
+        backButton.Pressed += () =>
+        {
+            _zombiesPanel.Visible = false;
+            _adventuresPanel.Visible = true;
+            SetMainScreenVisible(false);
+            _adventuresPanel.MoveToFront();
+        };
+        bottomRow.AddChild(backButton);
+        root.AddChild(bottomRow);
+
+        return root;
+    }
+
+    private void StartZombiesMap()
+    {
+        if (!ResourceLoader.Exists(ZombiesMapScenePath))
+            return;
+
+        Error result = GetTree().ChangeSceneToFile(ZombiesMapScenePath);
+        if (result != Error.Ok)
+            GD.PrintErr($"[MainMenu] Could not open Zombies map scene: {result}");
     }
 
     // ── Character panel (right side) ────────────────────────────────────────
@@ -506,6 +818,8 @@ public partial class MainMenu : Control
             _worldSelectPanel.Visible = false;
             _newWorldOptionsPanel.Visible = false;
             _adventuresPanel.Visible = false;
+            if (_zombiesPanel != null)
+                _zombiesPanel.Visible = false;
             _characterSelectPanel.Visible = true;
             SetMainScreenVisible(false);
             _characterSelectPanel.MoveToFront();
