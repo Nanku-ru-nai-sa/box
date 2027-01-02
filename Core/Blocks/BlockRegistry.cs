@@ -1354,6 +1354,11 @@ Register(root);
 
     public BlockResource GetBlock(string blockId)
     {
+        // Default BlockState values (for example, an unloaded neighbor) can
+        // have a null BlockId. Dictionary<TKey, TValue> rejects null keys.
+        if (string.IsNullOrWhiteSpace(blockId))
+            return null;
+
         if (_blocks.TryGetValue(blockId, out BlockResource block))
             return block;
 
