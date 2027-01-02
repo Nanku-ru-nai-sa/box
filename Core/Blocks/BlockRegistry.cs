@@ -1046,6 +1046,8 @@ Register(root);
             machine.Hardness = 2.0f;
             machine.IsCustomShape = true;
             machine.CustomShapeSize = new Vector3(14f / 16f, 2f, 14f / 16f);
+            // Use the same dynamic warm point light and range as a torch.
+            machine.LightLevel = 14;
             machine.CustomModelPath = modelPath;
             machine.TextureTop = machineTexture;
             machine.TextureSide = machineTexture;
