@@ -2904,6 +2904,11 @@ private bool IsFenceAtWorld(int worldX, int worldY, int worldZ)
     if (world == null)
         return false;
     BlockState neighbor = world.GetBlockAtWorld(new Vector3I(worldX, worldY, worldZ));
+    // Unloaded neighboring chunks can return a default BlockState whose
+    // BlockId is null. Treat that as empty instead of looking it up.
+    if (neighbor.IsAir() || string.IsNullOrWhiteSpace(neighbor.BlockId))
+        return false;
+
     return BlockRegistry.Instance?.GetBlock(neighbor.BlockId)?.IsFence == true;
 }
 
